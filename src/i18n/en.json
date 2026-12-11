@@ -108,7 +108,52 @@
       "gauge": "{{name}} quota {{window}}"
     }
   },
+  "dashboard": {
+    "title": "Home",
+    "loading": "Loading dashboard",
+    "failed": "Dashboard unavailable",
+    "retry": "Retry",
+    "range": "Period",
+    "range7d": "7 d",
+    "range30d": "30 d",
+    "tiles": {
+      "projects": "Projects",
+      "agents": "Active agents",
+      "agentsOf": "of {{total}}",
+      "commits": "Commits",
+      "commitsHint": "{{agents}} on agent branches",
+      "tokens": "Tokens",
+      "tokensHint": "{{value}} today",
+      "cost": "Estimated cost",
+      "costHint": "{{value}} today",
+      "costPartial": "partial",
+      "disk": "Disk",
+      "diskPending": "Calculating"
+    },
+    "chart": {
+      "title": "Tokens per day",
+      "label": "Bar chart of tokens per day, by CLI",
+      "empty": "No usage in this period.",
+      "tokens": "{{value}} tokens",
+      "total": "Total"
+    },
+    "top": {
+      "title": "Most active projects",
+      "empty": "No project used tokens in this period.",
+      "open": "Open {{name}}",
+      "meta": "{{tokens}} tokens · {{commits}} commits"
+    },
+    "quotas": {
+      "title": "Quotas",
+      "empty": "No quota to show. Enable a CLI in Settings."
+    },
+    "empty": {
+      "title": "Welcome",
+      "hint": "Add a project to follow its agents, commits and usage."
+    }
+  },
   "nav": {
+    "home": "Home",
     "label": "Views",
     "projects": "Projects",
     "activity": "Activity"

@@ -144,6 +144,7 @@ pub fn run() {
             usage::query::usage_by_agent,
             usage::query::usage_sessions,
             usage::query::quota_status,
+            usage::dashboard::dashboard_summary,
             alerts::list_alerts,
             terminal::spawn_terminal,
             terminal::write_terminal,

@@ -15,11 +15,15 @@ interface Props {
   sessions: SessionInfo[];
   selectedId: number | null;
   onSelect: (project: Project | null) => void;
+  /** Choix explicite de l'utilisateur (clic ou ajout), pas la sélection automatique. */
+  onOpen: (project: Project) => void;
+  /** Faux sur l'accueil : aucun projet n'est mis en avant. */
+  active: boolean;
   onActivate: (sessionId: number) => void;
   onAgentsChanged: () => void;
 }
 
-function Projects({ sessions, selectedId, onSelect, onActivate, onAgentsChanged }: Props) {
+function Projects({ sessions, selectedId, onSelect, onOpen, active, onActivate, onAgentsChanged }: Props) {
   const { t } = useTranslation();
   const toast = useToast();
   const { data, loading, error: loadError, reload } = projectsRes.use("all");
@@ -88,6 +92,7 @@ function Projects({ sessions, selectedId, onSelect, onActivate, onAgentsChanged 
       const p = await invoke<Project>("add_project", { path: dir });
       projectsRes.set("all", [...projects, p]);
       onSelect(p);
+      onOpen(p);
       toast.success(t("projects.added", { name: p.name }));
     } catch (e) {
       toast.error(`${t("projects.addFailed")} : ${errMsg(e)}`);
@@ -165,15 +170,18 @@ function Projects({ sessions, selectedId, onSelect, onActivate, onAgentsChanged 
         loaded && (
         <ul className="project-list">
           {projects.map((p) => (
-            <li key={p.id} className={p.id === selectedId ? "project project--selected" : "project"}>
+            <li key={p.id} className={active && p.id === selectedId ? "project project--selected" : "project"}>
               <div className="project-head">
                 <button
                   type="button"
                   className="project-main"
                   aria-label={t("projects.select", { name: p.name })}
-                  aria-current={p.id === selectedId}
+                  aria-current={active && p.id === selectedId}
                   title={p.path}
-                  onClick={() => onSelect(p)}
+                  onClick={() => {
+                    onSelect(p);
+                    onOpen(p);
+                  }}
                 >
                   <FolderGit2 size={15} aria-hidden="true" />
                   <span className="project-text">

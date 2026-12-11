@@ -1,11 +1,12 @@
 import { useCallback, useEffect, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { useTranslation } from "react-i18next";
-import { GitFork, Settings as SettingsIcon } from "lucide-react";
+import { GitFork, LayoutDashboard, Settings as SettingsIcon } from "lucide-react";
 import { LANG_STORAGE_KEY, resolveLanguage } from "./i18n";
 import Projects, { type Project } from "./components/Projects";
 import StatusBar from "./components/StatusBar";
 import SettingsView from "./components/Settings";
+import Dashboard from "./components/Dashboard";
 import ActivityGraph from "./components/ActivityGraph";
 import TerminalPanel from "./components/TerminalPanel";
 import { useSessions } from "./hooks/useSessions";
@@ -25,7 +26,8 @@ function App() {
   const [project, setProject] = useState<Project | null>(null);
   const [activeId, setActiveId] = useState<number | null>(null);
   const [agentsVersion, setAgentsVersion] = useState<number>(0);
-  const [view, setView] = useState<"project" | "settings">("project");
+  const [home, setHome] = useState<boolean>(true);
+  const [showSettings, setShowSettings] = useState<boolean>(false);
   const [settingsSection, setSettingsSection] = useState<string | null>(null);
   const language = settingsRes.use("all").data?.language;
 
@@ -81,10 +83,26 @@ function App() {
           <AlertsBell />
         </header>
         <div className="sidebar-scroll">
+          <button
+            type="button"
+            className="nav-btn nav-btn--top"
+            aria-pressed={home && !showSettings}
+            onClick={() => {
+              setHome(true);
+              setShowSettings(false);
+            }}
+          >
+            <LayoutDashboard size={14} aria-hidden="true" /> {t("nav.home")}
+          </button>
           <Projects
             sessions={sessions}
             selectedId={project?.id ?? null}
             onSelect={setProject}
+            onOpen={() => {
+              setHome(false);
+              setShowSettings(false);
+            }}
+            active={!home}
             onActivate={setActiveId}
             onAgentsChanged={onAgentsChanged}
           />
@@ -93,10 +111,10 @@ function App() {
           <button
             type="button"
             className="nav-btn"
-            aria-pressed={view === "settings"}
+            aria-pressed={showSettings}
             onClick={() => {
               setSettingsSection(null);
-              setView((v) => (v === "settings" ? "project" : "settings"));
+              setShowSettings((v) => !v);
             }}
           >
             <SettingsIcon size={14} aria-hidden="true" /> {t("settings.open")}
@@ -105,13 +123,20 @@ function App() {
       </aside>
       <main className="main">
         <div className="main-top">
-          {view === "settings" ? (
-            <SettingsView onClose={() => setView("project")} section={settingsSection} />
+          {showSettings ? (
+            <SettingsView onClose={() => setShowSettings(false)} section={settingsSection} />
+          ) : home ? (
+            <Dashboard
+              onOpenProject={(p) => {
+                setProject(p);
+                setHome(false);
+              }}
+            />
           ) : (
             <ActivityGraph key={project?.id ?? 0} project={project} agentsVersion={agentsVersion}
               onOpenSettings={() => {
                 setSettingsSection("set-clis");
-                setView("settings");
+                setShowSettings(true);
               }}
             />
           )}
@@ -122,7 +147,7 @@ function App() {
         sessions={sessions}
         onOpenCliSettings={() => {
           setSettingsSection("set-clis");
-          setView("settings");
+          setShowSettings(true);
         }}
       />
     </div>

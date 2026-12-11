@@ -35,6 +35,21 @@ pub fn is_repo(path: &Path) -> bool {
     path.is_dir() && run(path, &["rev-parse", "--is-inside-work-tree"]).is_ok_and(|s| s == "true")
 }
 
+/// Commits depuis `since_secs` (epoch) : (branche courante, branches d'agents
+/// `psas/*` hors branche courante). Toute erreur git (pas un dépôt, dépôt vide) compte 0.
+pub fn commit_counts(dir: &Path, since_secs: i64) -> (u64, u64) {
+    let since = format!("--since={since_secs}");
+    let count = |args: &[&str]| {
+        let mut a = vec!["rev-list", "--count", since.as_str()];
+        a.extend_from_slice(args);
+        run(dir, &a).ok().and_then(|s| s.parse().ok()).unwrap_or(0)
+    };
+    (
+        count(&["HEAD"]),
+        count(&["--branches=psas/*", "--not", "HEAD"]),
+    )
+}
+
 pub fn current_branch(path: &Path) -> Result<String, String> {
     let b = run(path, &["rev-parse", "--abbrev-ref", "HEAD"])?;
     if b == "HEAD" {

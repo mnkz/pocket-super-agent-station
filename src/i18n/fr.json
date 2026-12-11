@@ -108,7 +108,52 @@
       "gauge": "Quota {{name}} {{window}}"
     }
   },
+  "dashboard": {
+    "title": "Accueil",
+    "loading": "Chargement du tableau de bord",
+    "failed": "Tableau de bord indisponible",
+    "retry": "Réessayer",
+    "range": "Période",
+    "range7d": "7 j",
+    "range30d": "30 j",
+    "tiles": {
+      "projects": "Projets",
+      "agents": "Agents actifs",
+      "agentsOf": "sur {{total}}",
+      "commits": "Commits",
+      "commitsHint": "dont {{agents}} sur branches d'agents",
+      "tokens": "Tokens",
+      "tokensHint": "{{value}} aujourd'hui",
+      "cost": "Coût estimé",
+      "costHint": "{{value}} aujourd'hui",
+      "costPartial": "partiel",
+      "disk": "Disque",
+      "diskPending": "Calcul en cours"
+    },
+    "chart": {
+      "title": "Tokens par jour",
+      "label": "Histogramme des tokens par jour, par CLI",
+      "empty": "Aucune consommation sur la période.",
+      "tokens": "{{value}} tokens",
+      "total": "Total"
+    },
+    "top": {
+      "title": "Projets les plus actifs",
+      "empty": "Aucun projet n'a consommé sur la période.",
+      "open": "Ouvrir {{name}}",
+      "meta": "{{tokens}} tokens · {{commits}} commits"
+    },
+    "quotas": {
+      "title": "Quotas",
+      "empty": "Aucun quota à afficher. Active une CLI dans Paramètres."
+    },
+    "empty": {
+      "title": "Bienvenue",
+      "hint": "Ajoute un projet pour suivre ses agents, ses commits et ta consommation."
+    }
+  },
   "nav": {
+    "home": "Accueil",
     "label": "Vues",
     "projects": "Projets",
     "activity": "Activité"

@@ -118,24 +118,34 @@ fn build_command(program: &Path, cwd: &Path, args: &[String]) -> CommandBuilder 
             .and_then(|e| e.to_str())
             .is_some_and(|e| e.eq_ignore_ascii_case("cmd") || e.eq_ignore_ascii_case("bat"));
     let mut cmd = if is_script {
-        let mut c = CommandBuilder::new(default_shell());
-        c.arg("/c");
-        c.arg(program);
+        script_command(program, args)
+    } else {
+        let mut c = CommandBuilder::new(program);
+        c.args(args);
         c
-    } else {
-        CommandBuilder::new(program)
     };
-    if is_script {
-        // cmd.exe ne transmet pas fiablement retours à la ligne et guillemets.
-        cmd.args(
-            args.iter()
-                .map(|a| a.replace(['\r', '\n'], " ").replace('"', "'")),
-        );
-    } else {
-        cmd.args(args);
-    }
     cmd.cwd(cwd);
     cmd
+}
+
+/// Commande cmd.exe pour un script .cmd/.bat. cmd.exe n'interprète pas les
+/// guillemets échappés par `\"` que génère CreateProcess, et un retour à la
+/// ligne termine la commande. Le chemin et les arguments passent donc par des
+/// variables d'environnement (`PSAS_PROG`, `PSAS_ARG<n>`), lues par expansion
+/// retardée dans des guillemets : espaces, `&`, `%`, `!`, guillemets (doublés)
+/// et retours à la ligne arrivent intacts au script. La ligne `/c` commence par
+/// `%`, ce qui évite la règle de cmd qui retire les guillemets extérieurs.
+fn script_command(program: &Path, args: &[String]) -> CommandBuilder {
+    let mut c = CommandBuilder::new(default_shell());
+    c.args(["/d", "/v:on", "/c", "%PSAS_CMDLINE%"]);
+    let mut line = String::from("\"!PSAS_PROG!\"");
+    c.env("PSAS_PROG", program.as_os_str());
+    for (i, a) in args.iter().enumerate() {
+        line.push_str(&format!(" \"!PSAS_ARG{i}!\""));
+        c.env(format!("PSAS_ARG{i}"), a.replace('"', "\"\""));
+    }
+    c.env("PSAS_CMDLINE", line);
+    c
 }
 
 fn default_shell() -> PathBuf {
@@ -602,6 +612,39 @@ pub fn kill_terminal(terminals: tauri::State<Terminals>, id: u32) -> Result<(), 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn script_cmd_chemin_avec_espace_et_argument_multiligne() {
+        let prog = Path::new(r"C:\Program Files\x\tool.cmd");
+        let arg = "ligne 1\nligne \"2\" & 3".to_string();
+        let c = script_command(prog, std::slice::from_ref(&arg));
+        let argv: Vec<_> = c.get_argv().iter().map(|a| a.to_string_lossy()).collect();
+        // Aucun guillemet ni retour à la ligne dans la ligne de commande réelle.
+        assert!(argv[1..].iter().all(|a| !a.contains(['"', '\n', ' '])));
+        let env = |k: &str| c.get_env(k).unwrap().to_string_lossy().into_owned();
+        assert_eq!(env("PSAS_PROG"), prog.to_string_lossy());
+        assert_eq!(env("PSAS_ARG0"), "ligne 1\nligne \"\"2\"\" & 3");
+        assert_eq!(env("PSAS_CMDLINE"), "\"!PSAS_PROG!\" \"!PSAS_ARG0!\"");
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn script_cmd_s_execute_avec_chemin_a_espace() {
+        let dir = std::env::temp_dir().join(format!("psas cmd test {}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let script = dir.join("tool.cmd");
+        std::fs::write(&script, "@echo off\r\necho [%1]\r\n").unwrap();
+        let c = script_command(&script, &["a b & c \"q\"\nsuite".to_string()]);
+        let mut p = std::process::Command::new(&c.get_argv()[0]);
+        p.args(&c.get_argv()[1..]).env_clear();
+        for (k, v) in c.iter_full_env_as_str() {
+            p.env(k, v);
+        }
+        let out = p.output().unwrap();
+        let _ = std::fs::remove_dir_all(&dir);
+        let text = String::from_utf8_lossy(&out.stdout);
+        assert!(text.contains("[\"a b & c "), "sortie : {text}");
+    }
 
     #[test]
     fn decode_garde_sequence_coupee() {

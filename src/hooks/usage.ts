@@ -87,7 +87,7 @@ export function periodSince(period: Period, now: number = Date.now()): number {
 /** Ressources rechargées à chaque `usage-changed` : on retient les clés déjà demandées. */
 const tracked: { reload: (key: never) => Promise<void>; keys: Set<string | number> }[] = [];
 
-function trackedResource<K extends string | number, T>(
+export function trackedResource<K extends string | number, T>(
   fetcher: (key: K) => Promise<T>,
 ): Resource<K, T> {
   const keys = new Set<K>();

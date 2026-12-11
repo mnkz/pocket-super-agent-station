@@ -377,6 +377,14 @@ fn load(app: &tauri::AppHandle) -> Result<(PathBuf, Vec<Proj>, Vec<Wt>), String>
     Ok((root, projs, wts))
 }
 
+/// Octets occupés par la station d'après le cache (jamais de recalcul) ;
+/// `None` tant que `disk_usage` n'a pas été calculé une fois.
+pub fn cached_app_bytes(app: &tauri::AppHandle) -> Option<u64> {
+    let state = app.state::<DiskState>();
+    let usage = state.usage.lock().ok()?;
+    usage.get(&None).map(|u| u.app_bytes)
+}
+
 /// Tailles par projet et orphelins. `refresh` force le recalcul ; sinon le
 /// dernier résultat en mémoire est renvoyé.
 #[tauri::command]

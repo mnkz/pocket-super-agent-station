@@ -7,6 +7,7 @@
 
 pub mod claude;
 pub mod codex;
+pub mod dashboard;
 pub mod ingest;
 pub mod paths;
 pub mod pricing;

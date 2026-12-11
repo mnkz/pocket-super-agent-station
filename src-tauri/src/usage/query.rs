@@ -31,7 +31,7 @@ pub struct Totals {
 }
 
 impl Totals {
-    fn add(&mut self, g: &Group) {
+    pub(super) fn add(&mut self, g: &Group) {
         self.input += g.input;
         self.output += g.output;
         self.cache_read += g.cache_read;
@@ -92,19 +92,19 @@ fn matches(f: &Filter, o: &Owner) -> bool {
         && f.project_id.is_none_or(|p| o.project_id == Some(p))
 }
 
-struct Attributed<'a> {
+pub(super) struct Attributed<'a> {
     resolver: &'a Resolver,
     cache: HashMap<String, Owner>,
 }
 
 impl<'a> Attributed<'a> {
-    fn new(resolver: &'a Resolver) -> Self {
+    pub(super) fn new(resolver: &'a Resolver) -> Self {
         Self {
             resolver,
             cache: HashMap::new(),
         }
     }
-    fn owner(&mut self, cwd: &str) -> Owner {
+    pub(super) fn owner(&mut self, cwd: &str) -> Owner {
         *self
             .cache
             .entry(cwd.to_string())
@@ -270,7 +270,7 @@ pub fn by_cli(groups: &[Group]) -> BTreeMap<String, Totals> {
     m
 }
 
-fn with_conn<T: Send + 'static>(
+pub(super) fn with_conn<T: Send + 'static>(
     app: tauri::AppHandle,
     f: impl FnOnce(&Connection) -> Result<T, String> + Send + 'static,
 ) -> impl std::future::Future<Output = Result<T, String>> {
