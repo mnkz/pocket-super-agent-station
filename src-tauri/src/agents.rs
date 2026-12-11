@@ -18,9 +18,11 @@ pub struct Agent {
     pub base_branch: String,
     pub worktree_path: String,
     pub created_at: i64,
+    pub profile_id: Option<i64>,
 }
 
-const COLS: &str = "id, project_id, name, cli_id, branch, base_branch, worktree_path, created_at";
+const COLS: &str =
+    "id, project_id, name, cli_id, branch, base_branch, worktree_path, created_at, profile_id";
 
 fn db_err(e: rusqlite::Error) -> String {
     format!("Base de données : {e}")
@@ -36,6 +38,7 @@ fn row(r: &rusqlite::Row) -> rusqlite::Result<Agent> {
         base_branch: r.get(5)?,
         worktree_path: r.get(6)?,
         created_at: r.get(7)?,
+        profile_id: r.get(8)?,
     })
 }
 
@@ -56,8 +59,17 @@ pub fn init(conn: &Connection) -> Result<(), String> {
         )",
         [],
     )
-    .map(|_| ())
-    .map_err(db_err)
+    .map_err(db_err)?;
+    // Migration : colonne ajoutée avec les profils (M5.1), agents existants conservés.
+    let has_profile = conn
+        .prepare("SELECT 1 FROM pragma_table_info('agents') WHERE name = 'profile_id'")
+        .and_then(|mut s| s.exists([]))
+        .map_err(db_err)?;
+    if !has_profile {
+        conn.execute("ALTER TABLE agents ADD COLUMN profile_id INTEGER", [])
+            .map_err(db_err)?;
+    }
+    Ok(())
 }
 
 fn slug(name: &str) -> String {
@@ -97,6 +109,7 @@ pub fn create(
     project_id: i64,
     name: &str,
     cli_id: Option<&str>,
+    profile_id: Option<i64>,
 ) -> Result<Agent, String> {
     let project_path = {
         let conn = db.lock().map_err(|e| e.to_string())?;
@@ -132,9 +145,9 @@ pub fn create(
     let inserted = {
         let conn = db.lock().map_err(|e| e.to_string())?;
         conn.execute(
-            "INSERT INTO agents (project_id, name, cli_id, branch, base_branch, worktree_path, created_at)
-             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
-            params![project_id, name, cli_id, branch, base, wt_str, created_at],
+            "INSERT INTO agents (project_id, name, cli_id, branch, base_branch, worktree_path, created_at, profile_id)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)",
+            params![project_id, name, cli_id, branch, base, wt_str, created_at, profile_id],
         )
         .map(|_| conn.last_insert_rowid())
     };
@@ -155,6 +168,7 @@ pub fn create(
         base_branch: base,
         worktree_path: wt_str,
         created_at,
+        profile_id,
     })
 }
 
@@ -267,6 +281,7 @@ pub async fn create_agent(
     project_id: i64,
     name: String,
     cli_id: Option<String>,
+    profile_id: Option<i64>,
 ) -> Result<Agent, String> {
     let root = app
         .path()
@@ -275,7 +290,14 @@ pub async fn create_agent(
         .join("worktrees");
     crate::blocking(move || {
         let db = app.state::<Db>();
-        create(&db.0, &root, project_id, &name, cli_id.as_deref())
+        create(
+            &db.0,
+            &root,
+            project_id,
+            &name,
+            cli_id.as_deref(),
+            profile_id,
+        )
     })
     .await
 }
@@ -363,7 +385,7 @@ mod tests {
     #[test]
     fn cree_liste_et_supprime_avec_branche() {
         let (c, repo, pid, root) = setup("a");
-        let a = create(&c, &root, pid, "Mon Agent !", Some("claude")).unwrap();
+        let a = create(&c, &root, pid, "Mon Agent !", Some("claude"), None).unwrap();
         assert!(a.branch.starts_with("psas/mon-agent-"));
         assert!(Path::new(&a.worktree_path).join("a.txt").is_file());
         assert!(Path::new(&a.worktree_path).starts_with(&root));
@@ -378,8 +400,8 @@ mod tests {
     #[test]
     fn purge_efface_les_worktrees_du_projet() {
         let (c, repo, pid, root) = setup("p");
-        let a = create(&c, &root, pid, "un", None).unwrap();
-        let b = create(&c, &root, pid, "deux", None).unwrap();
+        let a = create(&c, &root, pid, "un", None, None).unwrap();
+        let b = create(&c, &root, pid, "deux", None, None).unwrap();
         purge_project(&c, &root, pid).unwrap();
         assert!(!Path::new(&a.worktree_path).exists());
         assert!(!Path::new(&b.worktree_path).exists());
@@ -400,8 +422,8 @@ mod tests {
             },
         )
         .unwrap();
-        create(&c, &root, pid, "un", None).unwrap();
-        let err = create(&c, &root, pid, "deux", None).unwrap_err();
+        create(&c, &root, pid, "un", None, None).unwrap();
+        let err = create(&c, &root, pid, "deux", None, None).unwrap_err();
         assert!(err.contains("Limite atteinte"), "{err}");
         assert_eq!(list(&c.lock().unwrap(), pid).unwrap().len(), 1);
     }
@@ -409,7 +431,7 @@ mod tests {
     #[test]
     fn supprime_sans_supprimer_la_branche() {
         let (c, repo, pid, root) = setup("b");
-        let a = create(&c, &root, pid, "x", None).unwrap();
+        let a = create(&c, &root, pid, "x", None, None).unwrap();
         assert_eq!(a.cli_id, None);
         remove(&c, a.id, false).unwrap();
         assert!(!Path::new(&a.worktree_path).exists());
@@ -428,9 +450,31 @@ mod tests {
         let p = projects::add(&c, &d.to_string_lossy()).unwrap();
         let root = d.join("wt");
         let c = Mutex::new(c);
-        let err = create(&c, &root, p.id, "x", None).unwrap_err();
+        let err = create(&c, &root, p.id, "x", None, None).unwrap_err();
         assert!(err.contains("dépôt git"), "{err}");
         assert!(list(&c.lock().unwrap(), p.id).unwrap().is_empty());
+    }
+
+    #[test]
+    fn migration_ajoute_profile_id_et_garde_les_agents() {
+        let c = Connection::open_in_memory().unwrap();
+        projects::init(&c).unwrap();
+        c.execute(
+            "CREATE TABLE agents (id INTEGER PRIMARY KEY, project_id INTEGER NOT NULL, name TEXT NOT NULL,
+             cli_id TEXT, branch TEXT NOT NULL, base_branch TEXT NOT NULL, worktree_path TEXT NOT NULL,
+             created_at INTEGER NOT NULL)",
+            [],
+        )
+        .unwrap();
+        c.execute(
+            "INSERT INTO agents VALUES (1, 1, 'vieux', 'claude', 'b', 'main', 'w', 5)",
+            [],
+        )
+        .unwrap();
+        init(&c).unwrap();
+        init(&c).unwrap();
+        let a = get(&c, 1).unwrap();
+        assert_eq!((a.name.as_str(), a.profile_id), ("vieux", None));
     }
 
     #[test]

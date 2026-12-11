@@ -124,7 +124,15 @@ fn build_command(program: &Path, cwd: &Path, args: &[String]) -> CommandBuilder 
     } else {
         CommandBuilder::new(program)
     };
-    cmd.args(args);
+    if is_script {
+        // cmd.exe ne transmet pas fiablement retours à la ligne et guillemets.
+        cmd.args(
+            args.iter()
+                .map(|a| a.replace(['\r', '\n'], " ").replace('"', "'")),
+        );
+    } else {
+        cmd.args(args);
+    }
     cmd.cwd(cwd);
     cmd
 }
@@ -371,6 +379,52 @@ fn change_notifier(app: &tauri::AppHandle) -> OnChange {
     })
 }
 
+/// Ligne de commande du profil d'un agent (None sans profil ni CLI).
+fn agent_launch(
+    conn: &rusqlite::Connection,
+    profile_id: Option<i64>,
+    cli_id: Option<&str>,
+) -> Result<Option<crate::profiles::Launch>, String> {
+    let (Some(pid), Some(cli)) = (profile_id, cli_id) else {
+        return Ok(None);
+    };
+    Ok(crate::profiles::get(conn, pid)?.map(|p| crate::profiles::build_launch(cli, &p)))
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct LaunchPreview {
+    program: Option<String>,
+    args: Vec<String>,
+    file: Option<crate::profiles::InstructionsFile>,
+}
+
+/// Ligne de commande qui serait lancée pour un agent, sans rien lancer ni écrire.
+#[tauri::command]
+pub async fn agent_launch_preview(
+    app: tauri::AppHandle,
+    agent_id: i64,
+) -> Result<LaunchPreview, String> {
+    crate::blocking(move || {
+        let db = app.state::<crate::projects::Db>();
+        let conn = lock(&db.inner().0)?;
+        let agent = crate::agents::get(&conn, agent_id)?;
+        let cfg = crate::settings::load(&conn)?.clis;
+        let launch = agent_launch(&conn, agent.profile_id, agent.cli_id.as_deref())?;
+        let program = agent
+            .cli_id
+            .as_deref()
+            .and_then(|id| crate::clis::cli_path(id, &cfg))
+            .map(|p| p.to_string_lossy().into_owned());
+        Ok(LaunchPreview {
+            program,
+            args: launch.as_ref().map(|l| l.args.clone()).unwrap_or_default(),
+            file: launch.and_then(|l| l.file),
+        })
+    })
+    .await
+}
+
 #[tauri::command]
 pub async fn spawn_terminal(
     app: tauri::AppHandle,
@@ -382,25 +436,27 @@ pub async fn spawn_terminal(
 ) -> Result<u32, String> {
     crate::blocking(move || {
         let root = app.path().app_data_dir().map_err(|e| e.to_string())?;
-        let (cwd, cli_id, clis_cfg, env) = {
+        let (cwd, cli_id, clis_cfg, env, launch) = {
             let db = app.state::<crate::projects::Db>();
             let conn = lock(&db.inner().0)?;
             let clis_cfg = crate::settings::load(&conn)?.clis;
-            let (cwd, cli_id) = match agent_id {
+            let (cwd, cli_id, launch) = match agent_id {
                 Some(aid) => {
                     let agent = crate::agents::get(&conn, aid)?;
-                    (PathBuf::from(agent.worktree_path), cli_id.or(agent.cli_id))
+                    let cli_id = cli_id.or(agent.cli_id);
+                    let launch = agent_launch(&conn, agent.profile_id, cli_id.as_deref())?;
+                    (PathBuf::from(agent.worktree_path), cli_id, launch)
                 }
                 None => {
                     let project = crate::projects::list(&conn)?
                         .into_iter()
                         .find(|p| p.id == project_id)
                         .ok_or("Projet introuvable")?;
-                    (PathBuf::from(project.path), cli_id)
+                    (PathBuf::from(project.path), cli_id, None)
                 }
             };
             let env = crate::station::prepare_env(&conn, &root, project_id, agent_id)?;
-            (cwd, cli_id, clis_cfg, env)
+            (cwd, cli_id, clis_cfg, env, launch)
         };
         let program = match &cli_id {
             Some(id) => Some(
@@ -409,13 +465,22 @@ pub async fn spawn_terminal(
             ),
             None => None,
         };
+        let args = match &launch {
+            Some(l) => {
+                if let Some(f) = &l.file {
+                    crate::profiles::apply_file(&cwd, f)?;
+                }
+                l.args.clone()
+            }
+            None => Vec::new(),
+        };
         app.state::<Terminals>().spawn(
             project_id,
             agent_id,
             cli_id,
             &cwd,
             program.as_deref(),
-            &[],
+            &args,
             &env,
             cols,
             rows,

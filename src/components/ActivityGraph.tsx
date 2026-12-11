@@ -11,6 +11,8 @@ import StationPanel from "./StationPanel";
 import { stationRes } from "../hooks/station";
 import { useSessions } from "../hooks/useSessions";
 import DiffView from "./DiffView";
+import { profilesRes } from "../hooks/profiles";
+import RoleBadge from "./RoleBadge";
 import StatusDot, { visualStatus } from "./StatusDot";
 
 interface Props {
@@ -28,6 +30,7 @@ interface DiffStats {
 
 const ROW = 124;
 const NO_AGENTS: never[] = [];
+const NO_AGENTS_PROFILES: never[] = [];
 
 function UsageLine({ totals, failed }: { totals: Totals | undefined; failed: boolean }) {
   const { t, i18n } = useTranslation();
@@ -53,6 +56,7 @@ function ActivityGraph({ project, agentsVersion, onOpenSettings }: Props) {
   const projectId = project?.id ?? null;
   const agentsState = agentsRes.use(projectId);
   const agents = agentsState.data ?? NO_AGENTS;
+  const profiles = profilesRes.use("all").data ?? NO_AGENTS_PROFILES;
   const agentsLoading = agentsState.data === undefined && agentsState.loading;
   const clis = clisRes.use("all").data;
   const cliNames = useMemo(() => Object.fromEntries((clis ?? []).map((c) => [c.id, c.name])), [clis]);
@@ -210,6 +214,9 @@ function ActivityGraph({ project, agentsVersion, onOpenSettings }: Props) {
                       <div className="node-top">
                         <StatusDot status={status} label={label} />
                         <strong className="node-name">{a.name}</strong>
+                        {profiles.find((p) => p.id === a.profileId) !== undefined && (
+                          <RoleBadge role={profiles.find((p) => p.id === a.profileId)?.role ?? "custom"} />
+                        )}
                         <span className="badge">{a.cliId === null ? t("activity.shell") : (cliNames[a.cliId] ?? a.cliId)}</span>
                       </div>
                       <div className="mono small muted node-branch">

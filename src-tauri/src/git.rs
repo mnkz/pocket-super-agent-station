@@ -107,7 +107,12 @@ fn untracked_texts(dir: &Path) -> Result<Vec<(String, String)>, String> {
         if bytes.contains(&0) {
             continue;
         }
-        out.push((p.to_string(), String::from_utf8_lossy(&bytes).into_owned()));
+        let text = String::from_utf8_lossy(&bytes).into_owned();
+        // Fichier de consignes généré par la station : pas du travail de l'agent.
+        if matches!(p, "AGENTS.md" | "GEMINI.md") && text.starts_with(crate::profiles::MARKER) {
+            continue;
+        }
+        out.push((p.to_string(), text));
     }
     Ok(out)
 }

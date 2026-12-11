@@ -7,6 +7,8 @@ import { agentsRes, clisRes, launchable, settingsRes, type Agent } from "../hook
 import { errMsg } from "../hooks/resource";
 import { useToast } from "../hooks/useToast";
 import type { SessionInfo } from "../hooks/useSessions";
+import { profilesRes } from "../hooks/profiles";
+import RoleBadge from "./RoleBadge";
 import StatusDot, { visualStatus } from "./StatusDot";
 
 export type { Agent } from "../hooks/data";
@@ -35,6 +37,9 @@ function Agents({ projectId, sessions, onOpen, openingId = null, onChanged }: Pr
   const [removingId, setRemovingId] = useState<number | null>(null);
   const [name, setName] = useState<string>("");
   const [cliId, setCliId] = useState<string>("");
+  const [profileId, setProfileId] = useState<string>("");
+  const profiles = profilesRes.use("all").data ?? [];
+  const profileOf = (a: Agent) => profiles.find((p) => p.id === a.profileId);
 
   const startCreating = () => {
     if (creating) {
@@ -43,7 +48,15 @@ function Agents({ projectId, sessions, onOpen, openingId = null, onChanged }: Pr
     }
     setCreating(true);
     const preferred = clis.find((c) => c.id === defaultCliId)?.id ?? clis[0]?.id ?? "";
-    setCliId(preferred);
+    const dev = profiles.find((p) => p.role === "dev" && p.builtin) ?? profiles[0];
+    setProfileId(dev === undefined ? "" : String(dev.id));
+    setCliId(clis.find((c) => c.id === dev?.cliId)?.id ?? preferred);
+  };
+
+  const changeProfile = (value: string) => {
+    setProfileId(value);
+    const p = profiles.find((x) => String(x.id) === value);
+    if (p !== undefined && clis.some((c) => c.id === p.cliId)) setCliId(p.cliId);
   };
 
   const create = async () => {
@@ -54,6 +67,7 @@ function Agents({ projectId, sessions, onOpen, openingId = null, onChanged }: Pr
         projectId,
         name,
         cliId: cliId === "" ? null : cliId,
+        profileId: profileId === "" ? null : Number(profileId),
       });
       agentsRes.set(projectId, [...agents, agent]);
       setName("");
@@ -131,6 +145,17 @@ function Agents({ projectId, sessions, onOpen, openingId = null, onChanged }: Pr
             )}
           </label>
           <label className="field">
+            <span>{t("agents.profile")}</span>
+            <select value={profileId} disabled={busy} onChange={(e) => changeProfile(e.target.value)}>
+              <option value="">{t("agents.noProfile")}</option>
+              {profiles.map((p) => (
+                <option key={p.id} value={p.id}>
+                  {p.name === t(`roles.${p.role}`) ? p.name : `${p.name} · ${t(`roles.${p.role}`)}`}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label className="field">
             <span>{t("agents.cli")}</span>
             <select value={cliId} disabled={busy} onChange={(e) => setCliId(e.target.value)}>
               <option value="">{t("agents.shell")}</option>
@@ -193,7 +218,10 @@ function Agents({ projectId, sessions, onOpen, openingId = null, onChanged }: Pr
                 >
                   {rowBusy ? <Loader2 size={12} className="spin" aria-hidden="true" /> : <StatusDot status={status} label={label} />}
                   <span className="agent-text">
-                    <span className="agent-name">{a.name}</span>
+                    <span className="agent-line">
+                      <span className="agent-name">{a.name}</span>
+                      {profileOf(a) !== undefined && <RoleBadge role={profileOf(a)?.role ?? "custom"} />}
+                    </span>
                     <span className="agent-branch mono">
                       <GitBranch size={11} aria-hidden="true" /> {a.branch}
                     </span>

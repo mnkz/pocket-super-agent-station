@@ -11,6 +11,7 @@ import {
   Info,
   Loader2,
   Settings as SettingsIcon,
+  UserCog,
   SlidersHorizontal,
   SquareTerminal,
 } from "lucide-react";
@@ -29,6 +30,7 @@ import {
 import { errMsg } from "../hooks/resource";
 import { useToast } from "../hooks/useToast";
 import DiskPanel from "./DiskPanel";
+import ProfilesPanel from "./ProfilesPanel";
 import StatusDot from "./StatusDot";
 
 const LANGUAGES: readonly LanguageSetting[] = ["system", "fr", "en"];
@@ -497,6 +499,14 @@ function SettingsView({ onClose, section = null }: Props) {
                 <CliRow key={c.id} cli={c} isDefault={defaultValue === c.id} budget={data.budgets[c.id]} />
               ))}
             </ul>
+          </div>
+
+          <div className="settings-block" aria-labelledby="set-profiles">
+            <h3 id="set-profiles" className="settings-h with-icon">
+              <UserCog size={14} aria-hidden="true" />
+              {t("profiles.title")}
+            </h3>
+            <ProfilesPanel />
           </div>
 
           <div className="settings-block" aria-labelledby="set-disk">

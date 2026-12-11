@@ -4,6 +4,8 @@ import { ChevronDown, ChevronUp, Loader2, SquareTerminal, X } from "lucide-react
 import Terminal from "./Terminal";
 import StatusDot from "./StatusDot";
 import { agentsRes, clisRes, projectsRes } from "../hooks/data";
+import { profilesRes } from "../hooks/profiles";
+import { RoleIcon } from "./RoleBadge";
 import type { SessionInfo } from "../hooks/useSessions";
 
 interface Props {
@@ -23,6 +25,7 @@ function TerminalPanel({ sessions, activeId, onSelect, onClose, closing }: Props
   const clis = clisRes.use("all").data ?? [];
   // Les agents viennent du cache partagé (déjà chargé par la barre latérale).
   const agents = agentsRes.useLoaded().flat();
+  const profiles = profilesRes.use("all").data ?? [];
   const [height, setHeight] = useState<number>(320);
   const [collapsed, setCollapsed] = useState<boolean>(false);
   const drag = useRef<{ startY: number; startH: number } | null>(null);
@@ -36,6 +39,11 @@ function TerminalPanel({ sessions, activeId, onSelect, onClose, closing }: Props
       String(s.projectId);
     const cli = s.cliId === null ? t("agents.shell") : (clis.find((c) => c.id === s.cliId)?.name ?? s.cliId);
     return `${base} · ${cli}`;
+  };
+
+  const role = (s: SessionInfo) => {
+    const pid = s.agentId === null ? undefined : agents.find((a) => a.id === s.agentId)?.profileId;
+    return pid == null ? undefined : profiles.find((p) => p.id === pid)?.role;
   };
 
   const maxH = () => Math.max(MIN_H, window.innerHeight - 180);
@@ -87,9 +95,14 @@ function TerminalPanel({ sessions, activeId, onSelect, onClose, closing }: Props
                     setCollapsed(false);
                   }}
                 >
-                  <SquareTerminal size={14} aria-hidden="true" />
+                  {role(s) === undefined ? (
+                    <SquareTerminal size={14} aria-hidden="true" />
+                  ) : (
+                    <RoleIcon role={role(s) ?? "custom"} size={14} />
+                  )}
                   <StatusDot status={kind} label={status} />
                   <span className="tab-label">{label(s)}</span>
+                  {role(s) !== undefined && <span className="tab-role">{t(`roles.${role(s) ?? "custom"}`)}</span>}
                 </button>
                 <button
                   type="button"

@@ -62,7 +62,9 @@
     "removeFailed": "Could not remove the agent",
     "loadFailed": "Could not load agents",
     "opening": "Opening…",
-    "clisLoading": "Detecting CLIs…"
+    "clisLoading": "Detecting CLIs…",
+    "profile": "Profile",
+    "noProfile": "None (bare CLI)"
   },
   "terminal": {
     "tabs": "Terminals",
@@ -344,5 +346,55 @@
     "running_one": "{{count}} agent running",
     "running_other": "{{count}} agents running",
     "cost": "Today's cost"
+  },
+  "roles": {
+    "orchestrator": "Orchestrator",
+    "dev": "Dev",
+    "reviewer": "Reviewer",
+    "tester": "Tester",
+    "custom": "Custom"
+  },
+  "profiles": {
+    "title": "Profiles",
+    "hint": "A profile sets an agent's CLI, model, permissions, instructions and skills. It is applied when the terminal starts.",
+    "loading": "Loading profiles…",
+    "loadFailed": "Could not load profiles",
+    "builtin": "Built-in",
+    "name": "Name",
+    "cli": "CLI",
+    "model": "Model",
+    "modelPlaceholder": "CLI default",
+    "permissions": "Permissions",
+    "mode": {
+      "ask": "Ask",
+      "auto-edit": "Auto-edit",
+      "full-auto": "Full auto"
+    },
+    "modeHint": {
+      "ask": "Every sensitive action asks for your approval.",
+      "auto-edit": "File edits go through on their own, the rest asks.",
+      "full-auto": "No confirmation: keep for well-scoped tasks."
+    },
+    "instructions": "Instructions",
+    "skills": "Preferred skills",
+    "noSkills": "No skill found in ~/.claude/skills or ~/.codex/skills.",
+    "skillMissing": "Not found on this machine",
+    "save": "Save",
+    "cancel": "Cancel",
+    "saved": "Profile \"{{name}}\" saved",
+    "saveFailed": "Could not save",
+    "edit": "Edit profile {{name}}",
+    "editShort": "Edit",
+    "duplicate": "Duplicate profile {{name}}",
+    "duplicateShort": "Duplicate",
+    "delete": "Delete profile {{name}}",
+    "deleteShort": "Delete",
+    "deleteFailed": "Could not delete",
+    "copyName": "{{name}} (copy)",
+    "confirmDelete": "Delete profile \"{{name}}\"? Agents using it keep their CLI.",
+    "reset": "Reset built-in profiles",
+    "confirmReset": "Restore the 4 built-in profiles to their original state (default CLI included)? Your custom profiles are kept.",
+    "resetDone": "Built-in profiles reset",
+    "resetFailed": "Could not reset"
   }
 }

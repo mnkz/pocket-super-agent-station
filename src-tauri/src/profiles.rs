@@ -1,0 +1,819 @@
+//! Profils par rôle : CLI, modèle, permissions, consignes et skills. La ligne
+//! de commande d'un agent se construit ici (fonction pure, testée) ; les
+//! consignes passent par le drapeau natif de la CLI quand il existe, sinon par
+//! un fichier dans le worktree (jamais en écrasant un fichier de l'utilisateur).
+
+use crate::projects::Db;
+use rusqlite::{Connection, OptionalExtension, params};
+use serde::{Deserialize, Serialize};
+use std::path::Path;
+use tauri::Manager;
+
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "lowercase")]
+pub enum Role {
+    Orchestrator,
+    Dev,
+    Reviewer,
+    Tester,
+    Custom,
+}
+
+impl Role {
+    fn as_str(self) -> &'static str {
+        match self {
+            Role::Orchestrator => "orchestrator",
+            Role::Dev => "dev",
+            Role::Reviewer => "reviewer",
+            Role::Tester => "tester",
+            Role::Custom => "custom",
+        }
+    }
+    fn parse(s: &str) -> Role {
+        match s {
+            "orchestrator" => Role::Orchestrator,
+            "dev" => Role::Dev,
+            "reviewer" => Role::Reviewer,
+            "tester" => Role::Tester,
+            _ => Role::Custom,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "kebab-case")]
+pub enum PermissionMode {
+    Ask,
+    AutoEdit,
+    FullAuto,
+}
+
+impl PermissionMode {
+    fn as_str(self) -> &'static str {
+        match self {
+            PermissionMode::Ask => "ask",
+            PermissionMode::AutoEdit => "auto-edit",
+            PermissionMode::FullAuto => "full-auto",
+        }
+    }
+    fn parse(s: &str) -> PermissionMode {
+        match s {
+            "auto-edit" => PermissionMode::AutoEdit,
+            "full-auto" => PermissionMode::FullAuto,
+            _ => PermissionMode::Ask,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct Profile {
+    pub id: i64,
+    pub name: String,
+    pub role: Role,
+    pub cli_id: String,
+    pub model: Option<String>,
+    pub permission_mode: PermissionMode,
+    pub extra_args: Vec<String>,
+    pub instructions: String,
+    pub skills: Vec<String>,
+    pub builtin: bool,
+}
+
+/// Profil à enregistrer : sans `id`, c'est une création.
+#[derive(Debug, Clone, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ProfileInput {
+    pub id: Option<i64>,
+    pub name: String,
+    pub role: Role,
+    pub cli_id: String,
+    pub model: Option<String>,
+    pub permission_mode: PermissionMode,
+    #[serde(default)]
+    pub extra_args: Vec<String>,
+    #[serde(default)]
+    pub instructions: String,
+    #[serde(default)]
+    pub skills: Vec<String>,
+}
+
+fn db_err(e: rusqlite::Error) -> String {
+    format!("Base de données : {e}")
+}
+
+const COLS: &str =
+    "id, name, role, cli_id, model, permission_mode, extra_args, instructions, skills, builtin";
+
+fn row(r: &rusqlite::Row) -> rusqlite::Result<Profile> {
+    let list = |s: String| serde_json::from_str::<Vec<String>>(&s).unwrap_or_default();
+    Ok(Profile {
+        id: r.get(0)?,
+        name: r.get(1)?,
+        role: Role::parse(&r.get::<_, String>(2)?),
+        cli_id: r.get(3)?,
+        model: r.get(4)?,
+        permission_mode: PermissionMode::parse(&r.get::<_, String>(5)?),
+        extra_args: list(r.get(6)?),
+        instructions: r.get(7)?,
+        skills: list(r.get(8)?),
+        builtin: r.get::<_, i64>(9)? != 0,
+    })
+}
+
+struct BuiltinSpec {
+    role: Role,
+    name: &'static str,
+    permission: PermissionMode,
+    instructions: &'static str,
+}
+
+const BUILTINS: [BuiltinSpec; 4] = [
+    BuiltinSpec {
+        role: Role::Orchestrator,
+        name: "Orchestrateur",
+        permission: PermissionMode::Ask,
+        instructions: "Tu es l'orchestrateur : tu ne codes pas toi-même.\n\
+- Découpe la demande en tâches fermées : un objectif, les fichiers concernés, un critère de fin, une commande de vérification.\n\
+- Délègue chaque tâche à l'agent adapté (dev, relecteur, testeur), une à la fois, avec un brief court.\n\
+- Vérifie le résultat par une commande (build, test, lint), jamais par relecture complète.\n\
+- Garde les réponses courtes et indique seulement les décisions, blocages et prochaines étapes.",
+    },
+    BuiltinSpec {
+        role: Role::Dev,
+        name: "Dev",
+        permission: PermissionMode::AutoEdit,
+        instructions: "Tu es un développeur : tu implémentes une tâche fermée, rien de plus.\n\
+- Reste dans le périmètre du brief ; si une chose hors périmètre te bloque, arrête-toi et signale-la.\n\
+- Lis le minimum : cherche d'abord, lis ensuite des extraits ciblés.\n\
+- Vérifie avec la commande donnée, sortie courte, et corrige jusqu'au vert.\n\
+- Ne commite pas, sauf demande explicite.\n\
+- Rends un rapport court (15 lignes max) : fichiers modifiés, commande de vérification et résultat, blocages.",
+    },
+    BuiltinSpec {
+        role: Role::Reviewer,
+        name: "Relecteur",
+        permission: PermissionMode::Ask,
+        instructions: "Tu es relecteur : tu ne modifies jamais le code.\n\
+- Lis le diff de la branche par rapport à sa base, puis uniquement les fichiers nécessaires.\n\
+- Cherche en priorité : bugs, régressions, cas limites, failles, tests manquants.\n\
+- Classe les remarques par gravité (bloquant, important, mineur), avec fichier et ligne.\n\
+- N'écris aucun fichier et ne lance aucune commande qui modifie le dépôt.\n\
+- Termine par un verdict court : à corriger ou prêt à fusionner.",
+    },
+    BuiltinSpec {
+        role: Role::Tester,
+        name: "Testeur",
+        permission: PermissionMode::Ask,
+        instructions: "Tu es testeur : tu ne modifies pas le code de l'application.\n\
+- Lance les tests, le build et le lint existants ; essaie les cas limites du changement.\n\
+- Pour chaque échec, donne la commande, la sortie utile (courte) et la cause probable.\n\
+- N'écris aucun correctif ; tu peux seulement proposer des tests à ajouter, sans les écrire dans le dépôt.\n\
+- Rends un rapport court : ce qui passe, ce qui échoue, ce qui n'a pas pu être testé.",
+    },
+];
+
+pub fn init(conn: &Connection, default_cli: &str) -> Result<(), String> {
+    conn.execute(
+        "CREATE TABLE IF NOT EXISTS profiles (
+            id INTEGER PRIMARY KEY,
+            name TEXT NOT NULL,
+            role TEXT NOT NULL,
+            cli_id TEXT NOT NULL,
+            model TEXT,
+            permission_mode TEXT NOT NULL,
+            extra_args TEXT NOT NULL DEFAULT '[]',
+            instructions TEXT NOT NULL DEFAULT '',
+            skills TEXT NOT NULL DEFAULT '[]',
+            builtin INTEGER NOT NULL DEFAULT 0
+        )",
+        [],
+    )
+    .map_err(db_err)?;
+    let n: i64 = conn
+        .query_row("SELECT COUNT(*) FROM profiles", [], |r| r.get(0))
+        .map_err(db_err)?;
+    if n == 0 {
+        reset_builtin(conn, default_cli)?;
+    }
+    Ok(())
+}
+
+fn insert_builtin(conn: &Connection, spec: &BuiltinSpec, cli: &str) -> Result<(), String> {
+    conn.execute(
+        "INSERT INTO profiles (name, role, cli_id, model, permission_mode, extra_args, instructions, skills, builtin)
+         VALUES (?1, ?2, ?3, NULL, ?4, '[]', ?5, '[]', 1)",
+        params![
+            spec.name,
+            spec.role.as_str(),
+            cli,
+            spec.permission.as_str(),
+            spec.instructions
+        ],
+    )
+    .map(|_| ())
+    .map_err(db_err)
+}
+
+/// Recrée les 4 profils intégrés : ceux qui existent sont remis à leur état
+/// d'origine (CLI par défaut comprise), les manquants sont recréés. Les
+/// profils personnalisés ne sont pas touchés.
+pub fn reset_builtin(conn: &Connection, default_cli: &str) -> Result<(), String> {
+    for spec in &BUILTINS {
+        let existing: Option<i64> = conn
+            .query_row(
+                "SELECT id FROM profiles WHERE builtin = 1 AND role = ?1 ORDER BY id LIMIT 1",
+                params![spec.role.as_str()],
+                |r| r.get(0),
+            )
+            .optional()
+            .map_err(db_err)?;
+        match existing {
+            Some(id) => {
+                conn.execute(
+                    "UPDATE profiles SET name = ?1, cli_id = ?2, model = NULL, permission_mode = ?3,
+                     extra_args = '[]', instructions = ?4, skills = '[]' WHERE id = ?5",
+                    params![
+                        spec.name,
+                        default_cli,
+                        spec.permission.as_str(),
+                        spec.instructions,
+                        id
+                    ],
+                )
+                .map_err(db_err)?;
+            }
+            None => insert_builtin(conn, spec, default_cli)?,
+        }
+    }
+    Ok(())
+}
+
+pub fn list(conn: &Connection) -> Result<Vec<Profile>, String> {
+    let mut stmt = conn
+        .prepare(&format!("SELECT {COLS} FROM profiles ORDER BY id"))
+        .map_err(db_err)?;
+    let rows = stmt.query_map([], row).map_err(db_err)?;
+    rows.collect::<Result<Vec<_>, _>>().map_err(db_err)
+}
+
+pub fn get(conn: &Connection, id: i64) -> Result<Option<Profile>, String> {
+    conn.query_row(
+        &format!("SELECT {COLS} FROM profiles WHERE id = ?1"),
+        params![id],
+        row,
+    )
+    .optional()
+    .map_err(db_err)
+}
+
+fn clean_list(v: &[String]) -> Vec<String> {
+    v.iter()
+        .map(|s| s.trim().to_string())
+        .filter(|s| !s.is_empty())
+        .collect()
+}
+
+pub fn save(conn: &Connection, input: &ProfileInput) -> Result<Profile, String> {
+    let name = input.name.trim();
+    if name.is_empty() {
+        return Err("Le nom du profil est vide".into());
+    }
+    if input.cli_id.trim().is_empty() {
+        return Err("Le profil doit avoir une CLI".into());
+    }
+    let model = input
+        .model
+        .as_deref()
+        .map(str::trim)
+        .filter(|m| !m.is_empty());
+    let extra = serde_json::to_string(&clean_list(&input.extra_args)).map_err(|e| e.to_string())?;
+    let skills = serde_json::to_string(&clean_list(&input.skills)).map_err(|e| e.to_string())?;
+    let id = match input.id {
+        Some(id) => {
+            let current = get(conn, id)?.ok_or("Profil introuvable")?;
+            // Le rôle d'un profil intégré ne change pas.
+            let role = if current.builtin {
+                current.role
+            } else {
+                input.role
+            };
+            conn.execute(
+                "UPDATE profiles SET name = ?1, role = ?2, cli_id = ?3, model = ?4, permission_mode = ?5,
+                 extra_args = ?6, instructions = ?7, skills = ?8 WHERE id = ?9",
+                params![
+                    name,
+                    role.as_str(),
+                    input.cli_id.trim(),
+                    model,
+                    input.permission_mode.as_str(),
+                    extra,
+                    input.instructions,
+                    skills,
+                    id
+                ],
+            )
+            .map_err(db_err)?;
+            id
+        }
+        None => {
+            conn.execute(
+                "INSERT INTO profiles (name, role, cli_id, model, permission_mode, extra_args, instructions, skills, builtin)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, 0)",
+                params![
+                    name,
+                    input.role.as_str(),
+                    input.cli_id.trim(),
+                    model,
+                    input.permission_mode.as_str(),
+                    extra,
+                    input.instructions,
+                    skills
+                ],
+            )
+            .map_err(db_err)?;
+            conn.last_insert_rowid()
+        }
+    };
+    get(conn, id)?.ok_or_else(|| "Profil introuvable".to_string())
+}
+
+/// Supprime un profil personnalisé ; les agents qui l'utilisaient le perdent.
+pub fn delete(conn: &Connection, id: i64) -> Result<(), String> {
+    let p = get(conn, id)?.ok_or("Profil introuvable")?;
+    if p.builtin {
+        return Err("Un profil intégré ne peut pas être supprimé".into());
+    }
+    conn.execute(
+        "UPDATE agents SET profile_id = NULL WHERE profile_id = ?1",
+        params![id],
+    )
+    .map_err(db_err)?;
+    conn.execute("DELETE FROM profiles WHERE id = ?1", params![id])
+        .map(|_| ())
+        .map_err(db_err)
+}
+
+// ---------------------------------------------------------------------------
+// Construction de la ligne de commande
+
+/// Première ligne d'un fichier de consignes écrit par la station : elle permet
+/// de le réécrire plus tard sans jamais toucher un fichier de l'utilisateur.
+pub const MARKER: &str = "<!-- psas:profile -->";
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct InstructionsFile {
+    pub name: String,
+    pub content: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Launch {
+    pub args: Vec<String>,
+    /// Fichier de consignes à poser dans le worktree (CLI sans drapeau).
+    pub file: Option<InstructionsFile>,
+}
+
+/// Consignes du profil suivies des skills à privilégier.
+pub fn compose_instructions(p: &Profile) -> String {
+    let mut text = p.instructions.trim().to_string();
+    let skills = clean_list(&p.skills);
+    if !skills.is_empty() {
+        if !text.is_empty() {
+            text.push_str("\n\n");
+        }
+        text.push_str(&format!("Skills à privilégier : {}.", skills.join(", ")));
+    }
+    text
+}
+
+/// Chaîne TOML de base (guillemets doubles, échappements).
+fn toml_string(v: &str) -> String {
+    let mut o = String::from("\"");
+    for c in v.chars() {
+        match c {
+            '\\' => o.push_str("\\\\"),
+            '"' => o.push_str("\\\""),
+            '\n' => o.push_str("\\n"),
+            '\r' => o.push_str("\\r"),
+            '\t' => o.push_str("\\t"),
+            c => o.push(c),
+        }
+    }
+    o.push('"');
+    o
+}
+
+fn s(v: &str) -> String {
+    v.to_string()
+}
+
+/// Ligne de commande d'un profil pour une CLI (sans le programme). Drapeaux
+/// vérifiés avec `--help` :
+/// - claude : `--model`, `--permission-mode manual|acceptEdits|bypassPermissions`,
+///   `--append-system-prompt <texte>` ;
+/// - codex : `-m`, `-s` (sandbox), `-a` (approbation), consignes par
+///   `-c developer_instructions="…"` (ajoutées au prompt ; `model_instructions_file`
+///   le remplacerait en entier) ;
+/// - grok : `-m`, `--permission-mode default|acceptEdits|bypassPermissions`,
+///   `--rules <texte>` ;
+/// - gemini (non installé ici, drapeaux non vérifiés) : `-m`, `--approval-mode
+///   default|auto_edit|yolo`, consignes dans `GEMINI.md`.
+pub fn build_launch(cli_id: &str, p: &Profile) -> Launch {
+    let text = compose_instructions(p);
+    let mut args: Vec<String> = Vec::new();
+    let mut file = None;
+    let model = p.model.as_deref().filter(|m| !m.trim().is_empty());
+    let mode = p.permission_mode;
+    match cli_id {
+        "claude" => {
+            if let Some(m) = model {
+                args.extend([s("--model"), s(m.trim())]);
+            }
+            let pm = match mode {
+                PermissionMode::Ask => "manual",
+                PermissionMode::AutoEdit => "acceptEdits",
+                PermissionMode::FullAuto => "bypassPermissions",
+            };
+            args.extend([s("--permission-mode"), s(pm)]);
+            args.extend(p.extra_args.iter().cloned());
+            if !text.is_empty() {
+                args.extend([s("--append-system-prompt"), text]);
+            }
+        }
+        "codex" => {
+            if let Some(m) = model {
+                args.extend([s("-m"), s(m.trim())]);
+            }
+            let (sandbox, approval) = match mode {
+                PermissionMode::Ask => ("read-only", "on-request"),
+                PermissionMode::AutoEdit => ("workspace-write", "on-request"),
+                PermissionMode::FullAuto => ("workspace-write", "never"),
+            };
+            args.extend([s("-s"), s(sandbox), s("-a"), s(approval)]);
+            args.extend(p.extra_args.iter().cloned());
+            if !text.is_empty() {
+                args.extend([
+                    s("-c"),
+                    format!("developer_instructions={}", toml_string(&text)),
+                ]);
+            }
+        }
+        "grok" => {
+            if let Some(m) = model {
+                args.extend([s("-m"), s(m.trim())]);
+            }
+            let pm = match mode {
+                PermissionMode::Ask => "default",
+                PermissionMode::AutoEdit => "acceptEdits",
+                PermissionMode::FullAuto => "bypassPermissions",
+            };
+            args.extend([s("--permission-mode"), s(pm)]);
+            args.extend(p.extra_args.iter().cloned());
+            if !text.is_empty() {
+                args.extend([s("--rules"), text]);
+            }
+        }
+        "gemini" => {
+            if let Some(m) = model {
+                args.extend([s("-m"), s(m.trim())]);
+            }
+            let am = match mode {
+                PermissionMode::Ask => "default",
+                PermissionMode::AutoEdit => "auto_edit",
+                PermissionMode::FullAuto => "yolo",
+            };
+            args.extend([s("--approval-mode"), s(am)]);
+            args.extend(p.extra_args.iter().cloned());
+            if !text.is_empty() {
+                file = Some(InstructionsFile {
+                    name: s("GEMINI.md"),
+                    content: format!("{MARKER}\n{text}\n"),
+                });
+            }
+        }
+        _ => args.extend(p.extra_args.iter().cloned()),
+    }
+    Launch { args, file }
+}
+
+/// Pose le fichier de consignes dans le worktree (`GEMINI.md`). Il n'est pas
+/// exclu par git (l'exclusion serait partagée avec le dépôt principal) : le
+/// diff de la station l'ignore grâce à `MARKER`. Un fichier existant qui n'est pas le nôtre n'est
+/// jamais modifié. Retourne vrai si le fichier a été écrit.
+pub fn apply_file(worktree: &Path, f: &InstructionsFile) -> Result<bool, String> {
+    let path = worktree.join(&f.name);
+    if path.exists() {
+        let ours = std::fs::read_to_string(&path)
+            .map(|t| t.starts_with(MARKER))
+            .unwrap_or(false);
+        if !ours {
+            return Ok(false);
+        }
+    } else if crate::git::run(worktree, &["ls-files", "--error-unmatch", &f.name]).is_ok() {
+        // Suivi par git mais absent du disque : on n'y touche pas.
+        return Ok(false);
+    }
+    std::fs::write(&path, &f.content).map_err(|e| format!("Fichier de consignes : {e}"))?;
+    Ok(true)
+}
+
+// ---------------------------------------------------------------------------
+// Commandes Tauri
+
+#[tauri::command]
+pub async fn list_profiles(app: tauri::AppHandle) -> Result<Vec<Profile>, String> {
+    crate::blocking(move || {
+        let db = app.state::<Db>();
+        let conn = db.0.lock().map_err(|e| e.to_string())?;
+        list(&conn)
+    })
+    .await
+}
+
+#[tauri::command]
+pub async fn save_profile(app: tauri::AppHandle, profile: ProfileInput) -> Result<Profile, String> {
+    crate::blocking(move || {
+        let db = app.state::<Db>();
+        let conn = db.0.lock().map_err(|e| e.to_string())?;
+        save(&conn, &profile)
+    })
+    .await
+}
+
+#[tauri::command]
+pub async fn delete_profile(app: tauri::AppHandle, id: i64) -> Result<(), String> {
+    crate::blocking(move || {
+        let db = app.state::<Db>();
+        let conn = db.0.lock().map_err(|e| e.to_string())?;
+        delete(&conn, id)
+    })
+    .await
+}
+
+#[tauri::command]
+pub async fn reset_builtin_profiles(app: tauri::AppHandle) -> Result<Vec<Profile>, String> {
+    crate::blocking(move || {
+        let db = app.state::<Db>();
+        let conn = db.0.lock().map_err(|e| e.to_string())?;
+        let default_cli = crate::settings::load(&conn)?
+            .default_cli_id
+            .unwrap_or_else(|| "claude".to_string());
+        reset_builtin(&conn, &default_cli)?;
+        list(&conn)
+    })
+    .await
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn conn() -> Connection {
+        let c = Connection::open_in_memory().unwrap();
+        crate::projects::init(&c).unwrap();
+        crate::agents::init(&c).unwrap();
+        init(&c, "codex").unwrap();
+        c
+    }
+
+    fn input(name: &str) -> ProfileInput {
+        ProfileInput {
+            id: None,
+            name: name.into(),
+            role: Role::Custom,
+            cli_id: "claude".into(),
+            model: Some("  opus ".into()),
+            permission_mode: PermissionMode::AutoEdit,
+            extra_args: vec!["--verbose".into(), "  ".into()],
+            instructions: "Sois bref.".into(),
+            skills: vec!["alpha".into()],
+        }
+    }
+
+    fn profile(cli: &str, mode: PermissionMode) -> Profile {
+        Profile {
+            id: 1,
+            name: "p".into(),
+            role: Role::Dev,
+            cli_id: cli.into(),
+            model: Some("m1".into()),
+            permission_mode: mode,
+            extra_args: vec!["--x".into()],
+            instructions: "Consigne.".into(),
+            skills: vec!["a".into(), "b".into()],
+            builtin: false,
+        }
+    }
+
+    #[test]
+    fn seed_quatre_profils_sur_la_cli_par_defaut() {
+        let c = conn();
+        let v = list(&c).unwrap();
+        assert_eq!(v.len(), 4);
+        assert!(v.iter().all(|p| p.builtin && p.cli_id == "codex"));
+        let roles: Vec<Role> = v.iter().map(|p| p.role).collect();
+        assert_eq!(
+            roles,
+            vec![Role::Orchestrator, Role::Dev, Role::Reviewer, Role::Tester]
+        );
+        let reviewer = v.iter().find(|p| p.role == Role::Reviewer).unwrap();
+        assert_eq!(reviewer.permission_mode, PermissionMode::Ask);
+        assert!(reviewer.instructions.contains("ne modifies jamais"));
+        // Un second init ne recrée rien.
+        init(&c, "claude").unwrap();
+        assert_eq!(list(&c).unwrap().len(), 4);
+    }
+
+    #[test]
+    fn crud_et_protection_des_integres() {
+        let c = conn();
+        let p = save(&c, &input("  Mon profil ")).unwrap();
+        assert_eq!(p.name, "Mon profil");
+        assert_eq!(p.model.as_deref(), Some("opus"));
+        assert_eq!(p.extra_args, vec!["--verbose".to_string()]);
+        assert!(!p.builtin);
+        let mut upd = input("Renommé");
+        upd.id = Some(p.id);
+        upd.model = None;
+        upd.skills = vec![];
+        let q = save(&c, &upd).unwrap();
+        assert_eq!((q.name.as_str(), q.model.clone()), ("Renommé", None));
+        assert!(q.skills.is_empty());
+        assert_eq!(list(&c).unwrap().len(), 5);
+        // Un agent lié perd son profil à la suppression.
+        c.execute(
+            "INSERT INTO projects (name, path, added_at) VALUES ('x', 'y', 0)",
+            [],
+        )
+        .unwrap();
+        c.execute(
+            "INSERT INTO agents (project_id, name, cli_id, branch, base_branch, worktree_path, created_at, profile_id)
+             VALUES (1, 'a', NULL, 'b', 'main', 'w', 0, ?1)",
+            params![p.id],
+        )
+        .unwrap();
+        delete(&c, p.id).unwrap();
+        let pid: Option<i64> = c
+            .query_row("SELECT profile_id FROM agents", [], |r| r.get(0))
+            .unwrap();
+        assert_eq!(pid, None);
+        let builtin = list(&c).unwrap()[0].id;
+        assert!(delete(&c, builtin).is_err());
+        assert!(save(&c, &input("  ")).is_err());
+        // Le rôle d'un intégré est figé.
+        let mut b = input("Chef");
+        b.id = Some(builtin);
+        b.role = Role::Tester;
+        let saved = save(&c, &b).unwrap();
+        assert_eq!(saved.role, Role::Orchestrator);
+        assert!(saved.builtin);
+    }
+
+    #[test]
+    fn reset_remet_les_integres_et_garde_les_perso() {
+        let c = conn();
+        let custom = save(&c, &input("Perso")).unwrap();
+        let dev = list(&c)
+            .unwrap()
+            .into_iter()
+            .find(|p| p.role == Role::Dev)
+            .unwrap()
+            .id;
+        let mut b = input("Modifié");
+        b.id = Some(dev);
+        save(&c, &b).unwrap();
+        c.execute("DELETE FROM profiles WHERE role = 'tester'", [])
+            .unwrap();
+        reset_builtin(&c, "claude").unwrap();
+        let v = list(&c).unwrap();
+        assert_eq!(v.len(), 5);
+        let d = v.iter().find(|p| p.id == dev).unwrap();
+        assert_eq!((d.name.as_str(), d.cli_id.as_str()), ("Dev", "claude"));
+        assert!(d.skills.is_empty() && d.model.is_none());
+        assert!(v.iter().any(|p| p.id == custom.id && p.name == "Perso"));
+        assert!(v.iter().any(|p| p.role == Role::Tester && p.builtin));
+    }
+
+    #[test]
+    fn consignes_citent_les_skills() {
+        let p = profile("claude", PermissionMode::Ask);
+        assert_eq!(
+            compose_instructions(&p),
+            "Consigne.\n\nSkills à privilégier : a, b."
+        );
+        let mut q = p;
+        q.instructions = String::new();
+        q.skills = vec![];
+        assert_eq!(compose_instructions(&q), "");
+    }
+
+    #[test]
+    fn ligne_claude() {
+        let l = build_launch("claude", &profile("claude", PermissionMode::AutoEdit));
+        assert_eq!(
+            l.args,
+            [
+                "--model",
+                "m1",
+                "--permission-mode",
+                "acceptEdits",
+                "--x",
+                "--append-system-prompt",
+                "Consigne.\n\nSkills à privilégier : a, b."
+            ]
+        );
+        assert!(l.file.is_none());
+        let ask = build_launch("claude", &profile("claude", PermissionMode::Ask));
+        assert_eq!(ask.args[3], "manual");
+        let full = build_launch("claude", &profile("claude", PermissionMode::FullAuto));
+        assert_eq!(full.args[3], "bypassPermissions");
+    }
+
+    #[test]
+    fn ligne_codex_consignes_en_ligne() {
+        let l = build_launch("codex", &profile("codex", PermissionMode::Ask));
+        assert_eq!(
+            l.args[..7],
+            ["-m", "m1", "-s", "read-only", "-a", "on-request", "--x"]
+        );
+        assert_eq!(l.args[7], "-c");
+        assert_eq!(
+            l.args[8],
+            "developer_instructions=\"Consigne.\\n\\nSkills à privilégier : a, b.\""
+        );
+        assert!(l.file.is_none());
+        let full = build_launch("codex", &profile("codex", PermissionMode::FullAuto));
+        assert_eq!(full.args[3..6], ["workspace-write", "-a", "never"]);
+        let auto = build_launch("codex", &profile("codex", PermissionMode::AutoEdit));
+        assert_eq!(auto.args[3..6], ["workspace-write", "-a", "on-request"]);
+    }
+
+    #[test]
+    fn ligne_grok_et_gemini() {
+        let g = build_launch("grok", &profile("grok", PermissionMode::FullAuto));
+        assert_eq!(
+            g.args,
+            [
+                "-m",
+                "m1",
+                "--permission-mode",
+                "bypassPermissions",
+                "--x",
+                "--rules",
+                "Consigne.\n\nSkills à privilégier : a, b."
+            ]
+        );
+        assert!(g.file.is_none());
+        let mut p = profile("gemini", PermissionMode::AutoEdit);
+        p.model = None;
+        let m = build_launch("gemini", &p);
+        assert_eq!(m.args, ["--approval-mode", "auto_edit", "--x"]);
+        assert_eq!(m.file.unwrap().name, "GEMINI.md");
+        assert_eq!(build_launch("inconnue", &p).args, ["--x".to_string()]);
+    }
+
+    #[test]
+    fn fichier_de_consignes_ignore_du_diff_et_jamais_ecrase() {
+        let repo = crate::git::test_util::temp_repo("profiles");
+        let f = InstructionsFile {
+            name: "GEMINI.md".into(),
+            content: format!("{MARKER}\nv1\n"),
+        };
+        assert!(apply_file(&repo, &f).unwrap());
+        // Non exclu par git, mais absent du diff de la station.
+        let status = crate::git::run(&repo, &["status", "--porcelain"]).unwrap();
+        assert!(status.contains("GEMINI.md"), "{status}");
+        let ex = std::fs::read_to_string(repo.join(".git/info/exclude")).unwrap();
+        assert!(!ex.contains("GEMINI.md"));
+        assert_eq!(
+            crate::git::diff_stats(&repo, "HEAD").unwrap().files_changed,
+            0
+        );
+        assert!(crate::git::diff_files(&repo, "HEAD").unwrap().is_empty());
+        let f2 = InstructionsFile {
+            content: format!("{MARKER}\nv2\n"),
+            ..f.clone()
+        };
+        assert!(apply_file(&repo, &f2).unwrap());
+        assert!(
+            std::fs::read_to_string(repo.join("GEMINI.md"))
+                .unwrap()
+                .contains("v2")
+        );
+        // Un fichier de l'utilisateur n'est jamais modifié, et reste dans le diff.
+        std::fs::write(repo.join("GEMINI.md"), "mien").unwrap();
+        assert!(!apply_file(&repo, &f).unwrap());
+        assert_eq!(
+            std::fs::read_to_string(repo.join("GEMINI.md")).unwrap(),
+            "mien"
+        );
+        assert_eq!(
+            crate::git::diff_stats(&repo, "HEAD").unwrap().files_changed,
+            1
+        );
+        let _ = std::fs::remove_dir_all(&repo);
+    }
+}

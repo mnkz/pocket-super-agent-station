@@ -62,7 +62,9 @@
     "removeFailed": "Impossible de supprimer l'agent",
     "loadFailed": "Impossible de charger les agents",
     "opening": "Ouverture en cours…",
-    "clisLoading": "Détection des CLI…"
+    "clisLoading": "Détection des CLI…",
+    "profile": "Profil",
+    "noProfile": "Aucun (CLI brute)"
   },
   "terminal": {
     "tabs": "Terminaux",
@@ -344,5 +346,55 @@
     "running_one": "{{count}} agent en cours",
     "running_other": "{{count}} agents en cours",
     "cost": "Coût du jour"
+  },
+  "roles": {
+    "orchestrator": "Orchestrateur",
+    "dev": "Dev",
+    "reviewer": "Relecteur",
+    "tester": "Testeur",
+    "custom": "Perso"
+  },
+  "profiles": {
+    "title": "Profils",
+    "hint": "Un profil fixe la CLI, le modèle, les permissions, les consignes et les skills d'un agent. Il est appliqué au lancement du terminal.",
+    "loading": "Chargement des profils…",
+    "loadFailed": "Impossible de charger les profils",
+    "builtin": "Intégré",
+    "name": "Nom",
+    "cli": "CLI",
+    "model": "Modèle",
+    "modelPlaceholder": "Par défaut de la CLI",
+    "permissions": "Permissions",
+    "mode": {
+      "ask": "Demander",
+      "auto-edit": "Éditer seul",
+      "full-auto": "Tout auto"
+    },
+    "modeHint": {
+      "ask": "Chaque action sensible demande ton accord.",
+      "auto-edit": "Les modifications de fichiers passent seules, le reste demande.",
+      "full-auto": "Aucune confirmation : à réserver aux tâches bien cadrées."
+    },
+    "instructions": "Consignes",
+    "skills": "Skills à privilégier",
+    "noSkills": "Aucune skill trouvée dans ~/.claude/skills ni ~/.codex/skills.",
+    "skillMissing": "Introuvable sur ce poste",
+    "save": "Enregistrer",
+    "cancel": "Annuler",
+    "saved": "Profil « {{name}} » enregistré",
+    "saveFailed": "Enregistrement impossible",
+    "edit": "Modifier le profil {{name}}",
+    "editShort": "Modifier",
+    "duplicate": "Dupliquer le profil {{name}}",
+    "duplicateShort": "Dupliquer",
+    "delete": "Supprimer le profil {{name}}",
+    "deleteShort": "Supprimer",
+    "deleteFailed": "Suppression impossible",
+    "copyName": "{{name}} (copie)",
+    "confirmDelete": "Supprimer le profil « {{name}} » ? Les agents qui l'utilisent gardent leur CLI.",
+    "reset": "Réinitialiser les profils intégrés",
+    "confirmReset": "Remettre les 4 profils intégrés à leur état d'origine (CLI par défaut comprise) ? Tes profils personnalisés sont conservés.",
+    "resetDone": "Profils intégrés réinitialisés",
+    "resetFailed": "Réinitialisation impossible"
   }
 }

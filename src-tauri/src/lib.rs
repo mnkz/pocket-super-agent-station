@@ -3,8 +3,10 @@ mod alerts;
 mod clis;
 mod disk;
 mod git;
+mod profiles;
 mod projects;
 mod settings;
+mod skills;
 mod station;
 mod terminal;
 mod usage;
@@ -80,6 +82,10 @@ pub fn run() {
             agents::init(&conn)?;
             station::init(&conn)?;
             settings::init(&conn)?;
+            let default_cli = settings::load(&conn)?
+                .default_cli_id
+                .unwrap_or_else(|| "claude".to_string());
+            profiles::init(&conn, &default_cli)?;
             usage::store::init(&conn)?;
             let initial = settings::load(&conn)?;
             app.manage(alerts::Alerts::new(dir.join("psas.db")));
@@ -117,6 +123,12 @@ pub fn run() {
             disk::disk_usage,
             disk::cleanup_plan,
             disk::cleanup_run,
+            profiles::list_profiles,
+            profiles::save_profile,
+            profiles::delete_profile,
+            profiles::reset_builtin_profiles,
+            skills::list_skills,
+            terminal::agent_launch_preview,
             agents::create_agent,
             agents::list_agents,
             agents::remove_agent,

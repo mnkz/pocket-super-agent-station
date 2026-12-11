@@ -1789,3 +1789,82 @@ input::placeholder {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+
+/* ===== Profiles ===== */
+.role-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 11px;
+  line-height: 16px;
+  color: var(--text-faint);
+}
+.tab-role {
+  font-size: 11px;
+  color: var(--text-faint);
+}
+.profile-actions {
+  margin-left: auto;
+  display: inline-flex;
+  gap: 2px;
+}
+.profile-editor {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin-top: 8px;
+  padding-top: 12px;
+  border-top: 1px solid var(--border);
+}
+.profile-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+}
+.profile-editor textarea {
+  background: var(--bg);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+  padding: 8px;
+  color: var(--text);
+  font-family: var(--font-mono);
+  font-size: 12px;
+  line-height: 18px;
+  resize: vertical;
+}
+.profile-editor textarea:focus-visible {
+  outline: none;
+  border-color: var(--accent);
+  box-shadow: 0 0 0 2px var(--accent-soft);
+}
+.profile-skills {
+  border: 0;
+  padding: 0;
+  margin: 0;
+  min-width: 0;
+}
+.skill-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 4px 0;
+}
+.skill-row input {
+  height: auto;
+  margin-top: 3px;
+}
+.skill-text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.skill-name {
+  color: var(--text);
+  font-weight: 500;
+}
+.agent-line {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}

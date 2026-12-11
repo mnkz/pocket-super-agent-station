@@ -19,6 +19,7 @@ export interface Agent {
   baseBranch: string;
   worktreePath: string;
   createdAt: number;
+  profileId: number | null;
 }
 
 export type AuthState = "connected" | "disconnected" | "unknown";
