@@ -1,5 +1,6 @@
 mod clis;
 mod projects;
+mod terminal;
 
 use std::sync::Mutex;
 use tauri::Manager;
@@ -19,6 +20,7 @@ pub fn run() {
             let conn = rusqlite::Connection::open(dir.join("psas.db"))?;
             projects::init(&conn)?;
             app.manage(projects::Db(Mutex::new(conn)));
+            app.manage(terminal::Terminals::default());
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
@@ -26,8 +28,17 @@ pub fn run() {
             projects::list_projects,
             projects::add_project,
             projects::remove_project,
-            clis::detect_clis
+            clis::detect_clis,
+            terminal::spawn_terminal,
+            terminal::write_terminal,
+            terminal::resize_terminal,
+            terminal::kill_terminal
         ])
-        .run(tauri::generate_context!())
-        .expect("error while running tauri application");
+        .build(tauri::generate_context!())
+        .expect("error while building tauri application")
+        .run(|app, event| {
+            if let tauri::RunEvent::Exit = event {
+                app.state::<terminal::Terminals>().kill_all();
+            }
+        });
 }

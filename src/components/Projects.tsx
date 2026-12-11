@@ -1,7 +1,8 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { open } from "@tauri-apps/plugin-dialog";
 import { useTranslation } from "react-i18next";
+import Terminal from "./Terminal";
 
 interface Project {
   id: number;
@@ -10,10 +11,26 @@ interface Project {
   addedAt: number;
 }
 
+interface CliInfo {
+  id: string;
+  name: string;
+  installed: boolean;
+}
+
+interface Session {
+  key: number;
+  projectId: number;
+  cliId: string | null;
+}
+
 function Projects() {
   const { t } = useTranslation();
   const [projects, setProjects] = useState<Project[]>([]);
   const [error, setError] = useState<string>("");
+  const [clis, setClis] = useState<CliInfo[]>([]);
+  const [session, setSession] = useState<Session | null>(null);
+  const nextKey = useRef<number>(0);
+  const [picking, setPicking] = useState<number | null>(null);
 
   const refresh = useCallback(async () => {
     try {
@@ -28,6 +45,23 @@ function Projects() {
       .then(setProjects)
       .catch((e: unknown) => setError(String(e)));
   }, []);
+
+  const openPicker = (projectId: number) => {
+    if (picking === projectId) {
+      setPicking(null);
+      return;
+    }
+    setPicking(projectId);
+    invoke<CliInfo[]>("detect_clis")
+      .then(setClis)
+      .catch((e: unknown) => setError(String(e)));
+  };
+
+  const launch = (projectId: number, cliId: string | null) => {
+    setPicking(null);
+    nextKey.current += 1;
+    setSession({ key: nextKey.current, projectId, cliId });
+  };
 
   const add = async () => {
     setError("");
@@ -71,10 +105,40 @@ function Projects() {
                 onClick={() => void remove(p.id)}
               >
                 {t("projects.remove")}
+              </button>{" "}
+              <button
+                type="button"
+                aria-label={t("projects.launchLabel", { name: p.name })}
+                onClick={() => openPicker(p.id)}
+              >
+                {t("projects.launch")}
               </button>
+              {picking === p.id && (
+                <span>
+                  {" "}
+                  {clis
+                    .filter((c) => c.installed)
+                    .map((c) => (
+                      <button key={c.id} type="button" onClick={() => launch(p.id, c.id)}>
+                        {c.name}
+                      </button>
+                    ))}
+                  <button type="button" onClick={() => launch(p.id, null)}>
+                    {t("projects.shell")}
+                  </button>
+                </span>
+              )}
             </li>
           ))}
         </ul>
+      )}
+      {session !== null && (
+        <Terminal
+          key={session.key}
+          projectId={session.projectId}
+          cliId={session.cliId}
+          onClose={() => setSession(null)}
+        />
       )}
     </section>
   );

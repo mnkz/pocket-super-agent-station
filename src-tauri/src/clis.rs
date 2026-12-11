@@ -178,6 +178,12 @@ pub fn detect_all() -> Vec<CliInfo> {
     })
 }
 
+/// Chemin de l'exécutable d'une CLI connue, d'après son identifiant.
+pub fn cli_path(id: &str) -> Option<PathBuf> {
+    let cli = KNOWN.iter().find(|c| c.id == id)?;
+    which::which(cli.exe).ok()
+}
+
 #[tauri::command]
 pub async fn detect_clis() -> Result<Vec<CliInfo>, String> {
     tauri::async_runtime::spawn_blocking(detect_all)

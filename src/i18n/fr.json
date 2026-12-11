@@ -7,7 +7,15 @@
     "remove": "Supprimer",
     "removeLabel": "Supprimer le projet {{name}}",
     "empty": "Aucun projet pour l'instant.",
-    "pickTitle": "Choisir un dossier de projet"
+    "pickTitle": "Choisir un dossier de projet",
+    "launch": "Lancer",
+    "launchLabel": "Lancer dans le projet {{name}}",
+    "shell": "Terminal"
+  },
+"terminal": {
+    "close": "Fermer",
+    "running": "En cours",
+    "exited": "terminé (code {{code}})"
   },
   "clis": {
     "title": "CLI d'agents",

@@ -7,7 +7,15 @@
     "remove": "Remove",
     "removeLabel": "Remove project {{name}}",
     "empty": "No projects yet.",
-    "pickTitle": "Choose a project folder"
+    "pickTitle": "Choose a project folder",
+    "launch": "Launch",
+    "launchLabel": "Launch in project {{name}}",
+    "shell": "Terminal"
+  },
+"terminal": {
+    "close": "Close",
+    "running": "Running",
+    "exited": "finished (code {{code}})"
   },
   "clis": {
     "title": "Agent CLIs",
