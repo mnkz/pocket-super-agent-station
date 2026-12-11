@@ -94,7 +94,18 @@
     "refreshed": "CLIs refreshed",
     "refreshFailed": "Could not refresh CLIs",
     "refreshing": "Refreshing…",
-    "disabled": "Disabled"
+    "disabled": "Disabled",
+    "quota": {
+      "window": {
+        "5h": "5 h",
+        "week": "Week",
+        "min": "{{count}} min"
+      },
+      "resets": "resets {{when}}",
+      "stale": "stale",
+      "setBudget": "set a budget",
+      "gauge": "{{name}} quota {{window}}"
+    }
   },
   "nav": {
     "label": "Views",
@@ -173,7 +184,19 @@
       "testOk": "{{name}} detected ({{version}})",
       "testMissing": "{{name}} was not found",
       "testFailed": "Could not test the CLI",
-      "pathNotFound": "File not found: {{path}}"
+      "pathNotFound": "File not found: {{path}}",
+      "budget": {
+        "title": "Budget (CLIs without quota in their logs)",
+        "unit": "Unit",
+        "units": {
+          "tokens": "Tokens",
+          "usd": "Dollars"
+        },
+        "fiveHour": "Per 5 h",
+        "week": "Per 7 days",
+        "placeholder": "None",
+        "invalid": "Invalid value: a positive number is expected"
+      }
     },
     "about": {
       "title": "About",
@@ -182,5 +205,46 @@
       "open": "Open",
       "openFailed": "Could not open the folder"
     }
+  },
+  "usage": {
+    "tokens_one": "{{value}} token",
+    "tokens_other": "{{value}} tokens",
+    "costApprox": "≈ {{value}}",
+    "costUnknown": "cost not estimated",
+    "none": "No usage",
+    "projectTotal": "Project total",
+    "title": "Usage",
+    "toggle": "Show or hide usage",
+    "period": "Period",
+    "periods": {
+      "today": "Today",
+      "week": "7 d",
+      "month": "30 d"
+    },
+    "loading": "Loading usage…",
+    "loadFailed": "Could not load usage",
+    "totals": {
+      "input": "Input",
+      "output": "Output",
+      "cacheRead": "Cache read",
+      "cacheWrite": "Cache write",
+      "cost": "Estimated cost"
+    },
+    "partialHint": "Some models have no known price: the cost is partial.",
+    "byAgent": "By agent",
+    "byModel": "By model",
+    "noAgent": "Outside agents (project folder)",
+    "sessions": "CLI sessions",
+    "sessionsEmpty": "No sessions in this period",
+    "sessionCols": {
+      "start": "Start",
+      "duration": "Duration",
+      "who": "CLI",
+      "tokens": "Tokens",
+      "cost": "Cost"
+    },
+    "sessionsMore_one": "… and {{count}} more session",
+    "sessionsMore_other": "… and {{count}} more sessions",
+    "empty": "No usage in this period"
   }
 }

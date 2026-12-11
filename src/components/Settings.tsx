@@ -8,6 +8,8 @@ import {
   launchable,
   settingsRes,
   updateSettings,
+  type Budget,
+  type BudgetUnit,
   type CliInfo,
   type LanguageSetting,
   type SettingsPatch,
@@ -18,12 +20,98 @@ import StatusDot from "./StatusDot";
 
 const LANGUAGES: readonly LanguageSetting[] = ["system", "fr", "en"];
 
+interface BudgetProps {
+  cli: CliInfo;
+  budget: Budget | undefined;
+  disabled: boolean;
+  onSave: (patch: SettingsPatch) => Promise<void>;
+}
+
+/** Budget par fenêtre de 5 h et de 7 jours, pour les CLI sans quota dans leurs journaux. */
+function BudgetFields({ cli, budget, disabled, onSave }: BudgetProps) {
+  const { t } = useTranslation();
+  const toast = useToast();
+  const [draft, setDraft] = useState<{ fiveHour?: string; week?: string }>({});
+  const unit: BudgetUnit = budget?.unit ?? "tokens";
+  const text = (k: "fiveHour" | "week"): string => draft[k] ?? (budget?.[k] == null ? "" : String(budget[k]));
+
+  const commit = (k: "fiveHour" | "week", raw: string) => {
+    setDraft((d) => ({ ...d, [k]: undefined }));
+    const trimmed = raw.trim();
+    const value = trimmed === "" ? null : Number(trimmed);
+    if (value !== null && (!Number.isFinite(value) || value < 0)) {
+      toast.error(t("settings.cli.budget.invalid"));
+      return;
+    }
+    if (value === (budget?.[k] ?? null)) return;
+    const other = k === "fiveHour" ? budget?.week : budget?.fiveHour;
+    if (value === null && (other ?? null) === null) {
+      void onSave({ budgets: { [cli.id]: null } });
+      return;
+    }
+    void onSave({ budgets: { [cli.id]: { unit, [k]: value } } });
+  };
+
+  const changeUnit = (u: BudgetUnit) => {
+    if (u === unit) return;
+    void onSave({ budgets: { [cli.id]: { unit: u } } });
+  };
+
+  const field = (k: "fiveHour" | "week") => {
+    const id = `budget-${cli.id}-${k}`;
+    return (
+      <div className="field">
+        <label htmlFor={id}>{t(`settings.cli.budget.${k}`)}</label>
+        <input
+          id={id}
+          type="number"
+          min={0}
+          step="any"
+          inputMode="decimal"
+          className="mono"
+          value={text(k)}
+          disabled={disabled}
+          placeholder={t("settings.cli.budget.placeholder")}
+          onChange={(e) => setDraft((d) => ({ ...d, [k]: e.target.value }))}
+          onBlur={(e) => commit(k, e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key === "Enter") commit(k, e.currentTarget.value);
+          }}
+        />
+      </div>
+    );
+  };
+
+  return (
+    <div className="budget" role="group" aria-label={`${t("settings.cli.budget.title")} : ${cli.name}`}>
+      <span className="budget-title">{t("settings.cli.budget.title")}</span>
+      <div className="budget-row">
+        <div className="field">
+          <label htmlFor={`budget-${cli.id}-unit`}>{t("settings.cli.budget.unit")}</label>
+          <select
+            id={`budget-${cli.id}-unit`}
+            value={unit}
+            disabled={disabled}
+            onChange={(e) => changeUnit(e.target.value === "usd" ? "usd" : "tokens")}
+          >
+            <option value="tokens">{t("settings.cli.budget.units.tokens")}</option>
+            <option value="usd">{t("settings.cli.budget.units.usd")}</option>
+          </select>
+        </div>
+        {field("fiveHour")}
+        {field("week")}
+      </div>
+    </div>
+  );
+}
+
 interface CliRowProps {
   cli: CliInfo;
   isDefault: boolean;
+  budget: Budget | undefined;
 }
 
-function CliRow({ cli, isDefault }: CliRowProps) {
+function CliRow({ cli, isDefault, budget }: CliRowProps) {
   const { t } = useTranslation();
   const toast = useToast();
   const [draft, setDraft] = useState<string | null>(null);
@@ -150,6 +238,7 @@ function CliRow({ cli, isDefault }: CliRowProps) {
           </p>
         )}
       </div>
+      <BudgetFields cli={cli} budget={budget} disabled={saving} onSave={save} />
     </li>
   );
 }
@@ -290,7 +379,7 @@ function SettingsView({ onClose }: Props) {
             )}
             <ul className="cli-cards">
               {(clis ?? []).map((c) => (
-                <CliRow key={c.id} cli={c} isDefault={defaultValue === c.id} />
+                <CliRow key={c.id} cli={c} isDefault={defaultValue === c.id} budget={data.budgets[c.id]} />
               ))}
             </ul>
           </div>

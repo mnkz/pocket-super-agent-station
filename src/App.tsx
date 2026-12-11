@@ -11,6 +11,7 @@ import TerminalPanel from "./components/TerminalPanel";
 import { useSessions } from "./hooks/useSessions";
 import { errMsg } from "./hooks/resource";
 import { settingsRes, updateSettings } from "./hooks/data";
+import { listenUsage } from "./hooks/usage";
 import { useToast } from "./hooks/useToast";
 
 function App() {
@@ -31,6 +32,10 @@ function App() {
     localStorage.setItem(LANG_STORAGE_KEY, language);
     void i18n.changeLanguage(resolveLanguage(language));
   }, [language, i18n]);
+
+  useEffect(() => {
+    listenUsage();
+  }, []);
 
   useEffect(() => {
     invoke<string>("app_version")
@@ -91,7 +96,7 @@ function App() {
           />
         </div>
         <footer className="sidebar-foot">
-          <Clis />
+          <Clis onOpenSettings={() => setView("settings")} />
           <button
             type="button"
             className="nav-btn"

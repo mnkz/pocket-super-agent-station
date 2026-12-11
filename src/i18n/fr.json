@@ -94,7 +94,18 @@
     "refreshed": "CLI actualisées",
     "refreshFailed": "Impossible d'actualiser les CLI",
     "refreshing": "Actualisation en cours…",
-    "disabled": "Désactivée"
+    "disabled": "Désactivée",
+    "quota": {
+      "window": {
+        "5h": "5 h",
+        "week": "Semaine",
+        "min": "{{count}} min"
+      },
+      "resets": "remise à zéro {{when}}",
+      "stale": "ancien",
+      "setBudget": "définir un budget",
+      "gauge": "Quota {{name}} {{window}}"
+    }
   },
   "nav": {
     "label": "Vues",
@@ -173,7 +184,19 @@
       "testOk": "{{name}} détectée ({{version}})",
       "testMissing": "{{name}} est introuvable",
       "testFailed": "Impossible de tester la CLI",
-      "pathNotFound": "Fichier introuvable : {{path}}"
+      "pathNotFound": "Fichier introuvable : {{path}}",
+      "budget": {
+        "title": "Budget (CLI sans quota dans ses journaux)",
+        "unit": "Unité",
+        "units": {
+          "tokens": "Tokens",
+          "usd": "Dollars"
+        },
+        "fiveHour": "Sur 5 h",
+        "week": "Sur 7 jours",
+        "placeholder": "Aucun",
+        "invalid": "Valeur invalide : un nombre positif est attendu"
+      }
     },
     "about": {
       "title": "À propos",
@@ -182,5 +205,46 @@
       "open": "Ouvrir",
       "openFailed": "Impossible d'ouvrir le dossier"
     }
+  },
+  "usage": {
+    "tokens_one": "{{value}} token",
+    "tokens_other": "{{value}} tokens",
+    "costApprox": "≈ {{value}}",
+    "costUnknown": "coût non estimé",
+    "none": "Aucune consommation",
+    "projectTotal": "Total du projet",
+    "title": "Consommation",
+    "toggle": "Afficher ou masquer la consommation",
+    "period": "Période",
+    "periods": {
+      "today": "Aujourd'hui",
+      "week": "7 j",
+      "month": "30 j"
+    },
+    "loading": "Chargement de la consommation…",
+    "loadFailed": "Impossible de charger la consommation",
+    "totals": {
+      "input": "Entrée",
+      "output": "Sortie",
+      "cacheRead": "Cache lu",
+      "cacheWrite": "Cache écrit",
+      "cost": "Coût estimé"
+    },
+    "partialHint": "Certains modèles n'ont pas de prix connu : le coût est partiel.",
+    "byAgent": "Par agent",
+    "byModel": "Par modèle",
+    "noAgent": "Hors agents (dossier du projet)",
+    "sessions": "Sessions CLI",
+    "sessionsEmpty": "Aucune session sur cette période",
+    "sessionCols": {
+      "start": "Début",
+      "duration": "Durée",
+      "who": "CLI",
+      "tokens": "Tokens",
+      "cost": "Coût"
+    },
+    "sessionsMore_one": "… et {{count}} autre session",
+    "sessionsMore_other": "… et {{count}} autres sessions",
+    "empty": "Aucune consommation sur cette période"
   }
 }

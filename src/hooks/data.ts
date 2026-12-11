@@ -1,6 +1,7 @@
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { createResource } from "./resource";
+import { quotaRes } from "./usage";
 
 export interface Project {
   id: number;
@@ -45,16 +46,27 @@ export interface CliSetting {
   customPath: string | null;
 }
 
+export type BudgetUnit = "tokens" | "usd";
+
+export interface Budget {
+  unit: BudgetUnit;
+  fiveHour: number | null;
+  week: number | null;
+}
+
 export interface Settings {
   language: LanguageSetting;
   defaultCliId: string | null;
   clis: Record<string, CliSetting>;
+  budgets: Record<string, Budget>;
 }
 
 export interface SettingsPatch {
   language?: LanguageSetting;
   defaultCliId?: string | null;
   clis?: Record<string, Partial<CliSetting>>;
+  /** `null` retire le budget d'un CLI. */
+  budgets?: Record<string, Partial<Budget> | null>;
 }
 
 export interface SessionInfo {
@@ -102,5 +114,6 @@ export async function updateSettings(patch: SettingsPatch): Promise<Settings> {
   const next = await invoke<Settings>("update_settings", { patch });
   settingsRes.set("all", next);
   if (patch.clis !== undefined) await clisRes.reload("all");
+  if (patch.budgets !== undefined) await quotaRes.reload("all");
   return next;
 }

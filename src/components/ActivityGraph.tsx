@@ -4,6 +4,9 @@ import { listen } from "@tauri-apps/api/event";
 import { useTranslation } from "react-i18next";
 import { Activity, FolderGit2, GitBranch } from "lucide-react";
 import { agentsRes, clisRes } from "../hooks/data";
+import { byAgentRes, sumTotals, totalTokens, type Totals } from "../hooks/usage";
+import { formatTokens, formatUsd } from "../format";
+import UsagePanel from "./UsagePanel";
 import { useSessions } from "../hooks/useSessions";
 import DiffView from "./DiffView";
 import StatusDot, { visualStatus } from "./StatusDot";
@@ -20,8 +23,26 @@ interface DiffStats {
   deletions: number;
 }
 
-const ROW = 104;
+const ROW = 124;
 const NO_AGENTS: never[] = [];
+
+function UsageLine({ totals, failed }: { totals: Totals | undefined; failed: boolean }) {
+  const { t, i18n } = useTranslation();
+  if (totals === undefined && failed) return <span className="muted">{t("usage.loadFailed")}</span>;
+  if (totals === undefined) {
+    return <span className="skeleton skeleton-stat" role="status" aria-label={t("usage.loading")} />;
+  }
+  const n = totalTokens(totals);
+  if (n === 0) return <span className="muted">{t("usage.none")}</span>;
+  return (
+    <>
+      <span>{t("usage.tokens", { count: n, value: formatTokens(n, i18n.language) })}</span>
+      <span className="muted">
+        {totals.costPartial ? t("usage.costUnknown") : t("usage.costApprox", { value: formatUsd(totals.costUsd, i18n.language) })}
+      </span>
+    </>
+  );
+}
 
 function ActivityGraph({ project, agentsVersion }: Props) {
   const { t } = useTranslation();
@@ -32,6 +53,13 @@ function ActivityGraph({ project, agentsVersion }: Props) {
   const agentsLoading = agentsState.data === undefined && agentsState.loading;
   const clis = clisRes.use("all").data;
   const cliNames = useMemo(() => Object.fromEntries((clis ?? []).map((c) => [c.id, c.name])), [clis]);
+  const usageState = byAgentRes.use(projectId);
+  const usageByAgent = useMemo(
+    () => new Map((usageState.data ?? []).map((u) => [u.agentId, u])),
+    [usageState.data],
+  );
+  const usageFailed = usageState.data === undefined && !usageState.loading && usageState.error !== "";
+  const projectUsage = usageState.data === undefined ? undefined : sumTotals(usageState.data);
   const [stats, setStats] = useState<Record<number, DiffStats>>({});
   const [selected, setSelected] = useState<number | null>(null);
   const [tick, setTick] = useState<number>(0);
@@ -126,6 +154,9 @@ function ActivityGraph({ project, agentsVersion }: Props) {
                 <GitBranch size={11} aria-hidden="true" /> {base}
               </div>
             )}
+            <div className="node-usage mono small" title={t("usage.projectTotal")}>
+              <UsageLine totals={projectUsage} failed={usageFailed} />
+            </div>
           </div>
         </div>
         {agentsLoading ? (
@@ -189,6 +220,12 @@ function ActivityGraph({ project, agentsVersion }: Props) {
                           </>
                         )}
                       </div>
+                      <div className="node-usage mono small">
+                        <UsageLine
+                          totals={usageState.data === undefined ? undefined : (usageByAgent.get(a.id) ?? sumTotals([]))}
+                          failed={usageFailed}
+                        />
+                      </div>
                     </button>
                   </li>
                 );
@@ -197,6 +234,7 @@ function ActivityGraph({ project, agentsVersion }: Props) {
           </>
         )}
       </div>
+      <UsagePanel projectId={project.id} projectName={project.name} />
       {selectedAgent !== null && (
         <DiffView
           key={selectedAgent.id}
