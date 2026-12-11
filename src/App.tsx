@@ -4,10 +4,12 @@ import { useTranslation } from "react-i18next";
 import { LANG_STORAGE_KEY } from "./i18n";
 import Projects from "./components/Projects";
 import Clis from "./components/Clis";
+import ActivityGraph from "./components/ActivityGraph";
 
 function App() {
   const { t, i18n } = useTranslation();
   const [version, setVersion] = useState<string>("");
+  const [view, setView] = useState<"projects" | "activity">("projects");
 
   useEffect(() => {
     invoke<string>("app_version")
@@ -32,8 +34,22 @@ function App() {
           {t("language.en")}
         </button>
       </div>
-      <Projects />
-      <Clis />
+      <div role="group" aria-label={t("nav.label")}>
+        <button type="button" onClick={() => setView("projects")} aria-pressed={view === "projects"}>
+          {t("nav.projects")}
+        </button>
+        <button type="button" onClick={() => setView("activity")} aria-pressed={view === "activity"}>
+          {t("nav.activity")}
+        </button>
+      </div>
+      {view === "projects" ? (
+        <>
+          <Projects />
+          <Clis />
+        </>
+      ) : (
+        <ActivityGraph />
+      )}
     </main>
   );
 }

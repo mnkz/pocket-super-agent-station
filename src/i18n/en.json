@@ -1,6 +1,12 @@
 {
-  "app": { "name": "Pocket Super Agent Station" },
-  "language": { "label": "Language", "fr": "FR", "en": "EN" },
+  "app": {
+    "name": "Pocket Super Agent Station"
+  },
+  "language": {
+    "label": "Language",
+    "fr": "FR",
+    "en": "EN"
+  },
   "projects": {
     "title": "Projects",
     "add": "Add a project",
@@ -25,7 +31,11 @@
     "remove": "Remove",
     "removeLabel": "Remove agent {{name}}",
     "confirmRemove": "Remove agent {{name}} and its worktree?",
-    "status": { "running": "Running", "exited": "Finished", "none": "No session" },
+    "status": {
+      "running": "Running",
+      "exited": "Finished",
+      "none": "No session"
+    },
     "confirmBranch": "Also delete branch {{branch}}?"
   },
   "terminal": {
@@ -46,5 +56,37 @@
       "disconnected": "Not connected",
       "unknown": "Connection unknown"
     }
+  },
+  "nav": {
+    "label": "Views",
+    "projects": "Projects",
+    "activity": "Activity"
+  },
+  "activity": {
+    "title": "Activity",
+    "project": "Project",
+    "empty": "No agents in this project.",
+    "noProject": "Add a project first.",
+    "files": "{{count}} file(s)",
+    "stats": "+{{ins}} −{{del}}, {{files}} file(s)",
+    "statsLoading": "…",
+    "graph": "Who is working on what",
+    "openDiff": "Show diff of {{name}}",
+    "shell": "Terminal"
+  },
+  "diff": {
+    "title": "Changes of {{name}}",
+    "files": "Changed files",
+    "empty": "No changes.",
+    "loading": "Loading…",
+    "selectFile": "Select a file.",
+    "truncated": "Patch truncated (too large).",
+    "status": {
+      "added": "Added",
+      "modified": "Modified",
+      "deleted": "Deleted",
+      "renamed": "Renamed"
+    },
+    "close": "Close"
   }
 }

@@ -56,7 +56,7 @@ function Agents({ projectId, sessions, onOpen }: Props) {
       return;
     }
     setCreating(true);
-    invoke<CliInfo[]>("detect_clis")
+    invoke<CliInfo[]>("detect_clis", { refresh: false })
       .then((list) => {
         const installed = list.filter((c) => c.installed);
         setClis(installed);

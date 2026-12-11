@@ -219,6 +219,34 @@ pub fn remove_agent(db: tauri::State<Db>, id: i64, delete_branch: bool) -> Resul
     remove(&conn, id, delete_branch)
 }
 
+fn agent_dir(db: &Db, id: i64) -> Result<(String, String), String> {
+    let conn = db.0.lock().map_err(|e| e.to_string())?;
+    let a = get(&conn, id)?;
+    Ok((a.worktree_path, a.base_branch))
+}
+
+#[tauri::command]
+pub async fn agent_diff_stats(
+    db: tauri::State<'_, Db>,
+    agent_id: i64,
+) -> Result<git::DiffStats, String> {
+    let (wt, base) = agent_dir(db.inner(), agent_id)?;
+    tauri::async_runtime::spawn_blocking(move || git::diff_stats(Path::new(&wt), &base))
+        .await
+        .map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+pub async fn agent_diff(
+    db: tauri::State<'_, Db>,
+    agent_id: i64,
+) -> Result<Vec<git::FileDiff>, String> {
+    let (wt, base) = agent_dir(db.inner(), agent_id)?;
+    tauri::async_runtime::spawn_blocking(move || git::diff_files(Path::new(&wt), &base))
+        .await
+        .map_err(|e| e.to_string())?
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

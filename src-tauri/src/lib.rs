@@ -24,6 +24,7 @@ pub fn run() {
             agents::init(&conn)?;
             app.manage(projects::Db(Mutex::new(conn)));
             app.manage(terminal::Terminals::default());
+            app.manage(clis::CliCache::default());
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
@@ -34,6 +35,8 @@ pub fn run() {
             agents::create_agent,
             agents::list_agents,
             agents::remove_agent,
+            agents::agent_diff_stats,
+            agents::agent_diff,
             clis::detect_clis,
             terminal::spawn_terminal,
             terminal::write_terminal,

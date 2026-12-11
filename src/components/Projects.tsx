@@ -48,7 +48,7 @@ function Projects() {
       return;
     }
     setPicking(projectId);
-    invoke<CliInfo[]>("detect_clis")
+    invoke<CliInfo[]>("detect_clis", { refresh: false })
       .then(setClis)
       .catch((e: unknown) => setError(String(e)));
   };

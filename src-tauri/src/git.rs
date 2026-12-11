@@ -1,8 +1,9 @@
+use serde::Serialize;
 use std::path::Path;
 use std::process::Command;
 
-/// Exécute `git -C <dir> <args>` ; retourne stdout (rogné) ou le stderr de git.
-pub(crate) fn run(dir: &Path, args: &[&str]) -> Result<String, String> {
+/// Exécute `git -C <dir> <args>` ; retourne stdout brut ou le stderr de git.
+fn run_raw(dir: &Path, args: &[&str]) -> Result<String, String> {
     let mut cmd = Command::new("git");
     cmd.arg("-C").arg(dir).args(args);
     #[cfg(windows)]
@@ -14,7 +15,7 @@ pub(crate) fn run(dir: &Path, args: &[&str]) -> Result<String, String> {
         .output()
         .map_err(|e| format!("Impossible de lancer git : {e}"))?;
     if out.status.success() {
-        Ok(String::from_utf8_lossy(&out.stdout).trim().to_string())
+        Ok(String::from_utf8_lossy(&out.stdout).into_owned())
     } else {
         let err = String::from_utf8_lossy(&out.stderr).trim().to_string();
         Err(if err.is_empty() {
@@ -23,6 +24,11 @@ pub(crate) fn run(dir: &Path, args: &[&str]) -> Result<String, String> {
             format!("git : {err}")
         })
     }
+}
+
+/// Exécute `git -C <dir> <args>` ; retourne stdout (rogné) ou le stderr de git.
+pub(crate) fn run(dir: &Path, args: &[&str]) -> Result<String, String> {
+    run_raw(dir, args).map(|s| s.trim().to_string())
 }
 
 pub fn is_repo(path: &Path) -> bool {
@@ -56,6 +62,182 @@ pub fn branch_delete(repo: &Path, branch: &str) -> Result<(), String> {
     run(repo, &["branch", "-D", branch]).map(|_| ())
 }
 
+const MAX_PATCH: usize = 200_000;
+
+#[derive(Debug, Clone, Copy, Default, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct DiffStats {
+    pub files_changed: usize,
+    pub insertions: usize,
+    pub deletions: usize,
+}
+
+#[derive(Debug, Clone, Copy, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "lowercase")]
+pub enum FileStatus {
+    Added,
+    Modified,
+    Deleted,
+    Renamed,
+}
+
+#[derive(Debug, Clone, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct FileDiff {
+    pub path: String,
+    pub status: FileStatus,
+    pub insertions: usize,
+    pub deletions: usize,
+    pub patch: String,
+    pub truncated: bool,
+}
+
+fn merge_base(dir: &Path, base: &str) -> Result<String, String> {
+    run(dir, &["merge-base", base, "HEAD"])
+}
+
+/// Fichiers non suivis (non ignorés) avec leur contenu texte ; binaires ignorés.
+fn untracked_texts(dir: &Path) -> Result<Vec<(String, String)>, String> {
+    let list = run_raw(dir, &["ls-files", "--others", "--exclude-standard", "-z"])?;
+    let mut out = Vec::new();
+    for p in list.split('\0').filter(|p| !p.is_empty()) {
+        let Ok(bytes) = std::fs::read(dir.join(p)) else {
+            continue;
+        };
+        if bytes.contains(&0) {
+            continue;
+        }
+        out.push((p.to_string(), String::from_utf8_lossy(&bytes).into_owned()));
+    }
+    Ok(out)
+}
+
+pub fn diff_stats(dir: &Path, base: &str) -> Result<DiffStats, String> {
+    let mb = merge_base(dir, base)?;
+    let num = run_raw(dir, &["diff", "--numstat", "--no-renames", &mb])?;
+    let mut st = DiffStats::default();
+    for l in num.lines() {
+        let mut it = l.splitn(3, '\t');
+        let (Some(a), Some(d), Some(_)) = (it.next(), it.next(), it.next()) else {
+            continue;
+        };
+        st.files_changed += 1;
+        st.insertions += a.parse::<usize>().unwrap_or(0);
+        st.deletions += d.parse::<usize>().unwrap_or(0);
+    }
+    for (_, text) in untracked_texts(dir)? {
+        st.files_changed += 1;
+        st.insertions += text.lines().count();
+    }
+    Ok(st)
+}
+
+fn truncate_patch(mut patch: String) -> (String, bool) {
+    if patch.len() <= MAX_PATCH {
+        return (patch, false);
+    }
+    let mut cut = MAX_PATCH;
+    while !patch.is_char_boundary(cut) {
+        cut -= 1;
+    }
+    patch.truncate(cut);
+    (patch, true)
+}
+
+fn parse_section(sec: &str) -> Option<FileDiff> {
+    let header = sec.lines().next()?;
+    let mut status = FileStatus::Modified;
+    let mut rename_to: Option<&str> = None;
+    let mut plus: Option<&str> = None;
+    let mut minus: Option<&str> = None;
+    let (mut ins, mut del) = (0, 0);
+    let mut in_hunk = false;
+    for l in sec.lines().skip(1) {
+        if in_hunk {
+            if l.starts_with('+') {
+                ins += 1;
+            } else if l.starts_with('-') {
+                del += 1;
+            }
+        } else if l.starts_with("@@") {
+            in_hunk = true;
+        } else if l.starts_with("new file mode") {
+            status = FileStatus::Added;
+        } else if l.starts_with("deleted file mode") {
+            status = FileStatus::Deleted;
+        } else if let Some(r) = l.strip_prefix("rename to ") {
+            status = FileStatus::Renamed;
+            rename_to = Some(r);
+        } else if let Some(r) = l.strip_prefix("+++ b/") {
+            plus = Some(r);
+        } else if let Some(r) = l.strip_prefix("--- a/") {
+            minus = Some(r);
+        }
+    }
+    let path = rename_to
+        .or(plus)
+        .or(minus)
+        .map(str::to_string)
+        .or_else(|| {
+            // Binaire sans ---/+++ : « a/X b/X ».
+            let h = header.strip_prefix("a/")?;
+            h.rsplit_once(" b/").map(|(_, p)| p.to_string())
+        })?;
+    let (patch, truncated) = truncate_patch(format!("diff --git {sec}"));
+    Some(FileDiff {
+        path,
+        status,
+        insertions: ins,
+        deletions: del,
+        patch,
+        truncated,
+    })
+}
+
+pub fn diff_files(dir: &Path, base: &str) -> Result<Vec<FileDiff>, String> {
+    let mb = merge_base(dir, base)?;
+    let raw = run_raw(
+        dir,
+        &[
+            "-c",
+            "core.quotepath=false",
+            "diff",
+            "-M",
+            "--no-color",
+            &mb,
+        ],
+    )?;
+    let mut files: Vec<FileDiff> = Vec::new();
+    if !raw.is_empty() {
+        let body = raw.strip_prefix("diff --git ").unwrap_or(&raw);
+        files.extend(body.split("\ndiff --git ").filter_map(parse_section));
+    }
+    for (path, text) in untracked_texts(dir)? {
+        let n = text.lines().count();
+        let mut patch = format!(
+            "diff --git a/{path} b/{path}\nnew file mode 100644\n--- /dev/null\n+++ b/{path}\n"
+        );
+        if n > 0 {
+            patch.push_str(&format!("@@ -0,0 +1,{n} @@\n"));
+            for l in text.lines() {
+                patch.push('+');
+                patch.push_str(l);
+                patch.push('\n');
+            }
+        }
+        let (patch, truncated) = truncate_patch(patch);
+        files.push(FileDiff {
+            path,
+            status: FileStatus::Added,
+            insertions: n,
+            deletions: 0,
+            patch,
+            truncated,
+        });
+    }
+    Ok(files)
+}
+
 #[cfg(test)]
 pub mod test_util {
     use super::run;
@@ -86,5 +268,83 @@ pub mod test_util {
         )
         .unwrap();
         d
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::test_util::temp_repo;
+    use super::*;
+
+    fn commit(d: &Path, msg: &str) {
+        run(d, &["add", "."]).unwrap();
+        run(
+            d,
+            &[
+                "-c",
+                "user.name=t",
+                "-c",
+                "user.email=t@t",
+                "-c",
+                "commit.gpgsign=false",
+                "commit",
+                "-q",
+                "-m",
+                msg,
+            ],
+        )
+        .unwrap();
+    }
+
+    #[test]
+    fn diff_commite_non_commite_et_non_suivi() {
+        let d = temp_repo("diff");
+        let base = current_branch(&d).unwrap();
+        assert_eq!(diff_stats(&d, &base).unwrap(), DiffStats::default());
+        assert!(diff_files(&d, &base).unwrap().is_empty());
+
+        run(&d, &["checkout", "-q", "-b", "feat"]).unwrap();
+        std::fs::write(d.join("a.txt"), "a\nb\n").unwrap();
+        commit(&d, "modif");
+        std::fs::write(d.join("a.txt"), "a\nb\nc\n").unwrap();
+        std::fs::write(d.join("new.txt"), "x\ny\n").unwrap();
+        std::fs::write(d.join("bin.dat"), [0u8, 1, 2]).unwrap();
+
+        let st = diff_stats(&d, &base).unwrap();
+        assert_eq!(
+            st,
+            DiffStats {
+                files_changed: 2,
+                insertions: 5,
+                deletions: 1
+            }
+        );
+        let files = diff_files(&d, &base).unwrap();
+        assert_eq!(files.len(), 2);
+        assert_eq!(files[0].path, "a.txt");
+        assert_eq!(files[0].status, FileStatus::Modified);
+        assert_eq!((files[0].insertions, files[0].deletions), (3, 1));
+        assert!(files[0].patch.starts_with("diff --git a/a.txt b/a.txt"));
+        assert!(files[0].patch.contains("+c"));
+        assert_eq!(files[1].path, "new.txt");
+        assert_eq!(files[1].status, FileStatus::Added);
+        assert_eq!(files[1].insertions, 2);
+        assert!(files[1].patch.contains("+y"));
+        assert!(!files[1].truncated);
+    }
+
+    #[test]
+    fn diff_suppression_et_troncature() {
+        let d = temp_repo("diff2");
+        let base = current_branch(&d).unwrap();
+        run(&d, &["checkout", "-q", "-b", "feat"]).unwrap();
+        std::fs::remove_file(d.join("a.txt")).unwrap();
+        std::fs::write(d.join("big.txt"), "z".repeat(300_000)).unwrap();
+        let files = diff_files(&d, &base).unwrap();
+        assert_eq!(files[0].path, "a.txt");
+        assert_eq!(files[0].status, FileStatus::Deleted);
+        assert_eq!(files[0].deletions, 1);
+        assert!(files[1].truncated);
+        assert!(files[1].patch.len() <= MAX_PATCH);
     }
 }

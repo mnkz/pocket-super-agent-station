@@ -29,7 +29,7 @@ function Clis() {
     setLoading(true);
     setError("");
     try {
-      setClis(await invoke<CliInfo[]>("detect_clis"));
+      setClis(await invoke<CliInfo[]>("detect_clis", { refresh: true }));
     } catch (e) {
       setError(String(e));
     } finally {
@@ -38,7 +38,7 @@ function Clis() {
   }, []);
 
   useEffect(() => {
-    invoke<CliInfo[]>("detect_clis")
+    invoke<CliInfo[]>("detect_clis", { refresh: false })
       .then(setClis)
       .catch((e: unknown) => setError(String(e)))
       .finally(() => setLoading(false));

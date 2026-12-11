@@ -28,7 +28,7 @@ function TerminalPanel({ sessions, activeId, onSelect, onClose }: Props) {
   const [clis, setClis] = useState<CliInfo[]>([]);
 
   useEffect(() => {
-    invoke<CliInfo[]>("detect_clis")
+    invoke<CliInfo[]>("detect_clis", { refresh: false })
       .then(setClis)
       .catch(() => undefined);
   }, []);

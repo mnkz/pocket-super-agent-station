@@ -2,7 +2,7 @@ use serde::Serialize;
 use std::io::Read;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
-use std::sync::mpsc;
+use std::sync::{Mutex, mpsc};
 use std::thread;
 use std::time::{Duration, Instant};
 
@@ -184,11 +184,23 @@ pub fn cli_path(id: &str) -> Option<PathBuf> {
     which::which(cli.exe).ok()
 }
 
+/// Dernier résultat de détection.
+#[derive(Default)]
+pub struct CliCache(pub Mutex<Option<Vec<CliInfo>>>);
+
 #[tauri::command]
-pub async fn detect_clis() -> Result<Vec<CliInfo>, String> {
-    tauri::async_runtime::spawn_blocking(detect_all)
+pub async fn detect_clis(
+    cache: tauri::State<'_, CliCache>,
+    refresh: bool,
+) -> Result<Vec<CliInfo>, String> {
+    if !refresh && let Some(c) = cache.0.lock().map_err(|e| e.to_string())?.clone() {
+        return Ok(c);
+    }
+    let list = tauri::async_runtime::spawn_blocking(detect_all)
         .await
-        .map_err(|e| e.to_string())
+        .map_err(|e| e.to_string())?;
+    *cache.0.lock().map_err(|e| e.to_string())? = Some(list.clone());
+    Ok(list)
 }
 
 #[cfg(test)]
