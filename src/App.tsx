@@ -3,6 +3,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { useTranslation } from "react-i18next";
 import { LANG_STORAGE_KEY } from "./i18n";
 import Projects from "./components/Projects";
+import Clis from "./components/Clis";
 
 function App() {
   const { t, i18n } = useTranslation();
@@ -32,6 +33,7 @@ function App() {
         </button>
       </div>
       <Projects />
+      <Clis />
     </main>
   );
 }

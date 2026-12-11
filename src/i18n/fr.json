@@ -8,5 +8,17 @@
     "removeLabel": "Supprimer le projet {{name}}",
     "empty": "Aucun projet pour l'instant.",
     "pickTitle": "Choisir un dossier de projet"
+  },
+  "clis": {
+    "title": "CLI d'agents",
+    "refresh": "Actualiser",
+    "loading": "Détection en cours…",
+    "installed": "Installée",
+    "notInstalled": "Non installée",
+    "auth": {
+      "connected": "Connectée",
+      "disconnected": "Non connectée",
+      "unknown": "Connexion inconnue"
+    }
   }
 }

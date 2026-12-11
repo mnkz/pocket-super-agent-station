@@ -1,3 +1,4 @@
+mod clis;
 mod projects;
 
 use std::sync::Mutex;
@@ -24,7 +25,8 @@ pub fn run() {
             app_version,
             projects::list_projects,
             projects::add_project,
-            projects::remove_project
+            projects::remove_project,
+            clis::detect_clis
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

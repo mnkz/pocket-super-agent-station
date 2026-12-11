@@ -8,5 +8,17 @@
     "removeLabel": "Remove project {{name}}",
     "empty": "No projects yet.",
     "pickTitle": "Choose a project folder"
+  },
+  "clis": {
+    "title": "Agent CLIs",
+    "refresh": "Refresh",
+    "loading": "Detecting…",
+    "installed": "Installed",
+    "notInstalled": "Not installed",
+    "auth": {
+      "connected": "Connected",
+      "disconnected": "Not connected",
+      "unknown": "Connection unknown"
+    }
   }
 }
