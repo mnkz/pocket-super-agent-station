@@ -25,6 +25,7 @@ rusqlite = { version = "0.44.0", features = ["bundled"] }
 tauri-plugin-dialog = "2.9.0"
 which = "8"
 portable-pty = "0.9"
+notify = "8"
 
 
 # Read the optimization guideline for more details: https://tauri.app/concept/size/#cargo-configuration

@@ -4,6 +4,7 @@ mod git;
 mod projects;
 mod settings;
 mod terminal;
+mod usage;
 
 use std::sync::Mutex;
 use tauri::Manager;
@@ -74,7 +75,9 @@ pub fn run() {
             projects::init(&conn)?;
             agents::init(&conn)?;
             settings::init(&conn)?;
+            usage::store::init(&conn)?;
             let initial = settings::load(&conn)?;
+            usage::start(app.handle().clone(), dir.join("psas.db"));
             app.manage(projects::Db(Mutex::new(conn)));
             app.manage(terminal::Terminals::default());
             app.manage(clis::CliCache::default());
@@ -106,6 +109,10 @@ pub fn run() {
             agents::agent_diff_stats,
             agents::agent_diff,
             clis::detect_clis,
+            usage::query::usage_summary,
+            usage::query::usage_by_agent,
+            usage::query::usage_sessions,
+            usage::query::quota_status,
             terminal::spawn_terminal,
             terminal::write_terminal,
             terminal::resize_terminal,

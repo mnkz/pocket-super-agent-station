@@ -30,12 +30,31 @@ impl Default for CliSetting {
     }
 }
 
-#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, Default, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "lowercase")]
+pub enum BudgetUnit {
+    #[default]
+    Tokens,
+    Usd,
+}
+
+/// Budget optionnel d'un CLI sans quota dans ses journaux (ex. Claude Code),
+/// par fenêtre glissante de 5 h et de 7 jours.
+#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase", default)]
+pub struct Budget {
+    pub unit: BudgetUnit,
+    pub five_hour: Option<f64>,
+    pub week: Option<f64>,
+}
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]
 #[serde(rename_all = "camelCase", default)]
 pub struct Settings {
     pub language: Language,
     pub default_cli_id: Option<String>,
     pub clis: BTreeMap<String, CliSetting>,
+    pub budgets: BTreeMap<String, Budget>,
 }
 
 impl Settings {
@@ -43,6 +62,7 @@ impl Settings {
     fn normalized(mut self) -> Self {
         let ids = crate::clis::known_ids();
         self.clis.retain(|k, _| ids.contains(&k.as_str()));
+        self.budgets.retain(|k, _| ids.contains(&k.as_str()));
         for id in ids {
             self.clis.entry(id.to_string()).or_default();
         }
@@ -129,6 +149,10 @@ pub fn update(conn: &Connection, patch: &Value) -> Result<Settings, String> {
     let current = load(conn)?;
     let mut value = serde_json::to_value(&current).map_err(|e| e.to_string())?;
     merge(&mut value, patch);
+    // `null` retire le budget d'un CLI.
+    if let Some(Value::Object(b)) = value.get_mut("budgets") {
+        b.retain(|_, v| !v.is_null());
+    }
     let next: Settings =
         serde_json::from_value(value).map_err(|e| format!("Réglages invalides : {e}"))?;
     let next = next.normalized();
@@ -218,6 +242,27 @@ mod tests {
         assert_eq!(codex.custom_path.as_deref(), Some("C:/x/codex.exe"));
         assert!(s.clis["claude"].enabled);
         assert_eq!(load(&c).unwrap(), s);
+    }
+
+    #[test]
+    fn budget_optionnel() {
+        let c = mem();
+        assert!(load(&c).unwrap().budgets.is_empty());
+        let s = update(
+            &c,
+            &json!({ "budgets": { "claude": { "unit": "usd", "fiveHour": 12.5 }, "inconnu": {} } }),
+        )
+        .unwrap();
+        let b = &s.budgets["claude"];
+        assert_eq!(
+            (b.unit, b.five_hour, b.week),
+            (BudgetUnit::Usd, Some(12.5), None)
+        );
+        assert!(!s.budgets.contains_key("inconnu"));
+        let s = update(&c, &json!({ "budgets": { "claude": { "week": 1000 } } })).unwrap();
+        assert_eq!(s.budgets["claude"].five_hour, Some(12.5));
+        let s = update(&c, &json!({ "budgets": { "claude": null } })).unwrap();
+        assert!(s.budgets.is_empty());
     }
 
     #[test]
