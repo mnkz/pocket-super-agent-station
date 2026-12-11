@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { useTranslation } from "react-i18next";
 import { LANG_STORAGE_KEY } from "./i18n";
+import Projects from "./components/Projects";
 
 function App() {
   const { t, i18n } = useTranslation();
@@ -30,6 +31,7 @@ function App() {
           {t("language.en")}
         </button>
       </div>
+      <Projects />
     </main>
   );
 }

@@ -1,4 +1,12 @@
 {
   "app": { "name": "Pocket Super Agent Station" },
-  "language": { "label": "Langue", "fr": "FR", "en": "EN" }
+  "language": { "label": "Langue", "fr": "FR", "en": "EN" },
+  "projects": {
+    "title": "Projets",
+    "add": "Ajouter un projet",
+    "remove": "Supprimer",
+    "removeLabel": "Supprimer le projet {{name}}",
+    "empty": "Aucun projet pour l'instant.",
+    "pickTitle": "Choisir un dossier de projet"
+  }
 }
