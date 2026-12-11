@@ -1,23 +1,15 @@
-import { useCallback, useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { open } from "@tauri-apps/plugin-dialog";
 import { useTranslation } from "react-i18next";
-import { FolderGit2, FolderPlus, Terminal as TerminalIcon, Trash2 } from "lucide-react";
+import { FolderGit2, FolderPlus, Loader2, Terminal as TerminalIcon, Trash2 } from "lucide-react";
+import { clisRes, projectsRes, type Project } from "../hooks/data";
+import { errMsg } from "../hooks/resource";
+import { useToast } from "../hooks/useToast";
 import type { SessionInfo } from "../hooks/useSessions";
 import Agents, { type Agent } from "./Agents";
 
-export interface Project {
-  id: number;
-  name: string;
-  path: string;
-  addedAt: number;
-}
-
-interface CliInfo {
-  id: string;
-  name: string;
-  installed: boolean;
-}
+export type { Project } from "../hooks/data";
 
 interface Props {
   sessions: SessionInfo[];
@@ -29,28 +21,16 @@ interface Props {
 
 function Projects({ sessions, selectedId, onSelect, onActivate, onAgentsChanged }: Props) {
   const { t } = useTranslation();
-  const [projects, setProjects] = useState<Project[]>([]);
-  const [loaded, setLoaded] = useState<boolean>(false);
-  const [error, setError] = useState<string>("");
-  const [clis, setClis] = useState<CliInfo[]>([]);
+  const toast = useToast();
+  const { data, loading, error: loadError, reload } = projectsRes.use("all");
+  const projects = useMemo(() => data ?? [], [data]);
+  const loaded = data !== undefined;
+  const clis = clisRes.use("all");
   const [picking, setPicking] = useState<number | null>(null);
-
-  const refresh = useCallback(async () => {
-    try {
-      setProjects(await invoke<Project[]>("list_projects"));
-    } catch (e) {
-      setError(String(e));
-    }
-  }, []);
-
-  useEffect(() => {
-    invoke<Project[]>("list_projects")
-      .then((list) => {
-        setProjects(list);
-        setLoaded(true);
-      })
-      .catch((e: unknown) => setError(String(e)));
-  }, []);
+  const [adding, setAdding] = useState<boolean>(false);
+  const [removing, setRemoving] = useState<number | null>(null);
+  const [launching, setLaunching] = useState<number | null>(null);
+  const [opening, setOpening] = useState<number | null>(null);
 
   // Garde une sélection valide.
   useEffect(() => {
@@ -59,18 +39,11 @@ function Projects({ sessions, selectedId, onSelect, onActivate, onAgentsChanged 
   }, [loaded, projects, selectedId, onSelect]);
 
   const openPicker = (projectId: number) => {
-    if (picking === projectId) {
-      setPicking(null);
-      return;
-    }
-    setPicking(projectId);
-    invoke<CliInfo[]>("detect_clis", { refresh: false })
-      .then(setClis)
-      .catch((e: unknown) => setError(String(e)));
+    setPicking(picking === projectId ? null : projectId);
   };
 
-  const spawn = async (projectId: number, cliId: string | null, agentId: number | null) => {
-    setError("");
+  /** Lance un terminal ; retourne vrai si la session a démarré. */
+  const spawn = async (projectId: number, cliId: string | null, agentId: number | null): Promise<void> => {
     try {
       const id = await invoke<number>("spawn_terminal", {
         projectId,
@@ -81,13 +54,14 @@ function Projects({ sessions, selectedId, onSelect, onActivate, onAgentsChanged 
       });
       onActivate(id);
     } catch (e) {
-      setError(String(e));
+      toast.error(`${t("projects.launchFailed")} : ${errMsg(e)}`);
     }
   };
 
   const launch = (projectId: number, cliId: string | null) => {
     setPicking(null);
-    void spawn(projectId, cliId, null);
+    setLaunching(projectId);
+    void spawn(projectId, cliId, null).finally(() => setLaunching(null));
   };
 
   const openAgent = (agent: Agent) => {
@@ -96,36 +70,53 @@ function Projects({ sessions, selectedId, onSelect, onActivate, onAgentsChanged 
       onActivate(running.sessionId);
       return;
     }
+    setOpening(agent.id);
     void (async () => {
       for (const s of sessions.filter((x) => x.agentId === agent.id)) {
         await invoke<void>("close_terminal", { id: s.sessionId }).catch(() => undefined);
       }
       await spawn(agent.projectId, null, agent.id);
-    })();
+    })().finally(() => setOpening(null));
   };
 
   const add = async () => {
-    setError("");
+    if (adding) return;
+    setAdding(true);
     try {
       const dir = await open({ directory: true, multiple: false, title: t("projects.pickTitle") });
       if (typeof dir !== "string") return;
       const p = await invoke<Project>("add_project", { path: dir });
-      await refresh();
+      projectsRes.set("all", [...projects, p]);
       onSelect(p);
+      toast.success(t("projects.added", { name: p.name }));
     } catch (e) {
-      setError(String(e));
+      toast.error(`${t("projects.addFailed")} : ${errMsg(e)}`);
+    } finally {
+      setAdding(false);
     }
   };
 
-  const remove = async (id: number) => {
-    setError("");
+  const remove = async (project: Project) => {
+    setRemoving(project.id);
     try {
-      await invoke<void>("remove_project", { id });
-      await refresh();
+      await invoke<void>("remove_project", { id: project.id });
+      projectsRes.set(
+        "all",
+        projects.filter((p) => p.id !== project.id),
+      );
+      toast.success(t("projects.removed", { name: project.name }));
     } catch (e) {
-      setError(String(e));
+      toast.error(`${t("projects.removeFailed")} : ${errMsg(e)}`);
+    } finally {
+      setRemoving(null);
     }
   };
+
+  const addIcon = adding ? (
+    <Loader2 size={15} className="spin" aria-hidden="true" />
+  ) : (
+    <FolderPlus size={15} aria-hidden="true" />
+  );
 
   return (
     <section className="projects" aria-label={t("projects.title")}>
@@ -136,22 +127,39 @@ function Projects({ sessions, selectedId, onSelect, onActivate, onAgentsChanged 
           className="icon-btn"
           aria-label={t("projects.add")}
           title={t("projects.add")}
+          disabled={adding}
+          aria-busy={adding}
           onClick={() => void add()}
         >
-          <FolderPlus size={15} aria-hidden="true" />
+          {addIcon}
         </button>
       </div>
-      {error !== "" && <p role="alert" className="alert">{error}</p>}
+      {!loaded && loading && (
+        <div className="skeleton-list" role="status" aria-label={t("projects.loading")}>
+          <span className="skeleton skeleton-row" />
+          <span className="skeleton skeleton-row" />
+        </div>
+      )}
+      {!loaded && !loading && loadError !== "" && (
+        <div className="empty">
+          <p role="alert" className="alert">{`${t("projects.loadFailed")} : ${loadError}`}</p>
+          <button type="button" className="btn btn--soft" onClick={() => void reload()}>
+            {t("projects.retry")}
+          </button>
+        </div>
+      )}
       {loaded && projects.length === 0 ? (
         <div className="empty">
           <FolderGit2 size={28} aria-hidden="true" />
           <strong>{t("projects.emptyTitle")}</strong>
           <p className="muted small">{t("projects.emptyHint")}</p>
-          <button type="button" className="btn btn--primary" onClick={() => void add()}>
-            <FolderPlus size={14} aria-hidden="true" /> {t("projects.add")}
+          <button type="button" className="btn btn--primary" disabled={adding} onClick={() => void add()}>
+            {adding ? <Loader2 size={14} className="spin" aria-hidden="true" /> : <FolderPlus size={14} aria-hidden="true" />}{" "}
+            {adding ? t("projects.adding") : t("projects.add")}
           </button>
         </div>
       ) : (
+        loaded && (
         <ul className="project-list">
           {projects.map((p) => (
             <li key={p.id} className={p.id === selectedId ? "project project--selected" : "project"}>
@@ -177,24 +185,41 @@ function Projects({ sessions, selectedId, onSelect, onActivate, onAgentsChanged 
                     aria-label={t("projects.launchLabel", { name: p.name })}
                     aria-expanded={picking === p.id}
                     title={t("projects.launch")}
+                    disabled={launching === p.id}
+                    aria-busy={launching === p.id}
                     onClick={() => openPicker(p.id)}
                   >
-                    <TerminalIcon size={14} aria-hidden="true" />
+                    {launching === p.id ? (
+                      <Loader2 size={14} className="spin" aria-hidden="true" />
+                    ) : (
+                      <TerminalIcon size={14} aria-hidden="true" />
+                    )}
                   </button>
                   <button
                     type="button"
                     className="icon-btn icon-btn--danger"
                     aria-label={t("projects.removeLabel", { name: p.name })}
                     title={t("projects.remove")}
-                    onClick={() => void remove(p.id)}
+                    disabled={removing === p.id}
+                    aria-busy={removing === p.id}
+                    onClick={() => void remove(p)}
                   >
-                    <Trash2 size={14} aria-hidden="true" />
+                    {removing === p.id ? (
+                      <Loader2 size={14} className="spin" aria-hidden="true" />
+                    ) : (
+                      <Trash2 size={14} aria-hidden="true" />
+                    )}
                   </button>
                 </span>
               </div>
               {picking === p.id && (
                 <div className="chips">
-                  {clis
+                  {clis.data === undefined && clis.loading && (
+                    <span className="busy-note" role="status">
+                      <Loader2 size={12} className="spin" aria-hidden="true" /> {t("projects.pickerLoading")}
+                    </span>
+                  )}
+                  {(clis.data ?? [])
                     .filter((c) => c.installed)
                     .map((c) => (
                       <button key={c.id} type="button" className="chip" onClick={() => launch(p.id, c.id)}>
@@ -210,11 +235,13 @@ function Projects({ sessions, selectedId, onSelect, onActivate, onAgentsChanged 
                 projectId={p.id}
                 sessions={sessions}
                 onOpen={openAgent}
+                openingId={opening}
                 onChanged={onAgentsChanged}
               />
             </li>
           ))}
         </ul>
+        )
       )}
     </section>
   );

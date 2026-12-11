@@ -19,7 +19,20 @@
     "shell": "Terminal",
     "emptyTitle": "Aucun projet",
     "emptyHint": "Ajoutez un dépôt git pour y faire travailler des agents en parallèle",
-    "select": "Sélectionner le projet {{name}}"
+    "select": "Sélectionner le projet {{name}}",
+    "loading": "Chargement des projets…",
+    "adding": "Ajout en cours…",
+    "added": "Projet {{name}} ajouté",
+    "removed": "Projet {{name}} supprimé",
+    "removing": "Suppression en cours…",
+    "addFailed": "Impossible d'ajouter le projet",
+    "removeFailed": "Impossible de supprimer le projet",
+    "launching": "Lancement en cours…",
+    "launchFailed": "Impossible de lancer le terminal",
+    "launched": "Terminal lancé",
+    "loadFailed": "Impossible de charger les projets",
+    "retry": "Réessayer",
+    "pickerLoading": "Détection des CLI…"
   },
   "agents": {
     "title": "Agents",
@@ -44,7 +57,17 @@
     "confirmBranch": "Supprimer aussi la branche {{branch}} ?",
     "emptyHint": "Créez un agent : il travaille dans son propre worktree",
     "cancel": "Annuler",
-    "namePlaceholder": "ex. refonte-api"
+    "namePlaceholder": "ex. refonte-api",
+    "loading": "Chargement des agents…",
+    "creating": "Création en cours…",
+    "created": "Agent {{name}} créé",
+    "createFailed": "Impossible de créer l'agent",
+    "removing": "Suppression en cours…",
+    "removed": "Agent {{name}} supprimé",
+    "removeFailed": "Impossible de supprimer l'agent",
+    "loadFailed": "Impossible de charger les agents",
+    "opening": "Ouverture en cours…",
+    "clisLoading": "Détection des CLI…"
   },
   "terminal": {
     "tabs": "Terminaux",
@@ -54,7 +77,8 @@
     "exited": "terminé (code {{code}})",
     "collapse": "Replier le panneau",
     "expand": "Déplier le panneau",
-    "resize": "Redimensionner le panneau"
+    "resize": "Redimensionner le panneau",
+    "closeFailed": "Impossible de fermer le terminal"
   },
   "clis": {
     "title": "CLI d'agents",
@@ -66,7 +90,10 @@
       "connected": "Connectée",
       "disconnected": "Non connectée",
       "unknown": "Connexion inconnue"
-    }
+    },
+    "refreshed": "CLI actualisées",
+    "refreshFailed": "Impossible d'actualiser les CLI",
+    "refreshing": "Actualisation en cours…"
   },
   "nav": {
     "label": "Vues",
@@ -103,6 +130,11 @@
       "deleted": "Supprimé",
       "renamed": "Renommé"
     },
-    "close": "Fermer"
+    "close": "Fermer",
+    "loadFailed": "Impossible de charger le diff"
+  },
+  "toast": {
+    "region": "Notifications",
+    "dismiss": "Fermer la notification"
   }
 }

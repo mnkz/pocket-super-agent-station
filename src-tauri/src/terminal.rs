@@ -7,7 +7,7 @@ use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::{Arc, Mutex, mpsc};
 use std::thread;
 use std::time::Duration;
-use tauri::Emitter;
+use tauri::{Emitter, Manager};
 
 const BUFFER_CAP: usize = 256 * 1024;
 
@@ -349,50 +349,51 @@ fn change_notifier(app: &tauri::AppHandle) -> OnChange {
 }
 
 #[tauri::command]
-#[allow(clippy::too_many_arguments)]
-pub fn spawn_terminal(
+pub async fn spawn_terminal(
     app: tauri::AppHandle,
-    terminals: tauri::State<Terminals>,
-    db: tauri::State<crate::projects::Db>,
     project_id: i64,
     cli_id: Option<String>,
     agent_id: Option<i64>,
     cols: u16,
     rows: u16,
 ) -> Result<u32, String> {
-    let (cwd, cli_id) = {
-        let conn = lock(&db.inner().0)?;
-        match agent_id {
-            Some(aid) => {
-                let agent = crate::agents::get(&conn, aid)?;
-                (PathBuf::from(agent.worktree_path), cli_id.or(agent.cli_id))
+    crate::blocking(move || {
+        let (cwd, cli_id) = {
+            let db = app.state::<crate::projects::Db>();
+            let conn = lock(&db.inner().0)?;
+            match agent_id {
+                Some(aid) => {
+                    let agent = crate::agents::get(&conn, aid)?;
+                    (PathBuf::from(agent.worktree_path), cli_id.or(agent.cli_id))
+                }
+                None => {
+                    let project = crate::projects::list(&conn)?
+                        .into_iter()
+                        .find(|p| p.id == project_id)
+                        .ok_or("Projet introuvable")?;
+                    (PathBuf::from(project.path), cli_id)
+                }
             }
-            None => {
-                let project = crate::projects::list(&conn)?
-                    .into_iter()
-                    .find(|p| p.id == project_id)
-                    .ok_or("Projet introuvable")?;
-                (PathBuf::from(project.path), cli_id)
+        };
+        let program = match &cli_id {
+            Some(id) => {
+                Some(crate::clis::cli_path(id).ok_or_else(|| format!("CLI introuvable : {id}"))?)
             }
-        }
-    };
-    let program = match &cli_id {
-        Some(id) => {
-            Some(crate::clis::cli_path(id).ok_or_else(|| format!("CLI introuvable : {id}"))?)
-        }
-        None => None,
-    };
-    terminals.spawn(
-        project_id,
-        agent_id,
-        cli_id,
-        &cwd,
-        program.as_deref(),
-        &[],
-        cols,
-        rows,
-        change_notifier(&app),
-    )
+            None => None,
+        };
+        app.state::<Terminals>().spawn(
+            project_id,
+            agent_id,
+            cli_id,
+            &cwd,
+            program.as_deref(),
+            &[],
+            cols,
+            rows,
+            change_notifier(&app),
+        )
+    })
+    .await
 }
 
 #[tauri::command]
@@ -415,12 +416,8 @@ pub fn list_sessions(terminals: tauri::State<Terminals>) -> Vec<SessionInfo> {
 }
 
 #[tauri::command]
-pub fn close_terminal(
-    app: tauri::AppHandle,
-    terminals: tauri::State<Terminals>,
-    id: u32,
-) -> Result<(), String> {
-    terminals.close(id, &change_notifier(&app))
+pub async fn close_terminal(app: tauri::AppHandle, id: u32) -> Result<(), String> {
+    crate::blocking(move || app.state::<Terminals>().close(id, &change_notifier(&app))).await
 }
 
 #[tauri::command]

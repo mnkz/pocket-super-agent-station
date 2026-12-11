@@ -19,7 +19,20 @@
     "shell": "Terminal",
     "emptyTitle": "No projects",
     "emptyHint": "Add a git repository to run agents on it in parallel",
-    "select": "Select project {{name}}"
+    "select": "Select project {{name}}",
+    "loading": "Loading projects…",
+    "adding": "Adding…",
+    "added": "Project {{name}} added",
+    "removed": "Project {{name}} removed",
+    "removing": "Removing…",
+    "addFailed": "Could not add the project",
+    "removeFailed": "Could not remove the project",
+    "launching": "Launching…",
+    "launchFailed": "Could not start the terminal",
+    "launched": "Terminal started",
+    "loadFailed": "Could not load projects",
+    "retry": "Retry",
+    "pickerLoading": "Detecting CLIs…"
   },
   "agents": {
     "title": "Agents",
@@ -44,7 +57,17 @@
     "confirmBranch": "Also delete branch {{branch}}?",
     "emptyHint": "Create an agent: it works in its own worktree",
     "cancel": "Cancel",
-    "namePlaceholder": "e.g. api-refactor"
+    "namePlaceholder": "e.g. api-refactor",
+    "loading": "Loading agents…",
+    "creating": "Creating…",
+    "created": "Agent {{name}} created",
+    "createFailed": "Could not create the agent",
+    "removing": "Removing…",
+    "removed": "Agent {{name}} removed",
+    "removeFailed": "Could not remove the agent",
+    "loadFailed": "Could not load agents",
+    "opening": "Opening…",
+    "clisLoading": "Detecting CLIs…"
   },
   "terminal": {
     "tabs": "Terminals",
@@ -54,7 +77,8 @@
     "exited": "finished (code {{code}})",
     "collapse": "Collapse panel",
     "expand": "Expand panel",
-    "resize": "Resize panel"
+    "resize": "Resize panel",
+    "closeFailed": "Could not close the terminal"
   },
   "clis": {
     "title": "Agent CLIs",
@@ -66,7 +90,10 @@
       "connected": "Connected",
       "disconnected": "Not connected",
       "unknown": "Connection unknown"
-    }
+    },
+    "refreshed": "CLIs refreshed",
+    "refreshFailed": "Could not refresh CLIs",
+    "refreshing": "Refreshing…"
   },
   "nav": {
     "label": "Views",
@@ -103,6 +130,11 @@
       "deleted": "Deleted",
       "renamed": "Renamed"
     },
-    "close": "Close"
+    "close": "Close",
+    "loadFailed": "Could not load the diff"
+  },
+  "toast": {
+    "region": "Notifications",
+    "dismiss": "Dismiss notification"
   }
 }

@@ -3,6 +3,7 @@ use serde::Serialize;
 use std::path::Path;
 use std::sync::Mutex;
 use std::time::{SystemTime, UNIX_EPOCH};
+use tauri::Manager;
 
 #[derive(Debug, Clone, Serialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
@@ -86,21 +87,33 @@ pub fn remove(conn: &Connection, id: i64) -> Result<(), String> {
 }
 
 #[tauri::command]
-pub fn list_projects(db: tauri::State<Db>) -> Result<Vec<Project>, String> {
-    let conn = db.inner().0.lock().map_err(|e| e.to_string())?;
-    list(&conn)
+pub async fn list_projects(app: tauri::AppHandle) -> Result<Vec<Project>, String> {
+    crate::blocking(move || {
+        let db = app.state::<Db>();
+        let conn = db.0.lock().map_err(|e| e.to_string())?;
+        list(&conn)
+    })
+    .await
 }
 
 #[tauri::command]
-pub fn add_project(db: tauri::State<Db>, path: String) -> Result<Project, String> {
-    let conn = db.inner().0.lock().map_err(|e| e.to_string())?;
-    add(&conn, &path)
+pub async fn add_project(app: tauri::AppHandle, path: String) -> Result<Project, String> {
+    crate::blocking(move || {
+        let db = app.state::<Db>();
+        let conn = db.0.lock().map_err(|e| e.to_string())?;
+        add(&conn, &path)
+    })
+    .await
 }
 
 #[tauri::command]
-pub fn remove_project(db: tauri::State<Db>, id: i64) -> Result<(), String> {
-    let conn = db.inner().0.lock().map_err(|e| e.to_string())?;
-    remove(&conn, id)
+pub async fn remove_project(app: tauri::AppHandle, id: i64) -> Result<(), String> {
+    crate::blocking(move || {
+        let db = app.state::<Db>();
+        let conn = db.0.lock().map_err(|e| e.to_string())?;
+        remove(&conn, id)
+    })
+    .await
 }
 
 #[cfg(test)]

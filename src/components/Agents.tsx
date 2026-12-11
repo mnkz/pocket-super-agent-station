@@ -1,64 +1,38 @@
-import { useCallback, useEffect, useState } from "react";
+import { useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { ask } from "@tauri-apps/plugin-dialog";
 import { useTranslation } from "react-i18next";
-import { GitBranch, Play, Plus, Trash2 } from "lucide-react";
+import { GitBranch, Loader2, Play, Plus, Trash2 } from "lucide-react";
+import { agentsRes, clisRes, type Agent } from "../hooks/data";
+import { errMsg } from "../hooks/resource";
+import { useToast } from "../hooks/useToast";
 import type { SessionInfo } from "../hooks/useSessions";
 import StatusDot, { visualStatus } from "./StatusDot";
 
-export interface Agent {
-  id: number;
-  projectId: number;
-  name: string;
-  cliId: string | null;
-  branch: string;
-  baseBranch: string;
-  worktreePath: string;
-  createdAt: number;
-}
-
-interface CliInfo {
-  id: string;
-  name: string;
-  installed: boolean;
-}
+export type { Agent } from "../hooks/data";
 
 interface Props {
   projectId: number;
   sessions: SessionInfo[];
   onOpen: (agent: Agent) => void;
+  /** Agent dont le terminal est en cours d'ouverture. */
+  openingId?: number | null;
   /** Appelé après création/suppression d'un agent. */
   onChanged?: () => void;
 }
 
-function Agents({ projectId, sessions, onOpen, onChanged }: Props) {
+function Agents({ projectId, sessions, onOpen, openingId = null, onChanged }: Props) {
   const { t } = useTranslation();
-  const [agents, setAgents] = useState<Agent[]>([]);
-  const [clis, setClis] = useState<CliInfo[]>([]);
-  const [error, setError] = useState<string>("");
+  const toast = useToast();
+  const { data, loading, error: loadError, reload } = agentsRes.use(projectId);
+  const agents = data ?? [];
+  const clisState = clisRes.use("all");
+  const clis = (clisState.data ?? []).filter((c) => c.installed);
   const [creating, setCreating] = useState<boolean>(false);
+  const [busy, setBusy] = useState<boolean>(false);
+  const [removingId, setRemovingId] = useState<number | null>(null);
   const [name, setName] = useState<string>("");
   const [cliId, setCliId] = useState<string>("");
-
-  const refresh = useCallback(async () => {
-    try {
-      setAgents(await invoke<Agent[]>("list_agents", { projectId }));
-    } catch (e) {
-      setError(String(e));
-    }
-  }, [projectId]);
-
-  useEffect(() => {
-    invoke<Agent[]>("list_agents", { projectId })
-      .then(setAgents)
-      .catch((e: unknown) => setError(String(e)));
-  }, [projectId]);
-
-  useEffect(() => {
-    invoke<CliInfo[]>("detect_clis", { refresh: false })
-      .then((list) => setClis(list.filter((c) => c.installed)))
-      .catch(() => undefined);
-  }, []);
 
   const startCreating = () => {
     if (creating) {
@@ -66,42 +40,46 @@ function Agents({ projectId, sessions, onOpen, onChanged }: Props) {
       return;
     }
     setCreating(true);
-    invoke<CliInfo[]>("detect_clis", { refresh: false })
-      .then((list) => {
-        const installed = list.filter((c) => c.installed);
-        setClis(installed);
-        setCliId((cur) => (cur === "" ? (installed[0]?.id ?? "") : cur));
-      })
-      .catch((e: unknown) => setError(String(e)));
+    setCliId((cur) => (cur === "" ? (clis[0]?.id ?? "") : cur));
   };
 
   const create = async () => {
-    setError("");
+    if (busy) return;
+    setBusy(true);
     try {
-      await invoke<Agent>("create_agent", {
+      const agent = await invoke<Agent>("create_agent", {
         projectId,
         name,
         cliId: cliId === "" ? null : cliId,
       });
+      agentsRes.set(projectId, [...agents, agent]);
       setName("");
       setCreating(false);
-      await refresh();
       onChanged?.();
+      toast.success(t("agents.created", { name: agent.name }));
     } catch (e) {
-      setError(String(e));
+      toast.error(`${t("agents.createFailed")} : ${errMsg(e)}`);
+    } finally {
+      setBusy(false);
     }
   };
 
   const remove = async (agent: Agent) => {
     if (!(await ask(t("agents.confirmRemove", { name: agent.name })))) return;
     const deleteBranch = await ask(t("agents.confirmBranch", { branch: agent.branch }));
-    setError("");
+    setRemovingId(agent.id);
     try {
       await invoke<void>("remove_agent", { id: agent.id, deleteBranch });
-      await refresh();
+      agentsRes.set(
+        projectId,
+        agents.filter((a) => a.id !== agent.id),
+      );
       onChanged?.();
+      toast.success(t("agents.removed", { name: agent.name }));
     } catch (e) {
-      setError(String(e));
+      toast.error(`${t("agents.removeFailed")} : ${errMsg(e)}`);
+    } finally {
+      setRemovingId(null);
     }
   };
 
@@ -137,12 +115,18 @@ function Agents({ projectId, sessions, onOpen, onChanged }: Props) {
               autoFocus
               value={name}
               placeholder={t("agents.namePlaceholder")}
+              disabled={busy}
               onChange={(e) => setName(e.target.value)}
             />
+            {clisState.data === undefined && clisState.loading && (
+              <span className="busy-note" role="status">
+                <Loader2 size={12} className="spin" aria-hidden="true" /> {t("agents.clisLoading")}
+              </span>
+            )}
           </label>
           <label className="field">
             <span>{t("agents.cli")}</span>
-            <select value={cliId} onChange={(e) => setCliId(e.target.value)}>
+            <select value={cliId} disabled={busy} onChange={(e) => setCliId(e.target.value)}>
               <option value="">{t("agents.shell")}</option>
               {clis.map((c) => (
                 <option key={c.id} value={c.id}>
@@ -152,17 +136,30 @@ function Agents({ projectId, sessions, onOpen, onChanged }: Props) {
             </select>
           </label>
           <div className="row-actions">
-            <button type="button" className="btn btn--ghost" onClick={() => setCreating(false)}>
+            <button type="button" className="btn btn--ghost" disabled={busy} onClick={() => setCreating(false)}>
               {t("agents.cancel")}
             </button>
-            <button type="submit" className="btn btn--primary" disabled={name.trim() === ""}>
-              {t("agents.create")}
+            <button type="submit" className="btn btn--primary" disabled={busy || name.trim() === ""} aria-busy={busy}>
+              {busy && <Loader2 size={14} className="spin" aria-hidden="true" />}
+              {busy ? t("agents.creating") : t("agents.create")}
             </button>
           </div>
         </form>
       )}
-      {error !== "" && <p role="alert" className="alert">{error}</p>}
-      {agents.length === 0 ? (
+      {data === undefined && loading && (
+        <div className="skeleton-list" role="status" aria-label={t("agents.loading")}>
+          <span className="skeleton skeleton-row" />
+        </div>
+      )}
+      {data === undefined && !loading && loadError !== "" && (
+        <div className="empty-inline">
+          <p role="alert" className="alert">{`${t("agents.loadFailed")} : ${loadError}`}</p>
+          <button type="button" className="btn btn--soft" onClick={() => void reload()}>
+            {t("projects.retry")}
+          </button>
+        </div>
+      )}
+      {data === undefined ? null : agents.length === 0 ? (
         !creating && (
           <div className="empty-inline">
             <p className="muted small">{t("agents.emptyHint")}</p>
@@ -176,6 +173,7 @@ function Agents({ projectId, sessions, onOpen, onChanged }: Props) {
           {agents.map((a) => {
             const status = visualStatus(a.id, sessions);
             const label = t(`agents.status.${status}`);
+            const rowBusy = removingId === a.id || openingId === a.id;
             return (
               <li key={a.id} className="agent-row">
                 <button
@@ -183,9 +181,11 @@ function Agents({ projectId, sessions, onOpen, onChanged }: Props) {
                   className="agent-main"
                   aria-label={t("agents.openLabel", { name: a.name })}
                   title={`${label} · ${cliName(a.cliId)}`}
+                  disabled={rowBusy}
+                  aria-busy={rowBusy}
                   onClick={() => onOpen(a)}
                 >
-                  <StatusDot status={status} label={label} />
+                  {rowBusy ? <Loader2 size={12} className="spin" aria-hidden="true" /> : <StatusDot status={status} label={label} />}
                   <span className="agent-text">
                     <span className="agent-name">{a.name}</span>
                     <span className="agent-branch mono">
@@ -199,6 +199,7 @@ function Agents({ projectId, sessions, onOpen, onChanged }: Props) {
                     className="icon-btn"
                     aria-label={t("agents.openLabel", { name: a.name })}
                     title={t("agents.open")}
+                    disabled={rowBusy}
                     onClick={() => onOpen(a)}
                   >
                     <Play size={13} aria-hidden="true" />
@@ -208,9 +209,15 @@ function Agents({ projectId, sessions, onOpen, onChanged }: Props) {
                     className="icon-btn icon-btn--danger"
                     aria-label={t("agents.removeLabel", { name: a.name })}
                     title={t("agents.remove")}
+                    disabled={rowBusy}
+                    aria-busy={removingId === a.id}
                     onClick={() => void remove(a)}
                   >
-                    <Trash2 size={13} aria-hidden="true" />
+                    {removingId === a.id ? (
+                      <Loader2 size={13} className="spin" aria-hidden="true" />
+                    ) : (
+                      <Trash2 size={13} aria-hidden="true" />
+                    )}
                   </button>
                 </span>
               </li>

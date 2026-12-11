@@ -1,62 +1,53 @@
-import { useCallback, useEffect, useState } from "react";
-import { invoke } from "@tauri-apps/api/core";
+import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { RefreshCw } from "lucide-react";
+import { clisRes } from "../hooks/data";
+import { useToast } from "../hooks/useToast";
 import StatusDot from "./StatusDot";
-
-type AuthState = "connected" | "disconnected" | "unknown";
-
-interface CliInfo {
-  id: string;
-  name: string;
-  installed: boolean;
-  path: string | null;
-  version: string | null;
-  auth: AuthState;
-}
 
 function Clis() {
   const { t } = useTranslation();
-  const [clis, setClis] = useState<CliInfo[]>([]);
-  const [loading, setLoading] = useState<boolean>(true);
-  const [error, setError] = useState<string>("");
+  const toast = useToast();
+  const { data, loading, error } = clisRes.use("all");
+  const [refreshing, setRefreshing] = useState<boolean>(false);
+  const clis = data ?? [];
 
-  const refresh = useCallback(async () => {
-    setLoading(true);
-    setError("");
-    try {
-      setClis(await invoke<CliInfo[]>("detect_clis", { refresh: true }));
-    } catch (e) {
-      setError(String(e));
-    } finally {
-      setLoading(false);
-    }
-  }, []);
+  const refresh = async () => {
+    setRefreshing(true);
+    await clisRes.reload("all");
+    setRefreshing(false);
+    const { error: err } = clisRes.peek("all");
+    if (err === "") toast.success(t("clis.refreshed"));
+    else toast.error(`${t("clis.refreshFailed")} : ${err}`);
+  };
 
-  useEffect(() => {
-    invoke<CliInfo[]>("detect_clis", { refresh: false })
-      .then(setClis)
-      .catch((e: unknown) => setError(String(e)))
-      .finally(() => setLoading(false));
-  }, []);
+  const busy = loading || refreshing;
 
   return (
-    <section className="clis" aria-label={t("clis.title")}>
+    <section className="clis" aria-label={t("clis.title")} aria-busy={busy}>
       <div className="section-head">
         <h2 className="section-title">{t("clis.title")}</h2>
         <button
           type="button"
           className="icon-btn"
-          disabled={loading}
-          aria-label={t("clis.refresh")}
-          title={t("clis.refresh")}
+          disabled={busy}
+          aria-label={refreshing ? t("clis.refreshing") : t("clis.refresh")}
+          title={refreshing ? t("clis.refreshing") : t("clis.refresh")}
           onClick={() => void refresh()}
         >
-          <RefreshCw size={14} className={loading ? "spin" : undefined} aria-hidden="true" />
+          <RefreshCw size={14} className={busy ? "spin" : undefined} aria-hidden="true" />
         </button>
       </div>
-      {error !== "" && <p role="alert" className="alert">{error}</p>}
-      {loading && clis.length === 0 && <p className="muted small">{t("clis.loading")}</p>}
+      {data === undefined && error !== "" && (
+        <p role="alert" className="alert">{`${t("clis.refreshFailed")} : ${error}`}</p>
+      )}
+      {data === undefined && loading && (
+        <div className="skeleton-list" role="status" aria-label={t("clis.loading")}>
+          <span className="skeleton skeleton-line" />
+          <span className="skeleton skeleton-line" />
+          <span className="skeleton skeleton-line" />
+        </div>
+      )}
       <ul className="cli-list">
         {clis.map((c) => {
           const detail = c.installed

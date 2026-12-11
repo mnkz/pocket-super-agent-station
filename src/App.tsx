@@ -8,11 +8,15 @@ import Clis from "./components/Clis";
 import ActivityGraph from "./components/ActivityGraph";
 import TerminalPanel from "./components/TerminalPanel";
 import { useSessions } from "./hooks/useSessions";
+import { errMsg } from "./hooks/resource";
+import { useToast } from "./hooks/useToast";
 
 function App() {
   const { t, i18n } = useTranslation();
   const [version, setVersion] = useState<string>("");
+  const toast = useToast();
   const sessions = useSessions();
+  const [closing, setClosing] = useState<ReadonlySet<number>>(new Set());
   const [project, setProject] = useState<Project | null>(null);
   const [activeId, setActiveId] = useState<number | null>(null);
   const [agentsVersion, setAgentsVersion] = useState<number>(0);
@@ -29,7 +33,16 @@ function App() {
   };
 
   const closeSession = (id: number) => {
-    invoke<void>("close_terminal", { id }).catch(() => undefined);
+    setClosing((cur) => new Set(cur).add(id));
+    invoke<void>("close_terminal", { id })
+      .catch((e: unknown) => toast.error(`${t("terminal.closeFailed")} : ${errMsg(e)}`))
+      .finally(() =>
+        setClosing((cur) => {
+          const next = new Set(cur);
+          next.delete(id);
+          return next;
+        }),
+      );
   };
 
   const onAgentsChanged = useCallback(() => setAgentsVersion((n) => n + 1), []);
@@ -73,7 +86,7 @@ function App() {
         <div className="main-top">
           <ActivityGraph key={project?.id ?? 0} project={project} agentsVersion={agentsVersion} />
         </div>
-        <TerminalPanel sessions={sessions} activeId={currentId} onSelect={setActiveId} onClose={closeSession} />
+        <TerminalPanel sessions={sessions} activeId={currentId} onSelect={setActiveId} onClose={closeSession} closing={closing} />
       </main>
     </div>
   );

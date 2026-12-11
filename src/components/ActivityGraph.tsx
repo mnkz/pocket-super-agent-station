@@ -1,10 +1,10 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { useTranslation } from "react-i18next";
 import { Activity, FolderGit2, GitBranch } from "lucide-react";
+import { agentsRes, clisRes } from "../hooks/data";
 import { useSessions } from "../hooks/useSessions";
-import type { Agent } from "./Agents";
 import DiffView from "./DiffView";
 import StatusDot, { visualStatus } from "./StatusDot";
 
@@ -21,40 +21,27 @@ interface DiffStats {
 }
 
 const ROW = 104;
+const NO_AGENTS: never[] = [];
 
 function ActivityGraph({ project, agentsVersion }: Props) {
   const { t } = useTranslation();
   const sessions = useSessions();
   const projectId = project?.id ?? null;
-  const [agents, setAgents] = useState<Agent[]>([]);
+  const agentsState = agentsRes.use(projectId);
+  const agents = agentsState.data ?? NO_AGENTS;
+  const agentsLoading = agentsState.data === undefined && agentsState.loading;
+  const clis = clisRes.use("all").data;
+  const cliNames = useMemo(() => Object.fromEntries((clis ?? []).map((c) => [c.id, c.name])), [clis]);
   const [stats, setStats] = useState<Record<number, DiffStats>>({});
   const [selected, setSelected] = useState<number | null>(null);
   const [tick, setTick] = useState<number>(0);
-  const [error, setError] = useState<string>("");
-  const [cliNames, setCliNames] = useState<Record<string, string>>({});
+  const pending = useRef<Set<number>>(new Set());
 
+  // La liste des agents a changé ailleurs : on la recharge (les données déjà connues restent affichées).
+  const firstVersion = useRef<number>(agentsVersion);
   useEffect(() => {
-    invoke<{ id: string; name: string }[]>("detect_clis", { refresh: false })
-      .then((list) => setCliNames(Object.fromEntries(list.map((c) => [c.id, c.name]))))
-      .catch(() => undefined);
-  }, []);
-
-  useEffect(() => {
-    if (projectId === null) return;
-    let disposed = false;
-    invoke<Agent[]>("list_agents", { projectId })
-      .then((list) => {
-        if (!disposed) {
-          setAgents(list);
-          setSelected((cur) => (list.some((a) => a.id === cur) ? cur : null));
-        }
-      })
-      .catch((e: unknown) => {
-        if (!disposed) setError(String(e));
-      });
-    return () => {
-      disposed = true;
-    };
+    if (projectId === null || firstVersion.current === agentsVersion) return;
+    void agentsRes.reload(projectId);
   }, [projectId, agentsVersion]);
 
   // Rafraîchissement à chaque changement de sessions.
@@ -74,14 +61,18 @@ function ActivityGraph({ project, agentsVersion }: Props) {
     return () => window.clearInterval(id);
   }, [anyRunning]);
 
+  // Une seule requête de stats en vol par agent : un tick pendant un calcul lent est ignoré.
   useEffect(() => {
     let disposed = false;
     for (const a of agents) {
+      if (pending.current.has(a.id)) continue;
+      pending.current.add(a.id);
       invoke<DiffStats>("agent_diff_stats", { agentId: a.id })
         .then((s) => {
           if (!disposed) setStats((cur) => ({ ...cur, [a.id]: s }));
         })
-        .catch(() => undefined);
+        .catch(() => undefined)
+        .finally(() => pending.current.delete(a.id));
     }
     return () => {
       disposed = true;
@@ -122,7 +113,9 @@ function ActivityGraph({ project, agentsVersion }: Props) {
           ))}
         </div>
       </header>
-      {error !== "" && <p role="alert" className="alert">{error}</p>}
+      {agentsState.data === undefined && !agentsState.loading && agentsState.error !== "" && (
+        <p role="alert" className="alert">{`${t("agents.loadFailed")} : ${agentsState.error}`}</p>
+      )}
       <div className="graph" role="group" aria-label={t("activity.graph")}>
         <div className="node node--root">
           <FolderGit2 size={16} aria-hidden="true" />
@@ -135,7 +128,12 @@ function ActivityGraph({ project, agentsVersion }: Props) {
             )}
           </div>
         </div>
-        {agents.length === 0 ? (
+        {agentsLoading ? (
+          <div className="skeleton-list nodes-skeleton" role="status" aria-label={t("agents.loading")}>
+            <span className="skeleton skeleton-node" />
+            <span className="skeleton skeleton-node" />
+          </div>
+        ) : agents.length === 0 ? (
           <div className="empty empty--inline">
             <strong>{t("activity.empty")}</strong>
             <p className="muted small">{t("activity.emptyHint")}</p>
@@ -178,7 +176,11 @@ function ActivityGraph({ project, agentsVersion }: Props) {
                       </div>
                       <div className="node-stats mono small">
                         {s === undefined ? (
-                          <span className="muted">{t("activity.statsLoading")}</span>
+                          <span
+                            className="skeleton skeleton-stat"
+                            role="status"
+                            aria-label={t("activity.statsLoading")}
+                          />
                         ) : (
                           <>
                             <span className="add">+{s.insertions}</span>{" "}
@@ -197,6 +199,7 @@ function ActivityGraph({ project, agentsVersion }: Props) {
       </div>
       {selectedAgent !== null && (
         <DiffView
+          key={selectedAgent.id}
           agentId={selectedAgent.id}
           agentName={selectedAgent.name}
           refreshKey={tick}

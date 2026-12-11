@@ -1,7 +1,7 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { useTranslation } from "react-i18next";
-import { X } from "lucide-react";
+import { Loader2, X } from "lucide-react";
 
 type FileStatus = "added" | "modified" | "deleted" | "renamed";
 
@@ -41,22 +41,21 @@ function DiffView({ agentId, agentName, refreshKey, onClose }: Props) {
   const [files, setFiles] = useState<FileDiff[] | null>(null);
   const [selected, setSelected] = useState<string | null>(null);
   const [error, setError] = useState<string>("");
+  const inflight = useRef<boolean>(false);
 
   useEffect(() => {
-    let disposed = false;
+    // Un rafraîchissement pendant un calcul lent est ignoré.
+    if (inflight.current) return;
+    inflight.current = true;
     invoke<FileDiff[]>("agent_diff", { agentId })
       .then((list) => {
-        if (!disposed) {
-          setFiles(list);
-          setError("");
-        }
+        setFiles(list);
+        setError("");
       })
-      .catch((e: unknown) => {
-        if (!disposed) setError(String(e));
+      .catch((e: unknown) => setError(e instanceof Error ? e.message : String(e)))
+      .finally(() => {
+        inflight.current = false;
       });
-    return () => {
-      disposed = true;
-    };
   }, [agentId, refreshKey]);
 
   useEffect(() => {
@@ -70,9 +69,11 @@ function DiffView({ agentId, agentName, refreshKey, onClose }: Props) {
   const current = files?.find((f) => f.path === selected) ?? files?.[0] ?? null;
 
   return (
-    <aside className="drawer" aria-label={t("diff.title", { name: agentName })}>
+    <aside className="drawer" aria-label={t("diff.title", { name: agentName })} aria-busy={files === null && error === ""}>
       <header className="drawer-head">
-        <h3>{t("diff.title", { name: agentName })}</h3>
+        <h3>
+          {t("diff.title", { name: agentName })}
+        </h3>
         <button
           type="button"
           className="icon-btn"
@@ -83,8 +84,12 @@ function DiffView({ agentId, agentName, refreshKey, onClose }: Props) {
           <X size={16} aria-hidden="true" />
         </button>
       </header>
-      {error !== "" && <p role="alert" className="alert">{error}</p>}
-      {files === null && error === "" && <p className="muted pad">{t("diff.loading")}</p>}
+      {error !== "" && <p role="alert" className="alert">{`${t("diff.loadFailed")} : ${error}`}</p>}
+      {files === null && error === "" && (
+        <p className="busy-note pad" role="status">
+          <Loader2 size={13} className="spin" aria-hidden="true" /> {t("diff.loading")}
+        </p>
+      )}
       {files !== null && files.length === 0 && <p className="muted pad">{t("diff.empty")}</p>}
       {files !== null && files.length > 0 && (
         <div className="drawer-body">

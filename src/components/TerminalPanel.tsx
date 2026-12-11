@@ -1,56 +1,31 @@
-import { useEffect, useRef, useState } from "react";
-import { invoke } from "@tauri-apps/api/core";
+import { useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { ChevronDown, ChevronUp, X } from "lucide-react";
+import { ChevronDown, ChevronUp, Loader2, X } from "lucide-react";
 import Terminal from "./Terminal";
 import StatusDot from "./StatusDot";
+import { agentsRes, clisRes, projectsRes } from "../hooks/data";
 import type { SessionInfo } from "../hooks/useSessions";
-
-interface Named {
-  id: number;
-  name: string;
-}
-
-interface CliInfo {
-  id: string;
-  name: string;
-}
 
 interface Props {
   sessions: SessionInfo[];
   activeId: number | null;
   onSelect: (id: number) => void;
   onClose: (id: number) => void;
+  /** Sessions en cours de fermeture. */
+  closing?: ReadonlySet<number>;
 }
 
 const MIN_H = 120;
 
-function TerminalPanel({ sessions, activeId, onSelect, onClose }: Props) {
+function TerminalPanel({ sessions, activeId, onSelect, onClose, closing }: Props) {
   const { t } = useTranslation();
-  const [projects, setProjects] = useState<Named[]>([]);
-  const [agents, setAgents] = useState<Named[]>([]);
-  const [clis, setClis] = useState<CliInfo[]>([]);
+  const projects = projectsRes.use("all").data ?? [];
+  const clis = clisRes.use("all").data ?? [];
+  // Les agents viennent du cache partagé (déjà chargé par la barre latérale).
+  const agents = agentsRes.useLoaded().flat();
   const [height, setHeight] = useState<number>(320);
   const [collapsed, setCollapsed] = useState<boolean>(false);
   const drag = useRef<{ startY: number; startH: number } | null>(null);
-
-  useEffect(() => {
-    invoke<CliInfo[]>("detect_clis", { refresh: false })
-      .then(setClis)
-      .catch(() => undefined);
-  }, []);
-
-  const projectKey = [...new Set(sessions.map((s) => s.projectId))].join(",");
-  const agentKey = sessions.map((s) => s.agentId ?? "-").join(",");
-  useEffect(() => {
-    const ids = projectKey === "" ? [] : projectKey.split(",").map(Number);
-    invoke<Named[]>("list_projects")
-      .then(setProjects)
-      .catch(() => undefined);
-    Promise.all(ids.map((projectId) => invoke<Named[]>("list_agents", { projectId })))
-      .then((lists) => setAgents(lists.flat()))
-      .catch(() => undefined);
-  }, [projectKey, agentKey]);
 
   if (sessions.length === 0) return null;
 
@@ -119,9 +94,15 @@ function TerminalPanel({ sessions, activeId, onSelect, onClose }: Props) {
                   type="button"
                   className="icon-btn tab-close"
                   aria-label={t("terminal.closeTab", { name: label(s) })}
+                  disabled={closing?.has(s.sessionId) === true}
+                  aria-busy={closing?.has(s.sessionId) === true}
                   onClick={() => onClose(s.sessionId)}
                 >
-                  <X size={12} aria-hidden="true" />
+                  {closing?.has(s.sessionId) === true ? (
+                    <Loader2 size={12} className="spin" aria-hidden="true" />
+                  ) : (
+                    <X size={12} aria-hidden="true" />
+                  )}
                 </button>
               </span>
             );
