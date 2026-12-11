@@ -12,7 +12,22 @@
     "launchLabel": "Launch in project {{name}}",
     "shell": "Terminal"
   },
-"terminal": {
+  "agents": {
+    "title": "Agents",
+    "new": "New agent",
+    "name": "Name",
+    "cli": "CLI",
+    "shell": "Terminal",
+    "create": "Create",
+    "empty": "No agents.",
+    "open": "Open",
+    "openLabel": "Open agent {{name}}",
+    "remove": "Remove",
+    "removeLabel": "Remove agent {{name}}",
+    "confirmRemove": "Remove agent {{name}} and its worktree?",
+    "confirmBranch": "Also delete branch {{branch}}?"
+  },
+  "terminal": {
     "close": "Close",
     "running": "Running",
     "exited": "finished (code {{code}})"

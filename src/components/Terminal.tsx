@@ -12,10 +12,11 @@ type TerminalEvent =
 interface Props {
   projectId: number;
   cliId: string | null;
+  agentId?: number | null;
   onClose: () => void;
 }
 
-function Terminal({ projectId, cliId, onClose }: Props) {
+function Terminal({ projectId, cliId, agentId = null, onClose }: Props) {
   const { t } = useTranslation();
   const host = useRef<HTMLDivElement>(null);
   const [exitCode, setExitCode] = useState<number | null | undefined>(undefined);
@@ -42,6 +43,7 @@ function Terminal({ projectId, cliId, onClose }: Props) {
     invoke<number>("spawn_terminal", {
       projectId,
       cliId,
+      agentId,
       cols: term.cols,
       rows: term.rows,
       onOutput: channel,
@@ -84,7 +86,7 @@ function Terminal({ projectId, cliId, onClose }: Props) {
       if (sessionId !== null) void invoke<void>("kill_terminal", { id: sessionId });
       term.dispose();
     };
-  }, [projectId, cliId]);
+  }, [projectId, cliId, agentId]);
 
   return (
     <div>

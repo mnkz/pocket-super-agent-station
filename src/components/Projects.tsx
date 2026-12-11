@@ -3,6 +3,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { open } from "@tauri-apps/plugin-dialog";
 import { useTranslation } from "react-i18next";
 import Terminal from "./Terminal";
+import Agents, { type Agent } from "./Agents";
 
 interface Project {
   id: number;
@@ -21,6 +22,7 @@ interface Session {
   key: number;
   projectId: number;
   cliId: string | null;
+  agentId: number | null;
 }
 
 function Projects() {
@@ -60,7 +62,12 @@ function Projects() {
   const launch = (projectId: number, cliId: string | null) => {
     setPicking(null);
     nextKey.current += 1;
-    setSession({ key: nextKey.current, projectId, cliId });
+    setSession({ key: nextKey.current, projectId, cliId, agentId: null });
+  };
+
+  const openAgent = (agent: Agent) => {
+    nextKey.current += 1;
+    setSession({ key: nextKey.current, projectId: agent.projectId, cliId: null, agentId: agent.id });
   };
 
   const add = async () => {
@@ -128,6 +135,7 @@ function Projects() {
                   </button>
                 </span>
               )}
+              <Agents projectId={p.id} onOpen={openAgent} />
             </li>
           ))}
         </ul>
@@ -137,6 +145,7 @@ function Projects() {
           key={session.key}
           projectId={session.projectId}
           cliId={session.cliId}
+          agentId={session.agentId}
           onClose={() => setSession(null)}
         />
       )}

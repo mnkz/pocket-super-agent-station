@@ -209,21 +209,32 @@ impl Terminals {
 }
 
 #[tauri::command]
+#[allow(clippy::too_many_arguments)]
 pub fn spawn_terminal(
     terminals: tauri::State<Terminals>,
     db: tauri::State<crate::projects::Db>,
     project_id: i64,
     cli_id: Option<String>,
+    agent_id: Option<i64>,
     cols: u16,
     rows: u16,
     on_output: tauri::ipc::Channel<TerminalEvent>,
 ) -> Result<u32, String> {
-    let project = {
+    let (cwd, cli_id) = {
         let conn = lock(&db.inner().0)?;
-        crate::projects::list(&conn)?
-            .into_iter()
-            .find(|p| p.id == project_id)
-            .ok_or("Projet introuvable")?
+        match agent_id {
+            Some(aid) => {
+                let agent = crate::agents::get(&conn, aid)?;
+                (PathBuf::from(agent.worktree_path), cli_id.or(agent.cli_id))
+            }
+            None => {
+                let project = crate::projects::list(&conn)?
+                    .into_iter()
+                    .find(|p| p.id == project_id)
+                    .ok_or("Projet introuvable")?;
+                (PathBuf::from(project.path), cli_id)
+            }
+        }
     };
     let program = match cli_id {
         Some(id) => {
@@ -232,7 +243,7 @@ pub fn spawn_terminal(
         None => None,
     };
     terminals.spawn(
-        Path::new(&project.path),
+        &cwd,
         program.as_deref(),
         &[],
         cols,

@@ -1,0 +1,291 @@
+use crate::git;
+use crate::projects::{self, Db};
+use rusqlite::{Connection, OptionalExtension, params};
+use serde::Serialize;
+use std::path::{Path, PathBuf};
+use std::time::{SystemTime, UNIX_EPOCH};
+use tauri::Manager;
+
+#[derive(Debug, Clone, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct Agent {
+    pub id: i64,
+    pub project_id: i64,
+    pub name: String,
+    pub cli_id: Option<String>,
+    pub branch: String,
+    pub base_branch: String,
+    pub worktree_path: String,
+    pub created_at: i64,
+}
+
+const COLS: &str = "id, project_id, name, cli_id, branch, base_branch, worktree_path, created_at";
+
+fn db_err(e: rusqlite::Error) -> String {
+    format!("Base de données : {e}")
+}
+
+fn row(r: &rusqlite::Row) -> rusqlite::Result<Agent> {
+    Ok(Agent {
+        id: r.get(0)?,
+        project_id: r.get(1)?,
+        name: r.get(2)?,
+        cli_id: r.get(3)?,
+        branch: r.get(4)?,
+        base_branch: r.get(5)?,
+        worktree_path: r.get(6)?,
+        created_at: r.get(7)?,
+    })
+}
+
+/// À appeler après `projects::init` (clé étrangère vers `projects`).
+pub fn init(conn: &Connection) -> Result<(), String> {
+    conn.pragma_update(None, "foreign_keys", true)
+        .map_err(db_err)?;
+    conn.execute(
+        "CREATE TABLE IF NOT EXISTS agents (
+            id INTEGER PRIMARY KEY,
+            project_id INTEGER NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+            name TEXT NOT NULL,
+            cli_id TEXT,
+            branch TEXT NOT NULL,
+            base_branch TEXT NOT NULL,
+            worktree_path TEXT NOT NULL,
+            created_at INTEGER NOT NULL
+        )",
+        [],
+    )
+    .map(|_| ())
+    .map_err(db_err)
+}
+
+fn slug(name: &str) -> String {
+    let mut out = String::new();
+    for c in name.trim().to_lowercase().chars() {
+        if c.is_ascii_alphanumeric() {
+            out.push(c);
+        } else if !out.is_empty() && !out.ends_with('-') {
+            out.push('-');
+        }
+    }
+    let s = out.trim_end_matches('-');
+    if s.is_empty() {
+        "agent".to_string()
+    } else {
+        s.chars()
+            .take(40)
+            .collect::<String>()
+            .trim_end_matches('-')
+            .to_string()
+    }
+}
+
+fn short_id() -> String {
+    let n = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|d| d.subsec_nanos() ^ (d.as_secs() as u32).rotate_left(16))
+        .unwrap_or(0);
+    format!("{:06x}", n & 0xFF_FFFF)
+}
+
+pub fn create(
+    conn: &Connection,
+    worktrees_root: &Path,
+    project_id: i64,
+    name: &str,
+    cli_id: Option<&str>,
+) -> Result<Agent, String> {
+    let project = projects::list(conn)?
+        .into_iter()
+        .find(|p| p.id == project_id)
+        .ok_or("Projet introuvable")?;
+    let repo = Path::new(&project.path);
+    if !git::is_repo(repo) {
+        return Err(format!(
+            "Le projet n'est pas un dépôt git : {}",
+            project.path
+        ));
+    }
+    let name = name.trim();
+    let base = git::current_branch(repo)?;
+    let s = slug(name);
+    let sid = short_id();
+    let branch = format!("psas/{s}-{sid}");
+    let wt: PathBuf = worktrees_root
+        .join(project_id.to_string())
+        .join(format!("{s}-{sid}"));
+    if let Some(parent) = wt.parent() {
+        std::fs::create_dir_all(parent).map_err(|e| format!("Création du dossier : {e}"))?;
+    }
+    git::worktree_add(repo, &wt, &branch, &base)?;
+    let created_at = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|d| d.as_secs() as i64)
+        .unwrap_or(0);
+    let wt_str = wt.to_string_lossy().into_owned();
+    let res = conn.execute(
+        "INSERT INTO agents (project_id, name, cli_id, branch, base_branch, worktree_path, created_at)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
+        params![project_id, name, cli_id, branch, base, wt_str, created_at],
+    );
+    if let Err(e) = res {
+        let _ = git::worktree_remove(repo, &wt, true);
+        let _ = git::branch_delete(repo, &branch);
+        return Err(db_err(e));
+    }
+    Ok(Agent {
+        id: conn.last_insert_rowid(),
+        project_id,
+        name: name.to_string(),
+        cli_id: cli_id.map(str::to_string),
+        branch,
+        base_branch: base,
+        worktree_path: wt_str,
+        created_at,
+    })
+}
+
+pub fn list(conn: &Connection, project_id: i64) -> Result<Vec<Agent>, String> {
+    let mut stmt = conn
+        .prepare(&format!(
+            "SELECT {COLS} FROM agents WHERE project_id = ?1 ORDER BY created_at, id"
+        ))
+        .map_err(db_err)?;
+    let rows = stmt.query_map(params![project_id], row).map_err(db_err)?;
+    rows.collect::<Result<Vec<_>, _>>().map_err(db_err)
+}
+
+pub fn get(conn: &Connection, id: i64) -> Result<Agent, String> {
+    conn.query_row(
+        &format!("SELECT {COLS} FROM agents WHERE id = ?1"),
+        params![id],
+        row,
+    )
+    .optional()
+    .map_err(db_err)?
+    .ok_or_else(|| "Agent introuvable".to_string())
+}
+
+pub fn remove(conn: &Connection, id: i64, delete_branch: bool) -> Result<(), String> {
+    let agent = get(conn, id)?;
+    let project = projects::list(conn)?
+        .into_iter()
+        .find(|p| p.id == agent.project_id);
+    if let Some(p) = project {
+        let repo = Path::new(&p.path);
+        if Path::new(&agent.worktree_path).exists() {
+            git::worktree_remove(repo, Path::new(&agent.worktree_path), true)?;
+        }
+        let _ = std::process::Command::new("git")
+            .arg("-C")
+            .arg(repo)
+            .args(["worktree", "prune"])
+            .output();
+        if delete_branch {
+            git::branch_delete(repo, &agent.branch)?;
+        }
+    }
+    conn.execute("DELETE FROM agents WHERE id = ?1", params![id])
+        .map(|_| ())
+        .map_err(db_err)
+}
+
+#[tauri::command]
+pub fn create_agent(
+    app: tauri::AppHandle,
+    db: tauri::State<Db>,
+    project_id: i64,
+    name: String,
+    cli_id: Option<String>,
+) -> Result<Agent, String> {
+    let root = app
+        .path()
+        .app_data_dir()
+        .map_err(|e| e.to_string())?
+        .join("worktrees");
+    let conn = db.inner().0.lock().map_err(|e| e.to_string())?;
+    create(&conn, &root, project_id, &name, cli_id.as_deref())
+}
+
+#[tauri::command]
+pub fn list_agents(db: tauri::State<Db>, project_id: i64) -> Result<Vec<Agent>, String> {
+    let conn = db.inner().0.lock().map_err(|e| e.to_string())?;
+    list(&conn, project_id)
+}
+
+#[tauri::command]
+pub fn remove_agent(db: tauri::State<Db>, id: i64, delete_branch: bool) -> Result<(), String> {
+    let conn = db.inner().0.lock().map_err(|e| e.to_string())?;
+    remove(&conn, id, delete_branch)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::git::test_util::temp_repo;
+
+    fn setup(name: &str) -> (Connection, PathBuf, i64, PathBuf) {
+        let repo = temp_repo(name);
+        let c = Connection::open_in_memory().unwrap();
+        projects::init(&c).unwrap();
+        init(&c).unwrap();
+        let p = projects::add(&c, &repo.to_string_lossy()).unwrap();
+        let root = std::env::temp_dir().join(format!("psas-wt-{name}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        (c, repo, p.id, root)
+    }
+
+    fn branch_exists(repo: &Path, b: &str) -> bool {
+        git::run(
+            repo,
+            &["rev-parse", "--verify", "-q", &format!("refs/heads/{b}")],
+        )
+        .is_ok()
+    }
+
+    #[test]
+    fn cree_liste_et_supprime_avec_branche() {
+        let (c, repo, pid, root) = setup("a");
+        let a = create(&c, &root, pid, "Mon Agent !", Some("claude")).unwrap();
+        assert!(a.branch.starts_with("psas/mon-agent-"));
+        assert!(Path::new(&a.worktree_path).join("a.txt").is_file());
+        assert!(Path::new(&a.worktree_path).starts_with(&root));
+        assert!(branch_exists(&repo, &a.branch));
+        assert_eq!(list(&c, pid).unwrap(), vec![a.clone()]);
+        remove(&c, a.id, true).unwrap();
+        assert!(!Path::new(&a.worktree_path).exists());
+        assert!(!branch_exists(&repo, &a.branch));
+        assert!(list(&c, pid).unwrap().is_empty());
+    }
+
+    #[test]
+    fn supprime_sans_supprimer_la_branche() {
+        let (c, repo, pid, root) = setup("b");
+        let a = create(&c, &root, pid, "x", None).unwrap();
+        assert_eq!(a.cli_id, None);
+        remove(&c, a.id, false).unwrap();
+        assert!(!Path::new(&a.worktree_path).exists());
+        assert!(branch_exists(&repo, &a.branch));
+        assert!(get(&c, a.id).is_err());
+    }
+
+    #[test]
+    fn refuse_dossier_non_git() {
+        let c = Connection::open_in_memory().unwrap();
+        projects::init(&c).unwrap();
+        init(&c).unwrap();
+        let d = std::env::temp_dir().join(format!("psas-nogit-{}", std::process::id()));
+        std::fs::create_dir_all(&d).unwrap();
+        let p = projects::add(&c, &d.to_string_lossy()).unwrap();
+        let root = d.join("wt");
+        let err = create(&c, &root, p.id, "x", None).unwrap_err();
+        assert!(err.contains("dépôt git"), "{err}");
+        assert!(list(&c, p.id).unwrap().is_empty());
+    }
+
+    #[test]
+    fn slug_nettoie() {
+        assert_eq!(slug("  Été  Test!! "), "t-test");
+        assert_eq!(slug("???"), "agent");
+    }
+}

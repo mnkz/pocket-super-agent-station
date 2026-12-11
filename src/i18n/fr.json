@@ -12,7 +12,22 @@
     "launchLabel": "Lancer dans le projet {{name}}",
     "shell": "Terminal"
   },
-"terminal": {
+  "agents": {
+    "title": "Agents",
+    "new": "Nouvel agent",
+    "name": "Nom",
+    "cli": "CLI",
+    "shell": "Terminal",
+    "create": "Créer",
+    "empty": "Aucun agent.",
+    "open": "Ouvrir",
+    "openLabel": "Ouvrir l'agent {{name}}",
+    "remove": "Supprimer",
+    "removeLabel": "Supprimer l'agent {{name}}",
+    "confirmRemove": "Supprimer l'agent {{name}} et son worktree ?",
+    "confirmBranch": "Supprimer aussi la branche {{branch}} ?"
+  },
+  "terminal": {
     "close": "Fermer",
     "running": "En cours",
     "exited": "terminé (code {{code}})"

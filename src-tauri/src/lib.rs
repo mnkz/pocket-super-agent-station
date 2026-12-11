@@ -1,4 +1,6 @@
+mod agents;
 mod clis;
+mod git;
 mod projects;
 mod terminal;
 
@@ -19,6 +21,7 @@ pub fn run() {
             std::fs::create_dir_all(&dir)?;
             let conn = rusqlite::Connection::open(dir.join("psas.db"))?;
             projects::init(&conn)?;
+            agents::init(&conn)?;
             app.manage(projects::Db(Mutex::new(conn)));
             app.manage(terminal::Terminals::default());
             Ok(())
@@ -28,6 +31,9 @@ pub fn run() {
             projects::list_projects,
             projects::add_project,
             projects::remove_project,
+            agents::create_agent,
+            agents::list_agents,
+            agents::remove_agent,
             clis::detect_clis,
             terminal::spawn_terminal,
             terminal::write_terminal,
