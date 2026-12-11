@@ -7,6 +7,8 @@ import { agentsRes, clisRes } from "../hooks/data";
 import { byAgentRes, sumTotals, totalTokens, type Totals } from "../hooks/usage";
 import { formatTokens, formatUsd } from "../format";
 import UsagePanel from "./UsagePanel";
+import StationPanel from "./StationPanel";
+import { stationRes } from "../hooks/station";
 import { useSessions } from "../hooks/useSessions";
 import DiffView from "./DiffView";
 import StatusDot, { visualStatus } from "./StatusDot";
@@ -60,6 +62,7 @@ function ActivityGraph({ project, agentsVersion }: Props) {
   );
   const usageFailed = usageState.data === undefined && !usageState.loading && usageState.error !== "";
   const projectUsage = usageState.data === undefined ? undefined : sumTotals(usageState.data);
+  const isolated = stationRes.use(projectId).data?.isolation === true;
   const [stats, setStats] = useState<Record<number, DiffStats>>({});
   const [selected, setSelected] = useState<number | null>(null);
   const [tick, setTick] = useState<number>(0);
@@ -149,6 +152,11 @@ function ActivityGraph({ project, agentsVersion }: Props) {
           <FolderGit2 size={16} aria-hidden="true" />
           <div>
             <strong>{project.name}</strong>
+            {isolated && (
+              <span className="tag station-tag" title={t("station.badgeHint")}>
+                {t("station.badge")}
+              </span>
+            )}
             {base !== "" && (
               <div className="mono small muted">
                 <GitBranch size={11} aria-hidden="true" /> {base}
@@ -234,6 +242,7 @@ function ActivityGraph({ project, agentsVersion }: Props) {
           </>
         )}
       </div>
+      <StationPanel projectId={project.id} />
       <UsagePanel projectId={project.id} projectName={project.name} />
       {selectedAgent !== null && (
         <DiffView

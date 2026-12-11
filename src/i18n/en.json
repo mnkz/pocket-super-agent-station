@@ -216,6 +216,46 @@
       "invalid": "Invalid value: positive integer expected"
     }
   },
+  "station": {
+    "title": "Station",
+    "toggle": "Show or hide the station",
+    "badge": "isolated",
+    "badgeHint": "This project's caches, ports and temp files are kept apart",
+    "isolation": "Project isolation",
+    "isolationOn": "Every terminal of this project gets the variables below: caches, ports and temp files stay tidy.",
+    "isolationOff": "Isolation is off: no variable is added to this project's terminals.",
+    "loading": "Loading the station",
+    "loadFailed": "Could not read the station",
+    "saveFailed": "Could not save the station",
+    "families": {
+      "node": "npm · pnpm · yarn",
+      "python": "pip · uv",
+      "models": "Models (HF_HOME, TORCH_HOME)",
+      "xdg": "XDG caches",
+      "tmp": "Temp files"
+    },
+    "modes": {
+      "isolated": "Isolated",
+      "shared": "Shared",
+      "off": "Off"
+    },
+    "maxAgents": "Max agents",
+    "ports": "Port block",
+    "envTitle": "Injected variables",
+    "envFor": "For",
+    "targetProject": "Project terminal",
+    "envEmpty": "No variable injected.",
+    "copy": "Copy value",
+    "copyLabel": "Copy the value of {{name}}",
+    "copied": "Value copied",
+    "copyFailed": "Copy failed",
+    "reasons": {
+      "port": "First port of this terminal",
+      "ports": "Ports reserved for this terminal",
+      "project": "Project name",
+      "agent": "Agent name"
+    }
+  },
   "usage": {
     "tokens_one": "{{value}} token",
     "tokens_other": "{{value}} tokens",

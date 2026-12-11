@@ -216,6 +216,46 @@
       "invalid": "Valeur invalide : entier positif attendu"
     }
   },
+  "station": {
+    "title": "Station",
+    "toggle": "Afficher ou masquer la station",
+    "badge": "isolé",
+    "badgeHint": "Caches, ports et fichiers temporaires de ce projet sont rangés à part",
+    "isolation": "Isolation du projet",
+    "isolationOn": "Chaque terminal du projet reçoit les variables ci-dessous : caches, ports et fichiers temporaires restent rangés.",
+    "isolationOff": "Isolation désactivée : aucune variable n'est ajoutée aux terminaux de ce projet.",
+    "loading": "Chargement de la station",
+    "loadFailed": "Impossible de lire la station",
+    "saveFailed": "Impossible d'enregistrer la station",
+    "families": {
+      "node": "npm · pnpm · yarn",
+      "python": "pip · uv",
+      "models": "Modèles (HF_HOME, TORCH_HOME)",
+      "xdg": "Caches XDG",
+      "tmp": "Fichiers temporaires"
+    },
+    "modes": {
+      "isolated": "Isolé",
+      "shared": "Partagé",
+      "off": "Désactivé"
+    },
+    "maxAgents": "Agents max",
+    "ports": "Bloc de ports",
+    "envTitle": "Variables injectées",
+    "envFor": "Pour",
+    "targetProject": "Terminal du projet",
+    "envEmpty": "Aucune variable injectée.",
+    "copy": "Copier la valeur",
+    "copyLabel": "Copier la valeur de {{name}}",
+    "copied": "Valeur copiée",
+    "copyFailed": "Copie impossible",
+    "reasons": {
+      "port": "Premier port de ce terminal",
+      "ports": "Ports réservés à ce terminal",
+      "project": "Nom du projet",
+      "agent": "Nom de l'agent"
+    }
+  },
   "usage": {
     "tokens_one": "{{value}} token",
     "tokens_other": "{{value}} tokens",

@@ -154,6 +154,7 @@ impl Terminals {
         cwd: &Path,
         program: Option<&Path>,
         args: &[String],
+        env: &[(String, String)],
         cols: u16,
         rows: u16,
         on_change: OnChange,
@@ -169,7 +170,10 @@ impl Terminals {
             .openpty(size(cols, rows))
             .map_err(|e| format!("Terminal : {e}"))?;
         let shell = default_shell();
-        let cmd = build_command(program.unwrap_or(&shell), cwd, args);
+        let mut cmd = build_command(program.unwrap_or(&shell), cwd, args);
+        for (k, v) in env {
+            cmd.env(k, v);
+        }
         let mut child = pair
             .slave
             .spawn_command(cmd)
@@ -377,7 +381,8 @@ pub async fn spawn_terminal(
     rows: u16,
 ) -> Result<u32, String> {
     crate::blocking(move || {
-        let (cwd, cli_id, clis_cfg) = {
+        let root = app.path().app_data_dir().map_err(|e| e.to_string())?;
+        let (cwd, cli_id, clis_cfg, env) = {
             let db = app.state::<crate::projects::Db>();
             let conn = lock(&db.inner().0)?;
             let clis_cfg = crate::settings::load(&conn)?.clis;
@@ -394,7 +399,8 @@ pub async fn spawn_terminal(
                     (PathBuf::from(project.path), cli_id)
                 }
             };
-            (cwd, cli_id, clis_cfg)
+            let env = crate::station::prepare_env(&conn, &root, project_id, agent_id)?;
+            (cwd, cli_id, clis_cfg, env)
         };
         let program = match &cli_id {
             Some(id) => Some(
@@ -410,6 +416,7 @@ pub async fn spawn_terminal(
             &cwd,
             program.as_deref(),
             &[],
+            &env,
             cols,
             rows,
             change_notifier(&app),
@@ -497,6 +504,7 @@ mod tests {
             &std::env::temp_dir(),
             Some(Path::new(prog)),
             &args,
+            &[],
             80,
             24,
             cb,

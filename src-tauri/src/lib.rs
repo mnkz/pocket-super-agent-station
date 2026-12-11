@@ -4,6 +4,7 @@ mod clis;
 mod git;
 mod projects;
 mod settings;
+mod station;
 mod terminal;
 mod usage;
 
@@ -76,6 +77,7 @@ pub fn run() {
             let conn = open_db(&dir.join("psas.db"))?;
             projects::init(&conn)?;
             agents::init(&conn)?;
+            station::init(&conn)?;
             settings::init(&conn)?;
             usage::store::init(&conn)?;
             let initial = settings::load(&conn)?;
@@ -107,6 +109,9 @@ pub fn run() {
             projects::list_projects,
             projects::add_project,
             projects::remove_project,
+            station::get_project_settings,
+            station::update_project_settings,
+            station::get_station_env,
             agents::create_agent,
             agents::list_agents,
             agents::remove_agent,

@@ -1603,3 +1603,87 @@ input::placeholder {
   min-height: 36px;
   font-size: 13px;
 }
+
+/* ===== Station isolée ===== */
+.station-switch {
+  margin-left: 0;
+}
+.station-tag {
+  margin-left: 8px;
+  vertical-align: middle;
+}
+.station-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+  gap: 16px 24px;
+}
+.station-modes,
+.station-env-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  list-style: none;
+  padding: 0;
+  margin: 0;
+}
+.station-mode-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  font-size: 13px;
+}
+.station-facts {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin: 0;
+}
+.station-facts > div {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  font-size: 13px;
+}
+.station-facts dt {
+  color: var(--text-faint);
+}
+.station-facts dd {
+  margin: 0;
+}
+.station-env-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 8px;
+}
+.station-env-head .usage-h {
+  margin: 0;
+}
+.station-target {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.station-env-row {
+  display: grid;
+  grid-template-columns: minmax(150px, max-content) minmax(0, 1fr) minmax(0, 220px) auto;
+  align-items: center;
+  gap: 12px;
+  padding: 6px 10px;
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  font-size: 12px;
+}
+.station-env-value {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.station-env-reason {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}

@@ -108,8 +108,26 @@ pub async fn add_project(app: tauri::AppHandle, path: String) -> Result<Project,
 
 #[tauri::command]
 pub async fn remove_project(app: tauri::AppHandle, id: i64) -> Result<(), String> {
+    let worktrees = app
+        .path()
+        .app_data_dir()
+        .map_err(|e| e.to_string())?
+        .join("worktrees");
     crate::blocking(move || {
         let db = app.state::<Db>();
+        // Ferme les terminaux du projet, puis efface les worktrees des agents.
+        let sessions = app.state::<crate::terminal::Terminals>();
+        let agent_ids: Vec<i64> = {
+            let conn = db.0.lock().map_err(|e| e.to_string())?;
+            crate::agents::list(&conn, id)?
+                .into_iter()
+                .map(|a| a.id)
+                .collect()
+        };
+        for aid in agent_ids {
+            sessions.close_agent(aid, &app);
+        }
+        crate::agents::purge_project(&db.0, &worktrees, id)?;
         let conn = db.0.lock().map_err(|e| e.to_string())?;
         remove(&conn, id)
     })

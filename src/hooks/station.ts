@@ -1,0 +1,68 @@
+import { invoke } from "@tauri-apps/api/core";
+import { createResource } from "./resource";
+
+export type CacheMode = "isolated" | "shared" | "off";
+export type Family = "node" | "python" | "models" | "xdg" | "tmp";
+export const FAMILIES: readonly Family[] = ["node", "python", "models", "xdg", "tmp"];
+export const MODES: readonly CacheMode[] = ["isolated", "shared", "off"];
+
+export type Modes = Record<Family, CacheMode>;
+
+export interface StationSettings {
+  isolation: boolean;
+  modes: Modes;
+  maxAgents: number;
+  basePort: number | null;
+}
+
+export interface StationPatch {
+  isolation?: boolean;
+  modes?: Partial<Modes>;
+  maxAgents?: number;
+}
+
+export interface EnvVar {
+  name: string;
+  value: string;
+  /** Code de raison, traduit par l'interface. */
+  reason: string;
+}
+
+/** Nombre de ports du bloc d'un projet. */
+export const PORT_BLOCK = 20;
+export const MAX_AGENTS_CAP = 4;
+
+/** Réglages de station, par identifiant de projet. */
+export const stationRes = createResource<number, StationSettings>((projectId) =>
+  invoke<StationSettings>("get_project_settings", { projectId }),
+);
+
+/** Variables injectées ; clé « projet:agent » (agent = « - » pour le terminal du projet). */
+export const stationEnvRes = createResource<string, EnvVar[]>((key) => {
+  const [p, a] = key.split(":");
+  return invoke<EnvVar[]>("get_station_env", {
+    projectId: Number(p),
+    agentId: a === "-" ? null : Number(a),
+  });
+});
+
+const usedKeys = new Set<string>();
+
+export const envKey = (projectId: number, agentId: number | null): string => {
+  const key = `${projectId}:${agentId === null ? "-" : agentId}`;
+  usedKeys.add(key);
+  return key;
+};
+
+/** Enregistre un patch, puis rafraîchit les variables affichées. */
+export async function updateStation(projectId: number, patch: StationPatch): Promise<StationSettings> {
+  const next = await invoke<StationSettings>("update_project_settings", { projectId, patch });
+  stationRes.set(projectId, next);
+  const prefix = `${projectId}:`;
+  await Promise.all(
+    [...usedKeys]
+      .filter((k) => k.startsWith(prefix))
+      .map((k) => stationEnvRes.reload(k)),
+  );
+  return next;
+}

@@ -100,11 +100,13 @@ pub fn create(
 ) -> Result<Agent, String> {
     let project_path = {
         let conn = db.lock().map_err(|e| e.to_string())?;
-        projects::list(&conn)?
+        let path = projects::list(&conn)?
             .into_iter()
             .find(|p| p.id == project_id)
             .ok_or("Projet introuvable")?
-            .path
+            .path;
+        crate::station::check_agent_limit(&conn, project_id)?;
+        path
     };
     let repo = Path::new(&project_path);
     if !git::is_repo(repo) {
@@ -223,6 +225,42 @@ pub fn remove(db: &Mutex<Connection>, id: i64, delete_branch: bool) -> Result<()
         .map_err(db_err)
 }
 
+/// Supprime tous les agents d'un projet et leurs worktrees sur disque (les
+/// branches sont conservées). Appelé avant la suppression du projet : un
+/// worktree impossible à retirer proprement est effacé de force.
+pub fn purge_project(
+    db: &Mutex<Connection>,
+    worktrees_root: &Path,
+    project_id: i64,
+) -> Result<(), String> {
+    let ids: Vec<i64> = {
+        let conn = db.lock().map_err(|e| e.to_string())?;
+        list(&conn, project_id)?.into_iter().map(|a| a.id).collect()
+    };
+    for id in ids {
+        if let Err(e) = remove(db, id, false) {
+            let path = {
+                let conn = db.lock().map_err(|e| e.to_string())?;
+                get(&conn, id).map(|a| a.worktree_path)
+            };
+            if let Ok(p) = path {
+                let _ = std::fs::remove_dir_all(&p);
+                if Path::new(&p).exists() {
+                    return Err(e);
+                }
+            }
+            let conn = db.lock().map_err(|e| e.to_string())?;
+            conn.execute("DELETE FROM agents WHERE id = ?1", params![id])
+                .map_err(db_err)?;
+        }
+    }
+    let dir = worktrees_root.join(project_id.to_string());
+    if dir.exists() {
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+    Ok(())
+}
+
 #[tauri::command]
 pub async fn create_agent(
     app: tauri::AppHandle,
@@ -307,6 +345,7 @@ mod tests {
         let c = Connection::open_in_memory().unwrap();
         projects::init(&c).unwrap();
         init(&c).unwrap();
+        crate::station::init(&c).unwrap();
         let p = projects::add(&c, &repo.to_string_lossy()).unwrap();
         let root = std::env::temp_dir().join(format!("psas-wt-{name}-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&root);
@@ -337,6 +376,37 @@ mod tests {
     }
 
     #[test]
+    fn purge_efface_les_worktrees_du_projet() {
+        let (c, repo, pid, root) = setup("p");
+        let a = create(&c, &root, pid, "un", None).unwrap();
+        let b = create(&c, &root, pid, "deux", None).unwrap();
+        purge_project(&c, &root, pid).unwrap();
+        assert!(!Path::new(&a.worktree_path).exists());
+        assert!(!Path::new(&b.worktree_path).exists());
+        assert!(!root.join(pid.to_string()).exists());
+        assert!(list(&c.lock().unwrap(), pid).unwrap().is_empty());
+        assert!(branch_exists(&repo, &a.branch));
+    }
+
+    #[test]
+    fn refuse_au_dela_de_max_agents() {
+        let (c, _repo, pid, root) = setup("m");
+        crate::station::update(
+            &c.lock().unwrap(),
+            pid,
+            &crate::station::SettingsPatch {
+                max_agents: Some(1),
+                ..Default::default()
+            },
+        )
+        .unwrap();
+        create(&c, &root, pid, "un", None).unwrap();
+        let err = create(&c, &root, pid, "deux", None).unwrap_err();
+        assert!(err.contains("Limite atteinte"), "{err}");
+        assert_eq!(list(&c.lock().unwrap(), pid).unwrap().len(), 1);
+    }
+
+    #[test]
     fn supprime_sans_supprimer_la_branche() {
         let (c, repo, pid, root) = setup("b");
         let a = create(&c, &root, pid, "x", None).unwrap();
@@ -352,6 +422,7 @@ mod tests {
         let c = Connection::open_in_memory().unwrap();
         projects::init(&c).unwrap();
         init(&c).unwrap();
+        crate::station::init(&c).unwrap();
         let d = std::env::temp_dir().join(format!("psas-nogit-{}", std::process::id()));
         std::fs::create_dir_all(&d).unwrap();
         let p = projects::add(&c, &d.to_string_lossy()).unwrap();
