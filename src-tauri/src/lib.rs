@@ -2,6 +2,7 @@ mod agents;
 mod clis;
 mod git;
 mod projects;
+mod settings;
 mod terminal;
 
 use std::sync::Mutex;
@@ -24,6 +25,44 @@ fn app_version() -> String {
     env!("CARGO_PKG_VERSION").to_string()
 }
 
+/// Dossier de données de l'app (base SQLite).
+#[tauri::command]
+fn data_dir(app: tauri::AppHandle) -> Result<String, String> {
+    app.path()
+        .app_data_dir()
+        .map(|p| p.to_string_lossy().into_owned())
+        .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+fn open_data_dir(app: tauri::AppHandle) -> Result<(), String> {
+    let dir = app.path().app_data_dir().map_err(|e| e.to_string())?;
+    let opener = if cfg!(windows) {
+        "explorer"
+    } else if cfg!(target_os = "macos") {
+        "open"
+    } else {
+        "xdg-open"
+    };
+    // `explorer` renvoie un code de sortie non nul même en cas de succès.
+    std::process::Command::new(opener)
+        .arg(dir)
+        .spawn()
+        .map(|_| ())
+        .map_err(|e| e.to_string())
+}
+
+/// Ouvre la base avec WAL et une attente de 5 s sur verrou : deux instances
+/// de l'app peuvent partager le fichier.
+fn open_db(path: &std::path::Path) -> Result<rusqlite::Connection, String> {
+    let conn = rusqlite::Connection::open(path).map_err(|e| e.to_string())?;
+    conn.busy_timeout(std::time::Duration::from_secs(5))
+        .map_err(|e| e.to_string())?;
+    conn.query_row("PRAGMA journal_mode=WAL", [], |r| r.get::<_, String>(0))
+        .map_err(|e| e.to_string())?;
+    Ok(conn)
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
@@ -31,16 +70,18 @@ pub fn run() {
         .setup(|app| {
             let dir = app.path().app_data_dir()?;
             std::fs::create_dir_all(&dir)?;
-            let conn = rusqlite::Connection::open(dir.join("psas.db"))?;
+            let conn = open_db(&dir.join("psas.db"))?;
             projects::init(&conn)?;
             agents::init(&conn)?;
+            settings::init(&conn)?;
+            let initial = settings::load(&conn)?;
             app.manage(projects::Db(Mutex::new(conn)));
             app.manage(terminal::Terminals::default());
             app.manage(clis::CliCache::default());
             // Détection des CLI en arrière-plan : l'interface ne l'attend jamais.
             let handle = app.handle().clone();
             tauri::async_runtime::spawn_blocking(move || {
-                let list = clis::detect_all();
+                let list = clis::detect_all(&initial.clis);
                 if let Ok(mut cache) = handle.state::<clis::CliCache>().0.lock()
                     && cache.is_none()
                 {
@@ -51,6 +92,11 @@ pub fn run() {
         })
         .invoke_handler(tauri::generate_handler![
             app_version,
+            data_dir,
+            open_data_dir,
+            settings::get_settings,
+            settings::update_settings,
+            clis::test_cli,
             projects::list_projects,
             projects::add_project,
             projects::remove_project,

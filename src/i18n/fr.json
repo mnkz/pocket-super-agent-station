@@ -93,7 +93,8 @@
     },
     "refreshed": "CLI actualisées",
     "refreshFailed": "Impossible d'actualiser les CLI",
-    "refreshing": "Actualisation en cours…"
+    "refreshing": "Actualisation en cours…",
+    "disabled": "Désactivée"
   },
   "nav": {
     "label": "Vues",
@@ -136,5 +137,50 @@
   "toast": {
     "region": "Notifications",
     "dismiss": "Fermer la notification"
+  },
+  "settings": {
+    "title": "Paramètres",
+    "back": "Retour",
+    "open": "Paramètres",
+    "loading": "Chargement des paramètres…",
+    "loadFailed": "Impossible de charger les paramètres",
+    "saved": "Paramètres enregistrés",
+    "saveFailed": "Impossible d'enregistrer les paramètres",
+    "general": {
+      "title": "Général",
+      "language": "Langue",
+      "lang": {
+        "system": "Système",
+        "fr": "Français",
+        "en": "English"
+      }
+    },
+    "cli": {
+      "title": "CLI d'agents",
+      "default": "CLI par défaut pour les nouveaux agents",
+      "defaultNone": "Aucune (terminal simple)",
+      "defaultTag": "Par défaut",
+      "enabledLabel": "Activer {{name}}",
+      "detectedPath": "Chemin détecté",
+      "none": "aucun",
+      "customPath": "Chemin personnalisé",
+      "customPathPlaceholder": "Vide : recherche dans le PATH",
+      "browse": "Parcourir",
+      "pickTitle": "Choisir l'exécutable de la CLI",
+      "pickFailed": "Impossible d'ouvrir le sélecteur",
+      "test": "Tester",
+      "testing": "Test en cours…",
+      "testOk": "{{name}} détectée ({{version}})",
+      "testMissing": "{{name}} est introuvable",
+      "testFailed": "Impossible de tester la CLI",
+      "pathNotFound": "Fichier introuvable : {{path}}"
+    },
+    "about": {
+      "title": "À propos",
+      "version": "Version",
+      "dataDir": "Dossier de données",
+      "open": "Ouvrir",
+      "openFailed": "Impossible d'ouvrir le dossier"
+    }
   }
 }

@@ -3,7 +3,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { open } from "@tauri-apps/plugin-dialog";
 import { useTranslation } from "react-i18next";
 import { FolderGit2, FolderPlus, Loader2, Terminal as TerminalIcon, Trash2 } from "lucide-react";
-import { clisRes, projectsRes, type Project } from "../hooks/data";
+import { clisRes, launchable, projectsRes, type Project } from "../hooks/data";
 import { errMsg } from "../hooks/resource";
 import { useToast } from "../hooks/useToast";
 import type { SessionInfo } from "../hooks/useSessions";
@@ -220,7 +220,7 @@ function Projects({ sessions, selectedId, onSelect, onActivate, onAgentsChanged 
                     </span>
                   )}
                   {(clis.data ?? [])
-                    .filter((c) => c.installed)
+                    .filter(launchable)
                     .map((c) => (
                       <button key={c.id} type="button" className="chip" onClick={() => launch(p.id, c.id)}>
                         {c.name}

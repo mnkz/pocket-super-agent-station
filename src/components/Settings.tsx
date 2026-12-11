@@ -1,0 +1,325 @@
+import { useEffect, useState } from "react";
+import { invoke } from "@tauri-apps/api/core";
+import { open } from "@tauri-apps/plugin-dialog";
+import { useTranslation } from "react-i18next";
+import { ArrowLeft, FlaskConical, FolderOpen, Loader2 } from "lucide-react";
+import {
+  clisRes,
+  launchable,
+  settingsRes,
+  updateSettings,
+  type CliInfo,
+  type LanguageSetting,
+  type SettingsPatch,
+} from "../hooks/data";
+import { errMsg } from "../hooks/resource";
+import { useToast } from "../hooks/useToast";
+import StatusDot from "./StatusDot";
+
+const LANGUAGES: readonly LanguageSetting[] = ["system", "fr", "en"];
+
+interface CliRowProps {
+  cli: CliInfo;
+  isDefault: boolean;
+}
+
+function CliRow({ cli, isDefault }: CliRowProps) {
+  const { t } = useTranslation();
+  const toast = useToast();
+  const [draft, setDraft] = useState<string | null>(null);
+  const path = draft ?? cli.customPath ?? "";
+  const [saving, setSaving] = useState<boolean>(false);
+  const [testing, setTesting] = useState<boolean>(false);
+  const busy = saving || testing;
+
+  const save = async (patch: SettingsPatch) => {
+    setSaving(true);
+    try {
+      await updateSettings(patch);
+    } catch (e) {
+      toast.error(`${t("settings.saveFailed")} : ${errMsg(e)}`);
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const commitPath = (value: string) => {
+    const next = value.trim();
+    setDraft(null);
+    if (next === (cli.customPath ?? "")) return;
+    void save({ clis: { [cli.id]: { customPath: next === "" ? null : next } } });
+  };
+
+  const browse = async () => {
+    try {
+      const picked = await open({ multiple: false, directory: false, title: t("settings.cli.pickTitle") });
+      if (typeof picked === "string") {
+        commitPath(picked);
+      }
+    } catch (e) {
+      toast.error(`${t("settings.cli.pickFailed")} : ${errMsg(e)}`);
+    }
+  };
+
+  const test = async () => {
+    setTesting(true);
+    try {
+      const info = await invoke<CliInfo>("test_cli", { id: cli.id });
+      const list = clisRes.peek("all").data;
+      if (list !== undefined) clisRes.set("all", list.map((c) => (c.id === info.id ? info : c)));
+      if (info.pathError !== null) toast.error(t("settings.cli.pathNotFound", { path: info.customPath ?? "" }));
+      else if (!info.installed) toast.error(t("settings.cli.testMissing", { name: info.name }));
+      else toast.success(t("settings.cli.testOk", { name: info.name, version: info.version ?? "?" }));
+    } catch (e) {
+      toast.error(`${t("settings.cli.testFailed")} : ${errMsg(e)}`);
+    } finally {
+      setTesting(false);
+    }
+  };
+
+  const status = cli.installed ? cli.auth : "none";
+  const stateText = cli.installed
+    ? `${t("clis.installed")} · ${t(`clis.auth.${cli.auth}`)}`
+    : t("clis.notInstalled");
+  const pathId = `cli-path-${cli.id}`;
+
+  return (
+    <li className={cli.enabled ? "cli-card" : "cli-card cli-card--off"} aria-busy={busy}>
+      <div className="cli-card-head">
+        <StatusDot status={status} label={stateText} />
+        <span className="cli-card-name">{cli.name}</span>
+        {isDefault && <span className="tag">{t("settings.cli.defaultTag")}</span>}
+        <label className="switch">
+          <input
+            type="checkbox"
+            role="switch"
+            checked={cli.enabled}
+            disabled={busy}
+            aria-label={t("settings.cli.enabledLabel", { name: cli.name })}
+            onChange={(e) => void save({ clis: { [cli.id]: { enabled: e.target.checked } } })}
+          />
+          <span className="switch-track" aria-hidden="true" />
+        </label>
+      </div>
+      <p className="cli-card-meta muted small">
+        {stateText}
+        {cli.version !== null ? ` · ${cli.version}` : ""}
+      </p>
+      <p className="cli-card-meta mono small" title={cli.path ?? undefined}>
+        <span className="muted">{t("settings.cli.detectedPath")} : </span>
+        {cli.path ?? t("settings.cli.none")}
+      </p>
+      <div className="field">
+        <label htmlFor={pathId}>{t("settings.cli.customPath")}</label>
+        <div className="path-row">
+          <input
+            id={pathId}
+            className="mono"
+            value={path}
+            disabled={busy}
+            placeholder={t("settings.cli.customPathPlaceholder")}
+            aria-invalid={cli.pathError !== null}
+            onChange={(e) => setDraft(e.target.value)}
+            onBlur={(e) => commitPath(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === "Enter") commitPath(e.currentTarget.value);
+            }}
+          />
+          <button
+            type="button"
+            className="btn btn--soft"
+            disabled={busy}
+            onClick={() => void browse()}
+          >
+            <FolderOpen size={14} aria-hidden="true" /> {t("settings.cli.browse")}
+          </button>
+          <button
+            type="button"
+            className="btn btn--soft"
+            disabled={busy}
+            aria-busy={testing}
+            onClick={() => void test()}
+          >
+            {testing ? <Loader2 size={14} className="spin" aria-hidden="true" /> : <FlaskConical size={14} aria-hidden="true" />}{" "}
+            {testing ? t("settings.cli.testing") : t("settings.cli.test")}
+          </button>
+        </div>
+        {cli.pathError !== null && (
+          <p role="alert" className="alert alert--inline">
+            {t("settings.cli.pathNotFound", { path: cli.customPath ?? "" })}
+          </p>
+        )}
+      </div>
+    </li>
+  );
+}
+
+interface Props {
+  onClose: () => void;
+}
+
+function SettingsView({ onClose }: Props) {
+  const { t } = useTranslation();
+  const toast = useToast();
+  const settings = settingsRes.use("all");
+  const clisState = clisRes.use("all");
+  const [dataDir, setDataDir] = useState<string>("");
+  const [version, setVersion] = useState<string>("");
+  const [langSaving, setLangSaving] = useState<boolean>(false);
+  const [defaultSaving, setDefaultSaving] = useState<boolean>(false);
+  const [opening, setOpening] = useState<boolean>(false);
+
+  useEffect(() => {
+    invoke<string>("data_dir").then(setDataDir).catch((e: unknown) => setDataDir(errMsg(e)));
+    invoke<string>("app_version").then(setVersion).catch(() => setVersion("?"));
+  }, []);
+
+  const data = settings.data;
+  const clis = clisState.data;
+
+  const changeLanguage = async (language: LanguageSetting) => {
+    setLangSaving(true);
+    try {
+      await updateSettings({ language });
+      toast.success(t("settings.saved"));
+    } catch (e) {
+      toast.error(`${t("settings.saveFailed")} : ${errMsg(e)}`);
+    } finally {
+      setLangSaving(false);
+    }
+  };
+
+  const changeDefault = async (id: string) => {
+    setDefaultSaving(true);
+    try {
+      await updateSettings({ defaultCliId: id === "" ? null : id });
+    } catch (e) {
+      toast.error(`${t("settings.saveFailed")} : ${errMsg(e)}`);
+    } finally {
+      setDefaultSaving(false);
+    }
+  };
+
+  const openDir = async () => {
+    setOpening(true);
+    try {
+      await invoke<void>("open_data_dir");
+    } catch (e) {
+      toast.error(`${t("settings.about.openFailed")} : ${errMsg(e)}`);
+    } finally {
+      setOpening(false);
+    }
+  };
+
+  const options = (clis ?? []).filter(launchable);
+  const defaultValue = options.some((c) => c.id === data?.defaultCliId) ? (data?.defaultCliId ?? "") : "";
+
+  return (
+    <section className="settings" aria-label={t("settings.title")}>
+      <header className="settings-head">
+        <button type="button" className="btn btn--ghost" onClick={onClose}>
+          <ArrowLeft size={14} aria-hidden="true" /> {t("settings.back")}
+        </button>
+        <h2 className="settings-title">{t("settings.title")}</h2>
+      </header>
+
+      {data === undefined && settings.loading && (
+        <div className="skeleton-list" role="status" aria-label={t("settings.loading")}>
+          <span className="skeleton skeleton-line" />
+          <span className="skeleton skeleton-line" />
+          <span className="skeleton skeleton-line" />
+        </div>
+      )}
+      {data === undefined && !settings.loading && settings.error !== "" && (
+        <div className="empty-inline">
+          <p role="alert" className="alert">{`${t("settings.loadFailed")} : ${settings.error}`}</p>
+          <button type="button" className="btn btn--soft" onClick={() => void settings.reload()}>
+            {t("projects.retry")}
+          </button>
+        </div>
+      )}
+
+      {data !== undefined && (
+        <>
+          <div className="settings-block" aria-labelledby="set-general">
+            <h3 id="set-general" className="settings-h">{t("settings.general.title")}</h3>
+            <div className="field">
+              <span id="set-lang">{t("settings.general.language")}</span>
+              <div className="seg seg--wide" role="group" aria-labelledby="set-lang" aria-busy={langSaving}>
+                {LANGUAGES.map((l) => (
+                  <button
+                    key={l}
+                    type="button"
+                    disabled={langSaving}
+                    aria-pressed={data.language === l}
+                    onClick={() => void changeLanguage(l)}
+                  >
+                    {t(`settings.general.lang.${l}`)}
+                  </button>
+                ))}
+              </div>
+            </div>
+          </div>
+
+          <div className="settings-block" aria-labelledby="set-clis">
+            <h3 id="set-clis" className="settings-h">{t("settings.cli.title")}</h3>
+            <label className="field field--narrow">
+              <span>{t("settings.cli.default")}</span>
+              <select
+                value={defaultValue}
+                disabled={defaultSaving}
+                aria-busy={defaultSaving}
+                onChange={(e) => void changeDefault(e.target.value)}
+              >
+                <option value="">{t("settings.cli.defaultNone")}</option>
+                {options.map((c) => (
+                  <option key={c.id} value={c.id}>
+                    {c.name}
+                  </option>
+                ))}
+              </select>
+            </label>
+            {clis === undefined && clisState.loading && (
+              <div className="skeleton-list" role="status" aria-label={t("clis.loading")}>
+                <span className="skeleton skeleton-row" />
+                <span className="skeleton skeleton-row" />
+              </div>
+            )}
+            {clis === undefined && !clisState.loading && clisState.error !== "" && (
+              <p role="alert" className="alert">{`${t("clis.refreshFailed")} : ${clisState.error}`}</p>
+            )}
+            <ul className="cli-cards">
+              {(clis ?? []).map((c) => (
+                <CliRow key={c.id} cli={c} isDefault={defaultValue === c.id} />
+              ))}
+            </ul>
+          </div>
+
+          <div className="settings-block" aria-labelledby="set-about">
+            <h3 id="set-about" className="settings-h">{t("settings.about.title")}</h3>
+            <dl className="about">
+              <dt>{t("settings.about.version")}</dt>
+              <dd className="mono">v{version}</dd>
+              <dt>{t("settings.about.dataDir")}</dt>
+              <dd className="about-dir">
+                <span className="mono small" title={dataDir}>{dataDir}</span>
+                <button
+                  type="button"
+                  className="btn btn--soft"
+                  disabled={opening || dataDir === ""}
+                  aria-busy={opening}
+                  onClick={() => void openDir()}
+                >
+                  {opening ? <Loader2 size={14} className="spin" aria-hidden="true" /> : <FolderOpen size={14} aria-hidden="true" />}{" "}
+                  {t("settings.about.open")}
+                </button>
+              </dd>
+            </dl>
+          </div>
+        </>
+      )}
+    </section>
+  );
+}
+
+export default SettingsView;

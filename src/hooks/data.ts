@@ -29,6 +29,32 @@ export interface CliInfo {
   path: string | null;
   version: string | null;
   auth: AuthState;
+  enabled: boolean;
+  customPath: string | null;
+  /** Code d'erreur du chemin personnalisé. */
+  pathError: "notFound" | null;
+}
+
+/** Une CLI peut lancer un agent si elle est activée et installée. */
+export const launchable = (c: CliInfo): boolean => c.enabled && c.installed;
+
+export type LanguageSetting = "system" | "fr" | "en";
+
+export interface CliSetting {
+  enabled: boolean;
+  customPath: string | null;
+}
+
+export interface Settings {
+  language: LanguageSetting;
+  defaultCliId: string | null;
+  clis: Record<string, CliSetting>;
+}
+
+export interface SettingsPatch {
+  language?: LanguageSetting;
+  defaultCliId?: string | null;
+  clis?: Record<string, Partial<CliSetting>>;
 }
 
 export interface SessionInfo {
@@ -66,4 +92,15 @@ export function listenSessions(): void {
   void listen("sessions-changed", () => {
     void sessionsRes.reload("all");
   });
+}
+
+/** Réglages persistés en Rust. */
+export const settingsRes = createResource<"all", Settings>(() => invoke<Settings>("get_settings"));
+
+/** Enregistre un patch ; recharge la détection des CLI si leurs réglages changent. */
+export async function updateSettings(patch: SettingsPatch): Promise<Settings> {
+  const next = await invoke<Settings>("update_settings", { patch });
+  settingsRes.set("all", next);
+  if (patch.clis !== undefined) await clisRes.reload("all");
+  return next;
 }

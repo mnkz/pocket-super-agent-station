@@ -358,10 +358,11 @@ pub async fn spawn_terminal(
     rows: u16,
 ) -> Result<u32, String> {
     crate::blocking(move || {
-        let (cwd, cli_id) = {
+        let (cwd, cli_id, clis_cfg) = {
             let db = app.state::<crate::projects::Db>();
             let conn = lock(&db.inner().0)?;
-            match agent_id {
+            let clis_cfg = crate::settings::load(&conn)?.clis;
+            let (cwd, cli_id) = match agent_id {
                 Some(aid) => {
                     let agent = crate::agents::get(&conn, aid)?;
                     (PathBuf::from(agent.worktree_path), cli_id.or(agent.cli_id))
@@ -373,12 +374,14 @@ pub async fn spawn_terminal(
                         .ok_or("Projet introuvable")?;
                     (PathBuf::from(project.path), cli_id)
                 }
-            }
+            };
+            (cwd, cli_id, clis_cfg)
         };
         let program = match &cli_id {
-            Some(id) => {
-                Some(crate::clis::cli_path(id).ok_or_else(|| format!("CLI introuvable : {id}"))?)
-            }
+            Some(id) => Some(
+                crate::clis::cli_path(id, &clis_cfg)
+                    .ok_or_else(|| format!("CLI introuvable : {id}"))?,
+            ),
             None => None,
         };
         app.state::<Terminals>().spawn(

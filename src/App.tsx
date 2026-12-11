@@ -1,14 +1,16 @@
 import { useCallback, useEffect, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { useTranslation } from "react-i18next";
-import { GitFork } from "lucide-react";
-import { LANG_STORAGE_KEY } from "./i18n";
+import { GitFork, Settings as SettingsIcon } from "lucide-react";
+import { LANG_STORAGE_KEY, resolveLanguage } from "./i18n";
 import Projects, { type Project } from "./components/Projects";
 import Clis from "./components/Clis";
+import SettingsView from "./components/Settings";
 import ActivityGraph from "./components/ActivityGraph";
 import TerminalPanel from "./components/TerminalPanel";
 import { useSessions } from "./hooks/useSessions";
 import { errMsg } from "./hooks/resource";
+import { settingsRes, updateSettings } from "./hooks/data";
 import { useToast } from "./hooks/useToast";
 
 function App() {
@@ -20,6 +22,15 @@ function App() {
   const [project, setProject] = useState<Project | null>(null);
   const [activeId, setActiveId] = useState<number | null>(null);
   const [agentsVersion, setAgentsVersion] = useState<number>(0);
+  const [view, setView] = useState<"project" | "settings">("project");
+  const language = settingsRes.use("all").data?.language;
+
+  // Rust fait foi : la langue du réglage est appliquée dès qu'il est connu ou modifié.
+  useEffect(() => {
+    if (language === undefined) return;
+    localStorage.setItem(LANG_STORAGE_KEY, language);
+    void i18n.changeLanguage(resolveLanguage(language));
+  }, [language, i18n]);
 
   useEffect(() => {
     invoke<string>("app_version")
@@ -28,8 +39,9 @@ function App() {
   }, []);
 
   const changeLanguage = (lng: "fr" | "en") => {
-    void i18n.changeLanguage(lng);
-    localStorage.setItem(LANG_STORAGE_KEY, lng);
+    updateSettings({ language: lng }).catch((e: unknown) =>
+      toast.error(`${t("settings.saveFailed")} : ${errMsg(e)}`),
+    );
   };
 
   const closeSession = (id: number) => {
@@ -80,11 +92,23 @@ function App() {
         </div>
         <footer className="sidebar-foot">
           <Clis />
+          <button
+            type="button"
+            className="nav-btn"
+            aria-pressed={view === "settings"}
+            onClick={() => setView((v) => (v === "settings" ? "project" : "settings"))}
+          >
+            <SettingsIcon size={14} aria-hidden="true" /> {t("settings.open")}
+          </button>
         </footer>
       </aside>
       <main className="main">
         <div className="main-top">
-          <ActivityGraph key={project?.id ?? 0} project={project} agentsVersion={agentsVersion} />
+          {view === "settings" ? (
+            <SettingsView onClose={() => setView("project")} />
+          ) : (
+            <ActivityGraph key={project?.id ?? 0} project={project} agentsVersion={agentsVersion} />
+          )}
         </div>
         <TerminalPanel sessions={sessions} activeId={currentId} onSelect={setActiveId} onClose={closeSession} closing={closing} />
       </main>

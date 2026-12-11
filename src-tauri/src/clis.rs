@@ -1,10 +1,13 @@
+use crate::settings::CliSetting;
 use serde::Serialize;
+use std::collections::BTreeMap;
 use std::io::Read;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::sync::{Mutex, mpsc};
 use std::thread;
 use std::time::{Duration, Instant};
+use tauri::Manager;
 
 const VERSION_TIMEOUT: Duration = Duration::from_secs(5);
 
@@ -65,6 +68,15 @@ pub struct CliInfo {
     pub path: Option<String>,
     pub version: Option<String>,
     pub auth: AuthState,
+    pub enabled: bool,
+    pub custom_path: Option<String>,
+    /// Code d'erreur du chemin personnalisé (`notFound`), traduit côté UI.
+    pub path_error: Option<String>,
+}
+
+/// Identifiants des CLI connues.
+pub fn known_ids() -> Vec<&'static str> {
+    KNOWN.iter().map(|c| c.id).collect()
 }
 
 /// Heuristique de connexion : existence du fichier d'identifiants ou de la
@@ -137,70 +149,140 @@ fn read_version(path: &Path) -> Option<String> {
     first_line(&out)
 }
 
-fn detect_one(cli: &KnownCli, home: Option<&Path>) -> CliInfo {
-    let found = which::which(cli.exe).ok();
-    let version = found.as_deref().and_then(read_version);
-    let auth = auth_state(home, cli.cred_file, cli.env_var, &|k| std::env::var(k).ok());
+/// Exécutable d'une CLI : le chemin personnalisé, s'il est donné, remplace la
+/// recherche dans le PATH. Un chemin personnalisé inexistant donne une erreur.
+fn locate(cli: &KnownCli, setting: &CliSetting) -> (Option<PathBuf>, Option<&'static str>) {
+    let custom = setting
+        .custom_path
+        .as_deref()
+        .map(str::trim)
+        .filter(|p| !p.is_empty());
+    match custom {
+        Some(p) => {
+            let pb = PathBuf::from(p);
+            if pb.is_file() {
+                (Some(pb), None)
+            } else {
+                (None, Some("notFound"))
+            }
+        }
+        None => (which::which(cli.exe).ok(), None),
+    }
+}
+
+fn base_info(cli: &KnownCli, setting: &CliSetting) -> CliInfo {
     CliInfo {
         id: cli.id.to_string(),
         name: cli.name.to_string(),
+        installed: false,
+        path: None,
+        version: None,
+        auth: AuthState::Unknown,
+        enabled: setting.enabled,
+        custom_path: setting.custom_path.clone(),
+        path_error: None,
+    }
+}
+
+fn detect_one(cli: &KnownCli, home: Option<&Path>, setting: &CliSetting) -> CliInfo {
+    let (found, path_error) = locate(cli, setting);
+    let version = found.as_deref().and_then(read_version);
+    let auth = auth_state(home, cli.cred_file, cli.env_var, &|k| std::env::var(k).ok());
+    CliInfo {
         installed: found.is_some(),
         path: found.map(|p| p.to_string_lossy().into_owned()),
         version,
         auth,
+        path_error: path_error.map(str::to_string),
+        ..base_info(cli, setting)
     }
 }
 
-pub fn detect_all() -> Vec<CliInfo> {
+pub fn detect_all(settings: &BTreeMap<String, CliSetting>) -> Vec<CliInfo> {
     let home = home_dir();
     thread::scope(|s| {
         let handles: Vec<_> = KNOWN
             .iter()
             .map(|c| {
                 let home = home.as_deref();
-                s.spawn(move || detect_one(c, home))
+                let setting = settings.get(c.id).cloned().unwrap_or_default();
+                s.spawn(move || detect_one(c, home, &setting))
             })
             .collect();
         handles
             .into_iter()
             .zip(KNOWN)
             .map(|(h, c)| {
-                h.join().unwrap_or_else(|_| CliInfo {
-                    id: c.id.to_string(),
-                    name: c.name.to_string(),
-                    installed: false,
-                    path: None,
-                    version: None,
-                    auth: AuthState::Unknown,
+                h.join().unwrap_or_else(|_| {
+                    base_info(c, &settings.get(c.id).cloned().unwrap_or_default())
                 })
             })
             .collect()
     })
 }
 
-/// Chemin de l'exécutable d'une CLI connue, d'après son identifiant.
-pub fn cli_path(id: &str) -> Option<PathBuf> {
+/// Chemin de l'exécutable d'une CLI connue (chemin personnalisé compris).
+pub fn cli_path(id: &str, settings: &BTreeMap<String, CliSetting>) -> Option<PathBuf> {
     let cli = KNOWN.iter().find(|c| c.id == id)?;
-    which::which(cli.exe).ok()
+    locate(cli, &settings.get(id).cloned().unwrap_or_default()).0
 }
 
 /// Dernier résultat de détection.
 #[derive(Default)]
 pub struct CliCache(pub Mutex<Option<Vec<CliInfo>>>);
 
-#[tauri::command]
-pub async fn detect_clis(
-    cache: tauri::State<'_, CliCache>,
-    refresh: bool,
-) -> Result<Vec<CliInfo>, String> {
-    if !refresh && let Some(c) = cache.0.lock().map_err(|e| e.to_string())?.clone() {
-        return Ok(c);
+/// Vide le cache : la prochaine lecture relance la détection.
+pub fn invalidate(app: &tauri::AppHandle) {
+    if let Ok(mut c) = app.state::<CliCache>().0.lock() {
+        *c = None;
     }
-    let list = tauri::async_runtime::spawn_blocking(detect_all)
-        .await
-        .map_err(|e| e.to_string())?;
-    *cache.0.lock().map_err(|e| e.to_string())? = Some(list.clone());
-    Ok(list)
+}
+
+fn load_settings(app: &tauri::AppHandle) -> Result<crate::settings::Settings, String> {
+    let db = app.state::<crate::projects::Db>();
+    let conn = db.0.lock().map_err(|e| e.to_string())?;
+    crate::settings::load(&conn)
+}
+
+#[tauri::command]
+pub async fn detect_clis(app: tauri::AppHandle, refresh: bool) -> Result<Vec<CliInfo>, String> {
+    crate::blocking(move || {
+        let cache = app.state::<CliCache>();
+        if !refresh && let Some(c) = cache.0.lock().map_err(|e| e.to_string())?.clone() {
+            return Ok(c);
+        }
+        let settings = load_settings(&app)?;
+        let list = detect_all(&settings.clis);
+        *cache.0.lock().map_err(|e| e.to_string())? = Some(list.clone());
+        Ok(list)
+    })
+    .await
+}
+
+/// Relance la détection d'une seule CLI et met le cache à jour.
+#[tauri::command]
+pub async fn test_cli(app: tauri::AppHandle, id: String) -> Result<CliInfo, String> {
+    crate::blocking(move || {
+        let cli = KNOWN
+            .iter()
+            .find(|c| c.id == id)
+            .ok_or_else(|| format!("CLI inconnue : {id}"))?;
+        let settings = load_settings(&app)?;
+        let setting = settings.clis.get(&id).cloned().unwrap_or_default();
+        let info = detect_one(cli, home_dir().as_deref(), &setting);
+        if let Some(list) = app
+            .state::<CliCache>()
+            .0
+            .lock()
+            .map_err(|e| e.to_string())?
+            .as_mut()
+            && let Some(slot) = list.iter_mut().find(|c| c.id == id)
+        {
+            *slot = info.clone();
+        }
+        Ok(info)
+    })
+    .await
 }
 
 #[cfg(test)]

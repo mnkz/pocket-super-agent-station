@@ -3,7 +3,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { ask } from "@tauri-apps/plugin-dialog";
 import { useTranslation } from "react-i18next";
 import { GitBranch, Loader2, Play, Plus, Trash2 } from "lucide-react";
-import { agentsRes, clisRes, type Agent } from "../hooks/data";
+import { agentsRes, clisRes, launchable, settingsRes, type Agent } from "../hooks/data";
 import { errMsg } from "../hooks/resource";
 import { useToast } from "../hooks/useToast";
 import type { SessionInfo } from "../hooks/useSessions";
@@ -27,7 +27,9 @@ function Agents({ projectId, sessions, onOpen, openingId = null, onChanged }: Pr
   const { data, loading, error: loadError, reload } = agentsRes.use(projectId);
   const agents = data ?? [];
   const clisState = clisRes.use("all");
-  const clis = (clisState.data ?? []).filter((c) => c.installed);
+  const allClis = clisState.data ?? [];
+  const clis = allClis.filter(launchable);
+  const defaultCliId = settingsRes.use("all").data?.defaultCliId ?? null;
   const [creating, setCreating] = useState<boolean>(false);
   const [busy, setBusy] = useState<boolean>(false);
   const [removingId, setRemovingId] = useState<number | null>(null);
@@ -40,7 +42,8 @@ function Agents({ projectId, sessions, onOpen, openingId = null, onChanged }: Pr
       return;
     }
     setCreating(true);
-    setCliId((cur) => (cur === "" ? (clis[0]?.id ?? "") : cur));
+    const preferred = clis.find((c) => c.id === defaultCliId)?.id ?? clis[0]?.id ?? "";
+    setCliId(preferred);
   };
 
   const create = async () => {
@@ -84,7 +87,7 @@ function Agents({ projectId, sessions, onOpen, openingId = null, onChanged }: Pr
   };
 
   const cliName = (id: string | null): string =>
-    id === null ? t("agents.shell") : (clis.find((c) => c.id === id)?.name ?? id);
+    id === null ? t("agents.shell") : (allClis.find((c) => c.id === id)?.name ?? id);
 
   return (
     <div className="agents">

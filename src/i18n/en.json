@@ -93,7 +93,8 @@
     },
     "refreshed": "CLIs refreshed",
     "refreshFailed": "Could not refresh CLIs",
-    "refreshing": "Refreshing…"
+    "refreshing": "Refreshing…",
+    "disabled": "Disabled"
   },
   "nav": {
     "label": "Views",
@@ -136,5 +137,50 @@
   "toast": {
     "region": "Notifications",
     "dismiss": "Dismiss notification"
+  },
+  "settings": {
+    "title": "Settings",
+    "back": "Back",
+    "open": "Settings",
+    "loading": "Loading settings…",
+    "loadFailed": "Could not load settings",
+    "saved": "Settings saved",
+    "saveFailed": "Could not save settings",
+    "general": {
+      "title": "General",
+      "language": "Language",
+      "lang": {
+        "system": "System",
+        "fr": "Français",
+        "en": "English"
+      }
+    },
+    "cli": {
+      "title": "Agent CLIs",
+      "default": "Default CLI for new agents",
+      "defaultNone": "None (plain terminal)",
+      "defaultTag": "Default",
+      "enabledLabel": "Enable {{name}}",
+      "detectedPath": "Detected path",
+      "none": "none",
+      "customPath": "Custom path",
+      "customPathPlaceholder": "Empty: search the PATH",
+      "browse": "Browse",
+      "pickTitle": "Choose the CLI executable",
+      "pickFailed": "Could not open the picker",
+      "test": "Test",
+      "testing": "Testing…",
+      "testOk": "{{name}} detected ({{version}})",
+      "testMissing": "{{name}} was not found",
+      "testFailed": "Could not test the CLI",
+      "pathNotFound": "File not found: {{path}}"
+    },
+    "about": {
+      "title": "About",
+      "version": "Version",
+      "dataDir": "Data folder",
+      "open": "Open",
+      "openFailed": "Could not open the folder"
+    }
   }
 }

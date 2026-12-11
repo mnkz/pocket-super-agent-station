@@ -13,10 +13,15 @@ declare module "i18next" {
   }
 }
 
-function initialLanguage(): "fr" | "en" {
-  const saved = localStorage.getItem(LANG_STORAGE_KEY);
-  if (saved === "fr" || saved === "en") return saved;
+/** Langue effective d'un réglage ("system" suit la langue du système). */
+export function resolveLanguage(setting: string | null): "fr" | "en" {
+  if (setting === "fr" || setting === "en") return setting;
   return navigator.language?.toLowerCase().startsWith("fr") ? "fr" : "en";
+}
+
+// Copie locale du réglage (Rust fait foi) : évite un flash de mauvaise langue au démarrage.
+function initialLanguage(): "fr" | "en" {
+  return resolveLanguage(localStorage.getItem(LANG_STORAGE_KEY));
 }
 
 void i18n.use(initReactI18next).init({

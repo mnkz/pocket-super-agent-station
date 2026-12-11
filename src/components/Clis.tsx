@@ -51,10 +51,10 @@ function Clis() {
       <ul className="cli-list">
         {clis.map((c) => {
           const detail = c.installed
-            ? `${t("clis.installed")}${c.version !== null ? ` · ${c.version}` : ""} · ${t(`clis.auth.${c.auth}`)}`
+            ? `${c.enabled ? "" : `${t("clis.disabled")} · `}${t("clis.installed")}${c.version !== null ? ` · ${c.version}` : ""} · ${t(`clis.auth.${c.auth}`)}`
             : t("clis.notInstalled");
           return (
-            <li key={c.id} className={c.installed ? "cli" : "cli cli--off"} title={detail}>
+            <li key={c.id} className={c.installed && c.enabled ? "cli" : "cli cli--off"} title={detail}>
               <StatusDot status={c.installed ? c.auth : "none"} label={t(`clis.auth.${c.auth}`)} />
               <span className="cli-name">{c.name}</span>
               <span className="cli-meta mono">{c.installed ? (c.version ?? "") : t("clis.notInstalled")}</span>
