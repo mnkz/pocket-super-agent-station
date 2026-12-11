@@ -31,6 +31,7 @@ pub struct SessionInfo {
     pub status: Status,
     pub exit_code: Option<u32>,
     pub started_at: u64,
+    pub ended_at: Option<u64>,
 }
 
 struct Session {
@@ -214,6 +215,7 @@ impl Terminals {
                         status: Status::Running,
                         exit_code: None,
                         started_at,
+                        ended_at: None,
                     },
                     writer: Some(writer),
                     master: Some(pair.master),
@@ -265,6 +267,12 @@ impl Terminals {
             {
                 s.info.status = Status::Exited;
                 s.info.exit_code = code;
+                s.info.ended_at = Some(
+                    std::time::SystemTime::now()
+                        .duration_since(std::time::UNIX_EPOCH)
+                        .map(|d| d.as_secs())
+                        .unwrap_or(0),
+                );
                 s.subscriber = None;
             }
             notify();
@@ -281,6 +289,34 @@ impl Terminals {
             .unwrap_or_default();
         v.sort_by_key(|i| i.session_id);
         v
+    }
+
+    /// Session la plus récente d'un agent (une en cours est préférée).
+    pub fn session_for_agent(&self, agent_id: i64) -> Option<SessionInfo> {
+        let list = self.list();
+        let of_agent = |s: &&SessionInfo| s.agent_id == Some(agent_id);
+        list.iter()
+            .rev()
+            .filter(of_agent)
+            .find(|s| s.status == Status::Running)
+            .or_else(|| list.iter().rev().find(of_agent))
+            .cloned()
+    }
+
+    /// Copie du tampon de sortie (brut, avec codes ANSI).
+    pub fn buffer(&self, id: u32) -> Option<String> {
+        self.sessions
+            .lock()
+            .ok()
+            .and_then(|m| m.get(&id).map(|s| s.buffer.clone()))
+    }
+
+    /// Millisecondes sans sortie ni saisie (None tant que rien n'a été affiché).
+    pub fn idle_ms(&self, id: u32, now: i64) -> Option<i64> {
+        self.sessions
+            .lock()
+            .ok()
+            .and_then(|m| m.get(&id).and_then(|s| s.silence.idle_ms(now)))
     }
 
     /// Rejoue le tampon puis branche le flux en direct (remplace l'abonné précédent).
@@ -371,7 +407,7 @@ impl Terminals {
     }
 }
 
-fn change_notifier(app: &tauri::AppHandle) -> OnChange {
+pub fn change_notifier(app: &tauri::AppHandle) -> OnChange {
     let app = app.clone();
     Arc::new(move || {
         let _ = app.emit("sessions-changed", ());
@@ -425,6 +461,84 @@ pub async fn agent_launch_preview(
     .await
 }
 
+/// Lance (ou retrouve) la session d'un terminal. Travail bloquant : à appeler
+/// hors du thread principal. `prompt` est le message initial d'un agent ; un
+/// agent au rôle orchestrateur reçoit en plus la config MCP de la station.
+pub fn launch(
+    app: &tauri::AppHandle,
+    project_id: i64,
+    cli_id: Option<String>,
+    agent_id: Option<i64>,
+    cols: u16,
+    rows: u16,
+    prompt: Option<&str>,
+) -> Result<u32, String> {
+    let root = app.path().app_data_dir().map_err(|e| e.to_string())?;
+    let (cwd, cli_id, clis_cfg, mut env, launch, profile) = {
+        let db = app.state::<crate::projects::Db>();
+        let conn = lock(&db.inner().0)?;
+        let clis_cfg = crate::settings::load(&conn)?.clis;
+        let (cwd, cli_id, launch, profile) = match agent_id {
+            Some(aid) => {
+                let agent = crate::agents::get(&conn, aid)?;
+                let cli_id = cli_id.or(agent.cli_id);
+                let launch = agent_launch(&conn, agent.profile_id, cli_id.as_deref())?;
+                let profile = match agent.profile_id {
+                    Some(pid) => crate::profiles::get(&conn, pid)?,
+                    None => None,
+                };
+                (PathBuf::from(agent.worktree_path), cli_id, launch, profile)
+            }
+            None => {
+                let project = crate::projects::list(&conn)?
+                    .into_iter()
+                    .find(|p| p.id == project_id)
+                    .ok_or("Projet introuvable")?;
+                (PathBuf::from(project.path), cli_id, None, None)
+            }
+        };
+        let env = crate::station::prepare_env(&conn, &root, project_id, agent_id)?;
+        (cwd, cli_id, clis_cfg, env, launch, profile)
+    };
+    let program = match &cli_id {
+        Some(id) => Some(
+            crate::clis::cli_path(id, &clis_cfg)
+                .ok_or_else(|| format!("CLI introuvable : {id}"))?,
+        ),
+        None => None,
+    };
+    let base_args = match &launch {
+        Some(l) => {
+            if let Some(f) = &l.file {
+                crate::profiles::apply_file(&cwd, f)?;
+            }
+            l.args.clone()
+        }
+        None => Vec::new(),
+    };
+    let mut mcp_args = Vec::new();
+    if let (Some(aid), Some(cli), Some(p)) = (agent_id, cli_id.as_deref(), &profile)
+        && p.role == crate::profiles::Role::Orchestrator
+        && let Some(inj) = crate::mcp::injection_for(app, &root, project_id, aid, cli)?
+    {
+        mcp_args = inj.args;
+        env.extend(inj.env);
+    }
+    let args = crate::mcp::compose_args(cli_id.as_deref(), base_args, mcp_args, prompt);
+    app.state::<Terminals>().spawn(
+        project_id,
+        agent_id,
+        cli_id,
+        &cwd,
+        program.as_deref(),
+        &args,
+        &env,
+        cols,
+        rows,
+        change_notifier(app),
+    )
+}
+
 #[tauri::command]
 pub async fn spawn_terminal(
     app: tauri::AppHandle,
@@ -434,60 +548,7 @@ pub async fn spawn_terminal(
     cols: u16,
     rows: u16,
 ) -> Result<u32, String> {
-    crate::blocking(move || {
-        let root = app.path().app_data_dir().map_err(|e| e.to_string())?;
-        let (cwd, cli_id, clis_cfg, env, launch) = {
-            let db = app.state::<crate::projects::Db>();
-            let conn = lock(&db.inner().0)?;
-            let clis_cfg = crate::settings::load(&conn)?.clis;
-            let (cwd, cli_id, launch) = match agent_id {
-                Some(aid) => {
-                    let agent = crate::agents::get(&conn, aid)?;
-                    let cli_id = cli_id.or(agent.cli_id);
-                    let launch = agent_launch(&conn, agent.profile_id, cli_id.as_deref())?;
-                    (PathBuf::from(agent.worktree_path), cli_id, launch)
-                }
-                None => {
-                    let project = crate::projects::list(&conn)?
-                        .into_iter()
-                        .find(|p| p.id == project_id)
-                        .ok_or("Projet introuvable")?;
-                    (PathBuf::from(project.path), cli_id, None)
-                }
-            };
-            let env = crate::station::prepare_env(&conn, &root, project_id, agent_id)?;
-            (cwd, cli_id, clis_cfg, env, launch)
-        };
-        let program = match &cli_id {
-            Some(id) => Some(
-                crate::clis::cli_path(id, &clis_cfg)
-                    .ok_or_else(|| format!("CLI introuvable : {id}"))?,
-            ),
-            None => None,
-        };
-        let args = match &launch {
-            Some(l) => {
-                if let Some(f) = &l.file {
-                    crate::profiles::apply_file(&cwd, f)?;
-                }
-                l.args.clone()
-            }
-            None => Vec::new(),
-        };
-        app.state::<Terminals>().spawn(
-            project_id,
-            agent_id,
-            cli_id,
-            &cwd,
-            program.as_deref(),
-            &args,
-            &env,
-            cols,
-            rows,
-            change_notifier(&app),
-        )
-    })
-    .await
+    crate::blocking(move || launch(&app, project_id, cli_id, agent_id, cols, rows, None)).await
 }
 
 #[tauri::command]

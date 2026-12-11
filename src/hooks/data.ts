@@ -20,6 +20,8 @@ export interface Agent {
   worktreePath: string;
   createdAt: number;
   profileId: number | null;
+  /** Orchestrateur qui a créé cet agent (serveur MCP). */
+  parentAgentId: number | null;
 }
 
 export type AuthState = "connected" | "disconnected" | "unknown";

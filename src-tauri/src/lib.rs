@@ -3,6 +3,7 @@ mod alerts;
 mod clis;
 mod disk;
 mod git;
+mod mcp;
 mod profiles;
 mod projects;
 mod settings;
@@ -95,6 +96,8 @@ pub fn run() {
             app.manage(terminal::Terminals::default());
             app.manage(clis::CliCache::default());
             app.manage(disk::DiskState::default());
+            app.manage(mcp::McpState::default());
+            mcp::start(app.handle().clone());
             // Détection des CLI en arrière-plan : l'interface ne l'attend jamais.
             let handle = app.handle().clone();
             tauri::async_runtime::spawn_blocking(move || {
@@ -129,6 +132,8 @@ pub fn run() {
             profiles::reset_builtin_profiles,
             skills::list_skills,
             terminal::agent_launch_preview,
+            mcp::mcp_info,
+            mcp::mcp_debug_token,
             agents::create_agent,
             agents::list_agents,
             agents::remove_agent,

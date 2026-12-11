@@ -3,7 +3,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { useTranslation } from "react-i18next";
 import { Activity, FolderGit2, GitBranch } from "lucide-react";
-import { agentsRes, clisRes } from "../hooks/data";
+import { agentsRes, clisRes, type Agent } from "../hooks/data";
 import { byAgentRes, sumTotals, totalTokens, type Totals } from "../hooks/usage";
 import { formatTokens, formatUsd } from "../format";
 import UsagePanel from "./UsagePanel";
@@ -32,6 +32,31 @@ const ROW = 124;
 const NO_AGENTS: never[] = [];
 const NO_AGENTS_PROFILES: never[] = [];
 
+interface Row {
+  agent: Agent;
+  depth: number;
+  parentIndex: number | null;
+}
+
+const INDENT = 36;
+
+/** Ordre d'affichage : les agents sans parent dans l'ordre d'origine, chacun suivi de ses descendants. */
+function orderTree(agents: Agent[]): Row[] {
+  const ids = new Set(agents.map((a) => a.id));
+  const out: Row[] = [];
+  const add = (a: Agent, depth: number, parentIndex: number | null) => {
+    const index = out.length;
+    out.push({ agent: a, depth, parentIndex });
+    for (const c of agents) {
+      if (c.parentAgentId === a.id && depth < 4) add(c, depth + 1, index);
+    }
+  };
+  for (const a of agents) {
+    if (a.parentAgentId === null || !ids.has(a.parentAgentId)) add(a, 0, null);
+  }
+  return out;
+}
+
 function UsageLine({ totals, failed }: { totals: Totals | undefined; failed: boolean }) {
   const { t, i18n } = useTranslation();
   if (totals === undefined && failed) return <span className="muted">{t("usage.loadFailed")}</span>;
@@ -57,6 +82,8 @@ function ActivityGraph({ project, agentsVersion, onOpenSettings }: Props) {
   const agentsState = agentsRes.use(projectId);
   const agents = agentsState.data ?? NO_AGENTS;
   const profiles = profilesRes.use("all").data ?? NO_AGENTS_PROFILES;
+  // Chaque enfant suit son parent ; `depth` décale le nœud et l'arête se dessine du parent à l'enfant.
+  const rows = useMemo(() => orderTree(agents), [agents]);
   const agentsLoading = agentsState.data === undefined && agentsState.loading;
   const clis = clisRes.use("all").data;
   const cliNames = useMemo(() => Object.fromEntries((clis ?? []).map((c) => [c.id, c.name])), [clis]);
@@ -82,11 +109,15 @@ function ActivityGraph({ project, agentsVersion, onOpenSettings }: Props) {
 
   // Rafraîchissement à chaque changement de sessions.
   useEffect(() => {
-    const unlisten = listen("sessions-changed", () => setTick((n) => n + 1));
+    // Un orchestrateur MCP peut créer des agents : la liste est rechargée avec les sessions.
+    const unlisten = listen("sessions-changed", () => {
+      setTick((n) => n + 1);
+      if (projectId !== null) void agentsRes.reload(projectId);
+    });
     return () => {
       void unlisten.then((fn) => fn());
     };
-  }, []);
+  }, [projectId]);
 
   const anyRunning = agents.some((a) => visualStatus(a.id, sessions) === "running");
 
@@ -131,7 +162,8 @@ function ActivityGraph({ project, agentsVersion, onOpenSettings }: Props) {
     );
   }
 
-  const mid = (agents.length * ROW) / 2;
+  const mid = (rows.length * ROW) / 2;
+  const maxDepth = rows.reduce((m, r) => Math.max(m, r.depth), 0);
 
   return (
     <section className="activity" aria-label={t("activity.title")}>
@@ -185,25 +217,51 @@ function ActivityGraph({ project, agentsVersion, onOpenSettings }: Props) {
           </div>
         ) : (
           <>
-            <svg width="56" height={agents.length * ROW} aria-hidden="true" className="edges">
-              {agents.map((a, i) => {
+            <svg width="56" height={rows.length * ROW} aria-hidden="true" className="edges">
+              {rows.map((r, i) => {
+                if (r.parentIndex !== null) return null;
                 const cy = i * ROW + ROW / 2;
                 return (
                   <path
-                    key={a.id}
-                    className={`edge edge--${visualStatus(a.id, sessions)}`}
+                    key={r.agent.id}
+                    className={`edge edge--${visualStatus(r.agent.id, sessions)}`}
                     d={`M0 ${mid} C 28 ${mid}, 28 ${cy}, 56 ${cy}`}
                   />
                 );
               })}
             </svg>
             <ul className="nodes">
-              {agents.map((a) => {
+              {maxDepth > 0 && (
+                <svg
+                  className="edges edges--tree"
+                  width={(maxDepth + 1) * INDENT}
+                  height={rows.length * ROW}
+                  aria-hidden="true"
+                  data-testid="tree-edges"
+                >
+                  {rows.map((r, i) => {
+                    if (r.parentIndex === null) return null;
+                    const x0 = (r.depth - 1) * INDENT + 18;
+                    const y0 = r.parentIndex * ROW + ROW / 2;
+                    const y1 = i * ROW + ROW / 2;
+                    return (
+                      <path
+                        key={r.agent.id}
+                        className={`edge edge--${visualStatus(r.agent.id, sessions)}`}
+                        data-parent={rows[r.parentIndex]?.agent.id}
+                        data-child={r.agent.id}
+                        d={`M${x0} ${y0} V ${y1 - 10} Q ${x0} ${y1} ${x0 + 10} ${y1} H ${r.depth * INDENT}`}
+                      />
+                    );
+                  })}
+                </svg>
+              )}
+              {rows.map(({ agent: a, depth }) => {
                 const status = visualStatus(a.id, sessions);
                 const s = stats[a.id];
                 const label = t(`agents.status.${status}`);
                 return (
-                  <li key={a.id} style={{ height: ROW }}>
+                  <li key={a.id} style={{ height: ROW, paddingLeft: depth * INDENT }}>
                     <button
                       type="button"
                       className={`node node--agent node--${status}`}
@@ -218,6 +276,11 @@ function ActivityGraph({ project, agentsVersion, onOpenSettings }: Props) {
                           <RoleBadge role={profiles.find((p) => p.id === a.profileId)?.role ?? "custom"} />
                         )}
                         <span className="badge">{a.cliId === null ? t("activity.shell") : (cliNames[a.cliId] ?? a.cliId)}</span>
+                        {a.parentAgentId !== null && (
+                          <span className="tag" title={t("mcp.child", { name: agents.find((p) => p.id === a.parentAgentId)?.name ?? "" })}>
+                            MCP
+                          </span>
+                        )}
                       </div>
                       <div className="mono small muted node-branch">
                         <GitBranch size={11} aria-hidden="true" /> {a.branch}

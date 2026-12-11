@@ -744,6 +744,23 @@ input::placeholder {
 .edges {
   flex-shrink: 0;
 }
+.nodes {
+  position: relative;
+}
+.nodes li {
+  position: relative;
+  z-index: 1;
+}
+.edges--tree {
+  position: absolute;
+  top: 0;
+  left: 0;
+  z-index: 0;
+  pointer-events: none;
+}
+.mcp-badge {
+  margin-left: 4px;
+}
 .edge {
   fill: none;
   stroke: var(--border-strong);

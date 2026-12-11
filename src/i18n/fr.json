@@ -66,6 +66,11 @@
     "profile": "Profil",
     "noProfile": "Aucun (CLI brute)"
   },
+  "mcp": {
+    "badge": "MCP",
+    "badgeHint": "Cet agent pilote d'autres agents par le serveur MCP de la station",
+    "child": "Créé par {{name}}"
+  },
   "terminal": {
     "tabs": "Terminaux",
     "closeTab": "Fermer l'onglet {{name}}",
@@ -193,6 +198,13 @@
         "placeholder": "Aucun",
         "invalid": "Valeur invalide : un nombre positif est attendu"
       }
+    },
+    "advanced": {
+      "title": "Avancé",
+      "mcpUrl": "Serveur MCP d'orchestration",
+      "mcpHint": "Les agents au rôle orchestrateur reçoivent cette adresse et un jeton propre à leur projet au lancement. Le jeton n'est jamais affiché.",
+      "mcpActive": "Actif",
+      "mcpInactive": "Inactif"
     },
     "about": {
       "title": "À propos",

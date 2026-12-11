@@ -66,6 +66,11 @@
     "profile": "Profile",
     "noProfile": "None (bare CLI)"
   },
+  "mcp": {
+    "badge": "MCP",
+    "badgeHint": "This agent drives other agents through the station's MCP server",
+    "child": "Created by {{name}}"
+  },
   "terminal": {
     "tabs": "Terminals",
     "closeTab": "Close tab {{name}}",
@@ -193,6 +198,13 @@
         "placeholder": "None",
         "invalid": "Invalid value: a positive number is expected"
       }
+    },
+    "advanced": {
+      "title": "Advanced",
+      "mcpUrl": "Orchestration MCP server",
+      "mcpHint": "Agents with the orchestrator role get this address and a token tied to their project at launch. The token is never shown.",
+      "mcpActive": "Active",
+      "mcpInactive": "Inactive"
     },
     "about": {
       "title": "About",

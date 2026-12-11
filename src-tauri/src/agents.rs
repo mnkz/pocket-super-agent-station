@@ -19,10 +19,11 @@ pub struct Agent {
     pub worktree_path: String,
     pub created_at: i64,
     pub profile_id: Option<i64>,
+    /// Agent orchestrateur qui a créé celui-ci (via le serveur MCP).
+    pub parent_agent_id: Option<i64>,
 }
 
-const COLS: &str =
-    "id, project_id, name, cli_id, branch, base_branch, worktree_path, created_at, profile_id";
+const COLS: &str = "id, project_id, name, cli_id, branch, base_branch, worktree_path, created_at, profile_id, parent_agent_id";
 
 fn db_err(e: rusqlite::Error) -> String {
     format!("Base de données : {e}")
@@ -39,6 +40,7 @@ fn row(r: &rusqlite::Row) -> rusqlite::Result<Agent> {
         worktree_path: r.get(6)?,
         created_at: r.get(7)?,
         profile_id: r.get(8)?,
+        parent_agent_id: r.get(9)?,
     })
 }
 
@@ -67,6 +69,15 @@ pub fn init(conn: &Connection) -> Result<(), String> {
         .map_err(db_err)?;
     if !has_profile {
         conn.execute("ALTER TABLE agents ADD COLUMN profile_id INTEGER", [])
+            .map_err(db_err)?;
+    }
+    // Migration : lien parent vers enfant, posé par l'orchestrateur MCP (M5.2).
+    let has_parent = conn
+        .prepare("SELECT 1 FROM pragma_table_info('agents') WHERE name = 'parent_agent_id'")
+        .and_then(|mut s| s.exists([]))
+        .map_err(db_err)?;
+    if !has_parent {
+        conn.execute("ALTER TABLE agents ADD COLUMN parent_agent_id INTEGER", [])
             .map_err(db_err)?;
     }
     Ok(())
@@ -169,7 +180,29 @@ pub fn create(
         worktree_path: wt_str,
         created_at,
         profile_id,
+        parent_agent_id: None,
     })
+}
+
+/// Comme `create`, en rattachant l'agent à son orchestrateur.
+pub fn create_child(
+    db: &Mutex<Connection>,
+    worktrees_root: &Path,
+    project_id: i64,
+    name: &str,
+    cli_id: Option<&str>,
+    profile_id: Option<i64>,
+    parent_agent_id: i64,
+) -> Result<Agent, String> {
+    let mut a = create(db, worktrees_root, project_id, name, cli_id, profile_id)?;
+    let conn = db.lock().map_err(|e| e.to_string())?;
+    conn.execute(
+        "UPDATE agents SET parent_agent_id = ?1 WHERE id = ?2",
+        params![parent_agent_id, a.id],
+    )
+    .map_err(db_err)?;
+    a.parent_agent_id = Some(parent_agent_id);
+    Ok(a)
 }
 
 pub fn list(conn: &Connection, project_id: i64) -> Result<Vec<Agent>, String> {
@@ -321,6 +354,7 @@ pub async fn remove_agent(
     crate::blocking(move || {
         app.state::<crate::terminal::Terminals>()
             .close_agent(id, &app);
+        app.state::<crate::mcp::McpState>().revoke_agent(id);
         let db = app.state::<Db>();
         remove(&db.0, id, delete_branch)
     })

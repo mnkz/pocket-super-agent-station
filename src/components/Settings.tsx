@@ -9,6 +9,7 @@ import {
   FolderOpen,
   HardDrive,
   Info,
+  Network,
   Loader2,
   Settings as SettingsIcon,
   UserCog,
@@ -29,6 +30,7 @@ import {
 } from "../hooks/data";
 import { errMsg } from "../hooks/resource";
 import { useToast } from "../hooks/useToast";
+import { useMcpInfo } from "../hooks/mcp";
 import DiskPanel from "./DiskPanel";
 import ProfilesPanel from "./ProfilesPanel";
 import StatusDot from "./StatusDot";
@@ -342,6 +344,7 @@ interface Props {
 
 function SettingsView({ onClose, section = null }: Props) {
   const { t } = useTranslation();
+  const mcp = useMcpInfo();
   const toast = useToast();
   const settings = settingsRes.use("all");
   const clisState = clisRes.use("all");
@@ -516,6 +519,23 @@ function SettingsView({ onClose, section = null }: Props) {
             </h3>
             <p className="muted small">{t("disk.hint")}</p>
             <DiskPanel projectId={null} />
+          </div>
+
+          <div className="settings-block" aria-labelledby="set-advanced">
+            <h3 id="set-advanced" className="settings-h with-icon">
+              <Network size={14} aria-hidden="true" />
+              {t("settings.advanced.title")}
+            </h3>
+            <dl className="about">
+              <dt>{t("settings.advanced.mcpUrl")}</dt>
+              <dd className="about-dir">
+                <span className="mono small" data-testid="mcp-url">{mcp.url ?? "—"}</span>
+                <span className="tag">
+                  {t(mcp.active ? "settings.advanced.mcpActive" : "settings.advanced.mcpInactive")}
+                </span>
+              </dd>
+            </dl>
+            <p className="muted small">{t("settings.advanced.mcpHint")}</p>
           </div>
 
           <div className="settings-block" aria-labelledby="set-about">

@@ -1,0 +1,867 @@
+//! Protocole MCP (JSON-RPC 2.0) et outils d'orchestration. Les outils
+//! réutilisent `agents`, `terminal`, `git` et `profiles` sans dupliquer leur
+//! logique ; un jeton ne voit que les agents de son projet.
+
+use super::Grant;
+use crate::agents::{self, Agent};
+use crate::profiles::{self, Role};
+use crate::terminal::{Status, Terminals};
+use rusqlite::Connection;
+use serde_json::{Value, json};
+use std::path::{Path, PathBuf};
+use std::sync::Mutex;
+
+/// Versions du protocole que la station sait parler, de la plus récente à la
+/// plus ancienne. Le serveur est sans état : toute version est servie.
+const VERSIONS: [&str; 5] = [
+    "2026-07-28",
+    "2025-11-25",
+    "2025-06-18",
+    "2025-03-26",
+    "2024-11-05",
+];
+const DEFAULT_LINES: usize = 60;
+const MAX_LINES: usize = 500;
+const MAX_CHARS: usize = 20_000;
+const MAX_TASK: usize = 20_000;
+
+/// Ce dont les outils ont besoin ; l'app et les tests fournissent chacun le leur.
+pub trait Host: Send + Sync {
+    fn db(&self) -> &Mutex<Connection>;
+    fn terminals(&self) -> &Terminals;
+    fn worktrees_root(&self) -> Result<PathBuf, String>;
+    /// Démarre le terminal de l'agent avec `prompt` comme message initial.
+    fn start_session(&self, agent: &Agent, prompt: Option<&str>) -> Result<u32, String>;
+    /// Silence (ms) à partir duquel un agent est dit « waiting ».
+    fn waiting_ms(&self) -> i64;
+}
+
+fn rpc_error(id: &Value, code: i64, msg: &str) -> Value {
+    json!({"jsonrpc": "2.0", "id": id, "error": {"code": code, "message": msg}})
+}
+
+fn rpc_result(id: &Value, result: Value) -> Value {
+    json!({"jsonrpc": "2.0", "id": id, "result": result})
+}
+
+/// Traite un message (ou un lot) JSON-RPC. None pour une notification : le
+/// transport répond alors 202 sans corps.
+pub fn handle(host: &dyn Host, grant: Grant, body: &str) -> Option<Value> {
+    let msg: Value = match serde_json::from_str(body) {
+        Ok(v) => v,
+        Err(_) => return Some(rpc_error(&Value::Null, -32700, "JSON invalide")),
+    };
+    if let Value::Array(items) = msg {
+        let out: Vec<Value> = items
+            .iter()
+            .filter_map(|m| handle_one(host, grant, m))
+            .collect();
+        return (!out.is_empty()).then_some(Value::Array(out));
+    }
+    handle_one(host, grant, &msg)
+}
+
+fn handle_one(host: &dyn Host, grant: Grant, msg: &Value) -> Option<Value> {
+    let id = msg.get("id")?.clone();
+    let Some(method) = msg.get("method").and_then(Value::as_str) else {
+        // Une réponse du client : rien à faire.
+        return None;
+    };
+    let params = msg.get("params").cloned().unwrap_or(Value::Null);
+    Some(match method {
+        "initialize" => {
+            let asked = params.get("protocolVersion").and_then(Value::as_str);
+            let version = asked
+                .filter(|v| VERSIONS.contains(v))
+                .unwrap_or(VERSIONS[1]);
+            rpc_result(
+                &id,
+                json!({
+                    "protocolVersion": version,
+                    "capabilities": {"tools": {"listChanged": false}},
+                    "serverInfo": {"name": "psas", "title": "Pocket Super Agent Station",
+                        "version": env!("CARGO_PKG_VERSION")},
+                    "instructions": "Orchestration d'agents de la station : spawn_agent crée un agent \
+                        (worktree + terminal) avec une tâche, get_status et read_result suivent son avancement."
+                }),
+            )
+        }
+        "ping" => rpc_result(&id, json!({})),
+        "tools/list" => rpc_result(&id, json!({"tools": tool_defs()})),
+        "tools/call" => {
+            let Some(name) = params.get("name").and_then(Value::as_str) else {
+                return Some(rpc_error(&id, -32602, "Paramètre `name` manquant"));
+            };
+            let args = params
+                .get("arguments")
+                .cloned()
+                .unwrap_or_else(|| json!({}));
+            match call_tool(host, grant, name, &args) {
+                None => rpc_error(&id, -32602, &format!("Outil inconnu : {name}")),
+                Some(Ok(v)) => rpc_result(
+                    &id,
+                    json!({"content": [{"type": "text", "text": v.to_string()}], "isError": false}),
+                ),
+                Some(Err(e)) => rpc_result(
+                    &id,
+                    json!({"content": [{"type": "text", "text": e}], "isError": true}),
+                ),
+            }
+        }
+        _ => rpc_error(&id, -32601, &format!("Méthode inconnue : {method}")),
+    })
+}
+
+fn tool_defs() -> Value {
+    let agent_id = json!({"type": "integer", "description": "Identifiant renvoyé par spawn_agent ou list_agents"});
+    json!([
+        {
+            "name": "list_profiles",
+            "description": "Liste les profils d'agents disponibles (nom, rôle, CLI, modèle).",
+            "inputSchema": {"type": "object", "properties": {}}
+        },
+        {
+            "name": "spawn_agent",
+            "description": "Crée un agent dans un worktree isolé du projet, démarre son terminal et lui transmet la tâche comme premier message. Renvoie son agentId.",
+            "inputSchema": {"type": "object", "properties": {
+                "profile": {"type": "string", "description": "Nom (ou identifiant) d'un profil de list_profiles"},
+                "task": {"type": "string", "description": "Brief de la tâche : objectif, fichiers, critère de fin, commande de vérification"},
+                "name": {"type": "string", "description": "Nom de l'agent (par défaut : nom du profil)"}
+            }, "required": ["profile", "task"]}
+        },
+        {
+            "name": "list_agents",
+            "description": "Liste les agents du projet avec leur état.",
+            "inputSchema": {"type": "object", "properties": {}}
+        },
+        {
+            "name": "get_status",
+            "description": "État d'un agent : running, waiting (silencieux, attend sans doute une réponse), exited, code de sortie, durée et statistiques du diff.",
+            "inputSchema": {"type": "object", "properties": {"agentId": agent_id}, "required": ["agentId"]}
+        },
+        {
+            "name": "read_result",
+            "description": "Dernières lignes du terminal de l'agent (sans codes ANSI, plafonnées) et statistiques du diff.",
+            "inputSchema": {"type": "object", "properties": {
+                "agentId": agent_id,
+                "lines": {"type": "integer", "description": format!("Nombre de lignes (défaut {DEFAULT_LINES}, max {MAX_LINES})")}
+            }, "required": ["agentId"]}
+        },
+        {
+            "name": "send_input",
+            "description": "Écrit du texte dans le terminal de l'agent (réponse à une question, consigne). Entrée est ajoutée sauf si enter vaut false.",
+            "inputSchema": {"type": "object", "properties": {
+                "agentId": agent_id,
+                "text": {"type": "string"},
+                "enter": {"type": "boolean", "description": "Valider par Entrée (défaut true)"}
+            }, "required": ["agentId", "text"]}
+        },
+        {
+            "name": "stop_agent",
+            "description": "Arrête le terminal de l'agent ; son worktree et sa branche sont conservés pour relecture.",
+            "inputSchema": {"type": "object", "properties": {"agentId": agent_id}, "required": ["agentId"]}
+        }
+    ])
+}
+
+type ToolResult = Result<Value, String>;
+
+fn call_tool(host: &dyn Host, grant: Grant, name: &str, args: &Value) -> Option<ToolResult> {
+    Some(match name {
+        "list_profiles" => list_profiles(host),
+        "spawn_agent" => spawn_agent(host, grant, args),
+        "list_agents" => list_agents(host, grant),
+        "get_status" => get_status(host, grant, args),
+        "read_result" => read_result(host, grant, args),
+        "send_input" => send_input(host, grant, args),
+        "stop_agent" => stop_agent(host, grant, args),
+        _ => return None,
+    })
+}
+
+fn lock(host: &dyn Host) -> Result<std::sync::MutexGuard<'_, Connection>, String> {
+    host.db().lock().map_err(|e| e.to_string())
+}
+
+fn role_str(r: Role) -> &'static str {
+    match r {
+        Role::Orchestrator => "orchestrator",
+        Role::Dev => "dev",
+        Role::Reviewer => "reviewer",
+        Role::Tester => "tester",
+        Role::Custom => "custom",
+    }
+}
+
+fn list_profiles(host: &dyn Host) -> ToolResult {
+    let list = profiles::list(&*lock(host)?)?;
+    Ok(json!(
+        list.iter()
+            .map(|p| json!({
+                "id": p.id, "name": p.name, "role": role_str(p.role),
+                "cli": p.cli_id, "model": p.model,
+            }))
+            .collect::<Vec<_>>()
+    ))
+}
+
+fn str_arg<'a>(args: &'a Value, key: &str) -> Result<&'a str, String> {
+    args.get(key)
+        .and_then(Value::as_str)
+        .ok_or_else(|| format!("Paramètre `{key}` manquant (texte attendu)"))
+}
+
+fn agent_id_arg(args: &Value) -> Result<i64, String> {
+    args.get("agentId")
+        .and_then(Value::as_i64)
+        .ok_or_else(|| "Paramètre `agentId` manquant (entier attendu)".to_string())
+}
+
+/// Agent du projet du jeton ; un agent d'un autre projet est « introuvable ».
+fn owned(host: &dyn Host, grant: Grant, id: i64) -> Result<Agent, String> {
+    let conn = lock(host)?;
+    agents::get(&conn, id)
+        .ok()
+        .filter(|a| a.project_id == grant.project_id)
+        .ok_or_else(|| "Agent introuvable".to_string())
+}
+
+fn spawn_agent(host: &dyn Host, grant: Grant, args: &Value) -> ToolResult {
+    let wanted = match args.get("profile") {
+        Some(Value::String(s)) => s.trim().to_string(),
+        Some(Value::Number(n)) => n.to_string(),
+        _ => return Err("Paramètre `profile` manquant".into()),
+    };
+    let task = str_arg(args, "task")?.trim();
+    if task.is_empty() {
+        return Err("La tâche est vide".into());
+    }
+    if task.chars().count() > MAX_TASK {
+        return Err(format!("Tâche trop longue (max {MAX_TASK} caractères)"));
+    }
+    let profile = {
+        let all = profiles::list(&*lock(host)?)?;
+        let found = all
+            .iter()
+            .find(|p| p.id.to_string() == wanted || p.name.eq_ignore_ascii_case(&wanted))
+            .cloned();
+        found.ok_or_else(|| {
+            let names: Vec<&str> = all.iter().map(|p| p.name.as_str()).collect();
+            format!(
+                "Profil inconnu : {wanted}. Disponibles : {}",
+                names.join(", ")
+            )
+        })?
+    };
+    if profile.role == Role::Orchestrator {
+        return Err("Un orchestrateur ne peut pas lancer un autre orchestrateur".into());
+    }
+    let name = args
+        .get("name")
+        .and_then(Value::as_str)
+        .map(str::trim)
+        .filter(|n| !n.is_empty())
+        .unwrap_or(&profile.name);
+    let root = host.worktrees_root()?;
+    let agent = agents::create_child(
+        host.db(),
+        &root,
+        grant.project_id,
+        name,
+        Some(&profile.cli_id),
+        Some(profile.id),
+        grant.agent_id,
+    )?;
+    match host.start_session(&agent, Some(task)) {
+        Ok(session) => Ok(json!({
+            "agentId": agent.id, "sessionId": session, "name": agent.name,
+            "profile": profile.name, "cli": profile.cli_id, "branch": agent.branch,
+        })),
+        Err(e) => {
+            let _ = agents::remove(host.db(), agent.id, true);
+            Err(format!("Démarrage de l'agent impossible : {e}"))
+        }
+    }
+}
+
+/// (état, code de sortie, durée en secondes) d'après la session de l'agent.
+fn state_of(host: &dyn Host, agent: &Agent) -> (&'static str, Option<u32>, Option<u64>) {
+    let Some(s) = host.terminals().session_for_agent(agent.id) else {
+        return ("none", None, None);
+    };
+    let now_s = crate::usage::ingest::now_ms().max(0) as u64 / 1000;
+    match s.status {
+        Status::Running => {
+            let idle = host
+                .terminals()
+                .idle_ms(s.session_id, crate::usage::ingest::now_ms());
+            let waiting = idle.is_some_and(|i| i >= host.waiting_ms());
+            (
+                if waiting { "waiting" } else { "running" },
+                None,
+                Some(now_s.saturating_sub(s.started_at)),
+            )
+        }
+        Status::Exited => (
+            "exited",
+            s.exit_code,
+            Some(s.ended_at.unwrap_or(now_s).saturating_sub(s.started_at)),
+        ),
+    }
+}
+
+fn diff_of(agent: &Agent) -> Value {
+    crate::git::diff_stats(Path::new(&agent.worktree_path), &agent.base_branch)
+        .map(|d| json!({"filesChanged": d.files_changed, "insertions": d.insertions, "deletions": d.deletions}))
+        .unwrap_or(Value::Null)
+}
+
+fn list_agents(host: &dyn Host, grant: Grant) -> ToolResult {
+    let (list, profs) = {
+        let conn = lock(host)?;
+        (
+            agents::list(&conn, grant.project_id)?,
+            profiles::list(&conn)?,
+        )
+    };
+    Ok(json!(
+        list.iter()
+            .map(|a| {
+                let (state, code, _) = state_of(host, a);
+                let profile = profs.iter().find(|p| Some(p.id) == a.profile_id);
+                json!({
+                    "agentId": a.id, "name": a.name, "state": state, "exitCode": code,
+                    "profile": profile.map(|p| p.name.clone()),
+                    "role": profile.map(|p| role_str(p.role)),
+                    "cli": a.cli_id, "branch": a.branch,
+                    "parentAgentId": a.parent_agent_id,
+                    "you": a.id == grant.agent_id,
+                })
+            })
+            .collect::<Vec<_>>()
+    ))
+}
+
+fn get_status(host: &dyn Host, grant: Grant, args: &Value) -> ToolResult {
+    let agent = owned(host, grant, agent_id_arg(args)?)?;
+    let (state, code, duration) = state_of(host, &agent);
+    Ok(json!({
+        "agentId": agent.id, "name": agent.name, "state": state, "exitCode": code,
+        "durationSecs": duration, "diff": diff_of(&agent),
+    }))
+}
+
+/// Retire les séquences d'échappement ANSI (CSI, OSC, autres ESC) et les
+/// caractères de contrôle, en gardant les retours à la ligne et tabulations.
+pub fn strip_ansi(s: &str) -> String {
+    let mut out = String::with_capacity(s.len());
+    let mut it = s.chars().peekable();
+    while let Some(c) = it.next() {
+        match c {
+            '\u{1b}' => match it.next() {
+                Some('[') => {
+                    // CSI : paramètres puis un octet final 0x40-0x7E.
+                    for n in it.by_ref() {
+                        if ('\u{40}'..='\u{7e}').contains(&n) {
+                            break;
+                        }
+                    }
+                }
+                Some(']' | 'P' | '^' | '_') => {
+                    // OSC et chaînes de contrôle : jusqu'à BEL ou ESC \.
+                    while let Some(n) = it.next() {
+                        if n == '\u{7}' {
+                            break;
+                        }
+                        if n == '\u{1b}' {
+                            it.next();
+                            break;
+                        }
+                    }
+                }
+                // ESC ( B et assimilés : un octet d'intermédiaire puis le final.
+                Some('(' | ')' | '*' | '+' | '#' | '%') => {
+                    it.next();
+                }
+                _ => {}
+            },
+            '\n' | '\t' | '\r' => out.push(c),
+            c if c.is_control() => {}
+            c => out.push(c),
+        }
+    }
+    out
+}
+
+/// Dernières lignes lisibles : `\r` seul = la ligne est réécrite (on garde la
+/// dernière version), lignes vides finales retirées, plafond en caractères.
+pub fn tail_lines(raw: &str, lines: usize) -> String {
+    let clean = strip_ansi(raw);
+    let mut v: Vec<String> = clean
+        .split('\n')
+        .map(|l| {
+            l.rsplit('\r')
+                .find(|p| !p.trim().is_empty())
+                .unwrap_or("")
+                .trim_end()
+                .to_string()
+        })
+        .collect();
+    while v.last().is_some_and(|l| l.is_empty()) {
+        v.pop();
+    }
+    let from = v.len().saturating_sub(lines);
+    let text = v[from..].join("\n");
+    let n = text.chars().count();
+    if n > MAX_CHARS {
+        text.chars().skip(n - MAX_CHARS).collect()
+    } else {
+        text
+    }
+}
+
+fn read_result(host: &dyn Host, grant: Grant, args: &Value) -> ToolResult {
+    let agent = owned(host, grant, agent_id_arg(args)?)?;
+    let lines = args
+        .get("lines")
+        .and_then(Value::as_u64)
+        .map_or(DEFAULT_LINES, |n| (n as usize).clamp(1, MAX_LINES));
+    let (state, code, _) = state_of(host, &agent);
+    let output = host
+        .terminals()
+        .session_for_agent(agent.id)
+        .and_then(|s| host.terminals().buffer(s.session_id))
+        .map(|raw| tail_lines(&raw, lines))
+        .unwrap_or_default();
+    Ok(json!({
+        "agentId": agent.id, "state": state, "exitCode": code,
+        "output": output, "diff": diff_of(&agent),
+    }))
+}
+
+fn send_input(host: &dyn Host, grant: Grant, args: &Value) -> ToolResult {
+    let agent = owned(host, grant, agent_id_arg(args)?)?;
+    let text = str_arg(args, "text")?;
+    let enter = args.get("enter").and_then(Value::as_bool).unwrap_or(true);
+    let session = host
+        .terminals()
+        .session_for_agent(agent.id)
+        .filter(|s| s.status == Status::Running)
+        .ok_or("L'agent n'a pas de terminal en cours")?;
+    let data = if enter {
+        format!("{text}\r")
+    } else {
+        text.to_string()
+    };
+    host.terminals().write(session.session_id, &data)?;
+    Ok(json!({"sent": true}))
+}
+
+fn stop_agent(host: &dyn Host, grant: Grant, args: &Value) -> ToolResult {
+    let agent = owned(host, grant, agent_id_arg(args)?)?;
+    if agent.id == grant.agent_id {
+        return Err("Un orchestrateur ne peut pas s'arrêter lui-même".into());
+    }
+    let session = host
+        .terminals()
+        .session_for_agent(agent.id)
+        .filter(|s| s.status == Status::Running);
+    match session {
+        Some(s) => {
+            host.terminals().kill(s.session_id)?;
+            Ok(json!({"stopped": true}))
+        }
+        None => Ok(json!({"stopped": false, "reason": "déjà arrêté"})),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::mcp::{HttpReq, McpState, route};
+    use crate::{projects, station};
+    use std::sync::Arc;
+    use std::time::Duration;
+
+    struct TestHost {
+        db: Mutex<Connection>,
+        terminals: Terminals,
+        root: PathBuf,
+        /// Lance vraiment `echo <prompt>` dans un terminal (sinon session factice).
+        real: bool,
+    }
+
+    impl Host for TestHost {
+        fn db(&self) -> &Mutex<Connection> {
+            &self.db
+        }
+        fn terminals(&self) -> &Terminals {
+            &self.terminals
+        }
+        fn worktrees_root(&self) -> Result<PathBuf, String> {
+            Ok(self.root.clone())
+        }
+        fn start_session(&self, agent: &Agent, prompt: Option<&str>) -> Result<u32, String> {
+            if !self.real {
+                return Ok(0);
+            }
+            let script = format!("echo {}", prompt.unwrap_or(""));
+            let (prog, a) = if cfg!(windows) {
+                ("cmd", vec!["/c".to_string(), script])
+            } else {
+                ("sh", vec!["-c".to_string(), script])
+            };
+            self.terminals.spawn(
+                agent.project_id,
+                Some(agent.id),
+                None,
+                &std::env::temp_dir(),
+                Some(Path::new(prog)),
+                &a,
+                &[],
+                80,
+                24,
+                Arc::new(|| {}),
+            )
+        }
+        fn waiting_ms(&self) -> i64 {
+            30_000
+        }
+    }
+
+    /// Deux projets (dépôts git temporaires), un orchestrateur dans chacun.
+    struct Fixture {
+        host: TestHost,
+        state: McpState,
+        a: Grant,
+        b: Grant,
+        tok_a: String,
+        tok_b: String,
+    }
+
+    fn fixture(name: &str, real: bool) -> Fixture {
+        let c = Connection::open_in_memory().unwrap();
+        projects::init(&c).unwrap();
+        agents::init(&c).unwrap();
+        station::init(&c).unwrap();
+        profiles::init(&c, "claude").unwrap();
+        let ra = crate::git::test_util::temp_repo(&format!("{name}-a"));
+        let rb = crate::git::test_util::temp_repo(&format!("{name}-b"));
+        let pa = projects::add(&c, &ra.to_string_lossy()).unwrap();
+        let pb = projects::add(&c, &rb.to_string_lossy()).unwrap();
+        let root = std::env::temp_dir().join(format!("psas-mcp-{name}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        let host = TestHost {
+            db: Mutex::new(c),
+            terminals: Terminals::default(),
+            root: root.clone(),
+            real,
+        };
+        let orch = |pid: i64, n: &str| {
+            let p = profiles::list(&host.db.lock().unwrap())
+                .unwrap()
+                .into_iter()
+                .find(|p| p.role == Role::Orchestrator)
+                .unwrap();
+            agents::create(&host.db, &root, pid, n, Some("claude"), Some(p.id)).unwrap()
+        };
+        let oa = orch(pa.id, "chef-a");
+        let ob = orch(pb.id, "chef-b");
+        let state = McpState::default();
+        let tok_a = state.token_for_agent(pa.id, oa.id);
+        let tok_b = state.token_for_agent(pb.id, ob.id);
+        Fixture {
+            host,
+            state,
+            a: Grant {
+                project_id: pa.id,
+                agent_id: oa.id,
+            },
+            b: Grant {
+                project_id: pb.id,
+                agent_id: ob.id,
+            },
+            tok_a,
+            tok_b,
+        }
+    }
+
+    fn post(f: &Fixture, auth: Option<&str>, body: Value) -> crate::mcp::HttpResp {
+        route(
+            &f.state,
+            &f.host,
+            &HttpReq {
+                method: "POST",
+                path: "/mcp",
+                auth,
+                origin: None,
+                body: &body.to_string(),
+            },
+        )
+    }
+
+    fn call(f: &Fixture, tok: &str, name: &str, args: Value) -> (bool, Value) {
+        let r = post(
+            f,
+            Some(&format!("Bearer {tok}")),
+            json!({"jsonrpc": "2.0", "id": 1, "method": "tools/call",
+                "params": {"name": name, "arguments": args}}),
+        );
+        assert_eq!(r.status, 200);
+        let v: Value = serde_json::from_str(&r.body.unwrap()).unwrap();
+        let res = &v["result"];
+        let text = res["content"][0]["text"].as_str().unwrap();
+        let is_err = res["isError"].as_bool().unwrap();
+        let parsed = serde_json::from_str(text).unwrap_or(Value::String(text.to_string()));
+        (is_err, parsed)
+    }
+
+    #[test]
+    fn auth_refuse_sans_jeton_valide() {
+        let f = fixture("auth", false);
+        let ping = json!({"jsonrpc": "2.0", "id": 1, "method": "ping"});
+        assert_eq!(post(&f, None, ping.clone()).status, 401);
+        assert_eq!(post(&f, Some("Bearer faux"), ping.clone()).status, 401);
+        assert_eq!(post(&f, Some(&f.tok_a), ping.clone()).status, 401);
+        let ok = post(&f, Some(&format!("Bearer {}", f.tok_a)), ping);
+        assert_eq!(ok.status, 200);
+        // Notification : 202 sans corps ; GET : 405 ; autre chemin : 404 ; origine externe : 403.
+        let auth = format!("Bearer {}", f.tok_a);
+        let n = post(
+            &f,
+            Some(&auth),
+            json!({"jsonrpc": "2.0", "method": "notifications/initialized"}),
+        );
+        assert_eq!((n.status, n.body), (202, None));
+        let req = |method, path, origin| HttpReq {
+            method,
+            path,
+            auth: Some(&auth),
+            origin,
+            body: "",
+        };
+        assert_eq!(
+            route(&f.state, &f.host, &req("GET", "/mcp", None)).status,
+            405
+        );
+        assert_eq!(
+            route(&f.state, &f.host, &req("POST", "/x", None)).status,
+            404
+        );
+        let evil = Some("https://evil.example");
+        assert_eq!(
+            route(&f.state, &f.host, &req("POST", "/mcp", evil)).status,
+            403
+        );
+    }
+
+    #[test]
+    fn initialize_et_liste_des_outils() {
+        let f = fixture("list", false);
+        let auth = format!("Bearer {}", f.tok_a);
+        let init = post(
+            &f,
+            Some(&auth),
+            json!({"jsonrpc": "2.0", "id": 0, "method": "initialize",
+                "params": {"protocolVersion": "2025-06-18", "capabilities": {},
+                    "clientInfo": {"name": "t", "version": "1"}}}),
+        );
+        let v: Value = serde_json::from_str(&init.body.unwrap()).unwrap();
+        assert_eq!(v["result"]["protocolVersion"], "2025-06-18");
+        assert!(v["result"]["capabilities"]["tools"].is_object());
+        assert_eq!(v["result"]["serverInfo"]["name"], "psas");
+        let r = post(
+            &f,
+            Some(&auth),
+            json!({"jsonrpc": "2.0", "id": 2, "method": "tools/list"}),
+        );
+        let v: Value = serde_json::from_str(&r.body.unwrap()).unwrap();
+        let names: Vec<&str> = v["result"]["tools"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|t| t["name"].as_str().unwrap())
+            .collect();
+        assert_eq!(
+            names,
+            [
+                "list_profiles",
+                "spawn_agent",
+                "list_agents",
+                "get_status",
+                "read_result",
+                "send_input",
+                "stop_agent"
+            ]
+        );
+        assert!(
+            v["result"]["tools"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .all(|t| t["inputSchema"]["type"] == "object")
+        );
+        let bad = post(
+            &f,
+            Some(&auth),
+            json!({"jsonrpc": "2.0", "id": 3, "method": "nope"}),
+        );
+        let v: Value = serde_json::from_str(&bad.body.unwrap()).unwrap();
+        assert_eq!(v["error"]["code"], -32601);
+    }
+
+    #[test]
+    fn un_jeton_ne_voit_que_son_projet() {
+        let f = fixture("iso", false);
+        let (err, spawned) = call(
+            &f,
+            &f.tok_a,
+            "spawn_agent",
+            json!({"profile": "Dev", "task": "x", "name": "enfant"}),
+        );
+        assert!(!err, "{spawned}");
+        let child = spawned["agentId"].as_i64().unwrap();
+        // Lien parent -> enfant en base.
+        let a = agents::get(&f.host.db.lock().unwrap(), child).unwrap();
+        assert_eq!(a.parent_agent_id, Some(f.a.agent_id));
+        assert_eq!(a.project_id, f.a.project_id);
+        // Le projet B ne voit rien de A, et ne peut rien piloter.
+        let (_, listed) = call(&f, &f.tok_b, "list_agents", json!({}));
+        let ids: Vec<i64> = listed
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|x| x["agentId"].as_i64().unwrap())
+            .collect();
+        assert_eq!(ids, [f.b.agent_id]);
+        for tool in ["get_status", "read_result", "stop_agent"] {
+            let (err, msg) = call(&f, &f.tok_b, tool, json!({"agentId": child}));
+            assert!(err && msg == "Agent introuvable", "{tool}: {msg}");
+        }
+        let (err, _) = call(
+            &f,
+            &f.tok_b,
+            "send_input",
+            json!({"agentId": child, "text": "x"}),
+        );
+        assert!(err);
+        // A voit son enfant, B n'a pas bougé.
+        let (_, listed) = call(&f, &f.tok_a, "list_agents", json!({}));
+        assert_eq!(listed.as_array().unwrap().len(), 2);
+        let (err, _) = call(&f, &f.tok_a, "get_status", json!({"agentId": child}));
+        assert!(!err);
+    }
+
+    #[test]
+    fn spawn_respecte_max_agents() {
+        let f = fixture("max", false);
+        // 1 orchestrateur déjà présent : max 2 laisse une place.
+        station::update(
+            &f.host.db.lock().unwrap(),
+            f.a.project_id,
+            &station::SettingsPatch {
+                max_agents: Some(2),
+                ..Default::default()
+            },
+        )
+        .unwrap();
+        let (e1, _) = call(
+            &f,
+            &f.tok_a,
+            "spawn_agent",
+            json!({"profile": "Dev", "task": "un"}),
+        );
+        assert!(!e1);
+        let (e2, msg) = call(
+            &f,
+            &f.tok_a,
+            "spawn_agent",
+            json!({"profile": "Dev", "task": "deux"}),
+        );
+        assert!(
+            e2 && msg.as_str().unwrap().contains("Limite atteinte"),
+            "{msg}"
+        );
+        let n = agents::list(&f.host.db.lock().unwrap(), f.a.project_id)
+            .unwrap()
+            .len();
+        assert_eq!(n, 2);
+        // Profil inconnu, orchestrateur interdit, tâche vide.
+        let (e, m) = call(
+            &f,
+            &f.tok_b,
+            "spawn_agent",
+            json!({"profile": "Zorg", "task": "x"}),
+        );
+        assert!(e && m.as_str().unwrap().contains("Disponibles"));
+        let (e, _) = call(
+            &f,
+            &f.tok_b,
+            "spawn_agent",
+            json!({"profile": "Orchestrateur", "task": "x"}),
+        );
+        assert!(e);
+        let (e, _) = call(
+            &f,
+            &f.tok_b,
+            "spawn_agent",
+            json!({"profile": "Dev", "task": "  "}),
+        );
+        assert!(e);
+    }
+
+    #[test]
+    fn strip_ansi_nettoie_les_sequences() {
+        let raw = "\u{1b}[2J\u{1b}[H\u{1b}]0;titre\u{7}\u{1b}[31mrouge\u{1b}[0m \u{1b}[?25lok\r\nligne2\r\u{1b}[Kfinal\r\n\r\n";
+        assert_eq!(strip_ansi(raw), "rouge ok\r\nligne2\rfinal\r\n\r\n");
+        assert_eq!(tail_lines(raw, 10), "rouge ok\nfinal");
+        assert_eq!(tail_lines("a\nb\nc\n", 2), "b\nc");
+        assert_eq!(
+            tail_lines(&"x".repeat(MAX_CHARS + 50), 5).chars().count(),
+            MAX_CHARS
+        );
+    }
+
+    #[test]
+    fn read_result_sans_ansi_sur_un_vrai_terminal() {
+        let f = fixture("read", true);
+        let (err, spawned) = call(
+            &f,
+            &f.tok_a,
+            "spawn_agent",
+            json!({"profile": "Dev", "task": "hello"}),
+        );
+        assert!(!err, "{spawned}");
+        let id = spawned["agentId"].as_i64().unwrap();
+        let session = spawned["sessionId"].as_u64().unwrap() as u32;
+        let mut answered = false;
+        let mut last = Value::Null;
+        for _ in 0..750 {
+            // ConPTY interroge la position du curseur ; xterm répond en vrai.
+            let raw = f.host.terminals.buffer(session).unwrap_or_default();
+            if !answered && raw.contains("\u{1b}[6n") {
+                let _ = f.host.terminals.write(session, "\u{1b}[1;1R");
+                answered = true;
+            }
+            let (_, r) = call(&f, &f.tok_a, "read_result", json!({"agentId": id}));
+            if r["state"] == "exited" {
+                last = r;
+                break;
+            }
+            std::thread::sleep(Duration::from_millis(20));
+        }
+        assert_eq!(last["exitCode"], 0, "{last}");
+        let out = last["output"].as_str().unwrap();
+        assert!(out.contains("hello"), "{out:?}");
+        assert!(!out.contains('\u{1b}'), "{out:?}");
+        // Le brut contenait bien des séquences d'échappement.
+        assert!(f.host.terminals.buffer(session).unwrap().contains('\u{1b}'));
+        assert!(last["diff"]["filesChanged"].is_number());
+        let (_, st) = call(&f, &f.tok_a, "get_status", json!({"agentId": id}));
+        assert_eq!(st["state"], "exited");
+        assert!(st["durationSecs"].is_number());
+        // stop_agent sur un agent déjà terminé.
+        let (e, s) = call(&f, &f.tok_a, "stop_agent", json!({"agentId": id}));
+        assert!(!e && s["stopped"] == false);
+    }
+}

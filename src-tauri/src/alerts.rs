@@ -71,6 +71,11 @@ impl Silence {
         self.alerted = false;
     }
 
+    /// Durée du silence en ms ; None tant qu'aucune sortie n'a eu lieu.
+    pub fn idle_ms(&self, now: i64) -> Option<i64> {
+        self.has_output.then(|| now - self.last_ms)
+    }
+
     /// Vrai une seule fois quand le silence atteint `threshold_ms`.
     pub fn check(&mut self, now: i64, threshold_ms: i64) -> bool {
         if self.has_output && !self.alerted && now - self.last_ms >= threshold_ms {
@@ -510,6 +515,7 @@ mod tests {
             status,
             exit_code: code,
             started_at: 0,
+            ended_at: None,
         }
     }
 

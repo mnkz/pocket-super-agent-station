@@ -5,6 +5,7 @@ import Terminal from "./Terminal";
 import StatusDot from "./StatusDot";
 import { agentsRes, clisRes, projectsRes } from "../hooks/data";
 import { profilesRes } from "../hooks/profiles";
+import { useMcpInfo } from "../hooks/mcp";
 import { RoleIcon } from "./RoleBadge";
 import type { SessionInfo } from "../hooks/useSessions";
 
@@ -26,6 +27,7 @@ function TerminalPanel({ sessions, activeId, onSelect, onClose, closing }: Props
   // Les agents viennent du cache partagé (déjà chargé par la barre latérale).
   const agents = agentsRes.useLoaded().flat();
   const profiles = profilesRes.use("all").data ?? [];
+  const mcp = useMcpInfo();
   const [height, setHeight] = useState<number>(320);
   const [collapsed, setCollapsed] = useState<boolean>(false);
   const drag = useRef<{ startY: number; startH: number } | null>(null);
@@ -103,6 +105,11 @@ function TerminalPanel({ sessions, activeId, onSelect, onClose, closing }: Props
                   <StatusDot status={kind} label={status} />
                   <span className="tab-label">{label(s)}</span>
                   {role(s) !== undefined && <span className="tab-role">{t(`roles.${role(s) ?? "custom"}`)}</span>}
+                  {role(s) === "orchestrator" && mcp.active && (
+                    <span className="tag mcp-badge" title={t("mcp.badgeHint")}>
+                      {t("mcp.badge")}
+                    </span>
+                  )}
                 </button>
                 <button
                   type="button"
