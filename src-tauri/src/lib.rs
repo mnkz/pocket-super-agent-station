@@ -1,4 +1,5 @@
 mod agents;
+mod alerts;
 mod clis;
 mod git;
 mod projects;
@@ -68,6 +69,7 @@ fn open_db(path: &std::path::Path) -> Result<rusqlite::Connection, String> {
 pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
+        .plugin(tauri_plugin_notification::init())
         .setup(|app| {
             let dir = app.path().app_data_dir()?;
             std::fs::create_dir_all(&dir)?;
@@ -77,7 +79,9 @@ pub fn run() {
             settings::init(&conn)?;
             usage::store::init(&conn)?;
             let initial = settings::load(&conn)?;
+            app.manage(alerts::Alerts::new(dir.join("psas.db")));
             usage::start(app.handle().clone(), dir.join("psas.db"));
+            alerts::start(app.handle().clone());
             app.manage(projects::Db(Mutex::new(conn)));
             app.manage(terminal::Terminals::default());
             app.manage(clis::CliCache::default());
@@ -113,6 +117,7 @@ pub fn run() {
             usage::query::usage_by_agent,
             usage::query::usage_sessions,
             usage::query::quota_status,
+            alerts::list_alerts,
             terminal::spawn_terminal,
             terminal::write_terminal,
             terminal::resize_terminal,

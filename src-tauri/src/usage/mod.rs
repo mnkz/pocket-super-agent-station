@@ -70,6 +70,7 @@ pub fn start(app: tauri::AppHandle, db_path: std::path::PathBuf) {
     std::thread::spawn(move || {
         ingest::run(&db_path, &roots, move || {
             let _ = handle.emit("usage-changed", ());
+            crate::alerts::on_usage_changed(&handle);
         });
     });
 }

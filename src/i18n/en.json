@@ -204,6 +204,16 @@
       "dataDir": "Data folder",
       "open": "Open",
       "openFailed": "Could not open the folder"
+    },
+    "notifications": {
+      "title": "Notifications",
+      "hint": "System notification when the window is not focused, otherwise an in-app toast.",
+      "sessionEnd": "Agent session ended",
+      "waiting": "Probably waiting for your reply",
+      "drift": "Usage drift and quotas (75%, 90%)",
+      "waitingSeconds": "Silence before \"may be waiting\" (seconds)",
+      "driftTokens": "Drift threshold (non-cache tokens per 10 min)",
+      "invalid": "Invalid value: positive integer expected"
     }
   },
   "usage": {
@@ -246,5 +256,23 @@
     "sessionsMore_one": "… and {{count}} more session",
     "sessionsMore_other": "… and {{count}} more sessions",
     "empty": "No usage in this period"
+  },
+  "alerts": {
+    "bell": "Alerts",
+    "title": "Alerts",
+    "empty": "No alerts yet.",
+    "unread": "{{count}} unread",
+    "close": "Close panel",
+    "time": "Time",
+    "agent": "Agent",
+    "type": "Type",
+    "message": "Message",
+    "loadFailed": "Could not load alerts",
+    "kind": {
+      "sessionEnd": "Session end",
+      "waiting": "Waiting",
+      "drift": "Drift",
+      "quota": "Quota"
+    }
   }
 }

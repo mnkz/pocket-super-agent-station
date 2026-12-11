@@ -12,6 +12,7 @@ import {
   type BudgetUnit,
   type CliInfo,
   type LanguageSetting,
+  type Notifications,
   type SettingsPatch,
 } from "../hooks/data";
 import { errMsg } from "../hooks/resource";
@@ -102,6 +103,82 @@ function BudgetFields({ cli, budget, disabled, onSave }: BudgetProps) {
         {field("week")}
       </div>
     </div>
+  );
+}
+
+type NotifSwitch = "sessionEnd" | "waiting" | "drift";
+const NOTIF_SWITCHES: readonly NotifSwitch[] = ["sessionEnd", "waiting", "drift"];
+
+/** Réglages des alertes : trois interrupteurs et deux seuils. */
+function NotificationFields({ value }: { value: Notifications }) {
+  const { t } = useTranslation();
+  const toast = useToast();
+  const [draft, setDraft] = useState<{ waitingSeconds?: string; driftTokensPer10Min?: string }>({});
+
+  const save = async (patch: Partial<Notifications>) => {
+    try {
+      await updateSettings({ notifications: patch });
+    } catch (e) {
+      toast.error(`${t("settings.saveFailed")} : ${errMsg(e)}`);
+    }
+  };
+
+  const commit = (k: "waitingSeconds" | "driftTokensPer10Min", raw: string) => {
+    setDraft((d) => ({ ...d, [k]: undefined }));
+    const n = Number(raw.trim());
+    if (!Number.isInteger(n) || n < 1) {
+      toast.error(t("settings.notifications.invalid"));
+      return;
+    }
+    if (n !== value[k]) void save({ [k]: n });
+  };
+
+  const num = (k: "waitingSeconds" | "driftTokensPer10Min", label: string) => {
+    const id = `notif-${k}`;
+    return (
+      <div className="field field--narrow">
+        <label htmlFor={id}>{label}</label>
+        <input
+          id={id}
+          type="number"
+          min={1}
+          step={1}
+          inputMode="numeric"
+          className="mono"
+          value={draft[k] ?? String(value[k])}
+          onChange={(e) => setDraft((d) => ({ ...d, [k]: e.target.value }))}
+          onBlur={(e) => commit(k, e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key === "Enter") commit(k, e.currentTarget.value);
+          }}
+        />
+      </div>
+    );
+  };
+
+  return (
+    <>
+      <p className="muted small">{t("settings.notifications.hint")}</p>
+      <ul className="notif-switches">
+        {NOTIF_SWITCHES.map((k) => (
+          <li key={k} className="notif-row">
+            <span>{t(`settings.notifications.${k}`)}</span>
+            <label className="switch">
+              <input
+                type="checkbox"
+                role="switch"
+                checked={value[k]}
+                aria-label={t(`settings.notifications.${k}`)}
+                onChange={(e) => void save({ [k]: e.target.checked })}
+              />
+              <span className="switch-track" aria-hidden="true" />
+            </label>
+          </li>
+        ))}
+      </ul>
+      {num("waitingSeconds", t("settings.notifications.waitingSeconds"))}
+      {num("driftTokensPer10Min", t("settings.notifications.driftTokens"))}
+    </>
   );
 }
 
@@ -348,6 +425,11 @@ function SettingsView({ onClose }: Props) {
                 ))}
               </div>
             </div>
+          </div>
+
+          <div className="settings-block" aria-labelledby="set-notif">
+            <h3 id="set-notif" className="settings-h">{t("settings.notifications.title")}</h3>
+            <NotificationFields value={data.notifications} />
           </div>
 
           <div className="settings-block" aria-labelledby="set-clis">

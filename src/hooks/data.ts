@@ -54,11 +54,20 @@ export interface Budget {
   week: number | null;
 }
 
+export interface Notifications {
+  sessionEnd: boolean;
+  waiting: boolean;
+  drift: boolean;
+  waitingSeconds: number;
+  driftTokensPer10Min: number;
+}
+
 export interface Settings {
   language: LanguageSetting;
   defaultCliId: string | null;
   clis: Record<string, CliSetting>;
   budgets: Record<string, Budget>;
+  notifications: Notifications;
 }
 
 export interface SettingsPatch {
@@ -67,6 +76,7 @@ export interface SettingsPatch {
   clis?: Record<string, Partial<CliSetting>>;
   /** `null` retire le budget d'un CLI. */
   budgets?: Record<string, Partial<Budget> | null>;
+  notifications?: Partial<Notifications>;
 }
 
 export interface SessionInfo {

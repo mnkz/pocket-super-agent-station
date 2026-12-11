@@ -1,0 +1,611 @@
+//! Alertes : fin de session, attente probable, dérive de consommation.
+//! Notification système si la fenêtre n'a pas le focus, sinon événement
+//! `alert` affiché en toast par l'interface. L'historique (100 dernières)
+//! reste en mémoire.
+
+use crate::settings::{self, Language, Notifications};
+use crate::terminal::{SessionInfo, Status, Terminals};
+use crate::usage::paths::Resolver;
+use crate::usage::{ingest, quota};
+use rusqlite::Connection;
+use serde::Serialize;
+use std::collections::{HashMap, HashSet, VecDeque};
+use std::path::PathBuf;
+use std::sync::Mutex;
+use std::time::Duration;
+use tauri::{Emitter, Manager};
+use tauri_plugin_notification::NotificationExt;
+
+const HISTORY_CAP: usize = 100;
+const DRIFT_WINDOW_MS: i64 = 10 * 60_000;
+const QUOTA_LEVELS: [u8; 2] = [75, 90];
+/// Marge avant de réarmer une alerte de quota ou de débit.
+const QUOTA_HYSTERESIS: f64 = 5.0;
+const RATE_REARM: f64 = 0.8;
+const APP_TITLE: &str = "Pocket Super Agent Station";
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub enum AlertKind {
+    SessionEnd,
+    Waiting,
+    Drift,
+    Quota,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Alert {
+    pub id: u64,
+    /// Millisecondes depuis l'epoch.
+    pub ts: i64,
+    pub kind: AlertKind,
+    pub agent_id: Option<i64>,
+    /// Nom de l'agent (ou du CLI pour un quota).
+    pub agent: String,
+    pub message: String,
+    /// Vrai pour une fin de session en échec.
+    pub failed: bool,
+}
+
+// ---------- Machines à états (pures, testées) ----------
+
+/// Silence d'une session : une seule alerte par période de silence, réarmée
+/// par de la nouvelle sortie ou de la saisie.
+#[derive(Debug, Default, Clone, Copy)]
+pub struct Silence {
+    has_output: bool,
+    last_ms: i64,
+    alerted: bool,
+}
+
+impl Silence {
+    pub fn output(&mut self, now: i64) {
+        self.has_output = true;
+        self.last_ms = now;
+        self.alerted = false;
+    }
+
+    pub fn input(&mut self, now: i64) {
+        self.last_ms = now;
+        self.alerted = false;
+    }
+
+    /// Vrai une seule fois quand le silence atteint `threshold_ms`.
+    pub fn check(&mut self, now: i64, threshold_ms: i64) -> bool {
+        if self.has_output && !self.alerted && now - self.last_ms >= threshold_ms {
+            self.alerted = true;
+            true
+        } else {
+            false
+        }
+    }
+}
+
+/// Sessions terminées pas encore signalées ; oublie celles qui ont disparu.
+pub fn newly_ended(reported: &mut HashSet<u32>, list: &[SessionInfo]) -> Vec<SessionInfo> {
+    let present: HashSet<u32> = list.iter().map(|s| s.session_id).collect();
+    reported.retain(|id| present.contains(id));
+    list.iter()
+        .filter(|s| s.status == Status::Exited && reported.insert(s.session_id))
+        .cloned()
+        .collect()
+}
+
+#[derive(Debug, Default)]
+pub struct DriftState {
+    primed: bool,
+    over: HashSet<i64>,
+    quota_levels: HashMap<String, u8>,
+}
+
+fn level_for(percent: f64) -> u8 {
+    QUOTA_LEVELS
+        .iter()
+        .rev()
+        .find(|l| percent >= f64::from(**l))
+        .copied()
+        .unwrap_or(0)
+}
+
+impl DriftState {
+    /// Agents qui viennent de dépasser le seuil (une fois, réarmé sous 80 % du seuil).
+    pub fn update_rates(&mut self, tokens: &HashMap<i64, i64>, threshold: u64) -> Vec<i64> {
+        let thr = threshold as f64;
+        self.over
+            .retain(|a| tokens.get(a).is_some_and(|t| *t as f64 >= thr * RATE_REARM));
+        let mut crossed: Vec<i64> = tokens
+            .iter()
+            .filter(|(a, t)| **t as f64 > thr && self.over.insert(**a))
+            .map(|(a, _)| *a)
+            .collect();
+        crossed.sort_unstable();
+        crossed
+    }
+
+    /// Franchissements de 75 % puis 90 % : indice dans `items` et palier atteint.
+    pub fn update_quotas(&mut self, items: &[(String, f64)]) -> Vec<(usize, u8)> {
+        let keys: HashSet<&String> = items.iter().map(|(k, _)| k).collect();
+        self.quota_levels.retain(|k, _| keys.contains(k));
+        let mut out = Vec::new();
+        for (i, (key, percent)) in items.iter().enumerate() {
+            let stored = self.quota_levels.entry(key.clone()).or_insert(0);
+            let now = level_for(*percent);
+            if now > *stored {
+                out.push((i, now));
+                *stored = now;
+            } else {
+                // Descend seulement avec une marge : pas de rebond autour d'un seuil.
+                let lowered = level_for(*percent + QUOTA_HYSTERESIS);
+                if lowered < *stored {
+                    *stored = lowered;
+                }
+            }
+        }
+        out
+    }
+}
+
+/// Tokens hors lecture cache des 10 dernières minutes, par agent.
+pub fn agent_window_tokens(
+    conn: &Connection,
+    resolver: &Resolver,
+    now: i64,
+) -> Result<HashMap<i64, i64>, String> {
+    let mut stmt = conn
+        .prepare(
+            "SELECT cwd, SUM(input + output + cache_write) FROM usage_events
+             WHERE ts > ?1 AND ts <= ?2 GROUP BY cwd",
+        )
+        .map_err(crate::usage::store::db_err)?;
+    let rows = stmt
+        .query_map([now - DRIFT_WINDOW_MS, now], |r| {
+            Ok((r.get::<_, String>(0)?, r.get::<_, i64>(1)?))
+        })
+        .map_err(crate::usage::store::db_err)?;
+    let mut out: HashMap<i64, i64> = HashMap::new();
+    for row in rows {
+        let (cwd, t) = row.map_err(crate::usage::store::db_err)?;
+        if let Some(a) = resolver.owner(&cwd).agent_id {
+            *out.entry(a).or_default() += t;
+        }
+    }
+    Ok(out)
+}
+
+// ---------- Messages ----------
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Lang {
+    Fr,
+    En,
+}
+
+fn lang_of(l: Language) -> Lang {
+    match l {
+        Language::Fr => Lang::Fr,
+        Language::En => Lang::En,
+        Language::System => {
+            let sys = ["LC_ALL", "LANG"]
+                .iter()
+                .find_map(|k| std::env::var(k).ok())
+                .unwrap_or_default();
+            if sys.to_lowercase().starts_with("en") {
+                Lang::En
+            } else {
+                Lang::Fr
+            }
+        }
+    }
+}
+
+fn msg_end(l: Lang, agent: &str, code: Option<u32>) -> String {
+    match (l, code) {
+        (Lang::Fr, Some(0)) => format!("{agent} a fini"),
+        (Lang::En, Some(0)) => format!("{agent} finished"),
+        (Lang::Fr, Some(n)) => format!("{agent} a échoué (code {n})"),
+        (Lang::En, Some(n)) => format!("{agent} failed (code {n})"),
+        (Lang::Fr, None) => format!("{agent} a échoué"),
+        (Lang::En, None) => format!("{agent} failed"),
+    }
+}
+
+fn msg_waiting(l: Lang, agent: &str) -> String {
+    match l {
+        Lang::Fr => format!("{agent} attend peut-être ta réponse"),
+        Lang::En => format!("{agent} may be waiting for your reply"),
+    }
+}
+
+fn msg_rate(l: Lang, agent: &str, tokens: i64) -> String {
+    match l {
+        Lang::Fr => format!("{agent} consomme beaucoup : {tokens} tokens en 10 min"),
+        Lang::En => format!("{agent} is burning tokens: {tokens} in 10 min"),
+    }
+}
+
+fn msg_quota(l: Lang, cli: &str, label: &str, level: u8) -> String {
+    match l {
+        Lang::Fr => format!("Quota {cli} ({label}) : {level} % atteint"),
+        Lang::En => format!("{cli} quota ({label}): {level}% reached"),
+    }
+}
+
+// ---------- État et diffusion ----------
+
+struct Inner {
+    history: VecDeque<Alert>,
+    next_id: u64,
+    reported: HashSet<u32>,
+    drift: DriftState,
+}
+
+pub struct Alerts {
+    inner: Mutex<Inner>,
+    db_path: PathBuf,
+}
+
+impl Alerts {
+    pub fn new(db_path: PathBuf) -> Self {
+        Self {
+            inner: Mutex::new(Inner {
+                history: VecDeque::new(),
+                next_id: 1,
+                reported: HashSet::new(),
+                drift: DriftState::default(),
+            }),
+            db_path,
+        }
+    }
+
+    pub fn list(&self) -> Vec<Alert> {
+        self.inner
+            .lock()
+            .map(|i| i.history.iter().rev().cloned().collect())
+            .unwrap_or_default()
+    }
+
+    fn record(&self, mut alert: Alert) -> Alert {
+        if let Ok(mut i) = self.inner.lock() {
+            alert.id = i.next_id;
+            i.next_id += 1;
+            i.history.push_back(alert.clone());
+            while i.history.len() > HISTORY_CAP {
+                i.history.pop_front();
+            }
+        }
+        alert
+    }
+}
+
+fn window_focused(app: &tauri::AppHandle) -> bool {
+    app.get_webview_window("main")
+        .and_then(|w| w.is_focused().ok())
+        .unwrap_or(false)
+}
+
+/// Enregistre l'alerte puis la diffuse : toast si la fenêtre a le focus,
+/// notification système sinon.
+fn dispatch(
+    app: &tauri::AppHandle,
+    kind: AlertKind,
+    agent_id: Option<i64>,
+    agent: &str,
+    msg: String,
+    failed: bool,
+) {
+    let Some(alerts) = app.try_state::<Alerts>() else {
+        return;
+    };
+    let alert = alerts.record(Alert {
+        id: 0,
+        ts: ingest::now_ms(),
+        kind,
+        agent_id,
+        agent: agent.to_string(),
+        message: msg,
+        failed,
+    });
+    let _ = app.emit("alerts-changed", ());
+    if window_focused(app) {
+        let _ = app.emit("alert", &alert);
+    } else {
+        let _ = app
+            .notification()
+            .builder()
+            .title(APP_TITLE)
+            .body(&alert.message)
+            .show();
+    }
+}
+
+fn open_conn(app: &tauri::AppHandle) -> Option<(Connection, settings::Settings)> {
+    let alerts = app.try_state::<Alerts>()?;
+    // Connexion dédiée : jamais de verrou sur la base partagée depuis ici.
+    let conn = crate::open_db(&alerts.db_path).ok()?;
+    let s = settings::load(&conn).ok()?;
+    Some((conn, s))
+}
+
+fn agent_name(conn: &Connection, id: i64) -> String {
+    crate::agents::get(conn, id)
+        .map(|a| a.name)
+        .unwrap_or_else(|_| format!("Agent #{id}"))
+}
+
+/// Appelé à chaque changement de sessions : signale les fins de session.
+pub fn on_sessions_changed(app: &tauri::AppHandle) {
+    let Some(alerts) = app.try_state::<Alerts>() else {
+        return;
+    };
+    let list = app.state::<Terminals>().list();
+    let ended = match alerts.inner.lock() {
+        Ok(mut i) => newly_ended(&mut i.reported, &list),
+        Err(_) => return,
+    };
+    let ended: Vec<SessionInfo> = ended.into_iter().filter(|s| s.agent_id.is_some()).collect();
+    if ended.is_empty() {
+        return;
+    }
+    let Some((conn, s)) = open_conn(app) else {
+        return;
+    };
+    if !s.notifications.session_end {
+        return;
+    }
+    let lang = lang_of(s.language);
+    for sess in ended {
+        let Some(aid) = sess.agent_id else { continue };
+        let name = agent_name(&conn, aid);
+        let failed = sess.exit_code != Some(0);
+        dispatch(
+            app,
+            AlertKind::SessionEnd,
+            Some(aid),
+            &name,
+            msg_end(lang, &name, sess.exit_code),
+            failed,
+        );
+    }
+}
+
+/// Appelé après chaque lot d'événements d'usage : dérive de débit et quotas.
+pub fn on_usage_changed(app: &tauri::AppHandle) {
+    let Some((conn, s)) = open_conn(app) else {
+        return;
+    };
+    let Some(alerts) = app.try_state::<Alerts>() else {
+        return;
+    };
+    let now = ingest::now_ms();
+    let (Ok(tokens), Ok(statuses)) = (
+        Resolver::load(&conn).and_then(|r| agent_window_tokens(&conn, &r, now)),
+        quota::status(&conn, &s, now),
+    ) else {
+        return;
+    };
+    let mut items: Vec<(String, f64)> = Vec::new();
+    let mut meta: Vec<(String, String)> = Vec::new();
+    for st in &statuses {
+        for w in &st.windows {
+            let stale = w.resets_at.is_some_and(|r| r * 1000 < now);
+            items.push((
+                format!("{}:{}", st.cli_id, w.label),
+                if stale { 0.0 } else { w.used_percent },
+            ));
+            meta.push((st.cli_id.clone(), w.label.clone()));
+        }
+    }
+    let (primed, rates, quotas) = match alerts.inner.lock() {
+        Ok(mut i) => {
+            let rates = i
+                .drift
+                .update_rates(&tokens, s.notifications.drift_tokens_per_10_min);
+            let quotas = i.drift.update_quotas(&items);
+            let primed = i.drift.primed;
+            i.drift.primed = true;
+            (primed, rates, quotas)
+        }
+        Err(_) => return,
+    };
+    // Premier passage : on mémorise l'état sans alerter sur l'existant.
+    if !primed || !s.notifications.drift {
+        return;
+    }
+    let lang = lang_of(s.language);
+    for aid in rates {
+        let name = agent_name(&conn, aid);
+        let t = tokens.get(&aid).copied().unwrap_or(0);
+        dispatch(
+            app,
+            AlertKind::Drift,
+            Some(aid),
+            &name,
+            msg_rate(lang, &name, t),
+            false,
+        );
+    }
+    for (i, level) in quotas {
+        let (cli, label) = &meta[i];
+        let name = crate::clis::display_name(cli);
+        dispatch(
+            app,
+            AlertKind::Quota,
+            None,
+            &name,
+            msg_quota(lang, &name, label, level),
+            false,
+        );
+    }
+}
+
+/// Surveille le silence des sessions d'agents (une fois par seconde).
+pub fn start(app: tauri::AppHandle) {
+    std::thread::spawn(move || {
+        loop {
+            std::thread::sleep(Duration::from_secs(1));
+            let Some((conn, s)) = open_conn(&app) else {
+                continue;
+            };
+            let n: &Notifications = &s.notifications;
+            let threshold = i64::from(n.waiting_seconds.max(1)) * 1000;
+            let silent = app
+                .state::<Terminals>()
+                .newly_silent(ingest::now_ms(), threshold);
+            if !n.waiting {
+                continue;
+            }
+            let lang = lang_of(s.language);
+            for sess in silent {
+                let Some(aid) = sess.agent_id else { continue };
+                let name = agent_name(&conn, aid);
+                dispatch(
+                    &app,
+                    AlertKind::Waiting,
+                    Some(aid),
+                    &name,
+                    msg_waiting(lang, &name),
+                    false,
+                );
+            }
+        }
+    });
+}
+
+#[tauri::command]
+pub fn list_alerts(alerts: tauri::State<Alerts>) -> Vec<Alert> {
+    alerts.list()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn attente_une_fois_puis_rearmee() {
+        let mut s = Silence::default();
+        // Pas de sortie : jamais d'alerte.
+        assert!(!s.check(100_000, 30_000));
+        s.output(1_000);
+        assert!(!s.check(20_000, 30_000));
+        assert!(s.check(31_000, 30_000));
+        // Une seule fois par période de silence.
+        assert!(!s.check(90_000, 30_000));
+        // Nouvelle sortie : réarmée.
+        s.output(100_000);
+        assert!(!s.check(110_000, 30_000));
+        assert!(s.check(130_000, 30_000));
+        // Saisie : réarmée aussi, silence compté depuis la saisie.
+        s.input(200_000);
+        assert!(!s.check(220_000, 30_000));
+        assert!(s.check(230_000, 30_000));
+    }
+
+    fn info(id: u32, status: Status, code: Option<u32>) -> SessionInfo {
+        SessionInfo {
+            session_id: id,
+            project_id: 1,
+            agent_id: Some(1),
+            cli_id: None,
+            status,
+            exit_code: code,
+            started_at: 0,
+        }
+    }
+
+    #[test]
+    fn fin_de_session_signalee_une_fois() {
+        let mut rep = HashSet::new();
+        let l = [
+            info(1, Status::Running, None),
+            info(2, Status::Exited, Some(3)),
+        ];
+        let out = newly_ended(&mut rep, &l);
+        assert_eq!(out.len(), 1);
+        assert_eq!(out[0].exit_code, Some(3));
+        assert!(newly_ended(&mut rep, &l).is_empty());
+        let l = [info(1, Status::Exited, Some(0))];
+        assert_eq!(newly_ended(&mut rep, &l).len(), 1);
+        assert!(!rep.contains(&2));
+    }
+
+    #[test]
+    fn derive_de_debit_sans_repetition() {
+        let mut d = DriftState::default();
+        let thr = 1000;
+        let t = |v: i64| HashMap::from([(7, v)]);
+        assert!(d.update_rates(&t(900), thr).is_empty());
+        assert_eq!(d.update_rates(&t(1500), thr), vec![7]);
+        assert!(d.update_rates(&t(2000), thr).is_empty());
+        // Léger repli au-dessus de 80 % : toujours armé.
+        assert!(d.update_rates(&t(900), thr).is_empty());
+        assert!(d.update_rates(&t(1200), thr).is_empty());
+        // Retombe puis repasse : nouvelle alerte.
+        assert!(d.update_rates(&HashMap::new(), thr).is_empty());
+        assert_eq!(d.update_rates(&t(1100), thr), vec![7]);
+    }
+
+    #[test]
+    fn fenetre_glissante_de_10_minutes() {
+        let c = Connection::open_in_memory().unwrap();
+        crate::usage::store::init(&c).unwrap();
+        let now = 10_000_000;
+        let ev = |ts: i64, input: i64, cache_read: i64, key: &str| {
+            crate::usage::store::upsert_event(
+                &c,
+                &crate::usage::UsageEvent {
+                    cli_id: "claude".into(),
+                    session_id: "s".into(),
+                    cwd: "D:/wt/a".into(),
+                    model: "m".into(),
+                    ts,
+                    input,
+                    output: 10,
+                    cache_read,
+                    cache_write: 0,
+                    dedup_key: key.into(),
+                },
+            )
+            .unwrap();
+        };
+        ev(now - 11 * 60_000, 5_000, 0, "vieux");
+        ev(now - 5 * 60_000, 100, 9_999_999, "recent");
+        ev(now - 1_000, 200, 0, "tres-recent");
+        let r = Resolver::new(true, [("D:/wt/a".to_string(), 4, 1)], []);
+        let m = agent_window_tokens(&c, &r, now).unwrap();
+        // Lecture cache exclue, événement de 11 min exclu.
+        assert_eq!(m.get(&4), Some(&(110 + 210)));
+        let other = Resolver::new(true, [], []);
+        assert!(agent_window_tokens(&c, &other, now).unwrap().is_empty());
+    }
+
+    #[test]
+    fn franchissements_de_quota_75_puis_90() {
+        let mut d = DriftState::default();
+        let q = |p: f64| vec![("claude:5h".to_string(), p)];
+        assert!(d.update_quotas(&q(50.0)).is_empty());
+        assert_eq!(d.update_quotas(&q(76.0)), vec![(0, 75)]);
+        assert!(d.update_quotas(&q(80.0)).is_empty());
+        assert_eq!(d.update_quotas(&q(91.0)), vec![(0, 90)]);
+        assert!(d.update_quotas(&q(99.0)).is_empty());
+        // Saut direct : un seul franchissement, le plus haut.
+        let mut d2 = DriftState::default();
+        assert_eq!(d2.update_quotas(&q(95.0)), vec![(0, 90)]);
+        // Rebond autour du seuil sans répétition, réarmement après remise à zéro.
+        assert!(d.update_quotas(&q(88.0)).is_empty());
+        assert!(d.update_quotas(&q(91.0)).is_empty());
+        assert!(d.update_quotas(&q(2.0)).is_empty());
+        assert_eq!(d.update_quotas(&q(80.0)), vec![(0, 75)]);
+    }
+
+    #[test]
+    fn messages() {
+        assert_eq!(msg_end(Lang::Fr, "a1", Some(0)), "a1 a fini");
+        assert_eq!(msg_end(Lang::Fr, "a1", Some(3)), "a1 a échoué (code 3)");
+        assert_eq!(msg_end(Lang::En, "a1", Some(3)), "a1 failed (code 3)");
+        assert_eq!(
+            msg_waiting(Lang::Fr, "a1"),
+            "a1 attend peut-être ta réponse"
+        );
+    }
+}

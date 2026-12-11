@@ -12,6 +12,8 @@ import { useSessions } from "./hooks/useSessions";
 import { errMsg } from "./hooks/resource";
 import { settingsRes, updateSettings } from "./hooks/data";
 import { listenUsage } from "./hooks/usage";
+import { listenAlerts } from "./hooks/alerts";
+import AlertsBell from "./components/AlertsBell";
 import { useToast } from "./hooks/useToast";
 
 function App() {
@@ -36,6 +38,10 @@ function App() {
   useEffect(() => {
     listenUsage();
   }, []);
+
+  useEffect(() => {
+    listenAlerts((a) => (a.failed ? toast.error(a.message) : toast.info(a.message)));
+  }, [toast]);
 
   useEffect(() => {
     invoke<string>("app_version")
@@ -77,6 +83,7 @@ function App() {
             <h1 className="brand-name">{t("app.name")}</h1>
             <span className="mono muted small">v{version}</span>
           </div>
+          <AlertsBell />
           <div className="seg" role="group" aria-label={t("language.label")}>
             <button type="button" onClick={() => changeLanguage("fr")} aria-pressed={i18n.language === "fr"}>
               {t("language.fr")}

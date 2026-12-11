@@ -74,6 +74,14 @@ pub struct CliInfo {
     pub path_error: Option<String>,
 }
 
+/// Nom affichable d'une CLI connue (l'identifiant sinon).
+pub fn display_name(id: &str) -> String {
+    KNOWN
+        .iter()
+        .find(|c| c.id == id)
+        .map_or_else(|| id.to_string(), |c| c.name.to_string())
+}
+
 /// Identifiants des CLI connues.
 pub fn known_ids() -> Vec<&'static str> {
     KNOWN.iter().map(|c| c.id).collect()

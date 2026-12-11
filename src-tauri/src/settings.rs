@@ -48,6 +48,31 @@ pub struct Budget {
     pub week: Option<f64>,
 }
 
+/// Alertes : fin de session, attente probable, dérive de consommation.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase", default)]
+pub struct Notifications {
+    pub session_end: bool,
+    pub waiting: bool,
+    pub drift: bool,
+    /// Silence (en secondes) avant de signaler une attente probable.
+    pub waiting_seconds: u32,
+    /// Seuil de débit (hors lecture cache) sur 10 minutes glissantes.
+    pub drift_tokens_per_10_min: u64,
+}
+
+impl Default for Notifications {
+    fn default() -> Self {
+        Self {
+            session_end: true,
+            waiting: true,
+            drift: true,
+            waiting_seconds: 30,
+            drift_tokens_per_10_min: 2_000_000,
+        }
+    }
+}
+
 #[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]
 #[serde(rename_all = "camelCase", default)]
 pub struct Settings {
@@ -55,6 +80,7 @@ pub struct Settings {
     pub default_cli_id: Option<String>,
     pub clis: BTreeMap<String, CliSetting>,
     pub budgets: BTreeMap<String, Budget>,
+    pub notifications: Notifications,
 }
 
 impl Settings {
@@ -242,6 +268,25 @@ mod tests {
         assert_eq!(codex.custom_path.as_deref(), Some("C:/x/codex.exe"));
         assert!(s.clis["claude"].enabled);
         assert_eq!(load(&c).unwrap(), s);
+    }
+
+    #[test]
+    fn notifications_defauts_et_patch() {
+        let c = mem();
+        let n = load(&c).unwrap().notifications;
+        assert!(n.session_end && n.waiting && n.drift);
+        assert_eq!(
+            (n.waiting_seconds, n.drift_tokens_per_10_min),
+            (30, 2_000_000)
+        );
+        let s = update(
+            &c,
+            &json!({ "notifications": { "waiting": false, "waitingSeconds": 5 } }),
+        )
+        .unwrap();
+        assert!(!s.notifications.waiting && s.notifications.session_end);
+        assert_eq!(s.notifications.waiting_seconds, 5);
+        assert!(update(&c, &json!({ "notifications": { "waitingSeconds": -1 } })).is_err());
     }
 
     #[test]

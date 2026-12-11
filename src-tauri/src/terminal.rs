@@ -40,10 +40,12 @@ struct Session {
     killer: Box<dyn ChildKiller + Send + Sync>,
     buffer: String,
     subscriber: Option<OnOutput>,
+    silence: crate::alerts::Silence,
 }
 
 impl Session {
     fn push(&mut self, text: &str) {
+        self.silence.output(crate::usage::ingest::now_ms());
         self.buffer.push_str(text);
         if self.buffer.len() > BUFFER_CAP {
             let mut cut = self.buffer.len() - BUFFER_CAP;
@@ -206,6 +208,7 @@ impl Terminals {
                     killer,
                     buffer: String::new(),
                     subscriber: None,
+                    silence: crate::alerts::Silence::default(),
                 },
             );
             id
@@ -285,9 +288,24 @@ impl Terminals {
         let mut m = lock(&self.sessions)?;
         let s = m.get_mut(&id).ok_or("Session de terminal inconnue")?;
         let w = s.writer.as_mut().ok_or("Session terminée")?;
+        s.silence.input(crate::usage::ingest::now_ms());
         w.write_all(data.as_bytes())
             .and_then(|_| w.flush())
             .map_err(|e| e.to_string())
+    }
+
+    /// Sessions d'agents en cours dont le silence vient de dépasser `threshold_ms`.
+    pub fn newly_silent(&self, now: i64, threshold_ms: i64) -> Vec<SessionInfo> {
+        let Ok(mut m) = self.sessions.lock() else {
+            return Vec::new();
+        };
+        let mut out = Vec::new();
+        for s in m.values_mut() {
+            if s.info.status == Status::Running && s.silence.check(now, threshold_ms) {
+                out.push(s.info.clone());
+            }
+        }
+        out
     }
 
     pub fn resize(&self, id: u32, cols: u16, rows: u16) -> Result<(), String> {
@@ -345,6 +363,7 @@ fn change_notifier(app: &tauri::AppHandle) -> OnChange {
     let app = app.clone();
     Arc::new(move || {
         let _ = app.emit("sessions-changed", ());
+        crate::alerts::on_sessions_changed(&app);
     })
 }
 

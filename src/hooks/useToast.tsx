@@ -1,8 +1,8 @@
 import { createContext, useCallback, useContext, useMemo, useRef, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
-import { AlertCircle, CheckCircle2, X } from "lucide-react";
+import { AlertCircle, Bell, CheckCircle2, X } from "lucide-react";
 
-type Kind = "success" | "error";
+type Kind = "success" | "error" | "info";
 
 interface ToastItem {
   id: number;
@@ -13,11 +13,12 @@ interface ToastItem {
 interface Toaster {
   success: (text: string) => void;
   error: (text: string) => void;
+  info: (text: string) => void;
 }
 
 const ToastContext = createContext<Toaster | null>(null);
 
-const DURATION: Record<Kind, number> = { success: 3500, error: 8000 };
+const DURATION: Record<Kind, number> = { success: 3500, error: 8000, info: 6000 };
 const MAX_VISIBLE = 4;
 
 export function ToastProvider({ children }: { children: ReactNode }) {
@@ -39,7 +40,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
   );
 
   const toaster = useMemo<Toaster>(
-    () => ({ success: (text) => push("success", text), error: (text) => push("error", text) }),
+    () => ({ success: (text) => push("success", text), error: (text) => push("error", text), info: (text) => push("info", text) }),
     [push],
   );
 
@@ -56,6 +57,8 @@ export function ToastProvider({ children }: { children: ReactNode }) {
           >
             {x.kind === "error" ? (
               <AlertCircle size={15} aria-hidden="true" />
+            ) : x.kind === "info" ? (
+              <Bell size={15} aria-hidden="true" />
             ) : (
               <CheckCircle2 size={15} aria-hidden="true" />
             )}

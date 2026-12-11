@@ -204,6 +204,16 @@
       "dataDir": "Dossier de données",
       "open": "Ouvrir",
       "openFailed": "Impossible d'ouvrir le dossier"
+    },
+    "notifications": {
+      "title": "Notifications",
+      "hint": "Notification système quand la fenêtre n'a pas le focus, sinon toast dans l'app.",
+      "sessionEnd": "Fin de session d'un agent",
+      "waiting": "Attente probable de ta réponse",
+      "drift": "Dérive de consommation et quotas (75 %, 90 %)",
+      "waitingSeconds": "Silence avant « attend peut-être » (secondes)",
+      "driftTokens": "Seuil de dérive (tokens hors cache sur 10 min)",
+      "invalid": "Valeur invalide : entier positif attendu"
     }
   },
   "usage": {
@@ -246,5 +256,23 @@
     "sessionsMore_one": "… et {{count}} autre session",
     "sessionsMore_other": "… et {{count}} autres sessions",
     "empty": "Aucune consommation sur cette période"
+  },
+  "alerts": {
+    "bell": "Alertes",
+    "title": "Alertes",
+    "empty": "Aucune alerte pour le moment.",
+    "unread": "{{count}} non lue(s)",
+    "close": "Fermer le panneau",
+    "time": "Heure",
+    "agent": "Agent",
+    "type": "Type",
+    "message": "Message",
+    "loadFailed": "Impossible de charger les alertes",
+    "kind": {
+      "sessionEnd": "Fin de session",
+      "waiting": "Attente",
+      "drift": "Dérive",
+      "quota": "Quota"
+    }
   }
 }
