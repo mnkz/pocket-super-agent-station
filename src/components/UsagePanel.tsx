@@ -1,9 +1,11 @@
 import { useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { ChevronDown, ChevronRight } from "lucide-react";
-import { agentsRes } from "../hooks/data";
+import { ChevronDown, ChevronRight, Gauge } from "lucide-react";
+import { agentsRes, clisRes } from "../hooks/data";
+import QuotaGauges, { quotaEntries } from "./QuotaGauges";
 import {
   periodKey,
+  quotaRes,
   summaryRes,
   totalTokens,
   usageSessionsRes,
@@ -17,6 +19,7 @@ const PERIODS: readonly Period[] = ["today", "week", "month"];
 const MAX_SESSIONS = 30;
 
 interface Props {
+  onOpenSettings: () => void;
   projectId: number;
   projectName: string;
 }
@@ -50,7 +53,28 @@ function Bars({ rows }: { rows: BarRow[] }) {
   );
 }
 
-function UsagePanel({ projectId, projectName }: Props) {
+function QuotaSection({ onOpenSettings }: { onOpenSettings: () => void }) {
+  const { t } = useTranslation();
+  const entries = quotaEntries(clisRes.use("all").data ?? [], quotaRes.use("all").data);
+  return (
+    <>
+      {entries.map(({ cli, quota }) => (
+        <div key={cli.id} className="usage-quota">
+          <h3 className="usage-h">{cli.name}</h3>
+          {quota.windows.length > 0 ? (
+            <QuotaGauges cliName={cli.name} quota={quota} />
+          ) : (
+            <button type="button" className="link-btn small" onClick={onOpenSettings}>
+              {t("clis.quota.setBudget")}
+            </button>
+          )}
+        </div>
+      ))}
+    </>
+  );
+}
+
+function UsagePanel({ projectId, projectName, onOpenSettings }: Props) {
   const { t, i18n } = useTranslation();
   const lng = i18n.language;
   const [open, setOpen] = useState<boolean>(true);
@@ -130,6 +154,7 @@ function UsagePanel({ projectId, projectName }: Props) {
           onClick={() => setOpen((o) => !o)}
         >
           {open ? <ChevronDown size={14} aria-hidden="true" /> : <ChevronRight size={14} aria-hidden="true" />}
+          <Gauge size={16} aria-hidden="true" />
           <h2 className="usage-title">{t("usage.title")}</h2>
         </button>
         {open && (
@@ -144,6 +169,7 @@ function UsagePanel({ projectId, projectName }: Props) {
       </div>
       {open && (
         <div id="usage-body" className="usage-body">
+          <QuotaSection onOpenSettings={onOpenSettings} />
           {loading && (
             <div className="skeleton-list" role="status" aria-label={t("usage.loading")}>
               <span className="skeleton skeleton-line" />

@@ -4,13 +4,13 @@ import { useTranslation } from "react-i18next";
 import { GitFork, Settings as SettingsIcon } from "lucide-react";
 import { LANG_STORAGE_KEY, resolveLanguage } from "./i18n";
 import Projects, { type Project } from "./components/Projects";
-import Clis from "./components/Clis";
+import StatusBar from "./components/StatusBar";
 import SettingsView from "./components/Settings";
 import ActivityGraph from "./components/ActivityGraph";
 import TerminalPanel from "./components/TerminalPanel";
 import { useSessions } from "./hooks/useSessions";
 import { errMsg } from "./hooks/resource";
-import { settingsRes, updateSettings } from "./hooks/data";
+import { settingsRes } from "./hooks/data";
 import { listenUsage } from "./hooks/usage";
 import { listenAlerts } from "./hooks/alerts";
 import AlertsBell from "./components/AlertsBell";
@@ -26,6 +26,7 @@ function App() {
   const [activeId, setActiveId] = useState<number | null>(null);
   const [agentsVersion, setAgentsVersion] = useState<number>(0);
   const [view, setView] = useState<"project" | "settings">("project");
+  const [settingsSection, setSettingsSection] = useState<string | null>(null);
   const language = settingsRes.use("all").data?.language;
 
   // Rust fait foi : la langue du réglage est appliquée dès qu'il est connu ou modifié.
@@ -48,12 +49,6 @@ function App() {
       .then(setVersion)
       .catch(() => setVersion("?"));
   }, []);
-
-  const changeLanguage = (lng: "fr" | "en") => {
-    updateSettings({ language: lng }).catch((e: unknown) =>
-      toast.error(`${t("settings.saveFailed")} : ${errMsg(e)}`),
-    );
-  };
 
   const closeSession = (id: number) => {
     setClosing((cur) => new Set(cur).add(id));
@@ -84,14 +79,6 @@ function App() {
             <span className="mono muted small">v{version}</span>
           </div>
           <AlertsBell />
-          <div className="seg" role="group" aria-label={t("language.label")}>
-            <button type="button" onClick={() => changeLanguage("fr")} aria-pressed={i18n.language === "fr"}>
-              {t("language.fr")}
-            </button>
-            <button type="button" onClick={() => changeLanguage("en")} aria-pressed={i18n.language === "en"}>
-              {t("language.en")}
-            </button>
-          </div>
         </header>
         <div className="sidebar-scroll">
           <Projects
@@ -103,12 +90,14 @@ function App() {
           />
         </div>
         <footer className="sidebar-foot">
-          <Clis onOpenSettings={() => setView("settings")} />
           <button
             type="button"
             className="nav-btn"
             aria-pressed={view === "settings"}
-            onClick={() => setView((v) => (v === "settings" ? "project" : "settings"))}
+            onClick={() => {
+              setSettingsSection(null);
+              setView((v) => (v === "settings" ? "project" : "settings"));
+            }}
           >
             <SettingsIcon size={14} aria-hidden="true" /> {t("settings.open")}
           </button>
@@ -117,13 +106,25 @@ function App() {
       <main className="main">
         <div className="main-top">
           {view === "settings" ? (
-            <SettingsView onClose={() => setView("project")} />
+            <SettingsView onClose={() => setView("project")} section={settingsSection} />
           ) : (
-            <ActivityGraph key={project?.id ?? 0} project={project} agentsVersion={agentsVersion} />
+            <ActivityGraph key={project?.id ?? 0} project={project} agentsVersion={agentsVersion}
+              onOpenSettings={() => {
+                setSettingsSection("set-clis");
+                setView("settings");
+              }}
+            />
           )}
         </div>
         <TerminalPanel sessions={sessions} activeId={currentId} onSelect={setActiveId} onClose={closeSession} closing={closing} />
       </main>
+      <StatusBar
+        sessions={sessions}
+        onOpenCliSettings={() => {
+          setSettingsSection("set-clis");
+          setView("settings");
+        }}
+      />
     </div>
   );
 }

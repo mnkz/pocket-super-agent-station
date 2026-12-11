@@ -17,6 +17,7 @@ interface Props {
   project: { id: number; name: string; path: string } | null;
   /** Incrémenté quand la liste des agents change ailleurs. */
   agentsVersion: number;
+  onOpenSettings: () => void;
 }
 
 interface DiffStats {
@@ -46,7 +47,7 @@ function UsageLine({ totals, failed }: { totals: Totals | undefined; failed: boo
   );
 }
 
-function ActivityGraph({ project, agentsVersion }: Props) {
+function ActivityGraph({ project, agentsVersion, onOpenSettings }: Props) {
   const { t } = useTranslation();
   const sessions = useSessions();
   const projectId = project?.id ?? null;
@@ -174,6 +175,7 @@ function ActivityGraph({ project, agentsVersion }: Props) {
           </div>
         ) : agents.length === 0 ? (
           <div className="empty empty--inline">
+            <GitBranch size={20} aria-hidden="true" />
             <strong>{t("activity.empty")}</strong>
             <p className="muted small">{t("activity.emptyHint")}</p>
           </div>
@@ -243,7 +245,7 @@ function ActivityGraph({ project, agentsVersion }: Props) {
         )}
       </div>
       <StationPanel projectId={project.id} />
-      <UsagePanel projectId={project.id} projectName={project.name} />
+      <UsagePanel projectId={project.id} projectName={project.name} onOpenSettings={onOpenSettings} />
       {selectedAgent !== null && (
         <DiffView
           key={selectedAgent.id}

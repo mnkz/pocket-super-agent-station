@@ -2,11 +2,6 @@
   "app": {
     "name": "Pocket Super Agent Station"
   },
-  "language": {
-    "label": "Language",
-    "fr": "FR",
-    "en": "EN"
-  },
   "projects": {
     "title": "Projects",
     "add": "Add a project",
@@ -81,7 +76,6 @@
     "closeFailed": "Could not close the terminal"
   },
   "clis": {
-    "title": "Agent CLIs",
     "refresh": "Refresh",
     "loading": "Detecting…",
     "installed": "Installed",
@@ -340,5 +334,15 @@
       "drift": "Drift",
       "quota": "Quota"
     }
+  },
+  "statusbar": {
+    "label": "Status bar",
+    "version": "Version",
+    "path": "Path",
+    "auth": "Auth",
+    "reason": "Reason",
+    "running_one": "{{count}} agent running",
+    "running_other": "{{count}} agents running",
+    "cost": "Today's cost"
   }
 }

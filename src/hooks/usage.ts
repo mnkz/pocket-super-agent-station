@@ -105,10 +105,10 @@ export const byAgentRes = trackedResource<number, AgentUsage[]>((projectId) =>
 );
 
 /** Clé `projet|période`. */
-export const periodKey = (projectId: number, period: Period): string => `${projectId}|${period}`;
-function parseKey(key: string): { projectId: number; since: number } {
+export const periodKey = (projectId: number | "all", period: Period): string => `${projectId}|${period}`;
+function parseKey(key: string): { projectId: number | null; since: number } {
   const [id = "0", period = "today"] = key.split("|");
-  return { projectId: Number(id), since: periodSince(period as Period) };
+  return { projectId: id === "all" ? null : Number(id), since: periodSince(period as Period) };
 }
 
 export const summaryRes = trackedResource<string, UsageSummary>((key) => {

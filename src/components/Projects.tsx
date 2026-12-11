@@ -121,7 +121,10 @@ function Projects({ sessions, selectedId, onSelect, onActivate, onAgentsChanged 
   return (
     <section className="projects" aria-label={t("projects.title")}>
       <div className="section-head">
-        <h2 className="section-title">{t("projects.title")}</h2>
+        <h2 className="section-title with-icon">
+          <FolderGit2 size={16} aria-hidden="true" />
+          {t("projects.title")}
+        </h2>
         <button
           type="button"
           className="icon-btn"

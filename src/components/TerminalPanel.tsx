@@ -1,6 +1,6 @@
 import { useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { ChevronDown, ChevronUp, Loader2, X } from "lucide-react";
+import { ChevronDown, ChevronUp, Loader2, SquareTerminal, X } from "lucide-react";
 import Terminal from "./Terminal";
 import StatusDot from "./StatusDot";
 import { agentsRes, clisRes, projectsRes } from "../hooks/data";
@@ -87,6 +87,7 @@ function TerminalPanel({ sessions, activeId, onSelect, onClose, closing }: Props
                     setCollapsed(false);
                   }}
                 >
+                  <SquareTerminal size={14} aria-hidden="true" />
                   <StatusDot status={kind} label={status} />
                   <span className="tab-label">{label(s)}</span>
                 </button>

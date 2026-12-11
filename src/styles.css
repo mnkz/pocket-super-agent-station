@@ -145,6 +145,7 @@ button:disabled {
 .app {
   display: grid;
   grid-template-columns: var(--sidebar-w) minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr) 26px;
   height: 100%;
 }
 .sidebar {
@@ -616,38 +617,83 @@ input::placeholder {
   padding: 0 0 0 24px;
 }
 
-/* ===== CLIs ===== */
-.clis .section-head {
-  margin-top: 0;
-  padding-left: 0;
-}
-.cli-list {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-}
-.cli {
-  display: flex;
+/* ===== Barre de statut ===== */
+.with-icon {
+  display: inline-flex;
   align-items: center;
   gap: 8px;
-  height: 24px;
 }
-.cli-name {
-  font-weight: 500;
-  white-space: nowrap;
+.statusbar {
+  grid-column: 1 / -1;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  height: 26px;
+  padding: 0 8px;
+  background: var(--surface-1);
+  border-top: 1px solid var(--border);
+  font-size: 12px;
+  color: var(--text-dim);
 }
-.cli-meta {
-  margin-left: auto;
+.statusbar-clis,
+.statusbar-right {
+  display: flex;
+  align-items: center;
+  gap: 4px;
   min-width: 0;
-  font-size: 11px;
+}
+.statusbar-item,
+.statusbar-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  height: 22px;
+  padding: 0 8px;
+  border-radius: var(--radius-sm);
+  font-size: 12px;
+  color: var(--text-dim);
+  white-space: nowrap;
+  transition: background-color var(--ease), color var(--ease);
+}
+.statusbar-btn {
+  padding: 0 4px;
+}
+.statusbar-item:hover,
+.statusbar-btn:hover:not(:disabled) {
+  background: var(--surface-3);
+  color: var(--text);
+}
+.statusbar-gauge {
+  position: relative;
+  width: 28px;
+  height: 4px;
+  border-radius: 2px;
+  background: var(--surface-3);
+  overflow: hidden;
+}
+.statusbar-gauge .gauge-fill {
+  display: block;
+  height: 100%;
+}
+.usage-quota {
+  display: flex;
+  flex-direction: column;
+}
+.statusbar-item--off {
+  color: var(--text-faint);
+}
+.statusbar-stat {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 8px;
   color: var(--text-faint);
   white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
 }
-.cli--off .cli-name {
-  color: var(--text-faint);
-  font-weight: 400;
+.statusbar-err {
+  color: var(--st-failed);
+  padding: 0 8px;
 }
 
 /* ===== Activity ===== */

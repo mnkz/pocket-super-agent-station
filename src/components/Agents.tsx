@@ -2,7 +2,7 @@ import { useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { ask } from "@tauri-apps/plugin-dialog";
 import { useTranslation } from "react-i18next";
-import { GitBranch, Loader2, Play, Plus, Trash2 } from "lucide-react";
+import { Bot, GitBranch, Loader2, Play, Plus, Trash2 } from "lucide-react";
 import { agentsRes, clisRes, launchable, settingsRes, type Agent } from "../hooks/data";
 import { errMsg } from "../hooks/resource";
 import { useToast } from "../hooks/useToast";
@@ -92,7 +92,10 @@ function Agents({ projectId, sessions, onOpen, openingId = null, onChanged }: Pr
   return (
     <div className="agents">
       <div className="section-head">
-        <span className="section-title">{t("agents.title")}</span>
+        <span className="section-title with-icon">
+          <Bot size={16} aria-hidden="true" />
+          {t("agents.title")}
+        </span>
         <button
           type="button"
           className="icon-btn"

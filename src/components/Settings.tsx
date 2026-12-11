@@ -2,7 +2,18 @@ import { useEffect, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { open } from "@tauri-apps/plugin-dialog";
 import { useTranslation } from "react-i18next";
-import { ArrowLeft, FlaskConical, FolderOpen, Loader2 } from "lucide-react";
+import {
+  ArrowLeft,
+  Bell,
+  FlaskConical,
+  FolderOpen,
+  HardDrive,
+  Info,
+  Loader2,
+  Settings as SettingsIcon,
+  SlidersHorizontal,
+  SquareTerminal,
+} from "lucide-react";
 import {
   clisRes,
   launchable,
@@ -323,9 +334,11 @@ function CliRow({ cli, isDefault, budget }: CliRowProps) {
 
 interface Props {
   onClose: () => void;
+  /** Identifiant de la section à faire défiler à l'ouverture. */
+  section?: string | null;
 }
 
-function SettingsView({ onClose }: Props) {
+function SettingsView({ onClose, section = null }: Props) {
   const { t } = useTranslation();
   const toast = useToast();
   const settings = settingsRes.use("all");
@@ -342,6 +355,13 @@ function SettingsView({ onClose }: Props) {
   }, []);
 
   const data = settings.data;
+  const ready = data !== undefined;
+
+  useEffect(() => {
+    if (section === null || !ready) return;
+    document.getElementById(section)?.scrollIntoView({ block: "start" });
+  }, [section, ready]);
+
   const clis = clisState.data;
 
   const changeLanguage = async (language: LanguageSetting) => {
@@ -387,7 +407,10 @@ function SettingsView({ onClose }: Props) {
         <button type="button" className="btn btn--ghost" onClick={onClose}>
           <ArrowLeft size={14} aria-hidden="true" /> {t("settings.back")}
         </button>
-        <h2 className="settings-title">{t("settings.title")}</h2>
+        <h2 className="settings-title with-icon">
+          <SettingsIcon size={16} aria-hidden="true" />
+          {t("settings.title")}
+        </h2>
       </header>
 
       {data === undefined && settings.loading && (
@@ -409,7 +432,10 @@ function SettingsView({ onClose }: Props) {
       {data !== undefined && (
         <>
           <div className="settings-block" aria-labelledby="set-general">
-            <h3 id="set-general" className="settings-h">{t("settings.general.title")}</h3>
+            <h3 id="set-general" className="settings-h with-icon">
+              <SlidersHorizontal size={14} aria-hidden="true" />
+              {t("settings.general.title")}
+            </h3>
             <div className="field">
               <span id="set-lang">{t("settings.general.language")}</span>
               <div className="seg seg--wide" role="group" aria-labelledby="set-lang" aria-busy={langSaving}>
@@ -429,12 +455,18 @@ function SettingsView({ onClose }: Props) {
           </div>
 
           <div className="settings-block" aria-labelledby="set-notif">
-            <h3 id="set-notif" className="settings-h">{t("settings.notifications.title")}</h3>
+            <h3 id="set-notif" className="settings-h with-icon">
+              <Bell size={14} aria-hidden="true" />
+              {t("settings.notifications.title")}
+            </h3>
             <NotificationFields value={data.notifications} />
           </div>
 
           <div className="settings-block" aria-labelledby="set-clis">
-            <h3 id="set-clis" className="settings-h">{t("settings.cli.title")}</h3>
+            <h3 id="set-clis" className="settings-h with-icon">
+              <SquareTerminal size={14} aria-hidden="true" />
+              {t("settings.cli.title")}
+            </h3>
             <label className="field field--narrow">
               <span>{t("settings.cli.default")}</span>
               <select
@@ -468,13 +500,19 @@ function SettingsView({ onClose }: Props) {
           </div>
 
           <div className="settings-block" aria-labelledby="set-disk">
-            <h3 id="set-disk" className="settings-h">{t("disk.title")}</h3>
+            <h3 id="set-disk" className="settings-h with-icon">
+              <HardDrive size={14} aria-hidden="true" />
+              {t("disk.title")}
+            </h3>
             <p className="muted small">{t("disk.hint")}</p>
             <DiskPanel projectId={null} />
           </div>
 
           <div className="settings-block" aria-labelledby="set-about">
-            <h3 id="set-about" className="settings-h">{t("settings.about.title")}</h3>
+            <h3 id="set-about" className="settings-h with-icon">
+              <Info size={14} aria-hidden="true" />
+              {t("settings.about.title")}
+            </h3>
             <dl className="about">
               <dt>{t("settings.about.version")}</dt>
               <dd className="mono">v{version}</dd>

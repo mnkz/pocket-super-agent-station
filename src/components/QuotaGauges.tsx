@@ -1,6 +1,23 @@
 import { useTranslation } from "react-i18next";
 import { formatReset } from "../format";
+import type { CliInfo } from "../hooks/data";
 import type { QuotaStatus, QuotaWindow } from "../hooks/usage";
+
+export interface QuotaEntry {
+  cli: CliInfo;
+  quota: QuotaStatus;
+}
+
+/** CLI actives ayant des fenêtres de quota, ou Claude sans budget défini (fenêtres vides). */
+export function quotaEntries(clis: readonly CliInfo[], quotas: readonly QuotaStatus[] | undefined): QuotaEntry[] {
+  const out: QuotaEntry[] = [];
+  for (const cli of clis) {
+    const quota = quotas?.find((q) => q.cliId === cli.id && q.supported);
+    if (quota === undefined || !cli.installed || !cli.enabled) continue;
+    if (quota.windows.length > 0 || cli.id === "claude") out.push({ cli, quota });
+  }
+  return out;
+}
 
 export function gaugeLevel(percent: number): "ok" | "warn" | "high" {
   if (percent >= 90) return "high";

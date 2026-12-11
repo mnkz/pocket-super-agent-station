@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import { ChevronDown, ChevronRight, Copy } from "lucide-react";
+import { ChevronDown, ChevronRight, Container, Copy, HardDrive } from "lucide-react";
 import DiskPanel from "./DiskPanel";
 import { agentsRes } from "../hooks/data";
 import { errMsg } from "../hooks/resource";
@@ -80,6 +80,7 @@ function StationPanel({ projectId }: Props) {
           onClick={() => setOpen((o) => !o)}
         >
           {open ? <ChevronDown size={14} aria-hidden="true" /> : <ChevronRight size={14} aria-hidden="true" />}
+          <Container size={16} aria-hidden="true" />
           <h2 className="usage-title">{t("station.title")}</h2>
         </button>
         {s !== undefined && (
@@ -164,7 +165,10 @@ function StationPanel({ projectId }: Props) {
                 </dl>
               </div>
               <div className="station-disk">
-                <h3 className="usage-h">{t("disk.title")}</h3>
+                <h3 className="usage-h with-icon">
+                  <HardDrive size={14} aria-hidden="true" />
+                  {t("disk.title")}
+                </h3>
                 <DiskPanel projectId={projectId} />
               </div>
               <div className="station-env">
