@@ -174,6 +174,14 @@ const BUILTINS: [BuiltinSpec; 4] = [
     },
 ];
 
+/// Consignes du profil intégré d'un rôle (utilisées aussi par le banc).
+pub fn builtin_instructions(role: Role) -> Option<&'static str> {
+    BUILTINS
+        .iter()
+        .find(|b| b.role == role)
+        .map(|b| b.instructions)
+}
+
 pub fn init(conn: &Connection, default_cli: &str) -> Result<(), String> {
     conn.execute(
         "CREATE TABLE IF NOT EXISTS profiles (

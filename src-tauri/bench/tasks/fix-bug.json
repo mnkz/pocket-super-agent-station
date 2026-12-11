@@ -1,0 +1,25 @@
+{
+  "id": "fix-bug",
+  "title": { "fr": "Corriger un bug simple", "en": "Fix a simple bug" },
+  "kind": "fix",
+  "estTokens": 120000,
+  "testCommand": "node test.js",
+  "prompt": "The function average in src/math.js returns wrong results. Fix it. Do not change test.js.",
+  "files": [
+    { "path": "package.json", "content": "{\n  \"name\": \"bench-fix\",\n  \"version\": \"1.0.0\",\n  \"scripts\": { \"test\": \"node test.js\" }\n}\n" },
+    { "path": "src/math.js", "content": "function sum(nums) {\n  let total = 0;\n  for (const n of nums) total += n;\n  return total;\n}\n\nfunction average(nums) {\n  if (nums.length === 0) return 0;\n  return sum(nums) / (nums.length + 1);\n}\n\nmodule.exports = { sum, average };\n" },
+    { "path": "src/format.js", "content": "function pad(n) {\n  return String(n).padStart(2, '0');\n}\n\nmodule.exports = { pad };\n" },
+    { "path": "test.js", "content": "const assert = require('assert');\nconst { sum, average } = require('./src/math');\n\nassert.strictEqual(sum([1, 2, 3]), 6);\nassert.strictEqual(average([2, 4, 6]), 4);\nassert.strictEqual(average([]), 0);\nconsole.log('ok');\n" }
+  ],
+  "validate": [
+    { "type": "fileNotContains", "path": "src/math.js", "text": "nums.length + 1" },
+    { "type": "fileContains", "path": "src/math.js", "text": "/ nums.length" },
+    { "type": "fileContains", "path": "test.js", "text": "average([2, 4, 6]), 4" }
+  ],
+  "fake": {
+    "solution": [
+      { "path": "src/math.js", "content": "function sum(nums) {\n  let total = 0;\n  for (const n of nums) total += n;\n  return total;\n}\n\nfunction average(nums) {\n  if (nums.length === 0) return 0;\n  return sum(nums) / nums.length;\n}\n\nmodule.exports = { sum, average };\n" }
+    ],
+    "answer": "Fixed the divisor in average."
+  }
+}

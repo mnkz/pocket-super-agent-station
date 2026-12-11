@@ -1,0 +1,316 @@
+import { useEffect, useMemo, useState } from "react";
+import { invoke } from "@tauri-apps/api/core";
+import { ask } from "@tauri-apps/plugin-dialog";
+import { useTranslation } from "react-i18next";
+import { Clipboard, FlaskConical, Loader2, Play, Square } from "lucide-react";
+import { formatTokens, formatUsd } from "../format";
+import {
+  benchRunRes,
+  benchTasksRes,
+  resetProgress,
+  useBenchProgress,
+  type BenchEstimate,
+  type BenchGroup,
+  type BenchStats,
+} from "../hooks/bench";
+import { clisRes, launchable } from "../hooks/data";
+import { errMsg } from "../hooks/resource";
+import { useToast } from "../hooks/useToast";
+
+const FAKE = "fake";
+const MAX_REPS = 10;
+
+function toggle<T>(list: readonly T[], v: T): T[] {
+  return list.includes(v) ? list.filter((x) => x !== v) : [...list, v];
+}
+
+function Bench() {
+  const { t, i18n } = useTranslation();
+  const toast = useToast();
+  const lng = i18n.language;
+  const en = lng.startsWith("en");
+  const tasks = benchTasksRes.use("all");
+  const clis = clisRes.use("all");
+  const [runKey, setRunKey] = useState<string>("latest");
+  const run = benchRunRes.use(runKey);
+  const progress = useBenchProgress();
+
+  const [taskSel, setTaskSel] = useState<string[] | null>(null);
+  const [cliSel, setCliSel] = useState<string[] | null>(null);
+  const [variants, setVariants] = useState<string[]>(["baseline", "optimized"]);
+  const [reps, setReps] = useState<number>(1);
+  const [fetched, setEstimate] = useState<BenchEstimate | null>(null);
+  const [starting, setStarting] = useState<boolean>(false);
+
+  const list = tasks.data;
+  const available = useMemo<string[]>(
+    () => [...(clis.data ?? []).filter(launchable).map((c) => c.id), ...(list?.fake === true ? [FAKE] : [])],
+    [clis.data, list?.fake],
+  );
+  const taskIds = taskSel ?? list?.tasks.map((x) => x.id) ?? [];
+  const cliIds = (cliSel ?? available.filter((c) => c !== FAKE).slice(0, 1)).filter((c) => available.includes(c));
+  const cliName = (id: string): string => (id === FAKE ? t("bench.fake") : (clis.data?.find((c) => c.id === id)?.name ?? id));
+  const taskTitle = (id: string): string => {
+    const task = list?.tasks.find((x) => x.id === id);
+    return task === undefined ? id : en ? task.title.en : task.title.fr;
+  };
+  const variantLabel = (id: string): string =>
+    id === "baseline" ? t("bench.variant.baseline") : id === "optimized" ? t("bench.variant.optimized") : id;
+  const leverLabel = (id: string): string =>
+    id === "concise"
+      ? t("bench.lever.concise")
+      : id === "projectMap"
+        ? t("bench.lever.projectMap")
+        : id === "maxTurns"
+          ? t("bench.lever.maxTurns")
+          : id;
+
+  const running = progress?.status === "running" || (run.data?.running ?? null) !== null;
+  const ready = taskIds.length > 0 && cliIds.length > 0 && variants.length > 0 && reps >= 1 && reps <= MAX_REPS;
+  const estimate = ready ? fetched : null;
+
+  useEffect(() => {
+    if (!ready) return;
+    let alive = true;
+    invoke<BenchEstimate>("bench_estimate", { clis: cliIds, variants, reps, taskIds })
+      .then((e) => alive && setEstimate(e))
+      .catch(() => alive && setEstimate(null));
+    return () => {
+      alive = false;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [ready, cliIds.join(","), variants.join(","), reps, taskIds.join(",")]);
+
+  const start = async () => {
+    if (estimate === null) return;
+    setStarting(true);
+    try {
+      // Seule la CLI factice ne consomme rien : pas de confirmation pour elle.
+      if (cliIds.some((c) => c !== FAKE)) {
+        const ok = await ask(
+          t("bench.confirm", { tokens: formatTokens(estimate.tokens, lng), cost: formatUsd(estimate.usd, lng), runs: estimate.runs }),
+          { title: t("bench.confirmTitle"), kind: "warning", okLabel: t("bench.start"), cancelLabel: t("bench.cancel") },
+        );
+        if (!ok) return;
+      }
+      const runId = await invoke<number>("bench_start", { clis: cliIds, variants, reps, taskIds });
+      resetProgress(runId, estimate.runs);
+      setRunKey("latest");
+      await benchRunRes.reload("latest");
+    } catch (e) {
+      toast.error(`${t("bench.startFailed")} : ${errMsg(e)}`);
+    } finally {
+      setStarting(false);
+    }
+  };
+
+  const cancel = () => {
+    void invoke<void>("bench_cancel").catch((e: unknown) => toast.error(errMsg(e)));
+  };
+
+  const exportMd = async () => {
+    try {
+      const runId = run.data?.runId ?? null;
+      const md = await invoke<string>("bench_export", { runId, lang: en ? "en" : "fr" });
+      await navigator.clipboard.writeText(md);
+      toast.success(t("bench.copied"));
+    } catch (e) {
+      toast.error(`${t("bench.exportFailed")} : ${errMsg(e)}`);
+    }
+  };
+
+  const data = run.data;
+  const summary = data?.aggregate.summary;
+  const pct = (v: number | null | undefined): string => (v === null || v === undefined ? "—" : `${Math.round(v * 100)} %`);
+  const savings = (v: number | null | undefined): string =>
+    v === null || v === undefined ? "—" : `${v > 0 ? "−" : "+"}${Math.abs(Math.round(v))} %`;
+  const secs = (ms: number | undefined): string => (ms === undefined ? "—" : `${new Intl.NumberFormat(lng, { maximumFractionDigits: 1, minimumFractionDigits: 1 }).format(ms / 1000)} s`);
+  const tok = (s: BenchStats | undefined): string =>
+    s === undefined ? "—" : s.n > 1 ? `${formatTokens(s.tokensMean, lng)} ± ${formatTokens(s.tokensStd, lng)}` : formatTokens(s.tokensMean, lng);
+  const firstError = data?.rows.find((r) => r.error !== "" && r.error !== "cancelled")?.error;
+  const stale = running && progress !== null && data?.runId !== progress.runId;
+  const hasRows = (data?.rows.length ?? 0) > 0 && !stale;
+  const cur = progress?.status === "running" ? progress.current : null;
+  const share = progress === null || progress.total === 0 ? 0 : Math.round((progress.done / progress.total) * 100);
+
+  return (
+    <section className="dash bench" aria-label={t("bench.title")}>
+      <header className="dash-head">
+        <h2 className="dash-title with-icon">
+          <FlaskConical size={18} aria-hidden="true" />
+          {t("bench.title")}
+        </h2>
+      </header>
+      <p className="muted small bench-intro">{t("bench.intro")}</p>
+
+      <div className="dash-body">
+        <div className="dash-card bench-form">
+          <fieldset className="bench-set" disabled={running}>
+            <legend>{t("bench.tasks")}</legend>
+            {list?.tasks.map((x) => (
+              <label key={x.id} className="bench-check">
+                <input type="checkbox" checked={taskIds.includes(x.id)} onChange={() => setTaskSel(toggle(taskIds, x.id))} />
+                <span>{en ? x.title.en : x.title.fr}</span>
+                <span className="muted small mono bench-est">~{formatTokens(x.estTokens, lng)}</span>
+              </label>
+            ))}
+          </fieldset>
+          <fieldset className="bench-set" disabled={running}>
+            <legend>{t("bench.clis")}</legend>
+            {available.length === 0 && <p className="muted small">{t("bench.noCli")}</p>}
+            {available.map((c) => (
+              <label key={c} className="bench-check">
+                <input type="checkbox" checked={cliIds.includes(c)} onChange={() => setCliSel(toggle(cliIds, c))} />
+                <span>{cliName(c)}</span>
+              </label>
+            ))}
+          </fieldset>
+          <fieldset className="bench-set" disabled={running}>
+            <legend>{t("bench.variants")}</legend>
+            {list?.variants.map((v) => (
+              <div key={v.id} className="bench-variant">
+              <label className="bench-check">
+                <input type="checkbox" checked={variants.includes(v.id)} onChange={() => setVariants(toggle(variants, v.id))} />
+                <span>{variantLabel(v.id)}</span>
+              </label>
+              <p className="muted small bench-levers">{v.levers.length === 0 ? t("bench.rawCli") : v.levers.map(leverLabel).join(" · ")}</p>
+              </div>
+            ))}
+            <label className="bench-check bench-reps">
+              <span>{t("bench.reps")}</span>
+              <input
+                type="number"
+                min={1}
+                max={MAX_REPS}
+                value={reps}
+                aria-label={t("bench.reps")}
+                onChange={(e) => setReps(Math.max(1, Math.min(MAX_REPS, Math.round(Number(e.target.value)) || 1)))}
+              />
+            </label>
+          </fieldset>
+        </div>
+
+        <div className="dash-card bench-launch">
+          <p className="bench-estimate" data-testid="bench-estimate">
+            {estimate === null
+              ? t("bench.estimateNone")
+              : t("bench.estimate", {
+                  runs: estimate.runs,
+                  tokens: formatTokens(estimate.tokens, lng),
+                  cost: formatUsd(estimate.usd, lng),
+                })}
+          </p>
+          {running ? (
+            <button type="button" className="btn btn--soft" onClick={cancel}>
+              <Square size={14} aria-hidden="true" /> {t("bench.stop")}
+            </button>
+          ) : (
+            <button type="button" className="btn btn--primary" disabled={!ready || estimate === null || starting} onClick={() => void start()}>
+              {starting ? <Loader2 size={14} className="spin" aria-hidden="true" /> : <Play size={14} aria-hidden="true" />} {t("bench.start")}
+            </button>
+          )}
+        </div>
+
+        {progress !== null && (running || progress.status !== "running") && (
+          <div className="dash-card bench-progress" data-testid="bench-progress" role="status">
+            <div className="bench-progress-top">
+              <strong>
+                {progress.status === "cancelled"
+                  ? t("bench.statusCancelled", { done: progress.done, total: progress.total })
+                  : progress.status === "done"
+                    ? t("bench.statusDone", { total: progress.total })
+                    : progress.status === "error"
+                      ? `${t("bench.statusError")} : ${progress.error ?? ""}`
+                      : t("bench.progress", { done: progress.done, total: progress.total })}
+              </strong>
+              {cur !== null && (
+                <span className="muted small mono">
+                  {taskTitle(cur.taskId)} · {cliName(cur.cliId)} · {variantLabel(cur.variant)} · #{cur.rep}
+                </span>
+              )}
+            </div>
+            <div className="bench-bar" aria-hidden="true">
+              <span style={{ width: `${share}%` }} />
+            </div>
+          </div>
+        )}
+
+        {data !== undefined && data.runs.length > 1 && (
+          <label className="bench-runs small">
+            <span className="muted">{t("bench.run")}</span>
+            <select value={String(data.runId ?? "")} onChange={(e) => setRunKey(e.target.value)} aria-label={t("bench.run")}>
+              {data.runs.map((id) => (
+                <option key={id} value={String(id)}>
+                  {new Date(id).toLocaleString(lng)}
+                </option>
+              ))}
+            </select>
+          </label>
+        )}
+
+        {hasRows && data !== undefined && summary !== undefined ? (
+          <div className="dash-card bench-results">
+            <div className="dash-card-head">
+              <strong data-testid="bench-summary" className="bench-summary">
+                {summary.tokensSavingsPct === null
+                  ? running
+                    ? t("bench.partial")
+                    : t("bench.summaryNone")
+                  : t("bench.summary", {
+                      tokens: savings(summary.tokensSavingsPct),
+                      from: pct(summary.successBaseline),
+                      to: pct(summary.successOptimized),
+                    })}
+              </strong>
+              <button type="button" className="btn btn--soft" onClick={() => void exportMd()}>
+                <Clipboard size={14} aria-hidden="true" /> {t("bench.export")}
+              </button>
+            </div>
+            <div className="bench-scroll">
+            <table className="disk-table bench-table" data-testid="bench-table">
+              <thead>
+                <tr>
+                  <th scope="col">{t("bench.col.task")}</th>
+                  <th scope="col">{t("bench.col.cli")}</th>
+                  <th scope="col">{t("bench.col.baseline")}</th>
+                  <th scope="col">{t("bench.col.optimized")}</th>
+                  <th scope="col">{t("bench.col.savings")}</th>
+                  <th scope="col">{t("bench.col.duration")}</th>
+                  <th scope="col">{t("bench.col.success")}</th>
+                </tr>
+              </thead>
+              <tbody>
+                {data.aggregate.groups.map((g: BenchGroup) => {
+                  const b = g.variants["baseline"];
+                  const o = g.variants["optimized"];
+                  return (
+                    <tr key={`${g.taskId}-${g.cliId}`}>
+                      <th scope="row">{taskTitle(g.taskId)}</th>
+                      <td>{cliName(g.cliId)}</td>
+                      <td className="mono">{tok(b)}</td>
+                      <td className="mono">{tok(o)}</td>
+                      <td className={`mono ${g.savingsPct !== null && g.savingsPct > 0 ? "bench-good" : ""}`}>{savings(g.savingsPct)}</td>
+                      <td className="mono">
+                        {secs(b?.durationMeanMs)} → {secs(o?.durationMeanMs)}
+                      </td>
+                      <td className="mono">
+                        {pct(b?.successRate)} → {pct(o?.successRate)}
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+            </div>
+            {firstError !== undefined && <p className="alert alert--inline small">{`${t("bench.someErrors")} : ${firstError}`}</p>}
+            <p className="muted small">{t("bench.footnote", { count: summary.runs })}</p>
+          </div>
+        ) : (
+          !running && <p className="muted small">{t("bench.noResults")}</p>
+        )}
+      </div>
+    </section>
+  );
+}
+
+export default Bench;

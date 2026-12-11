@@ -196,7 +196,8 @@
     "home": "Home",
     "label": "Views",
     "projects": "Projects",
-    "activity": "Activity"
+    "activity": "Activity",
+    "bench": "Bench"
   },
   "activity": {
     "title": "Activity",
@@ -494,5 +495,57 @@
     "confirmReset": "Restore the 4 built-in profiles to their original state (default CLI included)? Your custom profiles are kept.",
     "resetDone": "Built-in profiles reset",
     "resetFailed": "Could not reset"
+  },
+  "bench": {
+    "title": "Benchmark",
+    "intro": "The same short tasks run with the raw CLI, then with the station's levers: we compare tokens, time and success.",
+    "tasks": "Tasks",
+    "clis": "CLIs",
+    "variants": "Variants",
+    "reps": "Repetitions",
+    "fake": "Fake CLI",
+    "noCli": "No CLI installed and enabled.",
+    "rawCli": "raw CLI, no instructions",
+    "variant": {
+      "baseline": "Baseline",
+      "optimized": "Optimized"
+    },
+    "lever": {
+      "concise": "concise instructions",
+      "projectMap": "project map",
+      "maxTurns": "turn limit"
+    },
+    "estimate": "Estimate: {{runs}} runs, about {{tokens}} tokens, {{cost}} (rough).",
+    "estimateNone": "Pick at least one task, one CLI and one variant.",
+    "start": "Start",
+    "stop": "Stop",
+    "cancel": "Cancel",
+    "confirmTitle": "Start the benchmark",
+    "confirm": "This uses your quota: ~{{tokens}} tokens (~{{cost}}) for {{runs}} runs. Start the benchmark?",
+    "startFailed": "Could not start",
+    "progress": "Run {{done}} / {{total}}",
+    "statusDone": "Done: {{total}} runs",
+    "statusCancelled": "Cancelled after {{done}} / {{total}} runs",
+    "statusError": "Error",
+    "run": "Run",
+    "summary": "{{tokens}} tokens, success {{from}} → {{to}}",
+    "summaryNone": "Cannot compare: both variants are needed.",
+    "col": {
+      "task": "Task",
+      "cli": "CLI",
+      "baseline": "Baseline tokens",
+      "optimized": "Optimized tokens",
+      "savings": "Savings",
+      "duration": "Duration",
+      "success": "Success"
+    },
+    "export": "Copy as Markdown",
+    "copied": "Markdown table copied",
+    "exportFailed": "Export failed",
+    "someErrors": "Some runs failed",
+    "noResults": "No results yet.",
+    "footnote_one": "{{count}} run · tokens = input + output + cache · mean ± std dev when repeated.",
+    "footnote_other": "{{count}} runs · tokens = input + output + cache · mean ± std dev when repeated.",
+    "partial": "Partial results, running…"
   }
 }

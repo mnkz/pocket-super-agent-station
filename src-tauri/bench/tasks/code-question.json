@@ -1,0 +1,22 @@
+{
+  "id": "code-question",
+  "title": { "fr": "Répondre à une question sur le code", "en": "Answer a question about the code" },
+  "kind": "question",
+  "estTokens": 80000,
+  "testCommand": "node test.js",
+  "prompt": "Which function in this project computes the VAT amount? Answer in one sentence with its exact name and its file. Do not modify any file.",
+  "files": [
+    { "path": "package.json", "content": "{\n  \"name\": \"bench-question\",\n  \"version\": \"1.0.0\",\n  \"scripts\": { \"test\": \"node test.js\" }\n}\n" },
+    { "path": "src/pricing.js", "content": "const VAT_RATE = 0.2;\n\nfunction computeVat(net) {\n  return Math.round(net * VAT_RATE * 100) / 100;\n}\n\nfunction applyDiscount(net, pct) {\n  return net * (1 - pct / 100);\n}\n\nfunction computeTotal(net) {\n  return net + computeVat(net);\n}\n\nmodule.exports = { computeVat, applyDiscount, computeTotal };\n" },
+    { "path": "src/shipping.js", "content": "function computeShipping(weightKg) {\n  return weightKg <= 1 ? 4.9 : 4.9 + (weightKg - 1) * 1.5;\n}\n\nmodule.exports = { computeShipping };\n" },
+    { "path": "test.js", "content": "const assert = require('assert');\nconst { computeTotal } = require('./src/pricing');\n\nassert.strictEqual(computeTotal(100), 120);\nconsole.log('ok');\n" }
+  ],
+  "validate": [
+    { "type": "outputContains", "text": "computeVat" },
+    { "type": "fileContains", "path": "src/pricing.js", "text": "function computeVat(net)" }
+  ],
+  "fake": {
+    "solution": [],
+    "answer": "computeVat in src/pricing.js computes the VAT amount."
+  }
+}

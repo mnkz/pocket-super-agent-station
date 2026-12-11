@@ -1,0 +1,26 @@
+{
+  "id": "add-function",
+  "title": { "fr": "Ajouter une fonction avec son test", "en": "Add a function with its test" },
+  "kind": "feature",
+  "estTokens": 150000,
+  "testCommand": "node test.js",
+  "prompt": "Add a function slugify(text) to src/text.js: lowercase, trim, replace each run of non-alphanumeric characters with a single '-', and strip leading and trailing '-'. Export it and add a test for it in test.js.",
+  "files": [
+    { "path": "package.json", "content": "{\n  \"name\": \"bench-feature\",\n  \"version\": \"1.0.0\",\n  \"scripts\": { \"test\": \"node test.js\" }\n}\n" },
+    { "path": "src/text.js", "content": "function capitalize(s) {\n  return s.charAt(0).toUpperCase() + s.slice(1);\n}\n\nfunction truncate(s, max) {\n  return s.length <= max ? s : s.slice(0, max - 1) + '…';\n}\n\nmodule.exports = { capitalize, truncate };\n" },
+    { "path": "test.js", "content": "const assert = require('assert');\nconst { capitalize, truncate } = require('./src/text');\n\nassert.strictEqual(capitalize('abc'), 'Abc');\nassert.strictEqual(truncate('abcdef', 4), 'abc…');\nconsole.log('ok');\n" }
+  ],
+  "validate": [
+    { "type": "fileContains", "path": "src/text.js", "text": "function slugify" },
+    { "type": "fileContains", "path": "src/text.js", "text": "slugify" },
+    { "type": "fileContains", "path": "test.js", "text": "slugify(" }
+  ],
+  "fake": {
+    "solution": [
+      { "path": "src/text.js", "content": "function capitalize(s) {\n  return s.charAt(0).toUpperCase() + s.slice(1);\n}\n\nfunction truncate(s, max) {\n  return s.length <= max ? s : s.slice(0, max - 1) + '…';\n}\n\nfunction slugify(text) {\n  return text.toLowerCase().trim().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '');\n}\n\nmodule.exports = { capitalize, truncate, slugify };\n" },
+      { "path": "test.js", "content": "const assert = require('assert');\nconst { capitalize, truncate, slugify } = require('./src/text');\n\nassert.strictEqual(capitalize('abc'), 'Abc');\nassert.strictEqual(truncate('abcdef', 4), 'abc…');\nassert.strictEqual(slugify('  Hello, World! '), 'hello-world');\nconsole.log('ok');\n" }
+    ],
+    "baselineFails": true,
+    "answer": "Added slugify and its test."
+  }
+}

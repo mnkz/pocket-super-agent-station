@@ -2400,3 +2400,136 @@ input::placeholder {
 .nav-btn--top {
   margin: 8px 0 0;
 }
+
+/* ===== Banc de mesure ===== */
+.bench-intro {
+  margin: 0 0 12px;
+}
+.bench-form {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 16px;
+}
+.bench-set {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.bench-set legend {
+  padding: 0;
+  margin-bottom: 8px;
+  font-size: 12px;
+  color: var(--text-faint);
+}
+.bench-check {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  cursor: pointer;
+}
+.bench-set:disabled .bench-check {
+  cursor: default;
+  opacity: 0.6;
+}
+.bench-reps {
+  margin-top: 4px;
+  cursor: default;
+}
+.bench-reps input {
+  width: 56px;
+  height: 28px;
+  padding: 0 8px;
+  background: var(--surface-1, var(--surface-2));
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+  color: var(--text);
+}
+.bench-launch {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+}
+.bench-estimate {
+  margin: 0;
+  font-size: 13px;
+}
+.bench-progress {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.bench-progress-top {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 16px;
+  flex-wrap: wrap;
+}
+.bench-bar {
+  height: 4px;
+  border-radius: 2px;
+  background: var(--surface-3);
+  overflow: hidden;
+}
+.bench-bar span {
+  display: block;
+  height: 100%;
+  background: var(--accent);
+  transition: width var(--ease);
+}
+.bench-runs {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.bench-runs select {
+  height: 28px;
+  padding: 0 8px;
+  background: var(--surface-2);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+  color: var(--text);
+}
+.bench-results {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.bench-summary {
+  font-size: 15px;
+  font-weight: 500;
+}
+.bench-table {
+  font-variant-numeric: tabular-nums;
+}
+.bench-table th:nth-child(2),
+.bench-table td:nth-child(2) {
+  text-align: left;
+}
+.bench-good {
+  color: var(--accent);
+}
+.bench-est {
+  margin-left: auto;
+  white-space: nowrap;
+}
+.bench-levers {
+  margin: 2px 0 0 24px;
+}
+.bench-scroll {
+  overflow-x: auto;
+}
+.bench-table th,
+.bench-table td {
+  white-space: nowrap;
+}
+.bench-table th:first-child {
+  white-space: normal;
+  min-width: 160px;
+}

@@ -1,12 +1,13 @@
 import { useCallback, useEffect, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { useTranslation } from "react-i18next";
-import { GitFork, LayoutDashboard, Settings as SettingsIcon } from "lucide-react";
+import { FlaskConical, GitFork, LayoutDashboard, Settings as SettingsIcon } from "lucide-react";
 import { LANG_STORAGE_KEY, resolveLanguage } from "./i18n";
 import Projects, { type Project } from "./components/Projects";
 import StatusBar from "./components/StatusBar";
 import SettingsView from "./components/Settings";
 import Dashboard from "./components/Dashboard";
+import Bench from "./components/Bench";
 import ActivityGraph from "./components/ActivityGraph";
 import TerminalPanel from "./components/TerminalPanel";
 import { useSessions } from "./hooks/useSessions";
@@ -14,6 +15,7 @@ import { errMsg } from "./hooks/resource";
 import { settingsRes } from "./hooks/data";
 import { listenUsage } from "./hooks/usage";
 import { listenAlerts } from "./hooks/alerts";
+import { listenBench } from "./hooks/bench";
 import AlertsBell from "./components/AlertsBell";
 import { useToast } from "./hooks/useToast";
 
@@ -28,6 +30,7 @@ function App() {
   const [agentsVersion, setAgentsVersion] = useState<number>(0);
   const [home, setHome] = useState<boolean>(true);
   const [showSettings, setShowSettings] = useState<boolean>(false);
+  const [showBench, setShowBench] = useState<boolean>(false);
   const [settingsSection, setSettingsSection] = useState<string | null>(null);
   const language = settingsRes.use("all").data?.language;
 
@@ -40,6 +43,7 @@ function App() {
 
   useEffect(() => {
     listenUsage();
+    listenBench();
   }, []);
 
   useEffect(() => {
@@ -86,13 +90,25 @@ function App() {
           <button
             type="button"
             className="nav-btn nav-btn--top"
-            aria-pressed={home && !showSettings}
+            aria-pressed={home && !showSettings && !showBench}
             onClick={() => {
               setHome(true);
               setShowSettings(false);
+              setShowBench(false);
             }}
           >
             <LayoutDashboard size={14} aria-hidden="true" /> {t("nav.home")}
+          </button>
+          <button
+            type="button"
+            className="nav-btn nav-btn--top"
+            aria-pressed={showBench && !showSettings}
+            onClick={() => {
+              setShowBench(true);
+              setShowSettings(false);
+            }}
+          >
+            <FlaskConical size={14} aria-hidden="true" /> {t("nav.bench")}
           </button>
           <Projects
             sessions={sessions}
@@ -101,6 +117,7 @@ function App() {
             onOpen={() => {
               setHome(false);
               setShowSettings(false);
+              setShowBench(false);
             }}
             active={!home}
             onActivate={setActiveId}
@@ -115,6 +132,7 @@ function App() {
             onClick={() => {
               setSettingsSection(null);
               setShowSettings((v) => !v);
+              setShowBench(false);
             }}
           >
             <SettingsIcon size={14} aria-hidden="true" /> {t("settings.open")}
@@ -125,6 +143,8 @@ function App() {
         <div className="main-top">
           {showSettings ? (
             <SettingsView onClose={() => setShowSettings(false)} section={settingsSection} />
+          ) : showBench ? (
+            <Bench />
           ) : home ? (
             <Dashboard
               onOpenProject={(p) => {

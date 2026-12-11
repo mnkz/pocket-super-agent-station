@@ -1,0 +1,31 @@
+{
+  "id": "rename-api",
+  "title": { "fr": "Renommer une API", "en": "Rename an API" },
+  "kind": "refactor",
+  "estTokens": 150000,
+  "testCommand": "node test.js",
+  "prompt": "Rename the function getUser to fetchUser everywhere in the project: definition, exports, calls and tests.",
+  "files": [
+    { "path": "package.json", "content": "{\n  \"name\": \"bench-rename\",\n  \"version\": \"1.0.0\",\n  \"scripts\": { \"test\": \"node test.js\" }\n}\n" },
+    { "path": "src/api.js", "content": "const users = { 1: 'ada', 2: 'linus' };\n\nfunction getUser(id) {\n  return users[id] ?? null;\n}\n\nmodule.exports = { getUser };\n" },
+    { "path": "src/ui.js", "content": "const { getUser } = require('./api');\n\nfunction label(id) {\n  const u = getUser(id);\n  return u ? `user: ${u}` : 'unknown';\n}\n\nmodule.exports = { label };\n" },
+    { "path": "src/cli.js", "content": "const { getUser } = require('./api');\n\nconsole.log(getUser(Number(process.argv[2] || 1)));\n" },
+    { "path": "test.js", "content": "const assert = require('assert');\nconst { getUser } = require('./src/api');\nconst { label } = require('./src/ui');\n\nassert.strictEqual(getUser(1), 'ada');\nassert.strictEqual(label(3), 'unknown');\nconsole.log('ok');\n" }
+  ],
+  "validate": [
+    { "type": "fileNotContains", "path": "src/api.js", "text": "getUser" },
+    { "type": "fileNotContains", "path": "src/ui.js", "text": "getUser" },
+    { "type": "fileNotContains", "path": "src/cli.js", "text": "getUser" },
+    { "type": "fileNotContains", "path": "test.js", "text": "getUser" },
+    { "type": "fileContains", "path": "src/api.js", "text": "fetchUser" }
+  ],
+  "fake": {
+    "solution": [
+      { "path": "src/api.js", "content": "const users = { 1: 'ada', 2: 'linus' };\n\nfunction fetchUser(id) {\n  return users[id] ?? null;\n}\n\nmodule.exports = { fetchUser };\n" },
+      { "path": "src/ui.js", "content": "const { fetchUser } = require('./api');\n\nfunction label(id) {\n  const u = fetchUser(id);\n  return u ? `user: ${u}` : 'unknown';\n}\n\nmodule.exports = { label };\n" },
+      { "path": "src/cli.js", "content": "const { fetchUser } = require('./api');\n\nconsole.log(fetchUser(Number(process.argv[2] || 1)));\n" },
+      { "path": "test.js", "content": "const assert = require('assert');\nconst { fetchUser } = require('./src/api');\nconst { label } = require('./src/ui');\n\nassert.strictEqual(fetchUser(1), 'ada');\nassert.strictEqual(label(3), 'unknown');\nconsole.log('ok');\n" }
+    ],
+    "answer": "Renamed getUser to fetchUser in 4 files."
+  }
+}

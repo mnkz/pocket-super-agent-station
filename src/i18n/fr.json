@@ -196,7 +196,8 @@
     "home": "Accueil",
     "label": "Vues",
     "projects": "Projets",
-    "activity": "Activité"
+    "activity": "Activité",
+    "bench": "Banc"
   },
   "activity": {
     "title": "Activité",
@@ -494,5 +495,57 @@
     "confirmReset": "Remettre les 4 profils intégrés à leur état d'origine (CLI par défaut comprise) ? Tes profils personnalisés sont conservés.",
     "resetDone": "Profils intégrés réinitialisés",
     "resetFailed": "Réinitialisation impossible"
+  },
+  "bench": {
+    "title": "Banc de mesure",
+    "intro": "Mêmes tâches courtes lancées avec la CLI brute puis avec les leviers de la station : on compare tokens, durée et réussite.",
+    "tasks": "Tâches",
+    "clis": "CLI",
+    "variants": "Variantes",
+    "reps": "Répétitions",
+    "fake": "CLI factice",
+    "noCli": "Aucune CLI installée et activée.",
+    "rawCli": "CLI brute, sans consignes",
+    "variant": {
+      "baseline": "Baseline",
+      "optimized": "Optimisé"
+    },
+    "lever": {
+      "concise": "consignes concises",
+      "projectMap": "carte du projet",
+      "maxTurns": "tours limités"
+    },
+    "estimate": "Estimation : {{runs}} exécutions, environ {{tokens}} tokens, {{cost}} (grossier).",
+    "estimateNone": "Choisis au moins une tâche, une CLI et une variante.",
+    "start": "Lancer",
+    "stop": "Arrêter",
+    "cancel": "Annuler",
+    "confirmTitle": "Lancer le banc",
+    "confirm": "Consomme ton quota : ~{{tokens}} tokens (~{{cost}}) pour {{runs}} exécutions. Lancer le banc ?",
+    "startFailed": "Lancement impossible",
+    "progress": "Exécution {{done}} / {{total}}",
+    "statusDone": "Terminé : {{total}} exécutions",
+    "statusCancelled": "Annulé après {{done}} / {{total}} exécutions",
+    "statusError": "Erreur",
+    "run": "Run",
+    "summary": "{{tokens}} de tokens, réussite {{from}} → {{to}}",
+    "summaryNone": "Comparaison impossible : il faut les deux variantes.",
+    "col": {
+      "task": "Tâche",
+      "cli": "CLI",
+      "baseline": "Tokens baseline",
+      "optimized": "Tokens optimisé",
+      "savings": "Économie",
+      "duration": "Durée",
+      "success": "Réussite"
+    },
+    "export": "Copier en Markdown",
+    "copied": "Tableau Markdown copié",
+    "exportFailed": "Export impossible",
+    "someErrors": "Certaines exécutions ont échoué",
+    "noResults": "Aucun résultat pour l'instant.",
+    "footnote_one": "{{count}} exécution · tokens = entrée + sortie + cache · moyenne ± écart type si plusieurs répétitions.",
+    "footnote_other": "{{count}} exécutions · tokens = entrée + sortie + cache · moyenne ± écart type si plusieurs répétitions.",
+    "partial": "Résultats partiels, en cours…"
   }
 }

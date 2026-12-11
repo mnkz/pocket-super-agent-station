@@ -1,5 +1,6 @@
 mod agents;
 mod alerts;
+mod bench;
 mod chat;
 mod clis;
 mod disk;
@@ -84,6 +85,7 @@ pub fn run() {
             agents::init(&conn)?;
             station::init(&conn)?;
             chat::init(&conn)?;
+            bench::init(&conn)?;
             settings::init(&conn)?;
             let default_cli = settings::load(&conn)?
                 .default_cli_id
@@ -99,6 +101,7 @@ pub fn run() {
             app.manage(clis::CliCache::default());
             app.manage(disk::DiskState::default());
             app.manage(mcp::McpState::default());
+            app.manage(bench::BenchState::default());
             mcp::start(app.handle().clone());
             // Détection des CLI en arrière-plan : l'interface ne l'attend jamais.
             let handle = app.handle().clone();
@@ -140,6 +143,12 @@ pub fn run() {
             chat::send_chat,
             chat::clear_chat,
             chat::chat_status,
+            bench::bench_list_tasks,
+            bench::bench_estimate,
+            bench::bench_start,
+            bench::bench_cancel,
+            bench::bench_results,
+            bench::bench_export,
             agents::create_agent,
             agents::list_agents,
             agents::remove_agent,
