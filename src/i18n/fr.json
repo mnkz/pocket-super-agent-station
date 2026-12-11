@@ -256,6 +256,31 @@
       "agent": "Nom de l'agent"
     }
   },
+  "disk": {
+    "title": "Disque",
+    "hint": "Espace utilisé par les stations, les worktrees des agents et les projets (sans .git). Le nettoyage ne touche jamais aux dossiers de tes projets.",
+    "loading": "Calcul de l'espace disque",
+    "loadFailed": "Impossible de calculer l'espace disque",
+    "refresh": "Rafraîchir",
+    "clean": "Nettoyer",
+    "cancel": "Annuler",
+    "project": "Projet",
+    "station": "Station",
+    "worktrees": "Worktrees",
+    "projectDir": "Dossier du projet",
+    "total": "Total",
+    "shared": "Caches partagés",
+    "orphans_one": "{{count}} orphelin",
+    "orphans_other": "{{count}} orphelins",
+    "appTotal": "Occupé par l'app",
+    "noProjects": "Aucun projet.",
+    "nothing": "Rien à nettoyer.",
+    "confirmTitle": "Nettoyer le disque",
+    "confirm": "Supprimer {{count}} dossier(s) (caches et fichiers temporaires de station, orphelins, node_modules et target des worktrees d'agents) et libérer environ {{size}} ? Les données des stations et tes projets ne sont pas touchés.",
+    "freed": "{{size}} libérés",
+    "partial": "Certains éléments n'ont pas pu être supprimés",
+    "cleanFailed": "Nettoyage impossible"
+  },
   "usage": {
     "tokens_one": "{{value}} token",
     "tokens_other": "{{value}} tokens",

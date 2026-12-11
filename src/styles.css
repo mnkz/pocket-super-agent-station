@@ -1314,6 +1314,62 @@ input::placeholder {
   white-space: nowrap;
 }
 
+/* ===== Disque ===== */
+.disk {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.disk-actions {
+  display: flex;
+  gap: 8px;
+}
+.disk-summary {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 24px;
+  margin: 0;
+  font-size: 13px;
+}
+.disk-summary > div {
+  display: flex;
+  gap: 8px;
+}
+.disk-summary dt {
+  color: var(--text-faint);
+}
+.disk-summary dd {
+  margin: 0;
+}
+.disk-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13px;
+}
+.disk-table th,
+.disk-table td {
+  padding: 6px 12px 6px 0;
+  text-align: right;
+  border-bottom: 1px solid var(--border);
+}
+.disk-table th:first-child {
+  text-align: left;
+  font-weight: 500;
+}
+.disk-table thead th {
+  color: var(--text-faint);
+  font-weight: 400;
+}
+.station-disk {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-bottom: 16px;
+}
+.station-disk .usage-h {
+  margin: 0;
+}
+
 /* ===== Usage (nœuds, panneau, jauges) ===== */
 .node-usage {
   display: flex;

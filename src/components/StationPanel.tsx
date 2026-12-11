@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ChevronDown, ChevronRight, Copy } from "lucide-react";
+import DiskPanel from "./DiskPanel";
 import { agentsRes } from "../hooks/data";
 import { errMsg } from "../hooks/resource";
 import { useToast } from "../hooks/useToast";
@@ -161,6 +162,10 @@ function StationPanel({ projectId }: Props) {
                     </dd>
                   </div>
                 </dl>
+              </div>
+              <div className="station-disk">
+                <h3 className="usage-h">{t("disk.title")}</h3>
+                <DiskPanel projectId={projectId} />
               </div>
               <div className="station-env">
                 <div className="station-env-head">

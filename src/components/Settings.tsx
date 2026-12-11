@@ -17,6 +17,7 @@ import {
 } from "../hooks/data";
 import { errMsg } from "../hooks/resource";
 import { useToast } from "../hooks/useToast";
+import DiskPanel from "./DiskPanel";
 import StatusDot from "./StatusDot";
 
 const LANGUAGES: readonly LanguageSetting[] = ["system", "fr", "en"];
@@ -464,6 +465,12 @@ function SettingsView({ onClose }: Props) {
                 <CliRow key={c.id} cli={c} isDefault={defaultValue === c.id} budget={data.budgets[c.id]} />
               ))}
             </ul>
+          </div>
+
+          <div className="settings-block" aria-labelledby="set-disk">
+            <h3 id="set-disk" className="settings-h">{t("disk.title")}</h3>
+            <p className="muted small">{t("disk.hint")}</p>
+            <DiskPanel projectId={null} />
           </div>
 
           <div className="settings-block" aria-labelledby="set-about">

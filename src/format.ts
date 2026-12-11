@@ -8,6 +8,24 @@ export function formatInt(n: number, lng: string): string {
   return new Intl.NumberFormat(lng, { maximumFractionDigits: 0 }).format(n);
 }
 
+const BYTE_UNITS = ["byte", "kilobyte", "megabyte", "gigabyte", "terabyte"] as const;
+
+/** Taille en octets (base 1024), unité adaptée, selon la langue. */
+export function formatBytes(n: number, lng: string): string {
+  let value = n;
+  let i = 0;
+  while (value >= 1024 && i < BYTE_UNITS.length - 1) {
+    value /= 1024;
+    i += 1;
+  }
+  return new Intl.NumberFormat(lng, {
+    style: "unit",
+    unit: BYTE_UNITS[i],
+    unitDisplay: "short",
+    maximumFractionDigits: i === 0 ? 0 : value < 10 ? 2 : 1,
+  }).format(value);
+}
+
 export function formatUsd(n: number, lng: string): string {
   const digits = n > 0 && n < 0.01 ? 3 : 2;
   return new Intl.NumberFormat(lng, {

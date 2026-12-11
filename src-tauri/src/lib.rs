@@ -1,6 +1,7 @@
 mod agents;
 mod alerts;
 mod clis;
+mod disk;
 mod git;
 mod projects;
 mod settings;
@@ -87,6 +88,7 @@ pub fn run() {
             app.manage(projects::Db(Mutex::new(conn)));
             app.manage(terminal::Terminals::default());
             app.manage(clis::CliCache::default());
+            app.manage(disk::DiskState::default());
             // Détection des CLI en arrière-plan : l'interface ne l'attend jamais.
             let handle = app.handle().clone();
             tauri::async_runtime::spawn_blocking(move || {
@@ -112,6 +114,9 @@ pub fn run() {
             station::get_project_settings,
             station::update_project_settings,
             station::get_station_env,
+            disk::disk_usage,
+            disk::cleanup_plan,
+            disk::cleanup_run,
             agents::create_agent,
             agents::list_agents,
             agents::remove_agent,

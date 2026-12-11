@@ -256,6 +256,31 @@
       "agent": "Agent name"
     }
   },
+  "disk": {
+    "title": "Disk",
+    "hint": "Space used by stations, agent worktrees and projects (without .git). Cleanup never touches your project folders.",
+    "loading": "Computing disk usage",
+    "loadFailed": "Could not compute disk usage",
+    "refresh": "Refresh",
+    "clean": "Clean up",
+    "cancel": "Cancel",
+    "project": "Project",
+    "station": "Station",
+    "worktrees": "Worktrees",
+    "projectDir": "Project folder",
+    "total": "Total",
+    "shared": "Shared caches",
+    "orphans_one": "{{count}} orphan",
+    "orphans_other": "{{count}} orphans",
+    "appTotal": "Used by the app",
+    "noProjects": "No projects.",
+    "nothing": "Nothing to clean.",
+    "confirmTitle": "Clean up disk",
+    "confirm": "Delete {{count}} folder(s) (station caches and temp files, orphans, node_modules and target in agent worktrees) and free about {{size}}? Station data and your projects are not touched.",
+    "freed": "{{size}} freed",
+    "partial": "Some items could not be deleted",
+    "cleanFailed": "Cleanup failed"
+  },
   "usage": {
     "tokens_one": "{{value}} token",
     "tokens_other": "{{value}} tokens",
