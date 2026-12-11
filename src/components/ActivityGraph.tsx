@@ -20,7 +20,7 @@ interface DiffStats {
   deletions: number;
 }
 
-const ROW = 92;
+const ROW = 104;
 
 function ActivityGraph({ project, agentsVersion }: Props) {
   const { t } = useTranslation();

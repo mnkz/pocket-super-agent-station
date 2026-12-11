@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { useTranslation } from "react-i18next";
+import { GitFork } from "lucide-react";
 import { LANG_STORAGE_KEY } from "./i18n";
 import Projects, { type Project } from "./components/Projects";
 import Clis from "./components/Clis";
@@ -41,7 +42,7 @@ function App() {
     <div className="app">
       <aside className="sidebar">
         <header className="brand">
-          <div className="brand-mark" aria-hidden="true" />
+          <GitFork className="brand-mark" size={20} strokeWidth={1.5} aria-hidden="true" />
           <div className="brand-text">
             <h1 className="brand-name">{t("app.name")}</h1>
             <span className="mono muted small">v{version}</span>

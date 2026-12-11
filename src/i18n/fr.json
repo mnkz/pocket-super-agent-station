@@ -12,13 +12,13 @@
     "add": "Ajouter un projet",
     "remove": "Supprimer",
     "removeLabel": "Supprimer le projet {{name}}",
-    "empty": "Aucun projet pour l'instant.",
+    "empty": "Aucun projet pour l'instant",
     "pickTitle": "Choisir un dossier de projet",
     "launch": "Lancer",
     "launchLabel": "Lancer dans le projet {{name}}",
     "shell": "Terminal",
     "emptyTitle": "Aucun projet",
-    "emptyHint": "Ajoutez un dépôt git pour y faire travailler des agents en parallèle.",
+    "emptyHint": "Ajoutez un dépôt git pour y faire travailler des agents en parallèle",
     "select": "Sélectionner le projet {{name}}"
   },
   "agents": {
@@ -28,7 +28,7 @@
     "cli": "CLI",
     "shell": "Terminal",
     "create": "Créer",
-    "empty": "Aucun agent.",
+    "empty": "Aucun agent",
     "open": "Ouvrir",
     "openLabel": "Ouvrir l'agent {{name}}",
     "remove": "Supprimer",
@@ -42,7 +42,7 @@
       "failed": "Échec"
     },
     "confirmBranch": "Supprimer aussi la branche {{branch}} ?",
-    "emptyHint": "Créez un agent : il travaille dans son propre worktree.",
+    "emptyHint": "Créez un agent : il travaille dans son propre worktree",
     "cancel": "Annuler",
     "namePlaceholder": "ex. refonte-api"
   },
@@ -76,8 +76,8 @@
   "activity": {
     "title": "Activité",
     "project": "Projet",
-    "empty": "Aucun agent dans ce projet.",
-    "noProject": "Ajoutez d'abord un projet.",
+    "empty": "Aucun agent dans ce projet",
+    "noProject": "Ajoutez d'abord un projet",
     "files_one": "{{count}} fichier",
     "files_other": "{{count}} fichiers",
     "stats_one": "+{{ins}} −{{del}}, {{count}} fichier",
@@ -86,17 +86,17 @@
     "graph": "Qui travaille sur quoi",
     "openDiff": "Afficher le diff de {{name}}",
     "shell": "Terminal",
-    "noProjectHint": "Ajoutez un projet dans la barre latérale pour voir qui travaille sur quoi.",
-    "emptyHint": "Créez un agent dans la barre latérale pour le voir apparaître ici.",
+    "noProjectHint": "Ajoutez un projet dans la barre latérale pour voir qui travaille sur quoi",
+    "emptyHint": "Créez un agent dans la barre latérale pour le voir apparaître ici",
     "legend": "Légende"
   },
   "diff": {
     "title": "Changements de {{name}}",
     "files": "Fichiers modifiés",
-    "empty": "Aucun changement.",
+    "empty": "Aucun changement",
     "loading": "Chargement…",
-    "selectFile": "Sélectionnez un fichier.",
-    "truncated": "Patch tronqué (trop volumineux).",
+    "selectFile": "Sélectionnez un fichier",
+    "truncated": "Patch tronqué (trop volumineux)",
     "status": {
       "added": "Ajouté",
       "modified": "Modifié",

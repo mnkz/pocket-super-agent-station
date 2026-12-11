@@ -12,13 +12,13 @@
     "add": "Add a project",
     "remove": "Remove",
     "removeLabel": "Remove project {{name}}",
-    "empty": "No projects yet.",
+    "empty": "No projects yet",
     "pickTitle": "Choose a project folder",
     "launch": "Launch",
     "launchLabel": "Launch in project {{name}}",
     "shell": "Terminal",
     "emptyTitle": "No projects",
-    "emptyHint": "Add a git repository to run agents on it in parallel.",
+    "emptyHint": "Add a git repository to run agents on it in parallel",
     "select": "Select project {{name}}"
   },
   "agents": {
@@ -28,7 +28,7 @@
     "cli": "CLI",
     "shell": "Terminal",
     "create": "Create",
-    "empty": "No agents.",
+    "empty": "No agents",
     "open": "Open",
     "openLabel": "Open agent {{name}}",
     "remove": "Remove",
@@ -42,7 +42,7 @@
       "failed": "Failed"
     },
     "confirmBranch": "Also delete branch {{branch}}?",
-    "emptyHint": "Create an agent: it works in its own worktree.",
+    "emptyHint": "Create an agent: it works in its own worktree",
     "cancel": "Cancel",
     "namePlaceholder": "e.g. api-refactor"
   },
@@ -76,8 +76,8 @@
   "activity": {
     "title": "Activity",
     "project": "Project",
-    "empty": "No agents in this project.",
-    "noProject": "Add a project first.",
+    "empty": "No agents in this project",
+    "noProject": "Add a project first",
     "files_one": "{{count}} file",
     "files_other": "{{count}} files",
     "stats_one": "+{{ins}} −{{del}}, {{count}} file",
@@ -86,17 +86,17 @@
     "graph": "Who is working on what",
     "openDiff": "Show diff of {{name}}",
     "shell": "Terminal",
-    "noProjectHint": "Add a project in the sidebar to see who works on what.",
-    "emptyHint": "Create an agent in the sidebar to see it appear here.",
+    "noProjectHint": "Add a project in the sidebar to see who works on what",
+    "emptyHint": "Create an agent in the sidebar to see it appear here",
     "legend": "Legend"
   },
   "diff": {
     "title": "Changes of {{name}}",
     "files": "Changed files",
-    "empty": "No changes.",
+    "empty": "No changes",
     "loading": "Loading…",
-    "selectFile": "Select a file.",
-    "truncated": "Patch truncated (too large).",
+    "selectFile": "Select a file",
+    "truncated": "Patch truncated (too large)",
     "status": {
       "added": "Added",
       "modified": "Modified",
