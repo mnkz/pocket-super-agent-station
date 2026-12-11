@@ -1,0 +1,12 @@
+{
+  "permissions": {
+    "deny": [
+      "Read(./target/**)",
+      "Read(./src-tauri/target/**)",
+      "Read(./node_modules/**)",
+      "Read(./dist/**)",
+      "Read(./pnpm-lock.yaml)",
+      "Read(./src-tauri/Cargo.lock)"
+    ]
+  }
+}
