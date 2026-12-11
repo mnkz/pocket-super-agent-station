@@ -4,6 +4,7 @@
 
 use super::Grant;
 use crate::agents::{self, Agent};
+use crate::chat;
 use crate::profiles::{self, Role};
 use crate::terminal::{Status, Terminals};
 use rusqlite::Connection;
@@ -34,6 +35,10 @@ pub trait Host: Send + Sync {
     fn start_session(&self, agent: &Agent, prompt: Option<&str>) -> Result<u32, String>;
     /// Silence (ms) à partir duquel un agent est dit « waiting ».
     fn waiting_ms(&self) -> i64;
+    /// Un message vient d'être ajouté au chat du projet (événement `chat-changed`).
+    fn chat_changed(&self, project_id: i64);
+    /// L'orchestrateur pose une question : alerte « attend ta réponse ».
+    fn ask_alert(&self, agent_id: i64, question: &str);
 }
 
 fn rpc_error(id: &Value, code: i64, msg: &str) -> Value {
@@ -160,6 +165,20 @@ fn tool_defs() -> Value {
             "name": "stop_agent",
             "description": "Arrête le terminal de l'agent ; son worktree et sa branche sont conservés pour relecture.",
             "inputSchema": {"type": "object", "properties": {"agentId": agent_id}, "required": ["agentId"]}
+        },
+        {
+            "name": "post_message",
+            "description": "Répond à l'utilisateur dans le chat de la station : réponse, compte rendu, avancement.",
+            "inputSchema": {"type": "object", "properties": {
+                "text": {"type": "string", "description": "Message court, en texte simple"}
+            }, "required": ["text"]}
+        },
+        {
+            "name": "ask_user",
+            "description": "Pose une question à l'utilisateur : message mis en évidence dans le chat et alerte « attend ta réponse ». La réponse arrive comme un nouveau message dans ton terminal.",
+            "inputSchema": {"type": "object", "properties": {
+                "question": {"type": "string", "description": "Question précise, idéalement avec des choix"}
+            }, "required": ["question"]}
         }
     ])
 }
@@ -175,6 +194,8 @@ fn call_tool(host: &dyn Host, grant: Grant, name: &str, args: &Value) -> Option<
         "read_result" => read_result(host, grant, args),
         "send_input" => send_input(host, grant, args),
         "stop_agent" => stop_agent(host, grant, args),
+        "post_message" => post_message(host, grant, args),
+        "ask_user" => ask_user(host, grant, args),
         _ => return None,
     })
 }
@@ -273,10 +294,26 @@ fn spawn_agent(host: &dyn Host, grant: Grant, args: &Value) -> ToolResult {
         grant.agent_id,
     )?;
     match host.start_session(&agent, Some(task)) {
-        Ok(session) => Ok(json!({
+        Ok(session) => {
+            let meta = chat::agent_started_meta(&agent.name, &profile.name);
+            if chat::add(
+                &*lock(host)?,
+                grant.project_id,
+                chat::ROLE_EVENT,
+                &agent.name,
+                Some(agent.id),
+                chat::KIND_STARTED,
+                Some(&meta),
+            )
+            .is_ok()
+            {
+                host.chat_changed(grant.project_id);
+            }
+            Ok(json!({
             "agentId": agent.id, "sessionId": session, "name": agent.name,
             "profile": profile.name, "cli": profile.cli_id, "branch": agent.branch,
-        })),
+            }))
+        }
         Err(e) => {
             let _ = agents::remove(host.db(), agent.id, true);
             Err(format!("Démarrage de l'agent impossible : {e}"))
@@ -475,6 +512,41 @@ fn stop_agent(host: &dyn Host, grant: Grant, args: &Value) -> ToolResult {
     }
 }
 
+/// Ajoute un message de l'orchestrateur au chat du projet du jeton.
+fn chat_post(
+    host: &dyn Host,
+    grant: Grant,
+    text: &str,
+    kind: &str,
+) -> Result<chat::ChatMessage, String> {
+    let text = chat::clean_text(text)?;
+    let msg = chat::add(
+        &*lock(host)?,
+        grant.project_id,
+        chat::ROLE_ORCHESTRATOR,
+        &text,
+        Some(grant.agent_id),
+        kind,
+        None,
+    )?;
+    host.chat_changed(grant.project_id);
+    Ok(msg)
+}
+
+fn post_message(host: &dyn Host, grant: Grant, args: &Value) -> ToolResult {
+    let msg = chat_post(host, grant, str_arg(args, "text")?, "")?;
+    Ok(json!({"posted": true, "messageId": msg.id}))
+}
+
+fn ask_user(host: &dyn Host, grant: Grant, args: &Value) -> ToolResult {
+    let msg = chat_post(host, grant, str_arg(args, "question")?, chat::KIND_ASK)?;
+    host.ask_alert(grant.agent_id, &msg.text);
+    Ok(json!({
+        "asked": true, "messageId": msg.id,
+        "note": "La réponse de l'utilisateur arrivera comme un nouveau message dans ton terminal."
+    }))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -489,9 +561,19 @@ mod tests {
         root: PathBuf,
         /// Lance vraiment `echo <prompt>` dans un terminal (sinon session factice).
         real: bool,
+        /// Alertes « attend ta réponse » demandées (agent, question).
+        asks: Mutex<Vec<(i64, String)>>,
+        /// Projets dont le chat a changé.
+        changed: Mutex<Vec<i64>>,
     }
 
     impl Host for TestHost {
+        fn chat_changed(&self, project_id: i64) {
+            self.changed.lock().unwrap().push(project_id);
+        }
+        fn ask_alert(&self, agent_id: i64, question: &str) {
+            self.asks.lock().unwrap().push((agent_id, question.into()));
+        }
         fn db(&self) -> &Mutex<Connection> {
             &self.db
         }
@@ -544,6 +626,7 @@ mod tests {
         projects::init(&c).unwrap();
         agents::init(&c).unwrap();
         station::init(&c).unwrap();
+        chat::init(&c).unwrap();
         profiles::init(&c, "claude").unwrap();
         let ra = crate::git::test_util::temp_repo(&format!("{name}-a"));
         let rb = crate::git::test_util::temp_repo(&format!("{name}-b"));
@@ -556,6 +639,8 @@ mod tests {
             terminals: Terminals::default(),
             root: root.clone(),
             real,
+            asks: Mutex::new(Vec::new()),
+            changed: Mutex::new(Vec::new()),
         };
         let orch = |pid: i64, n: &str| {
             let p = profiles::list(&host.db.lock().unwrap())
@@ -691,7 +776,9 @@ mod tests {
                 "get_status",
                 "read_result",
                 "send_input",
-                "stop_agent"
+                "stop_agent",
+                "post_message",
+                "ask_user"
             ]
         );
         assert!(
@@ -750,6 +837,94 @@ mod tests {
         assert_eq!(listed.as_array().unwrap().len(), 2);
         let (err, _) = call(&f, &f.tok_a, "get_status", json!({"agentId": child}));
         assert!(!err);
+    }
+
+    #[test]
+    fn post_message_lie_au_projet_du_jeton() {
+        let f = fixture("post", false);
+        let (err, r) = call(
+            &f,
+            &f.tok_a,
+            "post_message",
+            json!({"text": "  Bonjour A "}),
+        );
+        assert!(!err, "{r}");
+        let (err, _) = call(&f, &f.tok_b, "post_message", json!({"text": "Bonjour B"}));
+        assert!(!err);
+        let conn = f.host.db.lock().unwrap();
+        let la = chat::list(&conn, f.a.project_id).unwrap();
+        let lb = chat::list(&conn, f.b.project_id).unwrap();
+        assert_eq!(la.len(), 1);
+        assert_eq!(lb.len(), 1);
+        assert_eq!(la[0].text, "Bonjour A");
+        assert_eq!(la[0].role, chat::ROLE_ORCHESTRATOR);
+        assert_eq!(la[0].agent_id, Some(f.a.agent_id));
+        assert_eq!(la[0].kind, "");
+        assert_eq!(lb[0].text, "Bonjour B");
+        drop(conn);
+        assert_eq!(
+            *f.host.changed.lock().unwrap(),
+            [f.a.project_id, f.b.project_id]
+        );
+        // Texte vide ou manquant : refusé, rien d'ajouté.
+        let (e1, _) = call(&f, &f.tok_a, "post_message", json!({"text": "  "}));
+        let (e2, _) = call(&f, &f.tok_a, "post_message", json!({}));
+        assert!(e1 && e2);
+        assert_eq!(
+            chat::list(&f.host.db.lock().unwrap(), f.a.project_id)
+                .unwrap()
+                .len(),
+            1
+        );
+        // Une simple réponse ne déclenche aucune alerte.
+        assert!(f.host.asks.lock().unwrap().is_empty());
+    }
+
+    #[test]
+    fn ask_user_met_en_evidence_et_cree_une_alerte() {
+        let f = fixture("ask", false);
+        let (err, r) = call(
+            &f,
+            &f.tok_b,
+            "ask_user",
+            json!({"question": "Quelle branche ?"}),
+        );
+        assert!(!err, "{r}");
+        let conn = f.host.db.lock().unwrap();
+        assert!(chat::list(&conn, f.a.project_id).unwrap().is_empty());
+        let lb = chat::list(&conn, f.b.project_id).unwrap();
+        assert_eq!(lb.len(), 1);
+        assert_eq!(lb[0].kind, chat::KIND_ASK);
+        assert_eq!(lb[0].role, chat::ROLE_ORCHESTRATOR);
+        drop(conn);
+        assert_eq!(
+            *f.host.asks.lock().unwrap(),
+            [(f.b.agent_id, "Quelle branche ?".to_string())]
+        );
+        assert_eq!(*f.host.changed.lock().unwrap(), [f.b.project_id]);
+        let (e, _) = call(&f, &f.tok_b, "ask_user", json!({"question": ""}));
+        assert!(e);
+        assert_eq!(f.host.asks.lock().unwrap().len(), 1);
+    }
+
+    #[test]
+    fn spawn_agent_ajoute_un_evenement_au_chat() {
+        let f = fixture("evt", false);
+        let (err, s) = call(
+            &f,
+            &f.tok_a,
+            "spawn_agent",
+            json!({"profile": "Dev", "task": "x", "name": "enfant"}),
+        );
+        assert!(!err, "{s}");
+        let conn = f.host.db.lock().unwrap();
+        let l = chat::list(&conn, f.a.project_id).unwrap();
+        assert_eq!(l.len(), 1);
+        assert_eq!(l[0].role, chat::ROLE_EVENT);
+        assert_eq!(l[0].kind, chat::KIND_STARTED);
+        assert_eq!(l[0].agent_id, s["agentId"].as_i64());
+        assert_eq!(l[0].meta.as_ref().unwrap()["profile"], "Dev");
+        assert!(chat::list(&conn, f.b.project_id).unwrap().is_empty());
     }
 
     #[test]

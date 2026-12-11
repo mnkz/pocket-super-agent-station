@@ -134,6 +134,7 @@ function App() {
             />
           ) : (
             <ActivityGraph key={project?.id ?? 0} project={project} agentsVersion={agentsVersion}
+              onOpenTerminal={setActiveId}
               onOpenSettings={() => {
                 setSettingsSection("set-clis");
                 setShowSettings(true);

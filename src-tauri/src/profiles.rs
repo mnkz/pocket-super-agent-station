@@ -137,7 +137,8 @@ const BUILTINS: [BuiltinSpec; 4] = [
 - Découpe la demande en tâches fermées : un objectif, les fichiers concernés, un critère de fin, une commande de vérification.\n\
 - Délègue chaque tâche à l'agent adapté (dev, relecteur, testeur), une à la fois, avec un brief court.\n\
 - Vérifie le résultat par une commande (build, test, lint), jamais par relecture complète.\n\
-- Garde les réponses courtes et indique seulement les décisions, blocages et prochaines étapes.",
+- Garde les réponses courtes et indique seulement les décisions, blocages et prochaines étapes.\n\
+- Réponds à l'utilisateur et rends compte avec l'outil psas post_message ; pose tes questions avec ask_user.",
     },
     BuiltinSpec {
         role: Role::Dev,
@@ -195,6 +196,43 @@ pub fn init(conn: &Connection, default_cli: &str) -> Result<(), String> {
         .map_err(db_err)?;
     if n == 0 {
         reset_builtin(conn, default_cli)?;
+    }
+    migrate_orchestrator_chat(conn)?;
+    Ok(())
+}
+
+/// Ligne ajoutée en M5.3 aux consignes de l'orchestrateur intégré.
+const CHAT_LINE: &str = "- Réponds à l'utilisateur et rends compte avec l'outil psas post_message ; pose tes questions avec ask_user.";
+
+/// Migration unique : un orchestrateur intégré créé avant M5.3 reçoit la
+/// consigne du chat (ajoutée à la fin, le reste est conservé). Idempotente ;
+/// les profils non intégrés ne sont pas touchés.
+fn migrate_orchestrator_chat(conn: &Connection) -> Result<(), String> {
+    let rows: Vec<(i64, String)> = {
+        let mut stmt = conn
+            .prepare(
+                "SELECT id, instructions FROM profiles WHERE builtin = 1 AND role = 'orchestrator'",
+            )
+            .map_err(db_err)?;
+        stmt.query_map([], |r| Ok((r.get(0)?, r.get(1)?)))
+            .map_err(db_err)?
+            .collect::<Result<_, _>>()
+            .map_err(db_err)?
+    };
+    for (id, text) in rows {
+        if text.contains("post_message") {
+            continue;
+        }
+        let next = if text.trim().is_empty() {
+            CHAT_LINE.to_string()
+        } else {
+            format!("{}\n{CHAT_LINE}", text.trim_end())
+        };
+        conn.execute(
+            "UPDATE profiles SET instructions = ?1 WHERE id = ?2",
+            params![next, id],
+        )
+        .map_err(db_err)?;
     }
     Ok(())
 }
@@ -606,6 +644,45 @@ mod tests {
             skills: vec!["a".into(), "b".into()],
             builtin: false,
         }
+    }
+
+    #[test]
+    fn migration_ajoute_la_consigne_du_chat_une_fois() {
+        let c = Connection::open_in_memory().unwrap();
+        init(&c, "claude").unwrap();
+        let orch = |c: &Connection| {
+            list(c)
+                .unwrap()
+                .into_iter()
+                .find(|p| p.role == Role::Orchestrator)
+                .unwrap()
+        };
+        let id = orch(&c).id;
+        c.execute(
+            "UPDATE profiles SET instructions = 'Ancienne consigne' WHERE id = ?1",
+            [id],
+        )
+        .unwrap();
+        // Un profil personnalisé d'orchestrateur sans la ligne n'est pas touché.
+        c.execute(
+            "INSERT INTO profiles (name, role, cli_id, permission_mode, instructions, builtin)
+             VALUES ('Perso', 'orchestrator', 'claude', 'ask', 'Mienne', 0)",
+            [],
+        )
+        .unwrap();
+        init(&c, "claude").unwrap();
+        init(&c, "claude").unwrap();
+        let ins = orch(&c).instructions;
+        assert!(ins.starts_with("Ancienne consigne\n"));
+        assert_eq!(ins.matches("post_message").count(), 1);
+        let perso: String = c
+            .query_row(
+                "SELECT instructions FROM profiles WHERE name = 'Perso'",
+                [],
+                |r| r.get(0),
+            )
+            .unwrap();
+        assert_eq!(perso, "Mienne");
     }
 
     #[test]

@@ -19,7 +19,7 @@ use std::collections::HashMap;
 use std::io::Read;
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
-use tauri::Manager;
+use tauri::{Emitter, Manager};
 
 /// Variable d'environnement qui porte le jeton (codex lit le jeton dedans).
 pub const ENV_TOKEN: &str = "PSAS_MCP_TOKEN";
@@ -320,6 +320,12 @@ impl Host for AppHost {
             32,
             prompt,
         )
+    }
+    fn chat_changed(&self, project_id: i64) {
+        let _ = self.0.emit("chat-changed", project_id);
+    }
+    fn ask_alert(&self, agent_id: i64, question: &str) {
+        crate::alerts::ask_user(&self.0, agent_id, question);
     }
     fn waiting_ms(&self) -> i64 {
         self.db()

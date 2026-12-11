@@ -14,12 +14,15 @@ import DiffView from "./DiffView";
 import { profilesRes } from "../hooks/profiles";
 import RoleBadge from "./RoleBadge";
 import StatusDot, { visualStatus } from "./StatusDot";
+import ChatPanel from "./ChatPanel";
 
 interface Props {
   project: { id: number; name: string; path: string } | null;
   /** Incrémenté quand la liste des agents change ailleurs. */
   agentsVersion: number;
   onOpenSettings: () => void;
+  /** Affiche le terminal d'une session (chat : terminal de l'orchestrateur). */
+  onOpenTerminal: (sessionId: number) => void;
 }
 
 interface DiffStats {
@@ -28,7 +31,7 @@ interface DiffStats {
   deletions: number;
 }
 
-const ROW = 124;
+const ROW = 140;
 const NO_AGENTS: never[] = [];
 const NO_AGENTS_PROFILES: never[] = [];
 
@@ -75,7 +78,7 @@ function UsageLine({ totals, failed }: { totals: Totals | undefined; failed: boo
   );
 }
 
-function ActivityGraph({ project, agentsVersion, onOpenSettings }: Props) {
+function ActivityGraph({ project, agentsVersion, onOpenSettings, onOpenTerminal }: Props) {
   const { t } = useTranslation();
   const sessions = useSessions();
   const projectId = project?.id ?? null;
@@ -166,6 +169,8 @@ function ActivityGraph({ project, agentsVersion, onOpenSettings }: Props) {
   const maxDepth = rows.reduce((m, r) => Math.max(m, r.depth), 0);
 
   return (
+    <div className="activity-layout">
+    <ChatPanel projectId={project.id} onSelectAgent={setSelected} onOpenTerminal={onOpenTerminal} />
     <section className="activity" aria-label={t("activity.title")}>
       <header className="activity-head">
         <div>
@@ -174,9 +179,9 @@ function ActivityGraph({ project, agentsVersion, onOpenSettings }: Props) {
         </div>
         <div className="legend" aria-label={t("activity.legend")}>
           {(["running", "ok", "failed", "none"] as const).map((s) => (
-            <span key={s} className="legend-item">
-              <StatusDot status={s} label={t(`agents.status.${s}`)} /> {t(`agents.status.${s}`)}
-              {s === "running" && runningCount > 0 ? ` (${runningCount})` : ""}
+            <span key={s} className="legend-item" title={t(`agents.status.${s}`)}>
+              <StatusDot status={s} label={t(`agents.status.${s}`)} />
+              {s === "running" && runningCount > 0 && <span className="mono">{runningCount}</span>}
             </span>
           ))}
         </div>
@@ -326,6 +331,7 @@ function ActivityGraph({ project, agentsVersion, onOpenSettings }: Props) {
         />
       )}
     </section>
+    </div>
   );
 }
 

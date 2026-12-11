@@ -1,0 +1,42 @@
+import { invoke } from "@tauri-apps/api/core";
+import { createResource } from "./resource";
+
+export type ChatRole = "user" | "orchestrator" | "event";
+export type ChatKind = "" | "ask" | "started" | "done" | "failed" | "stopped";
+
+export interface ChatMeta {
+  name?: string;
+  profile?: string;
+  code?: number | null;
+  diff?: { filesChanged: number; insertions: number; deletions: number } | null;
+}
+
+export interface ChatMessage {
+  id: number;
+  projectId: number;
+  role: ChatRole;
+  text: string;
+  agentId: number | null;
+  /** Millisecondes depuis l'epoch. */
+  createdAt: number;
+  kind: ChatKind;
+  meta: ChatMeta | null;
+}
+
+export type OrchestratorState = "none" | "running" | "waiting";
+
+export interface OrchestratorStatus {
+  agentId: number | null;
+  sessionId: number | null;
+  state: OrchestratorState;
+}
+
+/** Conversation d'un projet, rechargée à chaque événement `chat-changed`. */
+export const chatRes = createResource<number, ChatMessage[]>((projectId) =>
+  invoke<ChatMessage[]>("list_chat", { projectId }),
+);
+
+/** Orchestrateur en cours du projet (état dérivé des sessions). */
+export const orchestratorRes = createResource<number, OrchestratorStatus>((projectId) =>
+  invoke<OrchestratorStatus>("chat_status", { projectId }),
+);

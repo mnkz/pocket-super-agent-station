@@ -1,5 +1,6 @@
 mod agents;
 mod alerts;
+mod chat;
 mod clis;
 mod disk;
 mod git;
@@ -82,6 +83,7 @@ pub fn run() {
             projects::init(&conn)?;
             agents::init(&conn)?;
             station::init(&conn)?;
+            chat::init(&conn)?;
             settings::init(&conn)?;
             let default_cli = settings::load(&conn)?
                 .default_cli_id
@@ -134,6 +136,10 @@ pub fn run() {
             terminal::agent_launch_preview,
             mcp::mcp_info,
             mcp::mcp_debug_token,
+            chat::list_chat,
+            chat::send_chat,
+            chat::clear_chat,
+            chat::chat_status,
             agents::create_agent,
             agents::list_agents,
             agents::remove_agent,

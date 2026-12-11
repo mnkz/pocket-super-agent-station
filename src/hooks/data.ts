@@ -90,6 +90,8 @@ export interface SessionInfo {
   status: "running" | "exited";
   exitCode: number | null;
   startedAt: number;
+  /** Arrêtée volontairement (stop_agent ou utilisateur). */
+  stopped: boolean;
 }
 
 /** Liste des projets (clé unique). */

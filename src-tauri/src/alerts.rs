@@ -31,6 +31,8 @@ pub enum AlertKind {
     Waiting,
     Drift,
     Quota,
+    /// L'orchestrateur pose une question (outil MCP `ask_user`).
+    Ask,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -222,6 +224,19 @@ fn msg_waiting(l: Lang, agent: &str) -> String {
     }
 }
 
+fn msg_ask(l: Lang, agent: &str, question: &str) -> String {
+    let q: String = question.chars().take(120).collect();
+    let q = if question.chars().count() > 120 {
+        format!("{q}…")
+    } else {
+        q
+    };
+    match l {
+        Lang::Fr => format!("{agent} attend ta réponse : {q}"),
+        Lang::En => format!("{agent} is waiting for your answer: {q}"),
+    }
+}
+
 fn msg_rate(l: Lang, agent: &str, tokens: i64) -> String {
     match l {
         Lang::Fr => format!("{agent} consomme beaucoup : {tokens} tokens en 10 min"),
@@ -352,6 +367,12 @@ pub fn on_sessions_changed(app: &tauri::AppHandle) {
     if ended.is_empty() {
         return;
     }
+    // Chat de l'orchestrateur : indépendant du réglage de notification.
+    for sess in &ended {
+        if let Some(aid) = sess.agent_id {
+            crate::chat::on_agent_ended(app, aid, sess.exit_code, sess.stopped);
+        }
+    }
     let Some((conn, s)) = open_conn(app) else {
         return;
     };
@@ -372,6 +393,24 @@ pub fn on_sessions_changed(app: &tauri::AppHandle) {
             failed,
         );
     }
+}
+
+/// L'orchestrateur attend une réponse : alerte toujours émise (c'est une
+/// demande explicite, pas un réglage de bruit).
+pub fn ask_user(app: &tauri::AppHandle, agent_id: i64, question: &str) {
+    let Some((conn, s)) = open_conn(app) else {
+        return;
+    };
+    let name = agent_name(&conn, agent_id);
+    let lang = lang_of(s.language);
+    dispatch(
+        app,
+        AlertKind::Ask,
+        Some(agent_id),
+        &name,
+        msg_ask(lang, &name, question),
+        false,
+    );
 }
 
 /// Appelé après chaque lot d'événements d'usage : dérive de débit et quotas.
@@ -516,6 +555,7 @@ mod tests {
             exit_code: code,
             started_at: 0,
             ended_at: None,
+            stopped: false,
         }
     }
 

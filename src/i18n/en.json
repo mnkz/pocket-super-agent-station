@@ -71,6 +71,46 @@
     "badgeHint": "This agent drives other agents through the station's MCP server",
     "child": "Created by {{name}}"
   },
+  "chat": {
+    "title": "Orchestrator",
+    "region": "Chat with the orchestrator",
+    "collapse": "Collapse the chat",
+    "expand": "Open the chat",
+    "state": {
+      "none": "No orchestrator",
+      "running": "Running",
+      "waiting": "Waiting for your reply"
+    },
+    "openTerminal": "Open its terminal",
+    "clear": "Clear the conversation",
+    "emptyTitle": "Ask, the orchestrator delegates",
+    "emptyHint": "Write what you want done: the orchestrator splits the task, starts the agents and answers you here. It starts with your first message.",
+    "examplesLabel": "Example requests",
+    "examples": {
+      "tests": "Add unit tests to the functions that have none and run them.",
+      "review": "Review the latest changes and list the regression risks.",
+      "bug": "Find out why the build fails and fix it on a branch."
+    },
+    "placeholder": "Write to the orchestrator…",
+    "send": "Send",
+    "sending": "Sending…",
+    "hint": "Enter sends, Shift+Enter adds a line",
+    "you": "You",
+    "orchestrator": "Orchestrator",
+    "asking": "Waiting for your reply",
+    "loadFailed": "Could not load the chat",
+    "sendFailed": "Message not sent",
+    "clearFailed": "Could not clear the chat",
+    "openAgent": "Show {{name}} in the graph",
+    "event": {
+      "stopped": "{{name}} stopped",
+      "started": "{{name}} started ({{profile}})",
+      "done": "{{name}} finished",
+      "failed": "{{name}} failed",
+      "failedCode": "{{name}} failed (code {{code}})",
+      "noDiff": "no changes"
+    }
+  },
   "terminal": {
     "tabs": "Terminals",
     "closeTab": "Close tab {{name}}",
@@ -391,7 +431,8 @@
       "sessionEnd": "Session end",
       "waiting": "Waiting",
       "drift": "Drift",
-      "quota": "Quota"
+      "quota": "Quota",
+      "ask": "Question"
     }
   },
   "statusbar": {

@@ -32,6 +32,8 @@ pub struct SessionInfo {
     pub exit_code: Option<u32>,
     pub started_at: u64,
     pub ended_at: Option<u64>,
+    /// Arrêtée volontairement (outil `stop_agent` ou bouton de l'utilisateur).
+    pub stopped: bool,
 }
 
 struct Session {
@@ -226,6 +228,7 @@ impl Terminals {
                         exit_code: None,
                         started_at,
                         ended_at: None,
+                        stopped: false,
                     },
                     writer: Some(writer),
                     master: Some(pair.master),
@@ -377,6 +380,9 @@ impl Terminals {
 
     pub fn kill(&self, id: u32) -> Result<(), String> {
         if let Some(s) = lock(&self.sessions)?.get_mut(&id) {
+            if s.info.status == Status::Running {
+                s.info.stopped = true;
+            }
             let _ = s.killer.kill();
         }
         Ok(())

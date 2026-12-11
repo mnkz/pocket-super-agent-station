@@ -71,6 +71,46 @@
     "badgeHint": "Cet agent pilote d'autres agents par le serveur MCP de la station",
     "child": "Créé par {{name}}"
   },
+  "chat": {
+    "title": "Orchestrateur",
+    "region": "Chat avec l'orchestrateur",
+    "collapse": "Replier le chat",
+    "expand": "Ouvrir le chat",
+    "state": {
+      "none": "Aucun orchestrateur",
+      "running": "En cours",
+      "waiting": "Attend ta réponse"
+    },
+    "openTerminal": "Ouvrir son terminal",
+    "clear": "Effacer la conversation",
+    "emptyTitle": "Demande, l'orchestrateur délègue",
+    "emptyHint": "Écris ce que tu veux obtenir : l'orchestrateur découpe la tâche, lance les agents et te répond ici. Il démarre au premier message.",
+    "examplesLabel": "Exemples de demandes",
+    "examples": {
+      "tests": "Ajoute des tests unitaires aux fonctions sans test et lance-les.",
+      "review": "Relis les derniers changements et liste les risques de régression.",
+      "bug": "Trouve pourquoi le build échoue et corrige-le dans une branche."
+    },
+    "placeholder": "Écris à l'orchestrateur…",
+    "send": "Envoyer",
+    "sending": "Envoi…",
+    "hint": "Entrée envoie, Maj+Entrée ajoute une ligne",
+    "you": "Toi",
+    "orchestrator": "Orchestrateur",
+    "asking": "Attend ta réponse",
+    "loadFailed": "Impossible de charger le chat",
+    "sendFailed": "Message non envoyé",
+    "clearFailed": "Impossible d'effacer le chat",
+    "openAgent": "Afficher {{name}} dans le graphe",
+    "event": {
+      "stopped": "{{name}} arrêté",
+      "started": "{{name}} lancé ({{profile}})",
+      "done": "{{name}} a fini",
+      "failed": "{{name}} a échoué",
+      "failedCode": "{{name}} a échoué (code {{code}})",
+      "noDiff": "aucun changement"
+    }
+  },
   "terminal": {
     "tabs": "Terminaux",
     "closeTab": "Fermer l'onglet {{name}}",
@@ -391,7 +431,8 @@
       "sessionEnd": "Fin de session",
       "waiting": "Attente",
       "drift": "Dérive",
-      "quota": "Quota"
+      "quota": "Quota",
+      "ask": "Question"
     }
   },
   "statusbar": {

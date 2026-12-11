@@ -1,0 +1,348 @@
+import { useCallback, useEffect, useRef, useState, type KeyboardEvent } from "react";
+import { invoke } from "@tauri-apps/api/core";
+import { listen } from "@tauri-apps/api/event";
+import { useTranslation } from "react-i18next";
+import {
+  CheckCircle2,
+  CircleHelp,
+  MessageSquare,
+  PanelLeftClose,
+  PanelLeftOpen,
+  Play,
+  Send,
+  Square,
+  SquareTerminal,
+  Trash2,
+  XCircle,
+  type LucideIcon,
+} from "lucide-react";
+import { chatRes, orchestratorRes, type ChatMessage, type OrchestratorState } from "../hooks/chat";
+import { errMsg } from "../hooks/resource";
+import { useToast } from "../hooks/useToast";
+import { RoleIcon } from "./RoleBadge";
+
+const COLLAPSED_KEY = "chat.collapsed";
+const EXAMPLES = ["tests", "review", "bug"] as const;
+const STATUS_POLL_MS = 5000;
+/** Sous cette largeur, le chat est replié tant que l'utilisateur ne l'a pas ouvert. */
+const NARROW_PX = 1400;
+
+interface Props {
+  projectId: number;
+  /** Sélectionne l'agent dans le graphe. */
+  onSelectAgent: (agentId: number) => void;
+  /** Affiche le terminal de cette session. */
+  onOpenTerminal: (sessionId: number) => void;
+}
+
+const EVENT_ICONS: Record<string, LucideIcon> = {
+  started: Play,
+  done: CheckCircle2,
+  failed: XCircle,
+  stopped: Square,
+};
+
+function initialCollapsed(): boolean {
+  try {
+    const stored = localStorage.getItem(COLLAPSED_KEY);
+    if (stored !== null) return stored === "1";
+  } catch {
+    // Pas de mémoire : on retombe sur la règle de largeur.
+  }
+  return window.innerWidth < NARROW_PX;
+}
+
+function EventLine({ m, onSelectAgent }: { m: ChatMessage; onSelectAgent: (id: number) => void }) {
+  const { t } = useTranslation();
+  const name = m.meta?.name ?? m.text;
+  const Icon = EVENT_ICONS[m.kind] ?? Play;
+  let label: string;
+  if (m.kind === "started") {
+    label = t("chat.event.started", { name, profile: m.meta?.profile ?? "" });
+  } else if (m.kind === "stopped") {
+    label = t("chat.event.stopped", { name });
+  } else if (m.kind === "done") {
+    label = t("chat.event.done", { name });
+  } else {
+    const code = m.meta?.code;
+    label =
+      code === null || code === undefined
+        ? t("chat.event.failed", { name })
+        : t("chat.event.failedCode", { name, code });
+  }
+  const d = m.meta?.diff;
+  const diff =
+    d === null || d === undefined ? null : d.filesChanged === 0 ? (
+      <span className="muted">{t("chat.event.noDiff")}</span>
+    ) : (
+      <span className="mono">
+        <span className="add">+{d.insertions}</span> <span className="del">−{d.deletions}</span>{" "}
+        <span className="muted">{t("activity.files", { count: d.filesChanged })}</span>
+      </span>
+    );
+  const content = (
+    <>
+      <Icon size={12} aria-hidden="true" className={`chat-event-icon chat-event-icon--${m.kind}`} />
+      <span className="chat-event-text">{label}</span>
+      {diff}
+    </>
+  );
+  if (m.agentId === null) return <li className="chat-event">{content}</li>;
+  const agentId = m.agentId;
+  return (
+    <li>
+      <button
+        type="button"
+        className="chat-event chat-event--link"
+        title={t("chat.openAgent", { name })}
+        onClick={() => onSelectAgent(agentId)}
+      >
+        {content}
+      </button>
+    </li>
+  );
+}
+
+function Bubble({ m }: { m: ChatMessage }) {
+  const { t, i18n } = useTranslation();
+  const time = new Date(m.createdAt).toLocaleTimeString(i18n.language, { hour: "2-digit", minute: "2-digit" });
+  if (m.role === "user") {
+    return (
+      <li className="chat-msg chat-msg--user">
+        <div className="chat-bubble">{m.text}</div>
+        <span className="chat-meta mono">
+          {t("chat.you")} · {time}
+        </span>
+      </li>
+    );
+  }
+  const ask = m.kind === "ask";
+  return (
+    <li className={ask ? "chat-msg chat-msg--orch chat-msg--ask" : "chat-msg chat-msg--orch"}>
+      <span className="chat-avatar" aria-hidden="true">
+        {ask ? <CircleHelp size={13} /> : <RoleIcon role="orchestrator" size={13} />}
+      </span>
+      <div className="chat-col">
+        {ask && <span className="chat-ask-tag">{t("chat.asking")}</span>}
+        <div className="chat-bubble">{m.text}</div>
+        <span className="chat-meta mono">
+          {t("chat.orchestrator")} · {time}
+        </span>
+      </div>
+    </li>
+  );
+}
+
+function stateLabelKey(s: OrchestratorState): `chat.state.${OrchestratorState}` {
+  return `chat.state.${s}`;
+}
+
+function ChatPanel({ projectId, onSelectAgent, onOpenTerminal }: Props) {
+  const { t } = useTranslation();
+  const toast = useToast();
+  const [collapsed, setCollapsed] = useState<boolean>(initialCollapsed);
+  const [draft, setDraft] = useState<string>("");
+  const [sending, setSending] = useState<boolean>(false);
+  const [error, setError] = useState<string>("");
+  const listRef = useRef<HTMLUListElement>(null);
+  const inputRef = useRef<HTMLTextAreaElement>(null);
+  const chat = chatRes.use(projectId);
+  const status = orchestratorRes.use(projectId).data;
+  const messages = chat.data ?? [];
+
+  // Le chat et l'état de l'orchestrateur se rechargent aux événements et toutes les 5 s (« attend » = silence).
+  useEffect(() => {
+    const unlisteners = [
+      listen<number>("chat-changed", (e) => {
+        if (e.payload === projectId) void chatRes.reload(projectId);
+      }),
+      listen("sessions-changed", () => void orchestratorRes.reload(projectId)),
+      listen("alerts-changed", () => void orchestratorRes.reload(projectId)),
+    ];
+    const timer = window.setInterval(() => void orchestratorRes.reload(projectId), STATUS_POLL_MS);
+    return () => {
+      window.clearInterval(timer);
+      for (const u of unlisteners) void u.then((fn) => fn());
+    };
+  }, [projectId]);
+
+  // Défilement automatique vers le bas à chaque nouveau message.
+  const last = messages[messages.length - 1]?.id ?? 0;
+  useEffect(() => {
+    const el = listRef.current;
+    if (el !== null) el.scrollTop = el.scrollHeight;
+  }, [last, collapsed]);
+
+  const toggle = () => {
+    setCollapsed((c) => {
+      try {
+        localStorage.setItem(COLLAPSED_KEY, c ? "0" : "1");
+      } catch {
+        // Réglage d'affichage seulement : on continue sans mémoire.
+      }
+      return !c;
+    });
+  };
+
+  const send = useCallback(
+    async (raw: string) => {
+      const text = raw.trim();
+      if (text === "" || sending) return;
+      setSending(true);
+      setError("");
+      try {
+        await invoke("send_chat", { projectId, text });
+        setDraft("");
+        await Promise.all([chatRes.reload(projectId), orchestratorRes.reload(projectId)]);
+      } catch (e) {
+        setError(`${t("chat.sendFailed")} : ${errMsg(e)}`);
+      } finally {
+        setSending(false);
+      }
+    },
+    [projectId, sending, t],
+  );
+
+  // La zone est désactivée pendant l'envoi : on lui rend le focus ensuite.
+  useEffect(() => {
+    if (!sending && !collapsed) inputRef.current?.focus({ preventScroll: true });
+  }, [sending, collapsed]);
+
+  const onKeyDown = (e: KeyboardEvent<HTMLTextAreaElement>) => {
+    if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
+      e.preventDefault();
+      void send(draft);
+    }
+  };
+
+  const clear = () => {
+    invoke("clear_chat", { projectId })
+      .then(() => chatRes.reload(projectId))
+      .catch((e: unknown) => toast.error(`${t("chat.clearFailed")} : ${errMsg(e)}`));
+  };
+
+  const state: OrchestratorState = status?.state ?? "none";
+
+  if (collapsed) {
+    return (
+      <aside className="chat chat--collapsed" aria-label={t("chat.region")}>
+        <button type="button" className="icon-btn" aria-label={t("chat.expand")} title={t("chat.expand")} onClick={toggle}>
+          <PanelLeftOpen size={15} aria-hidden="true" />
+        </button>
+        <MessageSquare size={15} aria-hidden="true" className="chat-rail-icon" />
+        <span className={`dot dot--${state === "running" ? "running" : state === "waiting" ? "waiting" : "none"}`} title={t(stateLabelKey(state))} />
+      </aside>
+    );
+  }
+
+  return (
+    <aside className="chat" aria-label={t("chat.region")}>
+      <header className="chat-head">
+        <div className="chat-head-main">
+          <h2 className="chat-title">
+            <RoleIcon role="orchestrator" size={14} /> {t("chat.title")}
+          </h2>
+          <span className="chat-state small" role="status">
+            <span className={`dot dot--${state === "running" ? "running" : state === "waiting" ? "waiting" : "none"}`} aria-hidden="true" />
+            {t(stateLabelKey(state))}
+          </span>
+        </div>
+        <button
+          type="button"
+          className="icon-btn"
+          aria-label={t("chat.openTerminal")}
+          title={t("chat.openTerminal")}
+          disabled={status?.sessionId === null || status?.sessionId === undefined}
+          onClick={() => {
+            if (status?.sessionId !== null && status?.sessionId !== undefined) onOpenTerminal(status.sessionId);
+          }}
+        >
+          <SquareTerminal size={14} aria-hidden="true" />
+        </button>
+        <button
+          type="button"
+          className="icon-btn icon-btn--danger"
+          aria-label={t("chat.clear")}
+          title={t("chat.clear")}
+          disabled={messages.length === 0}
+          onClick={clear}
+        >
+          <Trash2 size={14} aria-hidden="true" />
+        </button>
+        <button type="button" className="icon-btn" aria-label={t("chat.collapse")} title={t("chat.collapse")} onClick={toggle}>
+          <PanelLeftClose size={15} aria-hidden="true" />
+        </button>
+      </header>
+      {chat.data === undefined && !chat.loading && chat.error !== "" && (
+        <p role="alert" className="alert alert--inline">{`${t("chat.loadFailed")} : ${chat.error}`}</p>
+      )}
+      {messages.length === 0 && chat.data !== undefined ? (
+        <div className="chat-empty">
+          <MessageSquare size={22} aria-hidden="true" />
+          <strong>{t("chat.emptyTitle")}</strong>
+          <p className="muted small">{t("chat.emptyHint")}</p>
+          <ul className="chat-examples" aria-label={t("chat.examplesLabel")}>
+            {EXAMPLES.map((k) => (
+              <li key={k}>
+                <button
+                  type="button"
+                  className="chat-example"
+                  onClick={() => {
+                    setDraft(t(`chat.examples.${k}`));
+                    inputRef.current?.focus();
+                  }}
+                >
+                  {t(`chat.examples.${k}`)}
+                </button>
+              </li>
+            ))}
+          </ul>
+        </div>
+      ) : (
+        <ul className="chat-list" ref={listRef}>
+          {messages.map((m) =>
+            m.role === "event" ? (
+              <EventLine key={m.id} m={m} onSelectAgent={onSelectAgent} />
+            ) : (
+              <Bubble key={m.id} m={m} />
+            ),
+          )}
+        </ul>
+      )}
+      <form
+        className="chat-form"
+        onSubmit={(e) => {
+          e.preventDefault();
+          void send(draft);
+        }}
+      >
+        {error !== "" && <p role="alert" className="alert alert--inline">{error}</p>}
+        <div className="chat-input-row">
+          <textarea
+            ref={inputRef}
+            className="chat-input"
+            rows={2}
+            value={draft}
+            disabled={sending}
+            placeholder={t("chat.placeholder")}
+            aria-label={t("chat.placeholder")}
+            onChange={(e) => setDraft(e.target.value)}
+            onKeyDown={onKeyDown}
+          />
+          <button
+            type="submit"
+            className="btn btn--primary chat-send"
+            disabled={sending || draft.trim() === ""}
+            aria-label={sending ? t("chat.sending") : t("chat.send")}
+            title={sending ? t("chat.sending") : t("chat.send")}
+          >
+            <Send size={14} aria-hidden="true" />
+          </button>
+        </div>
+        <span className="chat-hint small muted">{t("chat.hint")}</span>
+      </form>
+    </aside>
+  );
+}
+
+export default ChatPanel;
