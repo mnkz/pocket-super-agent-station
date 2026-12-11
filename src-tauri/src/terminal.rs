@@ -318,6 +318,20 @@ impl Terminals {
         Ok(())
     }
 
+    /// Ferme toutes les sessions d'un agent (avant de supprimer son worktree).
+    pub fn close_agent(&self, agent_id: i64, app: &tauri::AppHandle) {
+        let ids: Vec<u32> = self
+            .list()
+            .into_iter()
+            .filter(|s| s.agent_id == Some(agent_id))
+            .map(|s| s.session_id)
+            .collect();
+        let notify = change_notifier(app);
+        for id in ids {
+            let _ = self.close(id, &notify);
+        }
+    }
+
     pub fn kill_all(&self) {
         if let Ok(mut m) = self.sessions.lock() {
             for s in m.values_mut() {

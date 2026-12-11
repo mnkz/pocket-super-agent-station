@@ -174,7 +174,26 @@ pub fn remove(conn: &Connection, id: i64, delete_branch: bool) -> Result<(), Str
     if let Some(p) = project {
         let repo = Path::new(&p.path);
         if Path::new(&agent.worktree_path).exists() {
-            git::worktree_remove(repo, Path::new(&agent.worktree_path), true)?;
+            // Sous Windows, le processus d'une session tout juste fermée peut
+            // encore tenir le dossier quelques instants : on réessaie.
+            let mut attempt = 0;
+            loop {
+                match git::worktree_remove(repo, Path::new(&agent.worktree_path), true) {
+                    Ok(()) => break,
+                    Err(_) if attempt < 10 => {
+                        attempt += 1;
+                        std::thread::sleep(std::time::Duration::from_millis(300));
+                    }
+                    Err(e) => {
+                        // git a pu désenregistrer le worktree sans vider le dossier.
+                        let dir = Path::new(&agent.worktree_path);
+                        if std::fs::remove_dir_all(dir).is_err() && dir.exists() {
+                            return Err(e);
+                        }
+                        break;
+                    }
+                }
+            }
         }
         let _ = std::process::Command::new("git")
             .arg("-C")
@@ -214,7 +233,14 @@ pub fn list_agents(db: tauri::State<Db>, project_id: i64) -> Result<Vec<Agent>, 
 }
 
 #[tauri::command]
-pub fn remove_agent(db: tauri::State<Db>, id: i64, delete_branch: bool) -> Result<(), String> {
+pub fn remove_agent(
+    app: tauri::AppHandle,
+    db: tauri::State<Db>,
+    terminals: tauri::State<crate::terminal::Terminals>,
+    id: i64,
+    delete_branch: bool,
+) -> Result<(), String> {
+    terminals.close_agent(id, &app);
     let conn = db.inner().0.lock().map_err(|e| e.to_string())?;
     remove(&conn, id, delete_branch)
 }

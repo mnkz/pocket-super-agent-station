@@ -31,6 +31,13 @@ function ActivityGraph({ project, agentsVersion }: Props) {
   const [selected, setSelected] = useState<number | null>(null);
   const [tick, setTick] = useState<number>(0);
   const [error, setError] = useState<string>("");
+  const [cliNames, setCliNames] = useState<Record<string, string>>({});
+
+  useEffect(() => {
+    invoke<{ id: string; name: string }[]>("detect_clis", { refresh: false })
+      .then((list) => setCliNames(Object.fromEntries(list.map((c) => [c.id, c.name]))))
+      .catch(() => undefined);
+  }, []);
 
   useEffect(() => {
     if (projectId === null) return;
@@ -164,7 +171,7 @@ function ActivityGraph({ project, agentsVersion }: Props) {
                       <div className="node-top">
                         <StatusDot status={status} label={label} />
                         <strong className="node-name">{a.name}</strong>
-                        <span className="badge">{a.cliId ?? t("activity.shell")}</span>
+                        <span className="badge">{a.cliId === null ? t("activity.shell") : (cliNames[a.cliId] ?? a.cliId)}</span>
                       </div>
                       <div className="mono small muted node-branch">
                         <GitBranch size={11} aria-hidden="true" /> {a.branch}

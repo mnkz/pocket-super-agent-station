@@ -37,6 +37,8 @@ interface Props {
 function Terminal({ sessionId, active }: Props) {
   const host = useRef<HTMLDivElement>(null);
   const refit = useRef<() => void>(() => undefined);
+  const initiallyActive = useRef<boolean>(active);
+  const focus = useRef<() => void>(() => undefined);
 
   useEffect(() => {
     const el = host.current;
@@ -61,7 +63,9 @@ function Terminal({ sessionId, active }: Props) {
       }).catch(() => undefined);
     };
     refit.current = doFit;
+    focus.current = () => term.focus();
     doFit();
+    if (initiallyActive.current) term.focus();
 
     const channel = new Channel<string>();
     channel.onmessage = (text) => term.write(text);
@@ -81,10 +85,20 @@ function Terminal({ sessionId, active }: Props) {
   }, [sessionId]);
 
   useEffect(() => {
-    if (active) refit.current();
+    if (active) {
+      refit.current();
+      focus.current();
+    }
   }, [active]);
 
-  return <div ref={host} className="xterm-host" hidden={!active} />;
+  return (
+    <div
+      ref={host}
+      className="xterm-host"
+      hidden={!active}
+      onClick={() => focus.current()}
+    />
+  );
 }
 
 export default Terminal;

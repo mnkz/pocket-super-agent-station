@@ -54,6 +54,12 @@ function Agents({ projectId, sessions, onOpen, onChanged }: Props) {
       .catch((e: unknown) => setError(String(e)));
   }, [projectId]);
 
+  useEffect(() => {
+    invoke<CliInfo[]>("detect_clis", { refresh: false })
+      .then((list) => setClis(list.filter((c) => c.installed)))
+      .catch(() => undefined);
+  }, []);
+
   const startCreating = () => {
     if (creating) {
       setCreating(false);
