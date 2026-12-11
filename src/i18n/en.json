@@ -16,7 +16,10 @@
     "pickTitle": "Choose a project folder",
     "launch": "Launch",
     "launchLabel": "Launch in project {{name}}",
-    "shell": "Terminal"
+    "shell": "Terminal",
+    "emptyTitle": "No projects",
+    "emptyHint": "Add a git repository to run agents on it in parallel.",
+    "select": "Select project {{name}}"
   },
   "agents": {
     "title": "Agents",
@@ -34,16 +37,24 @@
     "status": {
       "running": "Running",
       "exited": "Finished",
-      "none": "No session"
+      "none": "No session",
+      "ok": "Done",
+      "failed": "Failed"
     },
-    "confirmBranch": "Also delete branch {{branch}}?"
+    "confirmBranch": "Also delete branch {{branch}}?",
+    "emptyHint": "Create an agent: it works in its own worktree.",
+    "cancel": "Cancel",
+    "namePlaceholder": "e.g. api-refactor"
   },
   "terminal": {
     "tabs": "Terminals",
     "closeTab": "Close tab {{name}}",
     "close": "Close",
     "running": "Running",
-    "exited": "finished (code {{code}})"
+    "exited": "finished (code {{code}})",
+    "collapse": "Collapse panel",
+    "expand": "Expand panel",
+    "resize": "Resize panel"
   },
   "clis": {
     "title": "Agent CLIs",
@@ -72,7 +83,10 @@
     "statsLoading": "…",
     "graph": "Who is working on what",
     "openDiff": "Show diff of {{name}}",
-    "shell": "Terminal"
+    "shell": "Terminal",
+    "noProjectHint": "Add a project in the sidebar to see who works on what.",
+    "emptyHint": "Create an agent in the sidebar to see it appear here.",
+    "legend": "Legend"
   },
   "diff": {
     "title": "Changes of {{name}}",

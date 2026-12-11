@@ -16,7 +16,10 @@
     "pickTitle": "Choisir un dossier de projet",
     "launch": "Lancer",
     "launchLabel": "Lancer dans le projet {{name}}",
-    "shell": "Terminal"
+    "shell": "Terminal",
+    "emptyTitle": "Aucun projet",
+    "emptyHint": "Ajoutez un dépôt git pour y faire travailler des agents en parallèle.",
+    "select": "Sélectionner le projet {{name}}"
   },
   "agents": {
     "title": "Agents",
@@ -34,16 +37,24 @@
     "status": {
       "running": "En cours",
       "exited": "Terminé",
-      "none": "Aucune session"
+      "none": "Aucune session",
+      "ok": "Terminé",
+      "failed": "Échec"
     },
-    "confirmBranch": "Supprimer aussi la branche {{branch}} ?"
+    "confirmBranch": "Supprimer aussi la branche {{branch}} ?",
+    "emptyHint": "Créez un agent : il travaille dans son propre worktree.",
+    "cancel": "Annuler",
+    "namePlaceholder": "ex. refonte-api"
   },
   "terminal": {
     "tabs": "Terminaux",
     "closeTab": "Fermer l'onglet {{name}}",
     "close": "Fermer",
     "running": "En cours",
-    "exited": "terminé (code {{code}})"
+    "exited": "terminé (code {{code}})",
+    "collapse": "Replier le panneau",
+    "expand": "Déplier le panneau",
+    "resize": "Redimensionner le panneau"
   },
   "clis": {
     "title": "CLI d'agents",
@@ -72,7 +83,10 @@
     "statsLoading": "…",
     "graph": "Qui travaille sur quoi",
     "openDiff": "Afficher le diff de {{name}}",
-    "shell": "Terminal"
+    "shell": "Terminal",
+    "noProjectHint": "Ajoutez un projet dans la barre latérale pour voir qui travaille sur quoi.",
+    "emptyHint": "Créez un agent dans la barre latérale pour le voir apparaître ici.",
+    "legend": "Légende"
   },
   "diff": {
     "title": "Changements de {{name}}",

@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { useTranslation } from "react-i18next";
+import { RefreshCw } from "lucide-react";
+import StatusDot from "./StatusDot";
 
 type AuthState = "connected" | "disconnected" | "unknown";
 
@@ -12,12 +14,6 @@ interface CliInfo {
   version: string | null;
   auth: AuthState;
 }
-
-const AUTH_COLOR: Record<AuthState, string> = {
-  connected: "#2e9e4f",
-  disconnected: "#d64545",
-  unknown: "#999999",
-};
 
 function Clis() {
   const { t } = useTranslation();
@@ -45,40 +41,36 @@ function Clis() {
   }, []);
 
   return (
-    <section>
-      <h2>{t("clis.title")}</h2>
-      <button type="button" disabled={loading} onClick={() => void refresh()}>
-        {t("clis.refresh")}
-      </button>
-      {error !== "" && <p role="alert">{error}</p>}
-      {loading && <p>{t("clis.loading")}</p>}
-      <ul>
-        {clis.map((c) => (
-          <li key={c.id}>
-            <span
-              role="img"
-              aria-label={t(`clis.auth.${c.auth}`)}
-              title={t(`clis.auth.${c.auth}`)}
-              style={{
-                display: "inline-block",
-                width: "0.7em",
-                height: "0.7em",
-                borderRadius: "50%",
-                background: AUTH_COLOR[c.auth],
-                marginRight: "0.5em",
-              }}
-            />
-            <strong>{c.name}</strong>{" "}
-            {c.installed ? (
-              <small>
-                {t("clis.installed")}
-                {c.version !== null && ` · ${c.version}`} · {t(`clis.auth.${c.auth}`)}
-              </small>
-            ) : (
-              <small>{t("clis.notInstalled")}</small>
-            )}
-          </li>
-        ))}
+    <section className="clis" aria-label={t("clis.title")}>
+      <div className="section-head">
+        <h2 className="section-title">{t("clis.title")}</h2>
+        <button
+          type="button"
+          className="icon-btn"
+          disabled={loading}
+          aria-label={t("clis.refresh")}
+          title={t("clis.refresh")}
+          onClick={() => void refresh()}
+        >
+          <RefreshCw size={14} className={loading ? "spin" : undefined} aria-hidden="true" />
+        </button>
+      </div>
+      {error !== "" && <p role="alert" className="alert">{error}</p>}
+      {loading && clis.length === 0 && <p className="muted small">{t("clis.loading")}</p>}
+      <ul className="cli-list">
+        {clis.map((c) => {
+          const detail = c.installed
+            ? `${t("clis.installed")}${c.version !== null ? ` · ${c.version}` : ""} · ${t(`clis.auth.${c.auth}`)}`
+            : t("clis.notInstalled");
+          return (
+            <li key={c.id} className={c.installed ? "cli" : "cli cli--off"} title={detail}>
+              <StatusDot status={c.installed ? c.auth : "none"} label={t(`clis.auth.${c.auth}`)} />
+              <span className="cli-name">{c.name}</span>
+              <span className="cli-meta mono">{c.installed ? (c.version ?? "") : t("clis.notInstalled")}</span>
+              <span className="sr-only">{detail}</span>
+            </li>
+          );
+        })}
       </ul>
     </section>
   );

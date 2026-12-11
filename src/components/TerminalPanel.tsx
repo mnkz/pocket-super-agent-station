@@ -1,7 +1,9 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { useTranslation } from "react-i18next";
+import { ChevronDown, ChevronUp, X } from "lucide-react";
 import Terminal from "./Terminal";
+import StatusDot from "./StatusDot";
 import type { SessionInfo } from "../hooks/useSessions";
 
 interface Named {
@@ -21,11 +23,16 @@ interface Props {
   onClose: (id: number) => void;
 }
 
+const MIN_H = 120;
+
 function TerminalPanel({ sessions, activeId, onSelect, onClose }: Props) {
   const { t } = useTranslation();
   const [projects, setProjects] = useState<Named[]>([]);
   const [agents, setAgents] = useState<Named[]>([]);
   const [clis, setClis] = useState<CliInfo[]>([]);
+  const [height, setHeight] = useState<number>(320);
+  const [collapsed, setCollapsed] = useState<boolean>(false);
+  const drag = useRef<{ startY: number; startH: number } | null>(null);
 
   useEffect(() => {
     invoke<CliInfo[]>("detect_clis", { refresh: false })
@@ -56,46 +63,86 @@ function TerminalPanel({ sessions, activeId, onSelect, onClose }: Props) {
     return `${base} · ${cli}`;
   };
 
+  const maxH = () => Math.max(MIN_H, window.innerHeight - 180);
+  const clamp = (h: number) => Math.min(maxH(), Math.max(MIN_H, h));
+
   return (
-    <div>
-      <div role="tablist" aria-label={t("terminal.tabs")}>
-        {sessions.map((s) => {
-          const status =
-            s.status === "running"
-              ? t("terminal.running")
-              : t("terminal.exited", { code: s.exitCode ?? "?" });
-          return (
-            <span key={s.sessionId}>
-              <button
-                type="button"
-                role="tab"
-                aria-selected={s.sessionId === activeId}
-                onClick={() => onSelect(s.sessionId)}
-              >
-                <span
-                  role="img"
-                  aria-label={status}
-                  title={status}
-                  style={{ color: s.status === "running" ? "green" : "gray" }}
+    <div className={collapsed ? "termpanel termpanel--collapsed" : "termpanel"} style={collapsed ? undefined : { height }}>
+      <div
+        className="resizer"
+        role="separator"
+        aria-orientation="horizontal"
+        aria-label={t("terminal.resize")}
+        aria-valuenow={height}
+        aria-valuemin={MIN_H}
+        tabIndex={collapsed ? -1 : 0}
+        onPointerDown={(e) => {
+          if (collapsed) return;
+          e.currentTarget.setPointerCapture(e.pointerId);
+          drag.current = { startY: e.clientY, startH: height };
+        }}
+        onPointerMove={(e) => {
+          if (drag.current !== null) setHeight(clamp(drag.current.startH + drag.current.startY - e.clientY));
+        }}
+        onPointerUp={() => {
+          drag.current = null;
+        }}
+        onKeyDown={(e) => {
+          if (e.key === "ArrowUp") setHeight((h) => clamp(h + 24));
+          if (e.key === "ArrowDown") setHeight((h) => clamp(h - 24));
+        }}
+      />
+      <div className="tabbar">
+        <div role="tablist" aria-label={t("terminal.tabs")} className="tabs">
+          {sessions.map((s) => {
+            const status =
+              s.status === "running"
+                ? t("terminal.running")
+                : t("terminal.exited", { code: s.exitCode ?? "?" });
+            const kind = s.status === "running" ? "running" : s.exitCode === 0 ? "ok" : "failed";
+            return (
+              <span key={s.sessionId} className={s.sessionId === activeId ? "tab tab--active" : "tab"}>
+                <button
+                  type="button"
+                  role="tab"
+                  className="tab-main"
+                  aria-selected={s.sessionId === activeId}
+                  onClick={() => {
+                    onSelect(s.sessionId);
+                    setCollapsed(false);
+                  }}
                 >
-                  ●
-                </span>{" "}
-                {label(s)}
-              </button>
-              <button
-                type="button"
-                aria-label={t("terminal.closeTab", { name: label(s) })}
-                onClick={() => onClose(s.sessionId)}
-              >
-                ×
-              </button>{" "}
-            </span>
-          );
-        })}
+                  <StatusDot status={kind} label={status} />
+                  <span className="tab-label">{label(s)}</span>
+                </button>
+                <button
+                  type="button"
+                  className="icon-btn tab-close"
+                  aria-label={t("terminal.closeTab", { name: label(s) })}
+                  onClick={() => onClose(s.sessionId)}
+                >
+                  <X size={12} aria-hidden="true" />
+                </button>
+              </span>
+            );
+          })}
+        </div>
+        <button
+          type="button"
+          className="icon-btn"
+          aria-label={collapsed ? t("terminal.expand") : t("terminal.collapse")}
+          title={collapsed ? t("terminal.expand") : t("terminal.collapse")}
+          aria-expanded={!collapsed}
+          onClick={() => setCollapsed((c) => !c)}
+        >
+          {collapsed ? <ChevronUp size={16} aria-hidden="true" /> : <ChevronDown size={16} aria-hidden="true" />}
+        </button>
       </div>
-      {sessions.map((s) => (
-        <Terminal key={s.sessionId} sessionId={s.sessionId} active={s.sessionId === activeId} />
-      ))}
+      <div className="termbody" hidden={collapsed}>
+        {sessions.map((s) => (
+          <Terminal key={s.sessionId} sessionId={s.sessionId} active={s.sessionId === activeId} />
+        ))}
+      </div>
     </div>
   );
 }

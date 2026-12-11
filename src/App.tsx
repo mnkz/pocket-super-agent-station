@@ -1,15 +1,20 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { useTranslation } from "react-i18next";
 import { LANG_STORAGE_KEY } from "./i18n";
-import Projects from "./components/Projects";
+import Projects, { type Project } from "./components/Projects";
 import Clis from "./components/Clis";
 import ActivityGraph from "./components/ActivityGraph";
+import TerminalPanel from "./components/TerminalPanel";
+import { useSessions } from "./hooks/useSessions";
 
 function App() {
   const { t, i18n } = useTranslation();
   const [version, setVersion] = useState<string>("");
-  const [view, setView] = useState<"projects" | "activity">("projects");
+  const sessions = useSessions();
+  const [project, setProject] = useState<Project | null>(null);
+  const [activeId, setActiveId] = useState<number | null>(null);
+  const [agentsVersion, setAgentsVersion] = useState<number>(0);
 
   useEffect(() => {
     invoke<string>("app_version")
@@ -22,35 +27,54 @@ function App() {
     localStorage.setItem(LANG_STORAGE_KEY, lng);
   };
 
+  const closeSession = (id: number) => {
+    invoke<void>("close_terminal", { id }).catch(() => undefined);
+  };
+
+  const onAgentsChanged = useCallback(() => setAgentsVersion((n) => n + 1), []);
+
+  const currentId = sessions.some((s) => s.sessionId === activeId)
+    ? activeId
+    : (sessions[sessions.length - 1]?.sessionId ?? null);
+
   return (
-    <main>
-      <h1>{t("app.name")}</h1>
-      <p>v{version}</p>
-      <div role="group" aria-label={t("language.label")}>
-        <button type="button" onClick={() => changeLanguage("fr")} aria-pressed={i18n.language === "fr"}>
-          {t("language.fr")}
-        </button>
-        <button type="button" onClick={() => changeLanguage("en")} aria-pressed={i18n.language === "en"}>
-          {t("language.en")}
-        </button>
-      </div>
-      <div role="group" aria-label={t("nav.label")}>
-        <button type="button" onClick={() => setView("projects")} aria-pressed={view === "projects"}>
-          {t("nav.projects")}
-        </button>
-        <button type="button" onClick={() => setView("activity")} aria-pressed={view === "activity"}>
-          {t("nav.activity")}
-        </button>
-      </div>
-      {view === "projects" ? (
-        <>
-          <Projects />
+    <div className="app">
+      <aside className="sidebar">
+        <header className="brand">
+          <div className="brand-mark" aria-hidden="true" />
+          <div className="brand-text">
+            <h1 className="brand-name">{t("app.name")}</h1>
+            <span className="mono muted small">v{version}</span>
+          </div>
+          <div className="seg" role="group" aria-label={t("language.label")}>
+            <button type="button" onClick={() => changeLanguage("fr")} aria-pressed={i18n.language === "fr"}>
+              {t("language.fr")}
+            </button>
+            <button type="button" onClick={() => changeLanguage("en")} aria-pressed={i18n.language === "en"}>
+              {t("language.en")}
+            </button>
+          </div>
+        </header>
+        <div className="sidebar-scroll">
+          <Projects
+            sessions={sessions}
+            selectedId={project?.id ?? null}
+            onSelect={setProject}
+            onActivate={setActiveId}
+            onAgentsChanged={onAgentsChanged}
+          />
+        </div>
+        <footer className="sidebar-foot">
           <Clis />
-        </>
-      ) : (
-        <ActivityGraph />
-      )}
-    </main>
+        </footer>
+      </aside>
+      <main className="main">
+        <div className="main-top">
+          <ActivityGraph key={project?.id ?? 0} project={project} agentsVersion={agentsVersion} />
+        </div>
+        <TerminalPanel sessions={sessions} activeId={currentId} onSelect={setActiveId} onClose={closeSession} />
+      </main>
+    </div>
   );
 }
 

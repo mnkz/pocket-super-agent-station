@@ -2,14 +2,16 @@ import { useEffect, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { useTranslation } from "react-i18next";
-import { useSessions, type SessionInfo } from "../hooks/useSessions";
+import { Activity, FolderGit2, GitBranch } from "lucide-react";
+import { useSessions } from "../hooks/useSessions";
 import type { Agent } from "./Agents";
 import DiffView from "./DiffView";
+import StatusDot, { visualStatus } from "./StatusDot";
 
-interface Project {
-  id: number;
-  name: string;
-  path: string;
+interface Props {
+  project: { id: number; name: string; path: string } | null;
+  /** Incrémenté quand la liste des agents change ailleurs. */
+  agentsVersion: number;
 }
 
 interface DiffStats {
@@ -18,47 +20,17 @@ interface DiffStats {
   deletions: number;
 }
 
-type AgentStatus = "running" | "exited" | "none";
+const ROW = 92;
 
-const STATUS_COLOR: Record<AgentStatus, string> = {
-  running: "#2e9e4f",
-  exited: "#999999",
-  none: "#cccccc",
-};
-
-function agentStatus(agent: Agent, sessions: SessionInfo[]): AgentStatus {
-  const own = sessions.filter((s) => s.agentId === agent.id);
-  if (own.some((s) => s.status === "running")) return "running";
-  return own.length > 0 ? "exited" : "none";
-}
-
-const NODE_STYLE = {
-  border: "1px solid #888888",
-  borderRadius: "0.5em",
-  padding: "0.5em 0.8em",
-  minWidth: "12em",
-  textAlign: "left",
-} as const;
-
-function ActivityGraph() {
+function ActivityGraph({ project, agentsVersion }: Props) {
   const { t } = useTranslation();
   const sessions = useSessions();
-  const [projects, setProjects] = useState<Project[]>([]);
-  const [projectId, setProjectId] = useState<number | null>(null);
+  const projectId = project?.id ?? null;
   const [agents, setAgents] = useState<Agent[]>([]);
   const [stats, setStats] = useState<Record<number, DiffStats>>({});
   const [selected, setSelected] = useState<number | null>(null);
   const [tick, setTick] = useState<number>(0);
   const [error, setError] = useState<string>("");
-
-  useEffect(() => {
-    invoke<Project[]>("list_projects")
-      .then((list) => {
-        setProjects(list);
-        setProjectId((cur) => cur ?? list[0]?.id ?? null);
-      })
-      .catch((e: unknown) => setError(String(e)));
-  }, []);
 
   useEffect(() => {
     if (projectId === null) return;
@@ -67,8 +39,7 @@ function ActivityGraph() {
       .then((list) => {
         if (!disposed) {
           setAgents(list);
-          setStats({});
-          setSelected(null);
+          setSelected((cur) => (list.some((a) => a.id === cur) ? cur : null));
         }
       })
       .catch((e: unknown) => {
@@ -77,7 +48,7 @@ function ActivityGraph() {
     return () => {
       disposed = true;
     };
-  }, [projectId]);
+  }, [projectId, agentsVersion]);
 
   // Rafraîchissement à chaque changement de sessions.
   useEffect(() => {
@@ -87,7 +58,7 @@ function ActivityGraph() {
     };
   }, []);
 
-  const anyRunning = agents.some((a) => agentStatus(a, sessions) === "running");
+  const anyRunning = agents.some((a) => visualStatus(a.id, sessions) === "running");
 
   // Toutes les 5 s tant qu'une session d'agent tourne.
   useEffect(() => {
@@ -110,96 +81,105 @@ function ActivityGraph() {
     };
   }, [agents, tick]);
 
-  const project = projects.find((p) => p.id === projectId) ?? null;
   const base = agents[0]?.baseBranch ?? "";
   const selectedAgent = agents.find((a) => a.id === selected) ?? null;
+  const runningCount = agents.filter((a) => visualStatus(a.id, sessions) === "running").length;
 
-  if (projects.length === 0) {
+  if (project === null) {
     return (
-      <section>
-        <h2>{t("activity.title")}</h2>
-        {error !== "" && <p role="alert">{error}</p>}
-        <p>{t("activity.noProject")}</p>
+      <section className="activity">
+        <div className="empty empty--big">
+          <Activity size={36} aria-hidden="true" />
+          <strong>{t("activity.noProject")}</strong>
+          <p className="muted">{t("activity.noProjectHint")}</p>
+        </div>
       </section>
     );
   }
 
+  const mid = (agents.length * ROW) / 2;
+
   return (
-    <section>
-      <h2>{t("activity.title")}</h2>
-      <label>
-        {t("activity.project")}{" "}
-        <select
-          value={projectId ?? ""}
-          onChange={(e) => setProjectId(Number(e.target.value))}
-        >
-          {projects.map((p) => (
-            <option key={p.id} value={p.id}>
-              {p.name}
-            </option>
+    <section className="activity" aria-label={t("activity.title")}>
+      <header className="activity-head">
+        <div>
+          <h1 className="activity-title">{project.name}</h1>
+          <p className="mono muted small">{project.path}</p>
+        </div>
+        <div className="legend" aria-label={t("activity.legend")}>
+          {(["running", "ok", "failed", "none"] as const).map((s) => (
+            <span key={s} className="legend-item">
+              <StatusDot status={s} label={t(`agents.status.${s}`)} /> {t(`agents.status.${s}`)}
+              {s === "running" && runningCount > 0 ? ` (${runningCount})` : ""}
+            </span>
           ))}
-        </select>
-      </label>
-      {error !== "" && <p role="alert">{error}</p>}
-      <div role="group" aria-label={t("activity.graph")} style={{ display: "flex", alignItems: "center", margin: "1em 0" }}>
-        <div style={NODE_STYLE}>
-          <strong>{project?.name}</strong>
-          {base !== "" && (
-            <div>
-              <code>{base}</code>
-            </div>
-          )}
+        </div>
+      </header>
+      {error !== "" && <p role="alert" className="alert">{error}</p>}
+      <div className="graph" role="group" aria-label={t("activity.graph")}>
+        <div className="node node--root">
+          <FolderGit2 size={16} aria-hidden="true" />
+          <div>
+            <strong>{project.name}</strong>
+            {base !== "" && (
+              <div className="mono small muted">
+                <GitBranch size={11} aria-hidden="true" /> {base}
+              </div>
+            )}
+          </div>
         </div>
         {agents.length === 0 ? (
-          <p style={{ marginLeft: "1em" }}>{t("activity.empty")}</p>
+          <div className="empty empty--inline">
+            <strong>{t("activity.empty")}</strong>
+            <p className="muted small">{t("activity.emptyHint")}</p>
+          </div>
         ) : (
           <>
-            <svg width="40" height={Math.max(1, agents.length) * 90} aria-hidden="true" style={{ flexShrink: 0 }}>
+            <svg width="56" height={agents.length * ROW} aria-hidden="true" className="edges">
               {agents.map((a, i) => {
-                const cy = i * 90 + 45;
-                const mid = (agents.length * 90) / 2;
+                const cy = i * ROW + ROW / 2;
                 return (
-                  <path key={a.id} d={`M0 ${mid} C 20 ${mid}, 20 ${cy}, 40 ${cy}`} fill="none" stroke="#888888" strokeWidth="2" />
+                  <path
+                    key={a.id}
+                    className={`edge edge--${visualStatus(a.id, sessions)}`}
+                    d={`M0 ${mid} C 28 ${mid}, 28 ${cy}, 56 ${cy}`}
+                  />
                 );
               })}
             </svg>
-            <ul style={{ listStyle: "none", margin: 0, padding: 0 }}>
+            <ul className="nodes">
               {agents.map((a) => {
-                const status = agentStatus(a, sessions);
+                const status = visualStatus(a.id, sessions);
                 const s = stats[a.id];
                 const label = t(`agents.status.${status}`);
                 return (
-                  <li key={a.id} style={{ height: 90, display: "flex", alignItems: "center" }}>
+                  <li key={a.id} style={{ height: ROW }}>
                     <button
                       type="button"
+                      className={`node node--agent node--${status}`}
                       aria-label={t("activity.openDiff", { name: a.name })}
                       aria-pressed={selected === a.id}
                       onClick={() => setSelected(selected === a.id ? null : a.id)}
-                      style={NODE_STYLE}
                     >
-                      <span
-                        role="img"
-                        aria-label={label}
-                        title={label}
-                        style={{
-                          display: "inline-block",
-                          width: "0.7em",
-                          height: "0.7em",
-                          borderRadius: "50%",
-                          background: STATUS_COLOR[status],
-                          marginRight: "0.5em",
-                        }}
-                      />
-                      <strong>{a.name}</strong>{" "}
-                      <small>{a.cliId ?? t("activity.shell")}</small>
-                      <div>
-                        <code>{a.branch}</code>
+                      <div className="node-top">
+                        <StatusDot status={status} label={label} />
+                        <strong className="node-name">{a.name}</strong>
+                        <span className="badge">{a.cliId ?? t("activity.shell")}</span>
                       </div>
-                      <small>
-                        {s === undefined
-                          ? t("activity.statsLoading")
-                          : t("activity.stats", { ins: s.insertions, del: s.deletions, files: s.filesChanged })}
-                      </small>
+                      <div className="mono small muted node-branch">
+                        <GitBranch size={11} aria-hidden="true" /> {a.branch}
+                      </div>
+                      <div className="node-stats mono small">
+                        {s === undefined ? (
+                          <span className="muted">{t("activity.statsLoading")}</span>
+                        ) : (
+                          <>
+                            <span className="add">+{s.insertions}</span>{" "}
+                            <span className="del">−{s.deletions}</span>{" "}
+                            <span className="muted">{t("activity.files", { count: s.filesChanged })}</span>
+                          </>
+                        )}
+                      </div>
                     </button>
                   </li>
                 );

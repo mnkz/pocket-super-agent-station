@@ -4,6 +4,30 @@ import { Terminal as XTerm } from "@xterm/xterm";
 import { FitAddon } from "@xterm/addon-fit";
 import "@xterm/xterm/css/xterm.css";
 
+const THEME = {
+  background: "#0a0d12",
+  foreground: "#d5dbe6",
+  cursor: "#f5a524",
+  cursorAccent: "#0a0d12",
+  selectionBackground: "#2b3a55",
+  black: "#1a2030",
+  red: "#f0616d",
+  green: "#4cc38a",
+  yellow: "#f5a524",
+  blue: "#5b9dff",
+  magenta: "#b78cf2",
+  cyan: "#4ec9d4",
+  white: "#d5dbe6",
+  brightBlack: "#5b667d",
+  brightRed: "#ff8a93",
+  brightGreen: "#7ddcae",
+  brightYellow: "#ffc15e",
+  brightBlue: "#8bb9ff",
+  brightMagenta: "#cfb0f7",
+  brightCyan: "#82e0e8",
+  brightWhite: "#ffffff",
+};
+
 interface Props {
   sessionId: number;
   active: boolean;
@@ -17,7 +41,12 @@ function Terminal({ sessionId, active }: Props) {
   useEffect(() => {
     const el = host.current;
     if (el === null) return;
-    const term = new XTerm({ cursorBlink: true, fontSize: 13 });
+    const term = new XTerm({
+      cursorBlink: true,
+      fontSize: 13,
+      fontFamily: "'JetBrains Mono Variable', Consolas, monospace",
+      theme: THEME,
+    });
     const fit = new FitAddon();
     term.loadAddon(fit);
     term.open(el);
@@ -55,7 +84,7 @@ function Terminal({ sessionId, active }: Props) {
     if (active) refit.current();
   }, [active]);
 
-  return <div ref={host} style={{ height: "24em", background: "#000", display: active ? "block" : "none" }} />;
+  return <div ref={host} className="xterm-host" hidden={!active} />;
 }
 
 export default Terminal;

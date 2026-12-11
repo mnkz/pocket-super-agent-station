@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { useTranslation } from "react-i18next";
+import { X } from "lucide-react";
 
 type FileStatus = "added" | "modified" | "deleted" | "renamed";
 
@@ -27,12 +28,12 @@ const STATUS_LETTER: Record<FileStatus, string> = {
   renamed: "R",
 };
 
-function lineColor(line: string): { color?: string; background?: string } {
-  if (line.startsWith("@@")) return { color: "#0b6bcb", background: "#e8f1fb" };
-  if (line.startsWith("+++") || line.startsWith("---")) return { color: "#666666" };
-  if (line.startsWith("+")) return { background: "#e6f6ea", color: "#1a6b32" };
-  if (line.startsWith("-")) return { background: "#fdecec", color: "#a12a2a" };
-  return {};
+function lineClass(line: string): string {
+  if (line.startsWith("@@")) return "dl dl--hunk";
+  if (line.startsWith("+++") || line.startsWith("---")) return "dl dl--meta";
+  if (line.startsWith("+")) return "dl dl--add";
+  if (line.startsWith("-")) return "dl dl--del";
+  return "dl";
 }
 
 function DiffView({ agentId, agentName, refreshKey, onClose }: Props) {
@@ -58,57 +59,67 @@ function DiffView({ agentId, agentName, refreshKey, onClose }: Props) {
     };
   }, [agentId, refreshKey]);
 
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") onClose();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [onClose]);
+
   const current = files?.find((f) => f.path === selected) ?? files?.[0] ?? null;
 
   return (
-    <section aria-label={t("diff.title", { name: agentName })}>
-      <h3>
-        {t("diff.title", { name: agentName })}{" "}
-        <button type="button" onClick={onClose}>
-          {t("diff.close")}
+    <aside className="drawer" aria-label={t("diff.title", { name: agentName })}>
+      <header className="drawer-head">
+        <h3>{t("diff.title", { name: agentName })}</h3>
+        <button
+          type="button"
+          className="icon-btn"
+          aria-label={t("diff.close")}
+          title={t("diff.close")}
+          onClick={onClose}
+        >
+          <X size={16} aria-hidden="true" />
         </button>
-      </h3>
-      {error !== "" && <p role="alert">{error}</p>}
-      {files === null && error === "" && <p>{t("diff.loading")}</p>}
-      {files !== null && files.length === 0 && <p>{t("diff.empty")}</p>}
+      </header>
+      {error !== "" && <p role="alert" className="alert">{error}</p>}
+      {files === null && error === "" && <p className="muted pad">{t("diff.loading")}</p>}
+      {files !== null && files.length === 0 && <p className="muted pad">{t("diff.empty")}</p>}
       {files !== null && files.length > 0 && (
-        <div style={{ display: "flex", gap: "1em", alignItems: "flex-start" }}>
-          <ul aria-label={t("diff.files")} style={{ listStyle: "none", padding: 0, minWidth: "16em" }}>
+        <div className="drawer-body">
+          <ul aria-label={t("diff.files")} className="diff-files">
             {files.map((f) => (
               <li key={f.path}>
                 <button
                   type="button"
+                  className="diff-file"
                   aria-pressed={current?.path === f.path}
                   onClick={() => setSelected(f.path)}
-                  title={t(`diff.status.${f.status}`)}
-                  style={{ width: "100%", textAlign: "left" }}
+                  title={`${t(`diff.status.${f.status}`)} · ${f.path}`}
                 >
-                  <code>{STATUS_LETTER[f.status]}</code> {f.path}{" "}
-                  <small>
-                    <span style={{ color: "#1a6b32" }}>+{f.insertions}</span>{" "}
-                    <span style={{ color: "#a12a2a" }}>−{f.deletions}</span>
-                  </small>
+                  <span className={`fstatus fstatus--${f.status}`}>{STATUS_LETTER[f.status]}</span>
+                  <span className="diff-path mono">{f.path}</span>
+                  <span className="diff-counts mono">
+                    <span className="add">+{f.insertions}</span> <span className="del">−{f.deletions}</span>
+                  </span>
                 </button>
               </li>
             ))}
           </ul>
-          <div style={{ flex: 1, minWidth: 0 }}>
+          <div className="diff-patch">
             {current === null ? (
-              <p>{t("diff.selectFile")}</p>
+              <p className="muted pad">{t("diff.selectFile")}</p>
             ) : (
               <>
-                {current.truncated && <p role="status">{t("diff.truncated")}</p>}
-                <pre
-                  style={{
-                    fontFamily: "ui-monospace, Consolas, monospace",
-                    fontSize: "0.85em",
-                    overflow: "auto",
-                    maxHeight: "60vh",
-                    margin: 0,
-                  }}
-                >
+                {current.truncated && (
+                  <p role="status" className="alert alert--warn">
+                    {t("diff.truncated")}
+                  </p>
+                )}
+                <pre className="patch mono">
                   {current.patch.split("\n").map((line, i) => (
-                    <div key={i} style={lineColor(line)}>
+                    <div key={i} className={lineClass(line)}>
                       {line === "" ? " " : line}
                     </div>
                   ))}
@@ -118,7 +129,7 @@ function DiffView({ agentId, agentName, refreshKey, onClose }: Props) {
           </div>
         </div>
       )}
-    </section>
+    </aside>
   );
 }
 

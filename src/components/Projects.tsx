@@ -2,11 +2,11 @@ import { useCallback, useEffect, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { open } from "@tauri-apps/plugin-dialog";
 import { useTranslation } from "react-i18next";
-import TerminalPanel from "./TerminalPanel";
-import { useSessions } from "../hooks/useSessions";
+import { FolderGit2, FolderPlus, Terminal as TerminalIcon, Trash2 } from "lucide-react";
+import type { SessionInfo } from "../hooks/useSessions";
 import Agents, { type Agent } from "./Agents";
 
-interface Project {
+export interface Project {
   id: number;
   name: string;
   path: string;
@@ -19,13 +19,20 @@ interface CliInfo {
   installed: boolean;
 }
 
-function Projects() {
+interface Props {
+  sessions: SessionInfo[];
+  selectedId: number | null;
+  onSelect: (project: Project | null) => void;
+  onActivate: (sessionId: number) => void;
+  onAgentsChanged: () => void;
+}
+
+function Projects({ sessions, selectedId, onSelect, onActivate, onAgentsChanged }: Props) {
   const { t } = useTranslation();
   const [projects, setProjects] = useState<Project[]>([]);
+  const [loaded, setLoaded] = useState<boolean>(false);
   const [error, setError] = useState<string>("");
   const [clis, setClis] = useState<CliInfo[]>([]);
-  const sessions = useSessions();
-  const [activeId, setActiveId] = useState<number | null>(null);
   const [picking, setPicking] = useState<number | null>(null);
 
   const refresh = useCallback(async () => {
@@ -38,9 +45,18 @@ function Projects() {
 
   useEffect(() => {
     invoke<Project[]>("list_projects")
-      .then(setProjects)
+      .then((list) => {
+        setProjects(list);
+        setLoaded(true);
+      })
       .catch((e: unknown) => setError(String(e)));
   }, []);
+
+  // Garde une sélection valide.
+  useEffect(() => {
+    if (!loaded) return;
+    if (!projects.some((p) => p.id === selectedId)) onSelect(projects[0] ?? null);
+  }, [loaded, projects, selectedId, onSelect]);
 
   const openPicker = (projectId: number) => {
     if (picking === projectId) {
@@ -63,7 +79,7 @@ function Projects() {
         cols: 80,
         rows: 24,
       });
-      setActiveId(id);
+      onActivate(id);
     } catch (e) {
       setError(String(e));
     }
@@ -77,7 +93,7 @@ function Projects() {
   const openAgent = (agent: Agent) => {
     const running = sessions.find((s) => s.agentId === agent.id && s.status === "running");
     if (running !== undefined) {
-      setActiveId(running.sessionId);
+      onActivate(running.sessionId);
       return;
     }
     void (async () => {
@@ -88,21 +104,14 @@ function Projects() {
     })();
   };
 
-  const closeSession = (id: number) => {
-    invoke<void>("close_terminal", { id }).catch((e: unknown) => setError(String(e)));
-  };
-
-  const currentId = sessions.some((s) => s.sessionId === activeId)
-    ? activeId
-    : (sessions[sessions.length - 1]?.sessionId ?? null);
-
   const add = async () => {
     setError("");
     try {
       const dir = await open({ directory: true, multiple: false, title: t("projects.pickTitle") });
       if (typeof dir !== "string") return;
-      await invoke<Project>("add_project", { path: dir });
+      const p = await invoke<Project>("add_project", { path: dir });
       await refresh();
+      onSelect(p);
     } catch (e) {
       setError(String(e));
     }
@@ -119,59 +128,94 @@ function Projects() {
   };
 
   return (
-    <section>
-      <h2>{t("projects.title")}</h2>
-      <button type="button" onClick={() => void add()}>
-        {t("projects.add")}
-      </button>
-      {error !== "" && <p role="alert">{error}</p>}
-      {projects.length === 0 ? (
-        <p>{t("projects.empty")}</p>
+    <section className="projects" aria-label={t("projects.title")}>
+      <div className="section-head">
+        <h2 className="section-title">{t("projects.title")}</h2>
+        <button
+          type="button"
+          className="icon-btn"
+          aria-label={t("projects.add")}
+          title={t("projects.add")}
+          onClick={() => void add()}
+        >
+          <FolderPlus size={15} aria-hidden="true" />
+        </button>
+      </div>
+      {error !== "" && <p role="alert" className="alert">{error}</p>}
+      {loaded && projects.length === 0 ? (
+        <div className="empty">
+          <FolderGit2 size={28} aria-hidden="true" />
+          <strong>{t("projects.emptyTitle")}</strong>
+          <p className="muted small">{t("projects.emptyHint")}</p>
+          <button type="button" className="btn btn--primary" onClick={() => void add()}>
+            <FolderPlus size={14} aria-hidden="true" /> {t("projects.add")}
+          </button>
+        </div>
       ) : (
-        <ul>
+        <ul className="project-list">
           {projects.map((p) => (
-            <li key={p.id}>
-              <strong>{p.name}</strong> <small>{p.path}</small>{" "}
-              <button
-                type="button"
-                aria-label={t("projects.removeLabel", { name: p.name })}
-                onClick={() => void remove(p.id)}
-              >
-                {t("projects.remove")}
-              </button>{" "}
-              <button
-                type="button"
-                aria-label={t("projects.launchLabel", { name: p.name })}
-                onClick={() => openPicker(p.id)}
-              >
-                {t("projects.launch")}
-              </button>
+            <li key={p.id} className={p.id === selectedId ? "project project--selected" : "project"}>
+              <div className="project-head">
+                <button
+                  type="button"
+                  className="project-main"
+                  aria-label={t("projects.select", { name: p.name })}
+                  aria-current={p.id === selectedId}
+                  title={p.path}
+                  onClick={() => onSelect(p)}
+                >
+                  <FolderGit2 size={15} aria-hidden="true" />
+                  <span className="project-text">
+                    <span className="project-name">{p.name}</span>
+                    <span className="project-path mono">{p.path}</span>
+                  </span>
+                </button>
+                <span className="row-hover">
+                  <button
+                    type="button"
+                    className="icon-btn"
+                    aria-label={t("projects.launchLabel", { name: p.name })}
+                    aria-expanded={picking === p.id}
+                    title={t("projects.launch")}
+                    onClick={() => openPicker(p.id)}
+                  >
+                    <TerminalIcon size={14} aria-hidden="true" />
+                  </button>
+                  <button
+                    type="button"
+                    className="icon-btn icon-btn--danger"
+                    aria-label={t("projects.removeLabel", { name: p.name })}
+                    title={t("projects.remove")}
+                    onClick={() => void remove(p.id)}
+                  >
+                    <Trash2 size={14} aria-hidden="true" />
+                  </button>
+                </span>
+              </div>
               {picking === p.id && (
-                <span>
-                  {" "}
+                <div className="chips">
                   {clis
                     .filter((c) => c.installed)
                     .map((c) => (
-                      <button key={c.id} type="button" onClick={() => launch(p.id, c.id)}>
+                      <button key={c.id} type="button" className="chip" onClick={() => launch(p.id, c.id)}>
                         {c.name}
                       </button>
                     ))}
-                  <button type="button" onClick={() => launch(p.id, null)}>
+                  <button type="button" className="chip" onClick={() => launch(p.id, null)}>
                     {t("projects.shell")}
                   </button>
-                </span>
+                </div>
               )}
-              <Agents projectId={p.id} sessions={sessions} onOpen={openAgent} />
+              <Agents
+                projectId={p.id}
+                sessions={sessions}
+                onOpen={openAgent}
+                onChanged={onAgentsChanged}
+              />
             </li>
           ))}
         </ul>
       )}
-      <TerminalPanel
-        sessions={sessions}
-        activeId={currentId}
-        onSelect={setActiveId}
-        onClose={closeSession}
-      />
     </section>
   );
 }
