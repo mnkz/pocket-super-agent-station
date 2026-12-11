@@ -422,6 +422,48 @@ mod tests {
     }
 
     #[test]
+    fn top_projets_coherent_avec_usage_summary() {
+        use super::super::query::{Filter, summary};
+        let resolver = Resolver::new(
+            false,
+            [("/w/a/1".to_string(), 7, 1)],
+            [("/p/a".to_string(), 1), ("/p/b".to_string(), 2)],
+        );
+        let rows = vec![
+            DayGroup {
+                day: 100,
+                group: g("claude", "s1", "/p/a", 100, 50),
+            },
+            DayGroup {
+                day: 99,
+                group: g("codex", "s2", "/w/a/1", 10, 0),
+            },
+            DayGroup {
+                day: 99,
+                group: g("claude", "s3", "/p/b", 7, 3),
+            },
+            DayGroup {
+                day: 99,
+                group: g("claude", "s4", "/hors/projet", 500, 0),
+            },
+        ];
+        let a = aggregate(&rows, &resolver, 100 * DAY_MS, 0, 7);
+        let groups: Vec<Group> = rows.iter().map(|r| r.group.clone()).collect();
+        for (id, slice) in &a.by_project {
+            let f = Filter {
+                project_id: Some(*id),
+                ..Default::default()
+            };
+            let t = summary(&groups, &resolver, &f).totals;
+            assert_eq!(
+                slice.tokens,
+                t.input + t.output + t.cache_read + t.cache_write
+            );
+        }
+        assert_eq!(a.by_project.len(), 2);
+    }
+
+    #[test]
     fn fuseau_decale_le_jour() {
         let resolver = Resolver::new(false, [], []);
         // 23:30 UTC le jour 100 = 01:30 le jour 101 à UTC+2.

@@ -66,10 +66,11 @@ function Tile({ icon: Icon, label, value, hint }: TileProps) {
 interface ChartProps {
   daily: readonly DayPoint[];
   cliIds: readonly string[];
+  cliName: (id: string) => string;
   lng: string;
 }
 
-function TokensChart({ daily, cliIds, lng }: ChartProps) {
+function TokensChart({ daily, cliIds, cliName, lng }: ChartProps) {
   const { t } = useTranslation();
   const host = useRef<HTMLDivElement>(null);
   const [width, setWidth] = useState<number>(640);
@@ -155,7 +156,7 @@ function TokensChart({ daily, cliIds, lng }: ChartProps) {
             .map((c) => (
               <span key={c} className="dash-tip-row">
                 <span className={`dash-key dash-seg--${Math.min(cliIds.indexOf(c), 3)}`} />
-                {c}
+                {cliName(c)}
                 <span className="mono">{formatTokens(hovered.byCli[c] ?? 0, lng)}</span>
               </span>
             ))}
@@ -278,6 +279,7 @@ function Dashboard({ onOpenProject }: Props) {
 
   const diskBytes = data.diskBytes ?? disk.data?.appBytes ?? null;
   const cliIds = data.byCli.map((c) => c.cliId);
+  const cliName = (id: string): string => clis.data?.find((c) => c.id === id)?.name ?? id;
   const entries = quotaEntries(clis.data ?? [], data.quotas).filter((e) => e.quota.windows.length > 0);
   const topMax = Math.max(1, ...data.topProjects.map((p) => p.tokens));
   const partial = data.period.costPartial ? ` (${t("dashboard.tiles.costPartial")})` : "";
@@ -292,7 +294,7 @@ function Dashboard({ onOpenProject }: Props) {
             icon={Bot}
             label={t("dashboard.tiles.agents")}
             value={formatTokens(data.agentsRunning, lng)}
-            hint={t("dashboard.tiles.agentsOf", { total: formatTokens(data.agentsTotal, lng) })}
+            hint={data.agentsTotal > 0 ? t("dashboard.tiles.agentsOf", { total: formatTokens(data.agentsTotal, lng) }) : undefined}
           />
           <Tile
             icon={GitCommitHorizontal}
@@ -327,12 +329,12 @@ function Dashboard({ onOpenProject }: Props) {
               {cliIds.map((c, i) => (
                 <li key={c}>
                   <span className={`dash-key dash-seg--${Math.min(i, 3)}`} />
-                  {c}
+                  {cliName(c)}
                 </li>
               ))}
             </ul>
           </div>
-          <TokensChart daily={data.daily} cliIds={cliIds} lng={lng} />
+          <TokensChart daily={data.daily} cliIds={cliIds} cliName={cliName} lng={lng} />
         </div>
 
         <div className="dash-cols">
