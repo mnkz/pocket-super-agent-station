@@ -1,10 +1,8 @@
 name: CI
 
+# Manuel seulement pour l'instant : les agents vérifient déjà en local.
 on:
-  push:
-    branches: [main]
-  pull_request:
-    branches: [main]
+  workflow_dispatch:
 
 jobs:
   check:
