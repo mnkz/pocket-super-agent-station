@@ -1,8 +1,9 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { open } from "@tauri-apps/plugin-dialog";
 import { useTranslation } from "react-i18next";
-import Terminal from "./Terminal";
+import TerminalPanel from "./TerminalPanel";
+import { useSessions } from "../hooks/useSessions";
 import Agents, { type Agent } from "./Agents";
 
 interface Project {
@@ -18,20 +19,13 @@ interface CliInfo {
   installed: boolean;
 }
 
-interface Session {
-  key: number;
-  projectId: number;
-  cliId: string | null;
-  agentId: number | null;
-}
-
 function Projects() {
   const { t } = useTranslation();
   const [projects, setProjects] = useState<Project[]>([]);
   const [error, setError] = useState<string>("");
   const [clis, setClis] = useState<CliInfo[]>([]);
-  const [session, setSession] = useState<Session | null>(null);
-  const nextKey = useRef<number>(0);
+  const sessions = useSessions();
+  const [activeId, setActiveId] = useState<number | null>(null);
   const [picking, setPicking] = useState<number | null>(null);
 
   const refresh = useCallback(async () => {
@@ -59,16 +53,48 @@ function Projects() {
       .catch((e: unknown) => setError(String(e)));
   };
 
+  const spawn = async (projectId: number, cliId: string | null, agentId: number | null) => {
+    setError("");
+    try {
+      const id = await invoke<number>("spawn_terminal", {
+        projectId,
+        cliId,
+        agentId,
+        cols: 80,
+        rows: 24,
+      });
+      setActiveId(id);
+    } catch (e) {
+      setError(String(e));
+    }
+  };
+
   const launch = (projectId: number, cliId: string | null) => {
     setPicking(null);
-    nextKey.current += 1;
-    setSession({ key: nextKey.current, projectId, cliId, agentId: null });
+    void spawn(projectId, cliId, null);
   };
 
   const openAgent = (agent: Agent) => {
-    nextKey.current += 1;
-    setSession({ key: nextKey.current, projectId: agent.projectId, cliId: null, agentId: agent.id });
+    const running = sessions.find((s) => s.agentId === agent.id && s.status === "running");
+    if (running !== undefined) {
+      setActiveId(running.sessionId);
+      return;
+    }
+    void (async () => {
+      for (const s of sessions.filter((x) => x.agentId === agent.id)) {
+        await invoke<void>("close_terminal", { id: s.sessionId }).catch(() => undefined);
+      }
+      await spawn(agent.projectId, null, agent.id);
+    })();
   };
+
+  const closeSession = (id: number) => {
+    invoke<void>("close_terminal", { id }).catch((e: unknown) => setError(String(e)));
+  };
+
+  const currentId = sessions.some((s) => s.sessionId === activeId)
+    ? activeId
+    : (sessions[sessions.length - 1]?.sessionId ?? null);
 
   const add = async () => {
     setError("");
@@ -135,20 +161,17 @@ function Projects() {
                   </button>
                 </span>
               )}
-              <Agents projectId={p.id} onOpen={openAgent} />
+              <Agents projectId={p.id} sessions={sessions} onOpen={openAgent} />
             </li>
           ))}
         </ul>
       )}
-      {session !== null && (
-        <Terminal
-          key={session.key}
-          projectId={session.projectId}
-          cliId={session.cliId}
-          agentId={session.agentId}
-          onClose={() => setSession(null)}
-        />
-      )}
+      <TerminalPanel
+        sessions={sessions}
+        activeId={currentId}
+        onSelect={setActiveId}
+        onClose={closeSession}
+      />
     </section>
   );
 }

@@ -38,7 +38,10 @@ pub fn run() {
             terminal::spawn_terminal,
             terminal::write_terminal,
             terminal::resize_terminal,
-            terminal::kill_terminal
+            terminal::kill_terminal,
+            terminal::attach_terminal,
+            terminal::list_sessions,
+            terminal::close_terminal
         ])
         .build(tauri::generate_context!())
         .expect("error while building tauri application")

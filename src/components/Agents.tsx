@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
+import { ask } from "@tauri-apps/plugin-dialog";
 import { useTranslation } from "react-i18next";
+import type { SessionInfo } from "../hooks/useSessions";
 
 export interface Agent {
   id: number;
@@ -21,10 +23,11 @@ interface CliInfo {
 
 interface Props {
   projectId: number;
+  sessions: SessionInfo[];
   onOpen: (agent: Agent) => void;
 }
 
-function Agents({ projectId, onOpen }: Props) {
+function Agents({ projectId, sessions, onOpen }: Props) {
   const { t } = useTranslation();
   const [agents, setAgents] = useState<Agent[]>([]);
   const [clis, setClis] = useState<CliInfo[]>([]);
@@ -79,8 +82,8 @@ function Agents({ projectId, onOpen }: Props) {
   };
 
   const remove = async (agent: Agent) => {
-    if (!window.confirm(t("agents.confirmRemove", { name: agent.name }))) return;
-    const deleteBranch = window.confirm(t("agents.confirmBranch", { branch: agent.branch }));
+    if (!(await ask(t("agents.confirmRemove", { name: agent.name })))) return;
+    const deleteBranch = await ask(t("agents.confirmBranch", { branch: agent.branch }));
     setError("");
     try {
       await invoke<void>("remove_agent", { id: agent.id, deleteBranch });
@@ -88,6 +91,12 @@ function Agents({ projectId, onOpen }: Props) {
     } catch (e) {
       setError(String(e));
     }
+  };
+
+  const statusOf = (agentId: number): "running" | "exited" | "none" => {
+    const own = sessions.filter((x) => x.agentId === agentId);
+    if (own.some((x) => x.status === "running")) return "running";
+    return own.length > 0 ? "exited" : "none";
   };
 
   const cliName = (id: string | null): string =>
@@ -133,6 +142,7 @@ function Agents({ projectId, onOpen }: Props) {
           {agents.map((a) => (
             <li key={a.id}>
               <strong>{a.name}</strong> <small>{a.branch}</small> <small>{cliName(a.cliId)}</small>{" "}
+              <small>{t(`agents.status.${statusOf(a.id)}`)}</small>{" "}
               <button
                 type="button"
                 aria-label={t("agents.openLabel", { name: a.name })}

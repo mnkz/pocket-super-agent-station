@@ -7,20 +7,55 @@ use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::{Arc, Mutex, mpsc};
 use std::thread;
 use std::time::Duration;
+use tauri::Emitter;
 
-#[derive(Debug, Clone, Serialize, PartialEq, Eq)]
-#[serde(tag = "event", content = "data", rename_all = "camelCase")]
-pub enum TerminalEvent {
-    Output(String),
-    Exit(Option<u32>),
+const BUFFER_CAP: usize = 256 * 1024;
+
+type OnOutput = Arc<dyn Fn(&str) + Send + Sync>;
+type OnChange = Arc<dyn Fn() + Send + Sync>;
+
+#[derive(Debug, Clone, Copy, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub enum Status {
+    Running,
+    Exited,
 }
 
-type Callback = Arc<dyn Fn(TerminalEvent) + Send + Sync>;
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SessionInfo {
+    pub session_id: u32,
+    pub project_id: i64,
+    pub agent_id: Option<i64>,
+    pub cli_id: Option<String>,
+    pub status: Status,
+    pub exit_code: Option<u32>,
+    pub started_at: u64,
+}
 
 struct Session {
-    writer: Box<dyn Write + Send>,
-    master: Box<dyn MasterPty + Send>,
+    info: SessionInfo,
+    writer: Option<Box<dyn Write + Send>>,
+    master: Option<Box<dyn MasterPty + Send>>,
     killer: Box<dyn ChildKiller + Send + Sync>,
+    buffer: String,
+    subscriber: Option<OnOutput>,
+}
+
+impl Session {
+    fn push(&mut self, text: &str) {
+        self.buffer.push_str(text);
+        if self.buffer.len() > BUFFER_CAP {
+            let mut cut = self.buffer.len() - BUFFER_CAP;
+            while !self.buffer.is_char_boundary(cut) {
+                cut += 1;
+            }
+            self.buffer.drain(..cut);
+        }
+        if let Some(sub) = &self.subscriber {
+            sub(text);
+        }
+    }
 }
 
 #[derive(Default)]
@@ -105,17 +140,29 @@ fn default_shell() -> PathBuf {
 }
 
 impl Terminals {
-    /// Lance `program` (ou le shell par défaut) dans `cwd`. Les événements
-    /// sont transmis via `on_event`. Retourne l'id de session.
+    /// Lance `program` (ou le shell par défaut) dans `cwd`. Si l'agent a déjà
+    /// une session en cours, son id est renvoyé. `on_change` est appelé à
+    /// chaque création et à chaque fin de session.
+    #[allow(clippy::too_many_arguments)]
     pub fn spawn(
         &self,
+        project_id: i64,
+        agent_id: Option<i64>,
+        cli_id: Option<String>,
         cwd: &Path,
         program: Option<&Path>,
         args: &[String],
         cols: u16,
         rows: u16,
-        on_event: Callback,
+        on_change: OnChange,
     ) -> Result<u32, String> {
+        if let Some(aid) = agent_id
+            && let Some(s) = lock(&self.sessions)?
+                .values()
+                .find(|s| s.info.agent_id == Some(aid) && s.info.status == Status::Running)
+        {
+            return Ok(s.info.session_id);
+        }
         let pair = native_pty_system()
             .openpty(size(cols, rows))
             .map_err(|e| format!("Terminal : {e}"))?;
@@ -135,18 +182,37 @@ impl Terminals {
             .take_writer()
             .map_err(|e| format!("Terminal : {e}"))?;
         let killer = child.clone_killer();
-        let id = self.next.fetch_add(1, Ordering::Relaxed) + 1;
-        lock(&self.sessions)?.insert(
-            id,
-            Session {
-                writer,
-                master: pair.master,
-                killer,
-            },
-        );
+        let id = {
+            let mut m = lock(&self.sessions)?;
+            let id = self.next.fetch_add(1, Ordering::Relaxed) + 1;
+            let started_at = std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .map(|d| d.as_secs())
+                .unwrap_or(0);
+            m.insert(
+                id,
+                Session {
+                    info: SessionInfo {
+                        session_id: id,
+                        project_id,
+                        agent_id,
+                        cli_id,
+                        status: Status::Running,
+                        exit_code: None,
+                        started_at,
+                    },
+                    writer: Some(writer),
+                    master: Some(pair.master),
+                    killer,
+                    buffer: String::new(),
+                    subscriber: None,
+                },
+            );
+            id
+        };
 
         let (done_tx, done_rx) = mpsc::channel::<()>();
-        let cb = on_event.clone();
+        let sessions = self.sessions.clone();
         thread::spawn(move || {
             let mut buf = [0u8; 8192];
             let mut pending = Vec::new();
@@ -155,8 +221,11 @@ impl Terminals {
                     Ok(0) | Err(_) => break,
                     Ok(n) => {
                         let text = decode_chunk(&mut pending, &buf[..n]);
-                        if !text.is_empty() {
-                            cb(TerminalEvent::Output(text));
+                        if !text.is_empty()
+                            && let Ok(mut m) = sessions.lock()
+                            && let Some(s) = m.get_mut(&id)
+                        {
+                            s.push(&text);
                         }
                     }
                 }
@@ -165,36 +234,86 @@ impl Terminals {
         });
 
         let sessions = self.sessions.clone();
+        let notify = on_change.clone();
         thread::spawn(move || {
             let code = child.wait().ok().map(|s| s.exit_code());
             // Fermer le PTY débloque le lecteur (nécessaire sous ConPTY).
-            if let Ok(mut m) = sessions.lock() {
-                m.remove(&id);
+            if let Ok(mut m) = sessions.lock()
+                && let Some(s) = m.get_mut(&id)
+            {
+                s.writer = None;
+                s.master = None;
             }
             let _ = done_rx.recv_timeout(Duration::from_secs(2));
-            on_event(TerminalEvent::Exit(code));
+            if let Ok(mut m) = sessions.lock()
+                && let Some(s) = m.get_mut(&id)
+            {
+                s.info.status = Status::Exited;
+                s.info.exit_code = code;
+                s.subscriber = None;
+            }
+            notify();
         });
+        on_change();
         Ok(id)
+    }
+
+    pub fn list(&self) -> Vec<SessionInfo> {
+        let mut v: Vec<SessionInfo> = self
+            .sessions
+            .lock()
+            .map(|m| m.values().map(|s| s.info.clone()).collect())
+            .unwrap_or_default();
+        v.sort_by_key(|i| i.session_id);
+        v
+    }
+
+    /// Rejoue le tampon puis branche le flux en direct (remplace l'abonné précédent).
+    pub fn attach(&self, id: u32, on_output: OnOutput) -> Result<(), String> {
+        let mut m = lock(&self.sessions)?;
+        let s = m.get_mut(&id).ok_or("Session de terminal inconnue")?;
+        if !s.buffer.is_empty() {
+            on_output(&s.buffer);
+        }
+        if s.info.status == Status::Running {
+            s.subscriber = Some(on_output);
+        }
+        Ok(())
     }
 
     pub fn write(&self, id: u32, data: &str) -> Result<(), String> {
         let mut m = lock(&self.sessions)?;
         let s = m.get_mut(&id).ok_or("Session de terminal inconnue")?;
-        s.writer
-            .write_all(data.as_bytes())
-            .and_then(|_| s.writer.flush())
+        let w = s.writer.as_mut().ok_or("Session terminée")?;
+        w.write_all(data.as_bytes())
+            .and_then(|_| w.flush())
             .map_err(|e| e.to_string())
     }
 
     pub fn resize(&self, id: u32, cols: u16, rows: u16) -> Result<(), String> {
         let m = lock(&self.sessions)?;
         let s = m.get(&id).ok_or("Session de terminal inconnue")?;
-        s.master.resize(size(cols, rows)).map_err(|e| e.to_string())
+        match &s.master {
+            Some(master) => master.resize(size(cols, rows)).map_err(|e| e.to_string()),
+            None => Ok(()),
+        }
     }
 
     pub fn kill(&self, id: u32) -> Result<(), String> {
         if let Some(s) = lock(&self.sessions)?.get_mut(&id) {
             let _ = s.killer.kill();
+        }
+        Ok(())
+    }
+
+    /// Tue si besoin puis retire la session de la liste.
+    pub fn close(&self, id: u32, on_change: &OnChange) -> Result<(), String> {
+        let removed = lock(&self.sessions)?.remove(&id);
+        if let Some(mut s) = removed {
+            if s.info.status == Status::Running {
+                let _ = s.killer.kill();
+            }
+            on_change();
         }
         Ok(())
     }
@@ -208,9 +327,17 @@ impl Terminals {
     }
 }
 
+fn change_notifier(app: &tauri::AppHandle) -> OnChange {
+    let app = app.clone();
+    Arc::new(move || {
+        let _ = app.emit("sessions-changed", ());
+    })
+}
+
 #[tauri::command]
 #[allow(clippy::too_many_arguments)]
 pub fn spawn_terminal(
+    app: tauri::AppHandle,
     terminals: tauri::State<Terminals>,
     db: tauri::State<crate::projects::Db>,
     project_id: i64,
@@ -218,7 +345,6 @@ pub fn spawn_terminal(
     agent_id: Option<i64>,
     cols: u16,
     rows: u16,
-    on_output: tauri::ipc::Channel<TerminalEvent>,
 ) -> Result<u32, String> {
     let (cwd, cli_id) = {
         let conn = lock(&db.inner().0)?;
@@ -236,22 +362,51 @@ pub fn spawn_terminal(
             }
         }
     };
-    let program = match cli_id {
+    let program = match &cli_id {
         Some(id) => {
-            Some(crate::clis::cli_path(&id).ok_or_else(|| format!("CLI introuvable : {id}"))?)
+            Some(crate::clis::cli_path(id).ok_or_else(|| format!("CLI introuvable : {id}"))?)
         }
         None => None,
     };
     terminals.spawn(
+        project_id,
+        agent_id,
+        cli_id,
         &cwd,
         program.as_deref(),
         &[],
         cols,
         rows,
-        Arc::new(move |ev| {
-            let _ = on_output.send(ev);
+        change_notifier(&app),
+    )
+}
+
+#[tauri::command]
+pub fn attach_terminal(
+    terminals: tauri::State<Terminals>,
+    session_id: u32,
+    on_output: tauri::ipc::Channel<String>,
+) -> Result<(), String> {
+    terminals.attach(
+        session_id,
+        Arc::new(move |text| {
+            let _ = on_output.send(text.to_string());
         }),
     )
+}
+
+#[tauri::command]
+pub fn list_sessions(terminals: tauri::State<Terminals>) -> Vec<SessionInfo> {
+    terminals.list()
+}
+
+#[tauri::command]
+pub fn close_terminal(
+    app: tauri::AppHandle,
+    terminals: tauri::State<Terminals>,
+    id: u32,
+) -> Result<(), String> {
+    terminals.close(id, &change_notifier(&app))
 }
 
 #[tauri::command]
@@ -291,41 +446,90 @@ mod tests {
         assert!(p.is_empty());
     }
 
-    #[test]
-    fn lance_commande_courte() {
-        let t = Terminals::default();
-        let (tx, rx) = mpsc::channel();
-        let tx = Mutex::new(tx);
-        let cb: Callback = Arc::new(move |ev| {
-            let _ = tx.lock().unwrap().send(ev);
-        });
-        let cwd = std::env::temp_dir();
-        let (prog, args): (&str, Vec<String>) = if cfg!(windows) {
-            ("cmd", vec!["/c".into(), "echo hello".into()])
+    fn short_cmd(script: &str) -> (&'static str, Vec<String>) {
+        if cfg!(windows) {
+            ("cmd", vec!["/c".into(), script.into()])
         } else {
-            ("sh", vec!["-c".into(), "echo hello".into()])
-        };
-        let id = t
-            .spawn(&cwd, Some(Path::new(prog)), &args, 80, 24, cb)
-            .unwrap();
-        let mut out = String::new();
-        let mut exit = None;
-        while let Ok(ev) = rx.recv_timeout(Duration::from_secs(15)) {
-            match ev {
-                TerminalEvent::Output(s) => {
-                    // ConPTY interroge la position du curseur ; xterm répond en vrai.
-                    if s.contains("\x1b[6n") {
-                        let _ = t.write(id, "\x1b[1;1R");
-                    }
-                    out.push_str(&s);
-                }
-                TerminalEvent::Exit(c) => {
-                    exit = Some(c);
-                    break;
-                }
-            }
+            ("sh", vec!["-c".into(), script.into()])
         }
-        assert!(out.contains("hello"), "sortie : {out:?}");
-        assert_eq!(exit, Some(Some(0)));
+    }
+
+    fn start(t: &Terminals, agent: Option<i64>, script: &str) -> u32 {
+        let (prog, args) = short_cmd(script);
+        let cb: OnChange = Arc::new(|| {});
+        t.spawn(
+            1,
+            agent,
+            None,
+            &std::env::temp_dir(),
+            Some(Path::new(prog)),
+            &args,
+            80,
+            24,
+            cb,
+        )
+        .unwrap()
+    }
+
+    fn replay(t: &Terminals, id: u32) -> String {
+        let out = Arc::new(Mutex::new(String::new()));
+        let o = out.clone();
+        t.attach(id, Arc::new(move |s| o.lock().unwrap().push_str(s)))
+            .unwrap();
+        let r = out.lock().unwrap().clone();
+        r
+    }
+
+    fn wait_exit(t: &Terminals, id: u32) -> SessionInfo {
+        let mut answered = false;
+        for _ in 0..750 {
+            // ConPTY interroge la position du curseur ; xterm répond en vrai.
+            if !answered && replay(t, id).contains("\x1b[6n") {
+                let _ = t.write(id, "\x1b[1;1R");
+                answered = true;
+            }
+            if let Some(i) = t.list().into_iter().find(|i| i.session_id == id)
+                && i.status == Status::Exited
+            {
+                return i;
+            }
+            thread::sleep(Duration::from_millis(20));
+        }
+        panic!("session non terminée");
+    }
+
+    #[test]
+    fn attach_rejoue_la_sortie_apres_coup() {
+        let t = Terminals::default();
+        let id = start(&t, None, "echo hello");
+        wait_exit(&t, id);
+        assert!(replay(&t, id).contains("hello"));
+    }
+
+    #[test]
+    fn statut_exited_avec_code() {
+        let t = Terminals::default();
+        let id = start(&t, None, "exit 3");
+        let info = wait_exit(&t, id);
+        assert_eq!(info.exit_code, Some(3));
+        let none: OnChange = Arc::new(|| {});
+        t.close(id, &none).unwrap();
+        assert!(t.list().is_empty());
+    }
+
+    #[test]
+    fn une_seule_session_running_par_agent() {
+        let t = Terminals::default();
+        let script = if cfg!(windows) {
+            "ping -n 6 127.0.0.1 >nul"
+        } else {
+            "sleep 5"
+        };
+        let a = start(&t, Some(7), script);
+        let b = start(&t, Some(7), script);
+        assert_eq!(a, b);
+        assert_eq!(t.list().len(), 1);
+        let none: OnChange = Arc::new(|| {});
+        t.close(a, &none).unwrap();
     }
 }

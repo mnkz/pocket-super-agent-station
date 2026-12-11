@@ -25,9 +25,12 @@
     "remove": "Remove",
     "removeLabel": "Remove agent {{name}}",
     "confirmRemove": "Remove agent {{name}} and its worktree?",
+    "status": { "running": "Running", "exited": "Finished", "none": "No session" },
     "confirmBranch": "Also delete branch {{branch}}?"
   },
   "terminal": {
+    "tabs": "Terminals",
+    "closeTab": "Close tab {{name}}",
     "close": "Close",
     "running": "Running",
     "exited": "finished (code {{code}})"

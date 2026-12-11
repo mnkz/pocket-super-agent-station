@@ -1,26 +1,18 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef } from "react";
 import { Channel, invoke } from "@tauri-apps/api/core";
 import { Terminal as XTerm } from "@xterm/xterm";
 import { FitAddon } from "@xterm/addon-fit";
 import "@xterm/xterm/css/xterm.css";
-import { useTranslation } from "react-i18next";
-
-type TerminalEvent =
-  | { event: "output"; data: string }
-  | { event: "exit"; data: number | null };
 
 interface Props {
-  projectId: number;
-  cliId: string | null;
-  agentId?: number | null;
-  onClose: () => void;
+  sessionId: number;
+  active: boolean;
 }
 
-function Terminal({ projectId, cliId, agentId = null, onClose }: Props) {
-  const { t } = useTranslation();
+/** Terminal xterm lié à une session ; reste monté (masqué) quand il n'est pas actif. */
+function Terminal({ sessionId, active }: Props) {
   const host = useRef<HTMLDivElement>(null);
-  const [exitCode, setExitCode] = useState<number | null | undefined>(undefined);
-  const [error, setError] = useState<string>("");
+  const refit = useRef<() => void>(() => undefined);
 
   useEffect(() => {
     const el = host.current;
@@ -29,81 +21,41 @@ function Terminal({ projectId, cliId, agentId = null, onClose }: Props) {
     const fit = new FitAddon();
     term.loadAddon(fit);
     term.open(el);
-    fit.fit();
 
-    let sessionId: number | null = null;
-    let disposed = false;
-
-    const channel = new Channel<TerminalEvent>();
-    channel.onmessage = (msg) => {
-      if (msg.event === "output") term.write(msg.data);
-      else setExitCode(msg.data);
+    const doFit = () => {
+      if (el.clientWidth === 0 || el.clientHeight === 0) return;
+      fit.fit();
+      void invoke<void>("resize_terminal", {
+        id: sessionId,
+        cols: term.cols,
+        rows: term.rows,
+      }).catch(() => undefined);
     };
+    refit.current = doFit;
+    doFit();
 
-    invoke<number>("spawn_terminal", {
-      projectId,
-      cliId,
-      agentId,
-      cols: term.cols,
-      rows: term.rows,
-      onOutput: channel,
-    })
-      .then((id) => {
-        if (disposed) {
-          void invoke<void>("kill_terminal", { id });
-          return;
-        }
-        sessionId = id;
-        fit.fit();
-        void invoke<void>("resize_terminal", { id, cols: term.cols, rows: term.rows }).catch(
-          () => undefined,
-        );
-      })
-      .catch((e: unknown) => setError(String(e)));
+    const channel = new Channel<string>();
+    channel.onmessage = (text) => term.write(text);
+    void invoke<void>("attach_terminal", { sessionId, onOutput: channel }).catch(() => undefined);
 
     const input = term.onData((data) => {
-      if (sessionId !== null) {
-        void invoke<void>("write_terminal", { id: sessionId, data }).catch(() => undefined);
-      }
+      void invoke<void>("write_terminal", { id: sessionId, data }).catch(() => undefined);
     });
-
-    const observer = new ResizeObserver(() => {
-      fit.fit();
-      if (sessionId !== null) {
-        void invoke<void>("resize_terminal", {
-          id: sessionId,
-          cols: term.cols,
-          rows: term.rows,
-        }).catch(() => undefined);
-      }
-    });
+    const observer = new ResizeObserver(doFit);
     observer.observe(el);
 
     return () => {
-      disposed = true;
       observer.disconnect();
       input.dispose();
-      if (sessionId !== null) void invoke<void>("kill_terminal", { id: sessionId });
       term.dispose();
     };
-  }, [projectId, cliId, agentId]);
+  }, [sessionId]);
 
-  return (
-    <div>
-      <div>
-        <button type="button" onClick={onClose}>
-          {t("terminal.close")}
-        </button>{" "}
-        <small>
-          {exitCode === undefined
-            ? t("terminal.running")
-            : t("terminal.exited", { code: exitCode ?? "?" })}
-        </small>
-      </div>
-      {error !== "" && <p role="alert">{error}</p>}
-      <div ref={host} style={{ height: "24em", background: "#000" }} />
-    </div>
-  );
+  useEffect(() => {
+    if (active) refit.current();
+  }, [active]);
+
+  return <div ref={host} style={{ height: "24em", background: "#000", display: active ? "block" : "none" }} />;
 }
 
 export default Terminal;
