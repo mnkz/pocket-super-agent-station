@@ -7,3 +7,9 @@ src-tauri/target/
 *.log
 .DS_Store
 Thumbs.db
+dist-ssr
+*.local
+.vscode/*
+!.vscode/extensions.json
+.idea
+src-tauri/gen/schemas
