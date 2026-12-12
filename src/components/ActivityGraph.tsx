@@ -10,6 +10,8 @@ import UsagePanel from "./UsagePanel";
 import RulesPanel from "./RulesPanel";
 import WasteBadge from "./WasteBadge";
 import StationPanel from "./StationPanel";
+import BestOfPanel from "./BestOfPanel";
+import TaskGraphPanel from "./TaskGraphPanel";
 import { stationRes } from "../hooks/station";
 import { useSessions } from "../hooks/useSessions";
 import DiffView from "./DiffView";
@@ -672,7 +674,9 @@ function ActivityGraph({ project, agentsVersion, onOpenSettings, onOpenTerminal 
         ) : null}
       </div>
       <StationPanel projectId={project.id} />
+      <BestOfPanel projectId={project.id} />
       <RulesPanel projectId={project.id} />
+      <TaskGraphPanel projectId={project.id} />
       <UsagePanel projectId={project.id} projectName={project.name} onOpenSettings={onOpenSettings} />
       {previewTargets.length > 0 && (
         <PreviewPanel

@@ -517,6 +517,8 @@ pub fn on_sessions_changed(app: &tauri::AppHandle) {
             crate::chat::on_agent_ended(app, aid, sess.exit_code, sess.stopped);
             // Relecteurs en attente de cet auteur : lancés ou annulés.
             crate::diff_comments::on_author_ended(app, aid, sess.exit_code, sess.stopped);
+            // Tâche du graphe : terminée ou en échec, suivantes lancées en mode auto.
+            crate::taskgraph::on_agent_ended(app, aid, sess.exit_code, sess.stopped);
         }
     }
     let Some((conn, s)) = open_conn(app) else {

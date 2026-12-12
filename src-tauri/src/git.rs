@@ -399,6 +399,45 @@ pub fn merge_check(dir: &Path, a: &str, b: &str) -> MergeCheck {
     }
 }
 
+/// Le dépôt n'a aucun changement non commité sur des fichiers suivis (les
+/// fichiers non suivis ne comptent pas).
+pub fn is_clean(repo: &Path) -> Result<bool, String> {
+    run(repo, &["status", "--porcelain", "--untracked-files=no"]).map(|s| s.is_empty())
+}
+
+/// Commite tout le travail en cours d'un worktree (suivi, modifié et nouveau),
+/// sauf les fichiers de consignes générés par la station. Retourne `false` s'il
+/// n'y avait rien à commiter.
+pub fn commit_all(dir: &Path, message: &str) -> Result<bool, String> {
+    // Fichiers de consignes générés, jamais suivis : à ne pas embarquer.
+    let generated: Vec<&str> = ["AGENTS.md", "GEMINI.md"]
+        .into_iter()
+        .filter(|f| {
+            std::fs::read_to_string(dir.join(f))
+                .is_ok_and(|t| t.starts_with(crate::profiles::MARKER))
+                && run(dir, &["ls-files", "--error-unmatch", f]).is_err()
+        })
+        .collect();
+    run(dir, &["add", "-A"])?;
+    for f in generated {
+        run(dir, &["reset", "-q", "--", f])?;
+    }
+    if run(dir, &["diff", "--cached", "--name-only"])?.is_empty() {
+        return Ok(false);
+    }
+    run(dir, &["commit", "-q", "-m", message]).map(|_| true)
+}
+
+/// Fusionne `branch` dans la branche courante de `repo`, toujours avec un
+/// commit de fusion (`--no-ff`). En cas d'échec la fusion est annulée.
+pub fn merge_branch(repo: &Path, branch: &str, message: &str) -> Result<(), String> {
+    run(repo, &["merge", "--no-ff", "-m", message, branch])
+        .map(|_| ())
+        .inspect_err(|_| {
+            let _ = run(repo, &["merge", "--abort"]);
+        })
+}
+
 #[cfg(test)]
 pub mod test_util {
     use super::run;

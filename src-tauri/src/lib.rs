@@ -2,6 +2,7 @@ mod agent_models;
 mod agents;
 mod alerts;
 mod bench;
+mod bestof;
 mod budget;
 mod chat;
 mod clis;
@@ -20,6 +21,7 @@ mod rules;
 mod settings;
 mod skills;
 mod station;
+mod taskgraph;
 mod terminal;
 mod usage;
 
@@ -98,6 +100,8 @@ pub fn run() {
             lessons::init(&conn)?;
             bench::init(&conn)?;
             diff_comments::init(&conn)?;
+            bestof::init(&conn)?;
+            taskgraph::init(&conn)?;
             settings::init(&conn)?;
             let default_cli = settings::load(&conn)?
                 .default_cli_id
@@ -169,6 +173,10 @@ pub fn run() {
             bench::bench_results,
             bench::bench_delete_run,
             bench::bench_export,
+            bestof::bestof_start,
+            bestof::bestof_list,
+            bestof::bestof_compare,
+            bestof::bestof_pick,
             agents::create_agent,
             agents::list_agents,
             agents::remove_agent,
@@ -181,6 +189,12 @@ pub fn run() {
             diff_comments::delete_diff_comment,
             diff_comments::send_diff_comments,
             diff_comments::start_review,
+            taskgraph::taskgraph_import,
+            taskgraph::taskgraph_list,
+            taskgraph::taskgraph_launch_ready,
+            taskgraph::taskgraph_set_auto,
+            taskgraph::taskgraph_retry,
+            taskgraph::taskgraph_clear,
             clis::detect_clis,
             usage::query::usage_summary,
             usage::query::usage_by_agent,

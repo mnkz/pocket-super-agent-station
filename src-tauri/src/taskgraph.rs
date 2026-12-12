@@ -1,0 +1,1325 @@
+//! Graphe de tâches avec dépendances (M8.2) : import d'un PRD découpé (spec-kit,
+//! Task Master, markdown), puis lancement d'un agent par tâche dès que ses
+//! dépendances sont terminées.
+//!
+//! Choix de dépendances implicites (spec-kit) : sans « depends on » explicite,
+//! une tâche dépend de toutes celles de la phase (`## …`) non vide précédente.
+//! Les tâches `[P]` d'une même phase restent donc parallèles.
+
+use crate::agents;
+use crate::projects::{self, Db};
+use rusqlite::{Connection, params};
+use serde::Serialize;
+use std::collections::{HashMap, HashSet};
+use std::path::Path;
+use std::sync::Mutex;
+use tauri::{Emitter, Manager};
+
+pub const TODO: &str = "todo";
+pub const RUNNING: &str = "running";
+pub const DONE: &str = "done";
+pub const FAILED: &str = "failed";
+pub const BLOCKED: &str = "blocked";
+
+fn db_err(e: rusqlite::Error) -> String {
+    format!("Base de données : {e}")
+}
+
+// ---------------------------------------------------------------------------
+// Parseurs (purs)
+
+/// Tâche lue dans un fichier, avant enregistrement.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct TaskDef {
+    pub ext_id: String,
+    pub title: String,
+    pub detail: String,
+    pub deps: Vec<String>,
+    pub done: bool,
+}
+
+/// `- [ ] reste` / `* [x] reste` : (coché, reste).
+fn checkbox(line: &str) -> Option<(bool, &str)> {
+    let t = line.trim_start();
+    let t = t.strip_prefix("- ").or_else(|| t.strip_prefix("* "))?;
+    let t = t.strip_prefix('[')?;
+    let mut it = t.chars();
+    let mark = it.next()?;
+    let t = it.as_str().strip_prefix(']')?;
+    match mark {
+        ' ' => Some((false, t.trim())),
+        'x' | 'X' => Some((true, t.trim())),
+        _ => None,
+    }
+}
+
+fn is_task_id(tok: &str) -> bool {
+    let mut c = tok.chars();
+    c.next() == Some('T') && tok.len() > 1 && c.all(|x| x.is_ascii_digit())
+}
+
+const DEP_MARKERS: &[&str] = &["depends on", "dépend de", "depend de", "dépend des"];
+
+/// Sépare « description (depends on T001, T002) » en (description, dépendances).
+fn split_deps(desc: &str) -> (String, Vec<String>) {
+    let chars: Vec<char> = desc.chars().collect();
+    let lower: Vec<char> = chars
+        .iter()
+        .map(|c| c.to_lowercase().next().unwrap_or(*c))
+        .collect();
+    let mut found: Option<(usize, usize)> = None;
+    for m in DEP_MARKERS {
+        let mc: Vec<char> = m.chars().collect();
+        if let Some(i) = lower.windows(mc.len()).position(|w| w == mc.as_slice())
+            && found.is_none_or(|(f, _)| i < f)
+        {
+            found = Some((i, mc.len()));
+        }
+    }
+    let Some((start, len)) = found else {
+        return (desc.trim().to_string(), Vec::new());
+    };
+    let mut from = start;
+    let mut paren = false;
+    let mut k = start;
+    while k > 0 && chars[k - 1] == ' ' {
+        k -= 1;
+    }
+    if k > 0 && chars[k - 1] == '(' {
+        from = k - 1;
+        paren = true;
+    }
+    let body_start = start + len;
+    let mut end = chars.len();
+    if paren && let Some(p) = chars[body_start..].iter().position(|c| *c == ')') {
+        end = body_start + p + 1;
+    }
+    let body_end = if paren && end > body_start && chars[end - 1] == ')' {
+        end - 1
+    } else {
+        end
+    };
+    let body: String = chars[body_start..body_end].iter().collect();
+    let deps: Vec<String> = body
+        .split(|c: char| !(c.is_alphanumeric() || c == '-' || c == '_' || c == '.'))
+        .map(|t| t.trim_end_matches('.'))
+        .filter(|t| !t.is_empty() && t.chars().any(|c| c.is_ascii_digit()))
+        .map(str::to_string)
+        .collect();
+    let before: String = chars[..from].iter().collect();
+    let after: String = chars[end..].iter().collect();
+    let title = format!("{} {}", before.trim(), after.trim())
+        .trim()
+        .trim_end_matches([',', ';', '-', ':'])
+        .trim()
+        .to_string();
+    (title, deps)
+}
+
+/// spec-kit `tasks.md` : `- [ ] T001 [P] [US1] description (depends on T000)`.
+pub fn parse_speckit(text: &str) -> Vec<TaskDef> {
+    struct Raw {
+        def: TaskDef,
+        explicit: bool,
+        phase: usize,
+    }
+    let mut raws: Vec<Raw> = Vec::new();
+    let mut phase = 0usize;
+    let mut phase_name = String::new();
+    for line in text.lines() {
+        if let Some(h) = line.strip_prefix("## ") {
+            phase += 1;
+            phase_name = h.trim().to_string();
+            continue;
+        }
+        let Some((done, rest)) = checkbox(line) else {
+            continue;
+        };
+        let Some((id, mut rest)) = rest.split_once(char::is_whitespace) else {
+            continue;
+        };
+        if !is_task_id(id) {
+            continue;
+        }
+        // Étiquettes `[P]`, `[US1]` entre l'identifiant et la description.
+        loop {
+            let r = rest.trim_start();
+            match r.strip_prefix('[').and_then(|x| x.split_once(']')) {
+                Some((_, after)) => rest = after,
+                None => {
+                    rest = r;
+                    break;
+                }
+            }
+        }
+        let (title, deps) = split_deps(rest);
+        raws.push(Raw {
+            explicit: !deps.is_empty(),
+            def: TaskDef {
+                ext_id: id.to_string(),
+                title,
+                detail: if phase_name.is_empty() {
+                    String::new()
+                } else {
+                    format!("Phase : {phase_name}")
+                },
+                deps,
+                done,
+            },
+            phase,
+        });
+    }
+    // Dépendances implicites : toutes les tâches de la phase non vide précédente.
+    let mut phases: Vec<usize> = raws.iter().map(|r| r.phase).collect();
+    phases.dedup();
+    let mut prev: HashMap<usize, Vec<String>> = HashMap::new();
+    for (i, p) in phases.iter().enumerate() {
+        if i > 0 {
+            let before = phases[i - 1];
+            prev.insert(
+                *p,
+                raws.iter()
+                    .filter(|r| r.phase == before)
+                    .map(|r| r.def.ext_id.clone())
+                    .collect(),
+            );
+        }
+    }
+    raws.into_iter()
+        .map(|mut r| {
+            if !r.explicit
+                && let Some(p) = prev.get(&r.phase)
+            {
+                r.def.deps = p.clone();
+            }
+            r.def
+        })
+        .collect()
+}
+
+fn value_id(v: &serde_json::Value) -> Option<String> {
+    match v {
+        serde_json::Value::String(s) if !s.trim().is_empty() => Some(s.trim().to_string()),
+        serde_json::Value::Number(n) => Some(n.to_string()),
+        _ => None,
+    }
+}
+
+/// Task Master `tasks.json` : `{"tasks":[…]}` ou forme taguée `{"master":{"tasks":[…]}}`.
+pub fn parse_taskmaster(text: &str) -> Result<Vec<TaskDef>, String> {
+    let root: serde_json::Value =
+        serde_json::from_str(text).map_err(|e| format!("JSON invalide : {e}"))?;
+    let list = if root.get("tasks").is_some_and(|t| t.is_array()) {
+        root.get("tasks")
+    } else if root.get("master").and_then(|m| m.get("tasks")).is_some() {
+        root.get("master").and_then(|m| m.get("tasks"))
+    } else {
+        root.as_object().and_then(|o| {
+            o.values()
+                .find(|v| v.get("tasks").is_some_and(|t| t.is_array()))
+                .and_then(|v| v.get("tasks"))
+        })
+    };
+    let arr = list
+        .and_then(|l| l.as_array())
+        .ok_or("Aucune liste « tasks » dans le JSON")?;
+    let mut out = Vec::new();
+    for (i, t) in arr.iter().enumerate() {
+        let id = t
+            .get("id")
+            .and_then(value_id)
+            .ok_or_else(|| format!("Tâche n°{} sans identifiant", i + 1))?;
+        let title = t
+            .get("title")
+            .and_then(|x| x.as_str())
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .ok_or_else(|| format!("Tâche {id} sans titre"))?
+            .to_string();
+        let text_of = |k: &str| {
+            t.get(k)
+                .and_then(|x| x.as_str())
+                .map(str::trim)
+                .unwrap_or("")
+                .to_string()
+        };
+        let (desc, details) = (text_of("description"), text_of("details"));
+        let detail = match (desc.is_empty(), details.is_empty()) {
+            (true, true) => String::new(),
+            (false, true) => desc,
+            (true, false) => details,
+            (false, false) => format!("{desc}\n\n{details}"),
+        };
+        let deps = t
+            .get("dependencies")
+            .and_then(|d| d.as_array())
+            .map(|a| a.iter().filter_map(value_id).collect())
+            .unwrap_or_default();
+        let status = t.get("status").and_then(|s| s.as_str()).unwrap_or("");
+        out.push(TaskDef {
+            ext_id: id,
+            title,
+            detail,
+            deps,
+            done: matches!(status, "done" | "completed"),
+        });
+    }
+    Ok(out)
+}
+
+/// Markdown générique : cases à cocher, sans dépendances (identifiants 1, 2, 3…).
+pub fn parse_markdown(text: &str) -> Vec<TaskDef> {
+    text.lines()
+        .filter_map(checkbox)
+        .filter(|(_, t)| !t.is_empty())
+        .enumerate()
+        .map(|(i, (done, t))| TaskDef {
+            ext_id: (i + 1).to_string(),
+            title: t.to_string(),
+            detail: String::new(),
+            deps: Vec::new(),
+            done,
+        })
+        .collect()
+}
+
+/// Détecte le format : JSON → Task Master ; cases avec identifiants `T001` →
+/// spec-kit ; sinon markdown générique.
+pub fn parse_auto(path: &str, text: &str) -> Result<Vec<TaskDef>, String> {
+    let defs = if path.to_lowercase().ends_with(".json") || text.trim_start().starts_with('{') {
+        parse_taskmaster(text)?
+    } else {
+        let s = parse_speckit(text);
+        if s.is_empty() {
+            parse_markdown(text)
+        } else {
+            s
+        }
+    };
+    if defs.is_empty() {
+        return Err("Aucune tâche trouvée dans le fichier".into());
+    }
+    Ok(defs)
+}
+
+// ---------------------------------------------------------------------------
+// Validation et niveaux
+
+/// Cycle dans les dépendances, sous la forme `A → B → A`.
+fn find_cycle(defs: &[TaskDef]) -> Option<Vec<String>> {
+    let idx: HashMap<&str, usize> = defs
+        .iter()
+        .enumerate()
+        .map(|(i, d)| (d.ext_id.as_str(), i))
+        .collect();
+    // 0 = pas vu, 1 = en cours, 2 = fini
+    let mut color = vec![0u8; defs.len()];
+    fn visit(
+        i: usize,
+        defs: &[TaskDef],
+        idx: &HashMap<&str, usize>,
+        color: &mut [u8],
+        stack: &mut Vec<usize>,
+    ) -> Option<Vec<String>> {
+        color[i] = 1;
+        stack.push(i);
+        for d in &defs[i].deps {
+            let Some(&j) = idx.get(d.as_str()) else {
+                continue;
+            };
+            if color[j] == 1 {
+                let from = stack.iter().position(|x| *x == j).unwrap_or(0);
+                let mut path: Vec<String> = stack[from..]
+                    .iter()
+                    .map(|k| defs[*k].ext_id.clone())
+                    .collect();
+                path.push(defs[j].ext_id.clone());
+                return Some(path);
+            }
+            if color[j] == 0
+                && let Some(c) = visit(j, defs, idx, color, stack)
+            {
+                return Some(c);
+            }
+        }
+        stack.pop();
+        color[i] = 2;
+        None
+    }
+    for i in 0..defs.len() {
+        if color[i] == 0
+            && let Some(c) = visit(i, defs, &idx, &mut color, &mut Vec::new())
+        {
+            return Some(c);
+        }
+    }
+    None
+}
+
+/// Identifiants uniques, dépendances connues, pas de cycle.
+pub fn validate(defs: &[TaskDef]) -> Result<(), String> {
+    let mut seen = HashSet::new();
+    for d in defs {
+        if !seen.insert(d.ext_id.as_str()) {
+            return Err(format!("Identifiant en double : {}", d.ext_id));
+        }
+    }
+    let unknown: Vec<String> = defs
+        .iter()
+        .flat_map(|d| {
+            d.deps
+                .iter()
+                .filter(|x| !seen.contains(x.as_str()))
+                .map(|x| format!("{} dépend de {x}", d.ext_id))
+                .collect::<Vec<_>>()
+        })
+        .collect();
+    if !unknown.is_empty() {
+        return Err(format!("Dépendance inconnue : {}", unknown.join(" ; ")));
+    }
+    if let Some(c) = find_cycle(defs) {
+        return Err(format!("Cycle de dépendances : {}", c.join(" → ")));
+    }
+    Ok(())
+}
+
+/// Niveau topologique de chaque tâche (0 = sans dépendance), dans l'ordre d'entrée.
+pub fn levels(ids: &[String], deps: &[Vec<String>]) -> Vec<usize> {
+    let idx: HashMap<&str, usize> = ids
+        .iter()
+        .enumerate()
+        .map(|(i, d)| (d.as_str(), i))
+        .collect();
+    let mut lv = vec![0usize; ids.len()];
+    // Relaxation bornée : un graphe valide converge en `n` passes.
+    for _ in 0..=ids.len() {
+        let mut changed = false;
+        for (i, ds) in deps.iter().enumerate() {
+            let want = ds
+                .iter()
+                .filter_map(|d| idx.get(d.as_str()))
+                .map(|j| lv[*j] + 1)
+                .max()
+                .unwrap_or(0);
+            if want > lv[i] && want <= ids.len() {
+                lv[i] = want;
+                changed = true;
+            }
+        }
+        if !changed {
+            break;
+        }
+    }
+    lv
+}
+
+// ---------------------------------------------------------------------------
+// Base de données
+
+#[derive(Debug, Clone, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct TaskItem {
+    pub id: i64,
+    pub project_id: i64,
+    pub ext_id: String,
+    pub title: String,
+    pub detail: String,
+    pub deps: Vec<String>,
+    pub status: String,
+    pub agent_id: Option<i64>,
+    pub tier: Option<String>,
+    pub level: usize,
+}
+
+pub fn init(conn: &Connection) -> Result<(), String> {
+    conn.execute(
+        "CREATE TABLE IF NOT EXISTS task_items (
+            id INTEGER PRIMARY KEY,
+            project_id INTEGER NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+            ext_id TEXT NOT NULL,
+            title TEXT NOT NULL,
+            detail TEXT NOT NULL DEFAULT '',
+            deps TEXT NOT NULL DEFAULT '[]',
+            status TEXT NOT NULL DEFAULT 'todo',
+            agent_id INTEGER,
+            tier TEXT
+        )",
+        [],
+    )
+    .map_err(db_err)?;
+    conn.execute(
+        "CREATE TABLE IF NOT EXISTS task_settings (
+            project_id INTEGER PRIMARY KEY REFERENCES projects(id) ON DELETE CASCADE,
+            auto INTEGER NOT NULL DEFAULT 0
+        )",
+        [],
+    )
+    .map_err(db_err)?;
+    Ok(())
+}
+
+/// Tâches du projet avec leur niveau, triées par niveau puis par ordre d'import.
+pub fn list(conn: &Connection, project_id: i64) -> Result<Vec<TaskItem>, String> {
+    // Un agent supprimé à la main ne finira jamais : sa tâche est en échec
+    // (sans agent encore = réservée par un lancement en cours, on n'y touche pas).
+    let orphaned = conn
+        .execute(
+            "UPDATE task_items SET status = 'failed', agent_id = NULL
+             WHERE project_id = ?1 AND status = 'running'
+               AND agent_id IS NOT NULL AND agent_id NOT IN (SELECT id FROM agents)",
+            params![project_id],
+        )
+        .map_err(db_err)?;
+    if orphaned > 0 {
+        recompute_blocked(conn, project_id)?;
+    }
+    let mut stmt = conn
+        .prepare(
+            "SELECT id, project_id, ext_id, title, detail, deps, status, agent_id, tier
+             FROM task_items WHERE project_id = ?1 ORDER BY id",
+        )
+        .map_err(db_err)?;
+    let mut items = stmt
+        .query_map(params![project_id], |r| {
+            let deps: String = r.get(5)?;
+            Ok(TaskItem {
+                id: r.get(0)?,
+                project_id: r.get(1)?,
+                ext_id: r.get(2)?,
+                title: r.get(3)?,
+                detail: r.get(4)?,
+                deps: serde_json::from_str(&deps).unwrap_or_default(),
+                status: r.get(6)?,
+                agent_id: r.get(7)?,
+                tier: r.get(8)?,
+                level: 0,
+            })
+        })
+        .map_err(db_err)?
+        .collect::<Result<Vec<_>, _>>()
+        .map_err(db_err)?;
+    let ids: Vec<String> = items.iter().map(|t| t.ext_id.clone()).collect();
+    let deps: Vec<Vec<String>> = items.iter().map(|t| t.deps.clone()).collect();
+    for (t, l) in items.iter_mut().zip(levels(&ids, &deps)) {
+        t.level = l;
+    }
+    items.sort_by_key(|t| (t.level, t.id));
+    Ok(items)
+}
+
+pub fn get(conn: &Connection, task_id: i64) -> Result<TaskItem, String> {
+    let project_id: i64 = conn
+        .query_row(
+            "SELECT project_id FROM task_items WHERE id = ?1",
+            params![task_id],
+            |r| r.get(0),
+        )
+        .map_err(|_| "Tâche introuvable".to_string())?;
+    list(conn, project_id)?
+        .into_iter()
+        .find(|t| t.id == task_id)
+        .ok_or_else(|| "Tâche introuvable".to_string())
+}
+
+pub fn is_auto(conn: &Connection, project_id: i64) -> bool {
+    conn.query_row(
+        "SELECT auto FROM task_settings WHERE project_id = ?1",
+        params![project_id],
+        |r| r.get::<_, i64>(0),
+    )
+    .map(|v| v != 0)
+    .unwrap_or(false)
+}
+
+pub fn set_auto(conn: &Connection, project_id: i64, on: bool) -> Result<(), String> {
+    conn.execute(
+        "INSERT INTO task_settings (project_id, auto) VALUES (?1, ?2)
+         ON CONFLICT(project_id) DO UPDATE SET auto = excluded.auto",
+        params![project_id, on as i64],
+    )
+    .map(|_| ())
+    .map_err(db_err)
+}
+
+/// Enregistre les tâches. Un graphe existant n'est remplacé que si `replace`.
+pub fn import(
+    conn: &Connection,
+    project_id: i64,
+    defs: &[TaskDef],
+    replace: bool,
+) -> Result<(), String> {
+    validate(defs)?;
+    let existing: i64 = conn
+        .query_row(
+            "SELECT COUNT(*) FROM task_items WHERE project_id = ?1",
+            params![project_id],
+            |r| r.get(0),
+        )
+        .map_err(db_err)?;
+    if existing > 0 && !replace {
+        return Err("Un graphe de tâches existe déjà pour ce projet".into());
+    }
+    conn.execute(
+        "DELETE FROM task_items WHERE project_id = ?1",
+        params![project_id],
+    )
+    .map_err(db_err)?;
+    for d in defs {
+        conn.execute(
+            "INSERT INTO task_items (project_id, ext_id, title, detail, deps, status)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
+            params![
+                project_id,
+                d.ext_id,
+                d.title,
+                d.detail,
+                serde_json::to_string(&d.deps).unwrap_or_else(|_| "[]".into()),
+                if d.done { DONE } else { TODO }
+            ],
+        )
+        .map_err(db_err)?;
+    }
+    recompute_blocked(conn, project_id)
+}
+
+pub fn clear(conn: &Connection, project_id: i64) -> Result<(), String> {
+    conn.execute(
+        "DELETE FROM task_items WHERE project_id = ?1",
+        params![project_id],
+    )
+    .map(|_| ())
+    .map_err(db_err)
+}
+
+/// Tâches à lancer : à faire, toutes dépendances terminées.
+pub fn ready_ids(tasks: &[TaskItem]) -> Vec<i64> {
+    let done: HashSet<&str> = tasks
+        .iter()
+        .filter(|t| t.status == DONE)
+        .map(|t| t.ext_id.as_str())
+        .collect();
+    tasks
+        .iter()
+        .filter(|t| t.status == TODO && t.deps.iter().all(|d| done.contains(d.as_str())))
+        .map(|t| t.id)
+        .collect()
+}
+
+/// Tâches (à faire ou déjà bloquées) qui doivent être `blocked` : l'une de
+/// leurs dépendances, directe ou non, a échoué.
+pub fn blocked_ids(tasks: &[TaskItem]) -> HashSet<i64> {
+    let mut bad: HashSet<&str> = tasks
+        .iter()
+        .filter(|t| t.status == FAILED)
+        .map(|t| t.ext_id.as_str())
+        .collect();
+    let mut blocked: HashSet<i64> = HashSet::new();
+    loop {
+        let mut changed = false;
+        for t in tasks {
+            if (t.status == TODO || t.status == BLOCKED)
+                && !blocked.contains(&t.id)
+                && t.deps.iter().any(|d| bad.contains(d.as_str()))
+            {
+                blocked.insert(t.id);
+                bad.insert(t.ext_id.as_str());
+                changed = true;
+            }
+        }
+        if !changed {
+            return blocked;
+        }
+    }
+}
+
+/// Remet à jour `todo` / `blocked` d'après les échecs (idempotent).
+pub fn recompute_blocked(conn: &Connection, project_id: i64) -> Result<(), String> {
+    let tasks = list_raw(conn, project_id)?;
+    let blocked = blocked_ids(&tasks);
+    for t in &tasks {
+        if t.status != TODO && t.status != BLOCKED {
+            continue;
+        }
+        let want = if blocked.contains(&t.id) {
+            BLOCKED
+        } else {
+            TODO
+        };
+        if want != t.status {
+            conn.execute(
+                "UPDATE task_items SET status = ?1 WHERE id = ?2",
+                params![want, t.id],
+            )
+            .map_err(db_err)?;
+        }
+    }
+    Ok(())
+}
+
+/// Comme `list` sans la réparation des orphelins (évite la récursion).
+fn list_raw(conn: &Connection, project_id: i64) -> Result<Vec<TaskItem>, String> {
+    let mut stmt = conn
+        .prepare(
+            "SELECT id, ext_id, deps, status FROM task_items WHERE project_id = ?1 ORDER BY id",
+        )
+        .map_err(db_err)?;
+    stmt.query_map(params![project_id], |r| {
+        let deps: String = r.get(2)?;
+        Ok(TaskItem {
+            id: r.get(0)?,
+            project_id,
+            ext_id: r.get(1)?,
+            title: String::new(),
+            detail: String::new(),
+            deps: serde_json::from_str(&deps).unwrap_or_default(),
+            status: r.get(3)?,
+            agent_id: None,
+            tier: None,
+            level: 0,
+        })
+    })
+    .map_err(db_err)?
+    .collect::<Result<Vec<_>, _>>()
+    .map_err(db_err)
+}
+
+/// Fin de la session d'une tâche : `done` (sortie 0 non demandée) ou `failed`,
+/// puis blocage des dépendants. Renvoie le projet et le succès.
+pub fn finish_task(conn: &Connection, task_id: i64, ok: bool) -> Result<(i64, bool), String> {
+    let project_id: i64 = conn
+        .query_row(
+            "SELECT project_id FROM task_items WHERE id = ?1",
+            params![task_id],
+            |r| r.get(0),
+        )
+        .map_err(|_| "Tâche introuvable".to_string())?;
+    conn.execute(
+        "UPDATE task_items SET status = ?1 WHERE id = ?2 AND status = 'running'",
+        params![if ok { DONE } else { FAILED }, task_id],
+    )
+    .map_err(db_err)?;
+    recompute_blocked(conn, project_id)?;
+    Ok((project_id, ok))
+}
+
+/// Relance une tâche échouée ou bloquée : elle repasse à `todo` et ses
+/// dépendants, si plus rien n'est en échec, sont débloqués.
+pub fn retry(conn: &Connection, task_id: i64) -> Result<i64, String> {
+    let t = get(conn, task_id)?;
+    if t.status != FAILED && t.status != BLOCKED {
+        return Err("Seule une tâche échouée ou bloquée peut être relancée".into());
+    }
+    conn.execute(
+        "UPDATE task_items SET status = 'todo', agent_id = NULL, tier = NULL WHERE id = ?1",
+        params![task_id],
+    )
+    .map_err(db_err)?;
+    recompute_blocked(conn, t.project_id)?;
+    Ok(t.project_id)
+}
+
+/// Brief envoyé à l'agent : sa tâche seulement, les titres des dépendances
+/// terminées, jamais le PRD entier. `deps` = (id, titre, branche de l'agent).
+pub fn build_brief(task: &TaskItem, deps: &[(String, String, Option<String>)]) -> String {
+    let mut out = format!("Tâche {} : {}\n", task.ext_id, task.title);
+    if !task.detail.trim().is_empty() {
+        out.push_str(&format!("\n{}\n", task.detail.trim()));
+    }
+    if !deps.is_empty() {
+        out.push_str("\nTâches déjà terminées dont celle-ci dépend :\n");
+        for (id, title, _) in deps {
+            out.push_str(&format!("- {id} : {title}\n"));
+        }
+        let branches: Vec<&str> = deps.iter().filter_map(|d| d.2.as_deref()).collect();
+        if branches.len() > 1 {
+            out.push_str(&format!(
+                "Leur travail est sur les branches {} : fais `git merge` de chacune avant de commencer.\n",
+                branches.join(", ")
+            ));
+        }
+    }
+    out.push_str("\nNe traite que cette tâche.");
+    out
+}
+
+// ---------------------------------------------------------------------------
+// Lancement
+
+/// Un seul lancement groupé à la fois (évite de démarrer deux fois une tâche).
+static LAUNCH: Mutex<()> = Mutex::new(());
+
+#[derive(Debug, Default, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct LaunchReport {
+    pub launched: Vec<String>,
+    /// La limite `maxAgents` du projet a empêché de lancer toutes les tâches prêtes.
+    pub limit_reached: bool,
+    pub errors: Vec<String>,
+}
+
+fn changed(app: &tauri::AppHandle, project_id: i64) {
+    let _ = app.emit("taskgraph-changed", project_id);
+    let _ = app.emit("sessions-changed", ());
+}
+
+fn set_status(
+    conn: &Connection,
+    id: i64,
+    status: &str,
+    agent: Option<i64>,
+    tier: Option<&str>,
+) -> Result<(), String> {
+    conn.execute(
+        "UPDATE task_items SET status = ?1, agent_id = ?2, tier = ?3 WHERE id = ?4",
+        params![status, agent, tier, id],
+    )
+    .map(|_| ())
+    .map_err(db_err)
+}
+
+/// Lance les tâches prêtes, dans la limite de `maxAgents`.
+pub fn launch_ready(app: &tauri::AppHandle, project_id: i64) -> Result<LaunchReport, String> {
+    let _guard = LAUNCH.lock().map_err(|e| e.to_string())?;
+    let db = app.state::<Db>();
+    let root = app
+        .path()
+        .app_data_dir()
+        .map_err(|e| e.to_string())?
+        .join("worktrees");
+    let mut report = LaunchReport::default();
+    let (tasks, profile) = {
+        let conn = db.0.lock().map_err(|e| e.to_string())?;
+        let profiles = crate::profiles::list(&conn)?;
+        let profile = profiles
+            .iter()
+            .find(|p| p.role == crate::profiles::Role::Dev)
+            .or_else(|| {
+                profiles
+                    .iter()
+                    .find(|p| p.role != crate::profiles::Role::Orchestrator)
+            })
+            .cloned()
+            .ok_or("Aucun profil d'agent disponible")?;
+        (list(&conn, project_id)?, profile)
+    };
+    for id in ready_ids(&tasks) {
+        let Some(task) = tasks.iter().find(|t| t.id == id) else {
+            continue;
+        };
+        {
+            let conn = db.0.lock().map_err(|e| e.to_string())?;
+            if crate::station::check_agent_limit(&conn, project_id).is_err() {
+                report.limit_reached = true;
+                break;
+            }
+            // Réservation avant le lancement : la tâche n'est plus « prête ».
+            set_status(&conn, id, RUNNING, None, None)?;
+        }
+        match launch_one(app, &root, &profile, task, &tasks) {
+            Ok((agent, tier)) => {
+                let conn = db.0.lock().map_err(|e| e.to_string())?;
+                set_status(&conn, id, RUNNING, Some(agent), tier.as_deref())?;
+                report.launched.push(task.ext_id.clone());
+            }
+            Err(e) => {
+                let conn = db.0.lock().map_err(|e| e.to_string())?;
+                set_status(&conn, id, FAILED, None, None)?;
+                recompute_blocked(&conn, project_id)?;
+                report.errors.push(format!("{} : {e}", task.ext_id));
+            }
+        }
+    }
+    changed(app, project_id);
+    Ok(report)
+}
+
+/// Crée l'agent de la tâche et démarre sa CLI. Renvoie (agent, niveau).
+fn launch_one(
+    app: &tauri::AppHandle,
+    root: &Path,
+    profile: &crate::profiles::Profile,
+    task: &TaskItem,
+    all: &[TaskItem],
+) -> Result<(i64, Option<String>), String> {
+    let db = app.state::<Db>();
+    // Dépendances terminées : titre et branche de leur agent.
+    let deps: Vec<(String, String, Option<String>, Option<String>)> = {
+        let conn = db.0.lock().map_err(|e| e.to_string())?;
+        task.deps
+            .iter()
+            .filter_map(|d| all.iter().find(|t| &t.ext_id == d))
+            .map(|t| {
+                let ag = t.agent_id.and_then(|a| agents::get(&conn, a).ok());
+                (
+                    t.ext_id.clone(),
+                    t.title.clone(),
+                    ag.as_ref().map(|a| a.branch.clone()),
+                    ag.map(|a| a.worktree_path),
+                )
+            })
+            .collect()
+    };
+    // Une seule dépendance avec un agent : on part de son travail.
+    let with_work: Vec<&(String, String, Option<String>, Option<String>)> =
+        deps.iter().filter(|d| d.2.is_some()).collect();
+    let start = match with_work.as_slice() {
+        [one] if task.deps.len() == 1 => one
+            .3
+            .as_deref()
+            .and_then(|wt| crate::git::snapshot_commit(Path::new(wt)).ok()),
+        _ => None,
+    };
+    let brief_deps: Vec<(String, String, Option<String>)> = deps
+        .iter()
+        .map(|d| {
+            (
+                d.0.clone(),
+                d.1.clone(),
+                if start.is_some() { None } else { d.2.clone() },
+            )
+        })
+        .collect();
+    let brief = build_brief(task, &brief_deps);
+    let name: String = format!("{} {}", task.ext_id, task.title)
+        .chars()
+        .take(48)
+        .collect();
+    let mut agent = agents::create_from(
+        &db.0,
+        root,
+        task.project_id,
+        &name,
+        Some(&profile.cli_id),
+        Some(profile.id),
+        start.as_deref(),
+        None,
+    )?;
+    let mut tier = None;
+    if crate::routing::is_auto(profile.model.as_deref()) {
+        let t = crate::routing::classify(&format!("{}\n{}", task.title, task.detail));
+        let conn = db.0.lock().map_err(|e| e.to_string())?;
+        if let Err(e) = agents::set_tier(&conn, &mut agent, t) {
+            drop(conn);
+            let _ = agents::remove(&db.0, agent.id, true);
+            return Err(e);
+        }
+        tier = Some(t.as_str().to_string());
+    }
+    if let Err(e) = crate::terminal::launch(
+        app,
+        agent.project_id,
+        agent.cli_id.clone(),
+        Some(agent.id),
+        120,
+        32,
+        Some(&brief),
+    ) {
+        let _ = agents::remove(&db.0, agent.id, true);
+        return Err(format!("Démarrage de l'agent impossible : {e}"));
+    }
+    Ok((agent.id, tier))
+}
+
+fn agent_running(app: &tauri::AppHandle, agent_id: i64) -> bool {
+    use crate::terminal::{Status, Terminals};
+    app.state::<Terminals>()
+        .list()
+        .iter()
+        .any(|s| s.agent_id == Some(agent_id) && matches!(s.status, Status::Running))
+}
+
+/// Une session d'agent vient de se terminer : si c'est celle d'une tâche, la
+/// marque `done` ou `failed`, bloque les dépendants et, en mode auto, lance
+/// les suivantes (hors du thread appelant : git est lent).
+pub fn on_agent_ended(app: &tauri::AppHandle, agent_id: i64, code: Option<u32>, stopped: bool) {
+    let app = app.clone();
+    std::thread::spawn(move || {
+        if agent_running(&app, agent_id) {
+            return;
+        }
+        let db = app.state::<Db>();
+        let result = {
+            let Ok(conn) = db.0.lock() else { return };
+            let task: Option<i64> = conn
+                .query_row(
+                    "SELECT id FROM task_items WHERE agent_id = ?1 AND status = 'running'",
+                    params![agent_id],
+                    |r| r.get(0),
+                )
+                .ok();
+            let Some(task) = task else { return };
+            finish_task(&conn, task, code == Some(0) && !stopped)
+                .map(|(p, ok)| (p, ok, is_auto(&conn, p)))
+        };
+        let Ok((project_id, ok, auto)) = result else {
+            return;
+        };
+        changed(&app, project_id);
+        if ok && auto {
+            let _ = launch_ready(&app, project_id);
+        }
+    });
+}
+
+// ---------------------------------------------------------------------------
+// Commandes
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct TaskGraph {
+    pub tasks: Vec<TaskItem>,
+    pub auto: bool,
+}
+
+fn graph(conn: &Connection, project_id: i64) -> Result<TaskGraph, String> {
+    Ok(TaskGraph {
+        tasks: list(conn, project_id)?,
+        auto: is_auto(conn, project_id),
+    })
+}
+
+#[tauri::command]
+pub async fn taskgraph_import(
+    app: tauri::AppHandle,
+    project_id: i64,
+    path: String,
+    replace: bool,
+) -> Result<TaskGraph, String> {
+    crate::blocking(move || {
+        let bytes = std::fs::read(&path).map_err(|e| format!("Lecture de {path} : {e}"))?;
+        let text = String::from_utf8_lossy(&bytes);
+        let defs = parse_auto(&path, &text)?;
+        let db = app.state::<Db>();
+        let conn = db.0.lock().map_err(|e| e.to_string())?;
+        if !projects::list(&conn)?.iter().any(|p| p.id == project_id) {
+            return Err("Projet introuvable".into());
+        }
+        import(&conn, project_id, &defs, replace)?;
+        graph(&conn, project_id)
+    })
+    .await
+}
+
+#[tauri::command]
+pub async fn taskgraph_list(app: tauri::AppHandle, project_id: i64) -> Result<TaskGraph, String> {
+    crate::blocking(move || {
+        let db = app.state::<Db>();
+        let conn = db.0.lock().map_err(|e| e.to_string())?;
+        graph(&conn, project_id)
+    })
+    .await
+}
+
+#[tauri::command]
+pub async fn taskgraph_launch_ready(
+    app: tauri::AppHandle,
+    project_id: i64,
+) -> Result<LaunchReport, String> {
+    crate::blocking(move || launch_ready(&app, project_id)).await
+}
+
+#[tauri::command]
+pub async fn taskgraph_set_auto(
+    app: tauri::AppHandle,
+    project_id: i64,
+    on: bool,
+) -> Result<bool, String> {
+    crate::blocking(move || {
+        let db = app.state::<Db>();
+        let conn = db.0.lock().map_err(|e| e.to_string())?;
+        set_auto(&conn, project_id, on)?;
+        Ok(on)
+    })
+    .await
+}
+
+#[tauri::command]
+pub async fn taskgraph_retry(app: tauri::AppHandle, task_id: i64) -> Result<(), String> {
+    crate::blocking(move || {
+        let db = app.state::<Db>();
+        let project_id = {
+            let conn = db.0.lock().map_err(|e| e.to_string())?;
+            retry(&conn, task_id)?
+        };
+        changed(&app, project_id);
+        // Mode auto : la tâche relancée (et ses suivantes prêtes) repart tout de suite.
+        let auto =
+            db.0.lock()
+                .map(|c| is_auto(&c, project_id))
+                .unwrap_or(false);
+        if auto {
+            let _ = launch_ready(&app, project_id);
+        }
+        Ok(())
+    })
+    .await
+}
+
+#[tauri::command]
+pub async fn taskgraph_clear(app: tauri::AppHandle, project_id: i64) -> Result<(), String> {
+    crate::blocking(move || {
+        let db = app.state::<Db>();
+        let conn = db.0.lock().map_err(|e| e.to_string())?;
+        clear(&conn, project_id)?;
+        drop(conn);
+        changed(&app, project_id);
+        Ok(())
+    })
+    .await
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::git::test_util::temp_repo;
+
+    const SPECKIT: &str = "# Tasks: Démo\n\n## Phase 1: Setup\n\n- [x] T001 Créer le projet\n- [ ] T002 [P] Configurer le lint\n\n## Phase 2: Core\n\n- [ ] T003 [P] [US1] Écrire le modèle (depends on T001)\n- [ ] T004 Écrire l'API dépend de T002, T003\n\n## Phase 3: Polish\n\n- [ ] T005 Documentation\n";
+
+    fn def(id: &str, deps: &[&str]) -> TaskDef {
+        TaskDef {
+            ext_id: id.into(),
+            title: format!("titre {id}"),
+            detail: String::new(),
+            deps: deps.iter().map(|s| s.to_string()).collect(),
+            done: false,
+        }
+    }
+
+    fn db_with_project(name: &str) -> (Connection, i64) {
+        let repo = temp_repo(name);
+        let c = Connection::open_in_memory().unwrap();
+        projects::init(&c).unwrap();
+        agents::init(&c).unwrap();
+        init(&c).unwrap();
+        let p = projects::add(&c, &repo.to_string_lossy()).unwrap();
+        (c, p.id)
+    }
+
+    fn status_of(c: &Connection, pid: i64, ext: &str) -> String {
+        list(c, pid)
+            .unwrap()
+            .into_iter()
+            .find(|t| t.ext_id == ext)
+            .unwrap()
+            .status
+    }
+
+    fn run_task(c: &Connection, pid: i64, ext: &str) -> i64 {
+        let id = list(c, pid)
+            .unwrap()
+            .into_iter()
+            .find(|t| t.ext_id == ext)
+            .unwrap()
+            .id;
+        set_status(c, id, RUNNING, None, None).unwrap();
+        // Un agent fictif évite la réparation des orphelins.
+        c.execute(
+            "INSERT OR REPLACE INTO agents (id, project_id, name, branch, base_branch, worktree_path, created_at)
+             VALUES (?1, ?2, 'a', 'b', 'main', '', 0)",
+            params![id + 1000, pid],
+        )
+        .unwrap();
+        c.execute(
+            "UPDATE task_items SET agent_id = ?1 WHERE id = ?2",
+            params![id + 1000, id],
+        )
+        .unwrap();
+        id
+    }
+
+    #[test]
+    fn speckit_dependances_explicites_et_implicites() {
+        let d = parse_speckit(SPECKIT);
+        assert_eq!(d.len(), 5);
+        assert!(d[0].done && !d[1].done);
+        assert_eq!(d[0].title, "Créer le projet");
+        assert!(d[0].deps.is_empty() && d[1].deps.is_empty());
+        // Explicite : (depends on T001), l'étiquette [US1] est retirée.
+        assert_eq!(d[2].title, "Écrire le modèle");
+        assert_eq!(d[2].deps, vec!["T001"]);
+        // Explicite en français.
+        assert_eq!(d[3].title, "Écrire l'API");
+        assert_eq!(d[3].deps, vec!["T002", "T003"]);
+        // Implicite : toute la phase précédente.
+        assert_eq!(d[4].deps, vec!["T003", "T004"]);
+        assert_eq!(d[4].detail, "Phase : Phase 3: Polish");
+        assert!(validate(&d).is_ok());
+    }
+
+    #[test]
+    fn taskmaster_plat_et_tague() {
+        let flat = r#"{"tasks":[
+            {"id":1,"title":"A","description":"da","details":"dd","dependencies":[],"status":"done"},
+            {"id":2,"title":"B","dependencies":[1],"status":"pending"}]}"#;
+        let d = parse_taskmaster(flat).unwrap();
+        assert_eq!(d.len(), 2);
+        assert!(d[0].done && !d[1].done);
+        assert_eq!(d[0].detail, "da\n\ndd");
+        assert_eq!(d[1].deps, vec!["1"]);
+        let tagged = r#"{"master":{"tasks":[{"id":"x","title":"Z","dependencies":[]}]}}"#;
+        let t = parse_taskmaster(tagged).unwrap();
+        assert_eq!(t[0].ext_id, "x");
+        assert!(parse_taskmaster("{\"foo\":1}").is_err());
+        assert!(parse_taskmaster("pas du json").is_err());
+        assert!(parse_taskmaster(r#"{"tasks":[{"id":1}]}"#).is_err());
+    }
+
+    #[test]
+    fn markdown_generique_sans_dependances() {
+        let d = parse_markdown("# Plan\n- [ ] faire a\n  * [x] faire b\n- texte\n- [ ] faire c\n");
+        assert_eq!(d.len(), 3);
+        assert_eq!(d[1].ext_id, "2");
+        assert!(d[1].done);
+        assert!(d.iter().all(|t| t.deps.is_empty()));
+    }
+
+    #[test]
+    fn detection_du_format() {
+        assert_eq!(parse_auto("t.md", SPECKIT).unwrap().len(), 5);
+        assert_eq!(
+            parse_auto("t.md", "- [ ] a\n- [ ] b").unwrap()[0].ext_id,
+            "1"
+        );
+        assert_eq!(
+            parse_auto("tasks.json", r#"{"tasks":[{"id":1,"title":"A"}]}"#)
+                .unwrap()
+                .len(),
+            1
+        );
+        assert!(parse_auto("t.md", "rien ici").is_err());
+    }
+
+    #[test]
+    fn cycle_et_dependance_inconnue() {
+        let e = validate(&[def("A", &["C"]), def("B", &["A"]), def("C", &["B"])]).unwrap_err();
+        assert!(e.contains("Cycle") && e.contains("A → C → B → A"), "{e}");
+        let e = validate(&[def("A", &["A"])]).unwrap_err();
+        assert!(e.contains("A → A"), "{e}");
+        let e = validate(&[def("A", &["Z"])]).unwrap_err();
+        assert!(e.contains("A dépend de Z"), "{e}");
+        let e = validate(&[def("A", &[]), def("A", &[])]).unwrap_err();
+        assert!(e.contains("double"), "{e}");
+        assert!(validate(&[def("A", &[]), def("B", &["A"])]).is_ok());
+    }
+
+    #[test]
+    fn niveaux_topologiques() {
+        let ids: Vec<String> = ["A", "B", "C", "D"].iter().map(|s| s.to_string()).collect();
+        let deps = vec![
+            vec![],
+            vec!["A".to_string()],
+            vec!["A".to_string(), "B".to_string()],
+            vec![],
+        ];
+        assert_eq!(levels(&ids, &deps), vec![0, 1, 2, 0]);
+    }
+
+    #[test]
+    fn pretes_quand_les_dependances_sont_terminees() {
+        let (c, pid) = db_with_project("tg-ready");
+        let mut a = def("A", &[]);
+        a.done = true;
+        import(
+            &c,
+            pid,
+            &[a, def("B", &["A"]), def("C", &["B"]), def("D", &[])],
+            false,
+        )
+        .unwrap();
+        let ready: Vec<String> = ready_ids(&list(&c, pid).unwrap())
+            .into_iter()
+            .map(|id| get(&c, id).unwrap().ext_id)
+            .collect();
+        assert_eq!(ready.len(), 2);
+        assert!(ready.contains(&"B".to_string()) && ready.contains(&"D".to_string()));
+        // Remplacement : refusé sans `replace`.
+        assert!(import(&c, pid, &[def("X", &[])], false).is_err());
+        assert!(import(&c, pid, &[def("X", &[])], true).is_ok());
+        assert_eq!(list(&c, pid).unwrap().len(), 1);
+    }
+
+    #[test]
+    fn echec_bloque_les_dependants_et_retry_reprend() {
+        let (c, pid) = db_with_project("tg-block");
+        import(
+            &c,
+            pid,
+            &[
+                def("A", &[]),
+                def("B", &["A"]),
+                def("C", &["B"]),
+                def("D", &[]),
+            ],
+            false,
+        )
+        .unwrap();
+        let a = run_task(&c, pid, "A");
+        finish_task(&c, a, false).unwrap();
+        assert_eq!(status_of(&c, pid, "A"), FAILED);
+        assert_eq!(status_of(&c, pid, "B"), BLOCKED);
+        assert_eq!(status_of(&c, pid, "C"), BLOCKED);
+        assert_eq!(status_of(&c, pid, "D"), TODO);
+        // Retry de A : les dépendants sont débloqués.
+        retry(&c, a).unwrap();
+        assert_eq!(status_of(&c, pid, "A"), TODO);
+        assert_eq!(status_of(&c, pid, "B"), TODO);
+        assert_eq!(status_of(&c, pid, "C"), TODO);
+        // Succès : A done, B devient prête.
+        let a = run_task(&c, pid, "A");
+        finish_task(&c, a, true).unwrap();
+        let tasks = list(&c, pid).unwrap();
+        let ready: Vec<String> = ready_ids(&tasks)
+            .into_iter()
+            .map(|id| get(&c, id).unwrap().ext_id)
+            .collect();
+        assert!(ready.contains(&"B".to_string()) && !ready.contains(&"C".to_string()));
+        // Retry refusé sur une tâche qui n'a pas échoué.
+        assert!(retry(&c, a).is_err());
+    }
+
+    #[test]
+    fn agent_supprime_fait_echouer_la_tache() {
+        let (c, pid) = db_with_project("tg-orphan");
+        import(&c, pid, &[def("A", &[]), def("B", &["A"])], false).unwrap();
+        let a = run_task(&c, pid, "A");
+        c.execute("DELETE FROM agents", []).unwrap();
+        assert_eq!(status_of(&c, pid, "A"), FAILED);
+        assert_eq!(status_of(&c, pid, "B"), BLOCKED);
+        let _ = a;
+    }
+
+    #[test]
+    fn brief_limite_a_la_tache_et_aux_dependances() {
+        let (c, pid) = db_with_project("tg-brief");
+        let mut b = def("B", &["A"]);
+        b.detail = "faire B".into();
+        import(&c, pid, &[def("A", &[]), b, def("Z", &[])], false).unwrap();
+        let task = list(&c, pid)
+            .unwrap()
+            .into_iter()
+            .find(|t| t.ext_id == "B")
+            .unwrap();
+        let brief = build_brief(&task, &[("A".into(), "titre A".into(), None)]);
+        assert!(brief.contains("Tâche B") && brief.contains("faire B"));
+        assert!(brief.contains("- A : titre A"));
+        assert!(!brief.contains("titre Z"));
+        let multi = build_brief(
+            &task,
+            &[
+                ("A".into(), "ta".into(), Some("psas/a".into())),
+                ("C".into(), "tc".into(), Some("psas/c".into())),
+            ],
+        );
+        assert!(multi.contains("psas/a, psas/c"));
+    }
+
+    #[test]
+    fn reglage_auto_par_projet() {
+        let (c, pid) = db_with_project("tg-auto");
+        assert!(!is_auto(&c, pid));
+        set_auto(&c, pid, true).unwrap();
+        assert!(is_auto(&c, pid));
+        set_auto(&c, pid, false).unwrap();
+        assert!(!is_auto(&c, pid));
+    }
+}
