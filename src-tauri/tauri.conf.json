@@ -23,7 +23,7 @@
   },
   "plugins": {
     "updater": {
-      "pubkey": "PLACEHOLDER_COLLER_ICI_LA_CLE_PUBLIQUE_DE_pnpm_tauri_signer_generate",
+      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDYwNjA3QTM1RUNDN0Q4QjAKUldTdzJNZnNOWHBnWUtzUm9PYVhYYmczSTl1U3JEZk9iOTFvTUZWbkpMTVpuRE8rSXBBL0JyNEYK",
       "endpoints": [
         "https://github.com/mnkz/pocket-super-agent-station/releases/latest/download/latest.json"
       ],

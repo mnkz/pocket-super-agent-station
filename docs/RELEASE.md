@@ -1,6 +1,12 @@
 # Publier une release
 
-Ce que tu fais toi-même, dans l'ordre. Rien n'a été publié ni généré à ta place : la paire de clés de signature n'existe pas encore.
+État au 2026-12-12 : étapes 1 à 3 faites par Claude à la demande de l'utilisateur.
+
+- Clé privée : `~/.tauri/pocket-super-agent-station.key` (hors dépôt, à sauvegarder hors ligne). Clé publique dans `tauri.conf.json`.
+- Mot de passe de la clé : Gestionnaire d'identifiants Windows, cible `pocket-super-agent-station-updater-key`.
+- Secrets GitHub `TAURI_SIGNING_PRIVATE_KEY` et `TAURI_SIGNING_PRIVATE_KEY_PASSWORD` : définis.
+
+Les étapes ci-dessous restent la procédure de référence (les noms de fichier `psas.key` valent pour `pocket-super-agent-station.key`).
 
 ## 1. Générer la paire de clés de signature
 
