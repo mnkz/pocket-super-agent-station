@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024">
+<defs>
+<linearGradient id="sun" x1="0" y1="0" x2="0" y2="1">
+<stop offset="0" stop-color="#ffc233"/><stop offset=".48" stop-color="#ff5a7a"/><stop offset="1" stop-color="#9b3bff"/></linearGradient>
+<radialGradient id="glow" cx="512" cy="452" r="520" gradientUnits="userSpaceOnUse">
+<stop offset="0" stop-color="#ff2e88" stop-opacity=".28"/><stop offset="1" stop-color="#ff2e88" stop-opacity="0"/></radialGradient>
+<clipPath id="sq"><rect width="1024" height="1024" rx="224"/></clipPath>
+<mask id="m"><rect width="1024" height="1024" fill="#fff"/><g fill="#000"><rect x="150" y="540" width="724" height="16"/><rect x="150" y="587" width="724" height="22"/><rect x="150" y="647" width="724" height="30"/><rect x="150" y="702" width="724" height="40"/></g></mask>
+</defs>
+<g clip-path="url(#sq)">
+<rect width="1024" height="1024" fill="#0a0612"/>
+<rect width="1024" height="1024" fill="url(#glow)"/>
+<g stroke="#a44bff" stroke-width="5" opacity=".75"><line x1="284" y1="800" x2="-388" y2="990"/><line x1="322" y1="800" x2="-238" y2="990"/><line x1="360" y1="800" x2="-88" y2="990"/><line x1="398" y1="800" x2="62" y2="990"/><line x1="436" y1="800" x2="212" y2="990"/><line x1="474" y1="800" x2="362" y2="990"/><line x1="512" y1="800" x2="512" y2="990"/><line x1="550" y1="800" x2="662" y2="990"/><line x1="588" y1="800" x2="812" y2="990"/><line x1="626" y1="800" x2="962" y2="990"/><line x1="664" y1="800" x2="1112" y2="990"/><line x1="702" y1="800" x2="1262" y2="990"/><line x1="740" y1="800" x2="1412" y2="990"/><line x1="0" y1="800" x2="1024" y2="800" opacity="0.9"/><line x1="0" y1="828" x2="1024" y2="828" opacity="0.7"/><line x1="0" y1="864" x2="1024" y2="864" opacity="0.55"/><line x1="0" y1="912" x2="1024" y2="912" opacity="0.4"/><line x1="0" y1="972" x2="1024" y2="972" opacity="0.3"/></g>
+<rect y="800" width="1024" height="224" fill="#0a0612" opacity=".0"/>
+<circle cx="512" cy="452" r="312" fill="url(#sun)" mask="url(#m)"/>
+<g stroke="#0a0612" stroke-width="64" stroke-linecap="round" opacity=".9"><line x1="512" y1="452" x2="512" y2="262"/><line x1="512" y1="452" x2="347" y2="547"/><line x1="512" y1="452" x2="677" y2="547"/></g>
+<g stroke="#fff4e2" stroke-width="26" stroke-linecap="round"><line x1="512" y1="452" x2="512" y2="262"/><line x1="512" y1="452" x2="347" y2="547"/><line x1="512" y1="452" x2="677" y2="547"/></g>
+<g fill="#0a0612"><circle cx="512" cy="262" r="50"/><circle cx="347" cy="547" r="50"/><circle cx="677" cy="547" r="50"/><circle cx="512" cy="452" r="66"/></g>
+<g fill="#fff4e2"><circle cx="512" cy="262" r="34"/><circle cx="347" cy="547" r="34"/><circle cx="677" cy="547" r="34"/><circle cx="512" cy="452" r="48"/></g>
+</g>
+<rect x="6" y="6" width="1012" height="1012" rx="218" fill="none" stroke="#ffffff" stroke-opacity=".10" stroke-width="4"/>
+</svg>

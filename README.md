@@ -1,19 +1,43 @@
-# Pocket Super Agent Station
+<p align="center">
+  <img src="docs/media/banner.png" alt="Pocket Super Agent Station" width="100%">
+</p>
 
-**Run the coding-agent CLIs you already use, in parallel, on all your projects, and see what each task costs.**
+<p align="center">
+  <img src="docs/media/logo.svg" alt="" width="72" height="72">
+</p>
 
-[Version française](README.fr.md)
+<h1 align="center">Pocket Super Agent Station</h1>
 
-[![License: MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
-![Platform: Windows](https://img.shields.io/badge/platform-Windows-blue)
-![Status: pre-alpha](https://img.shields.io/badge/status-pre--alpha-orange)
+<p align="center"><strong>Run the coding-agent CLIs you already use, in parallel, on all your projects, and see what each task costs.</strong></p>
 
-<!-- TODO: record a 20-second demo (3 agents in parallel, graph, diff, cost) and save it as docs/media/demo.gif -->
-![Demo](docs/media/demo.gif)
+<p align="center"><a href="README.fr.md">Version française</a></p>
+
+<p align="center">
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-7b2ff7?style=flat-square&labelColor=0a0612" alt="License: MIT"></a>
+  <a href="https://github.com/mnkz/pocket-super-agent-station/releases"><img src="https://img.shields.io/github/v/release/mnkz/pocket-super-agent-station?include_prereleases&style=flat-square&labelColor=0a0612&color=ff2e88" alt="Release"></a>
+  <img src="https://img.shields.io/badge/platform-Windows-ffb000?style=flat-square&labelColor=0a0612" alt="Platform: Windows">
+</p>
+
+<p align="center">
+  <img src="docs/media/demo.gif" alt="Demo: creating agents, graph, history, cost in %" width="880">
+</p>
 
 > Provisional name. Pre-alpha: no release binaries yet. Build from source.
 
 A light desktop app (Tauri 2, Rust core, React UI). It drives Claude Code, Codex, Antigravity (`agy`) and Grok CLI. Each agent works in its own git worktree, inside a project "station" with its own caches, temp folder and ports.
+
+## Screenshots (demo data)
+
+<table>
+<tr>
+<td width="50%"><img src="docs/media/shot-graph.png" alt="Activity graph: who works on what, cost as % of quota"><br><sub>Activity graph: who works on what, cost as % of quota</sub></td>
+<td width="50%"><img src="docs/media/shot-mission.png" alt="Mission control: every agent, one question waiting"><br><sub>Mission control: every agent, one question waiting</sub></td>
+</tr>
+<tr>
+<td width="50%"><img src="docs/media/shot-history.png" alt="History: every agent of a project, even deleted ones"><br><sub>History: every agent of a project, even deleted ones</sub></td>
+<td width="50%"><img src="docs/media/shot-terminals.png" alt="Integrated terminals, one per agent"><br><sub>Integrated terminals, one per agent</sub></td>
+</tr>
+</table>
 
 ## Why
 
@@ -58,6 +82,8 @@ Every token-saving claim must pass the built-in benchmark first. Latest real run
 - Minimal context alone: **-65% to -67%**, no failure.
 - Default setting (minimal context, effort and model by task level): **$0.020 per task, -92%, 14/14**.
 - Limits: small tasks, binary criteria, a single CLI measured (Claude Code). An earlier run with one repetition showed no saving; it is kept in the benchmark file.
+
+<p align="center"><img src="docs/media/shot-bench.png" alt="Benchmark view: cost per task, reference against the default setting (demo data)" width="100%"><br><sub>Benchmark view: cost per task, reference against the default setting (demo data)</sub></p>
 
 Report: [docs/REPORT-2026-12.md](docs/REPORT-2026-12.md). Full numbers and limits: [docs/BENCH.md](docs/BENCH.md) (in French).
 

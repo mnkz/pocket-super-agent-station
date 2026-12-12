@@ -1,19 +1,43 @@
-# Pocket Super Agent Station
+<p align="center">
+  <img src="docs/media/banner.png" alt="Pocket Super Agent Station" width="100%">
+</p>
 
-**Lance en parallèle les CLI d'agents de code que tu utilises déjà, sur tous tes projets, et vois ce que coûte chaque tâche.**
+<p align="center">
+  <img src="docs/media/logo.svg" alt="" width="72" height="72">
+</p>
 
-[English version](README.md)
+<h1 align="center">Pocket Super Agent Station</h1>
 
-[![Licence : MIT](https://img.shields.io/badge/licence-MIT-blue)](LICENSE)
-![Plateforme : Windows](https://img.shields.io/badge/platform-Windows-blue)
-![Statut : pré-alpha](https://img.shields.io/badge/status-pre--alpha-orange)
+<p align="center"><strong>Lance en parallèle les CLI d'agents de code que tu utilises déjà, sur tous tes projets, et vois ce que coûte chaque tâche.</strong></p>
 
-<!-- TODO : enregistrer une démo de 20 s (3 agents en parallèle, graphe, diff, coût) et l'enregistrer dans docs/media/demo.gif -->
-![Démo](docs/media/demo.gif)
+<p align="center"><a href="README.md">English version</a></p>
+
+<p align="center">
+  <a href="LICENSE"><img src="https://img.shields.io/badge/licence-MIT-7b2ff7?style=flat-square&labelColor=0a0612" alt="Licence : MIT"></a>
+  <a href="https://github.com/mnkz/pocket-super-agent-station/releases"><img src="https://img.shields.io/github/v/release/mnkz/pocket-super-agent-station?include_prereleases&style=flat-square&labelColor=0a0612&color=ff2e88" alt="Release"></a>
+  <img src="https://img.shields.io/badge/platform-Windows-ffb000?style=flat-square&labelColor=0a0612" alt="Platform: Windows">
+</p>
+
+<p align="center">
+  <img src="docs/media/demo.gif" alt="Démo : création d agents, graphe, historique, coût en %" width="880">
+</p>
 
 > Nom provisoire. Pré-alpha : pas encore de binaire publié. Compilation depuis les sources.
 
 Une app desktop légère (Tauri 2, cœur en Rust, interface React). Elle pilote Claude Code, Codex, Antigravity (`agy`) et Grok CLI. Chaque agent travaille dans son propre worktree git, à l'intérieur d'une « station » de projet qui a ses caches, son dossier temporaire et ses ports.
+
+## Captures (données de démonstration)
+
+<table>
+<tr>
+<td width="50%"><img src="docs/media/shot-graph.png" alt="Graphe d'activité : qui travaille sur quoi, coût en % du quota"><br><sub>Graphe d'activité : qui travaille sur quoi, coût en % du quota</sub></td>
+<td width="50%"><img src="docs/media/shot-mission.png" alt="Mission control : tous les agents, une question en attente"><br><sub>Mission control : tous les agents, une question en attente</sub></td>
+</tr>
+<tr>
+<td width="50%"><img src="docs/media/shot-history.png" alt="Historique : chaque agent d'un projet, même supprimé"><br><sub>Historique : chaque agent d'un projet, même supprimé</sub></td>
+<td width="50%"><img src="docs/media/shot-terminals.png" alt="Terminaux intégrés, un par agent"><br><sub>Terminaux intégrés, un par agent</sub></td>
+</tr>
+</table>
 
 ## Pourquoi
 
@@ -58,6 +82,8 @@ Toute promesse d'économie de tokens doit d'abord passer le banc intégré. Dern
 - Contexte minimal seul : **−65 % à −67 %**, sans échec.
 - Réglage par défaut (contexte minimal, effort et modèle selon le niveau de la tâche) : **0,020 $ par tâche, −92 %, 14/14**.
 - Limites : tâches petites, critères binaires, une seule CLI mesurée (Claude Code). Un premier run à une répétition ne montrait aucune économie ; il reste dans le fichier du banc.
+
+<p align="center"><img src="docs/media/shot-bench.png" alt="Page du banc : coût par tâche, référence contre réglage par défaut (données de démonstration)" width="100%"><br><sub>Page du banc : coût par tâche, référence contre réglage par défaut (données de démonstration)</sub></p>
 
 Rapport : [docs/RAPPORT-2026-12.md](docs/RAPPORT-2026-12.md). Chiffres complets et limites : [docs/BENCH.md](docs/BENCH.md).
 
