@@ -151,6 +151,7 @@ pub fn run() {
                 .unwrap_or_else(|| "claude".to_string());
             profiles::init(&conn, &default_cli)?;
             lean::init(&conn)?;
+            lean::migrate_defaults(&conn)?;
             usage::store::init(&conn)?;
             // Agents dont l'app s'est arrêtée en cours de session : interrompus.
             resume::mark_interrupted(&conn, std::process::id(), &resume::pid_alive)?;

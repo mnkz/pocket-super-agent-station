@@ -77,6 +77,18 @@ pub const LEVERS: &[Lever] = &[
         apply: bare,
         core: false,
     },
+    // L1' : comme L1 mais skills gardées (niveau `lean` de production).
+    Lever {
+        id: LEAN_SKILLS,
+        apply: lean_skills,
+        core: false,
+    },
+    // Routage de production : modèle du niveau donné par le classifieur.
+    Lever {
+        id: TIER_ROUTING,
+        apply: tier_routing,
+        core: false,
+    },
     // L3 : effort de raisonnement selon le niveau de la tâche.
     Lever {
         id: EFFORT,
@@ -98,6 +110,8 @@ pub const LEVERS: &[Lever] = &[
 ];
 
 pub const LEAN: &str = "lean";
+pub const LEAN_SKILLS: &str = "leanSkills";
+pub const TIER_ROUTING: &str = "tierRouting";
 pub const BARE: &str = "bare";
 pub const EFFORT: &str = "effort";
 pub const SHORT_PROMPT: &str = "shortPrompt";
@@ -160,9 +174,16 @@ pub fn variants() -> Vec<VariantDef> {
             levers: vec![LEAN, EFFORT, SHARED_CACHE],
             tier: None,
         },
+        // Défaut de production : lean (skills gardées), sans effort ni routage.
+        VariantDef {
+            id: "lean-skills",
+            levers: vec![LEAN_SKILLS, SHARED_CACHE],
+            tier: None,
+        },
+        // Routage actuel : le modèle suit le niveau du classifieur de production.
         VariantDef {
             id: "lean-effort-routed",
-            levers: vec![LEAN, EFFORT, SHARED_CACHE, ROUTING],
+            levers: vec![LEAN, EFFORT, SHARED_CACHE, TIER_ROUTING],
             tier: None,
         },
         VariantDef {
@@ -300,7 +321,19 @@ fn lean_of(cli: &str) -> Option<&'static crate::adapters::Lean> {
     adapter_of(cli).map(|a| &a.lean)
 }
 
+/// Ancien contexte minimal (skills coupées), gardé tel quel pour comparer aux runs passés.
 fn lean(ctx: &Ctx, plan: &mut RunPlan) {
+    if let Some(l) = lean_of(ctx.cli) {
+        let a = if l.minimal_args.is_empty() {
+            &l.args
+        } else {
+            &l.minimal_args
+        };
+        plan.args.extend(a.iter().cloned());
+    }
+}
+
+fn lean_skills(ctx: &Ctx, plan: &mut RunPlan) {
     if let Some(l) = lean_of(ctx.cli) {
         plan.args.extend(l.args.iter().cloned());
     }
@@ -360,6 +393,12 @@ pub fn variant_model(variant: &str, cli: &str, task: &Task, routing: &Routing) -
     if fixed_tier(variant).is_some() {
         return fixed_model(variant, cli, routing);
     }
+    let tiered = variants()
+        .iter()
+        .any(|d| d.id == variant && d.levers.contains(&TIER_ROUTING));
+    if tiered {
+        return tier_model(cli, task, routing);
+    }
     let routed = variants()
         .iter()
         .any(|d| d.id == variant && d.levers.contains(&ROUTING));
@@ -367,6 +406,26 @@ pub fn variant_model(variant: &str, cli: &str, task: &Task, routing: &Routing) -
         light_model(cli, task, routing)
     } else {
         None
+    }
+}
+
+/// Modèle du niveau que le classifieur de production donne à la tâche
+/// (comme `effective_model` pour un agent). La CLI factice suit claude.
+fn tier_model(cli: &str, task: &Task, routing: &Routing) -> Option<String> {
+    let cli = if cli == "fake" { "claude" } else { cli };
+    routing.model(cli, task_tier(task))
+}
+
+fn tier_routing(ctx: &Ctx, plan: &mut RunPlan) {
+    if let Some(m) = tier_model(ctx.cli, ctx.task, ctx.routing)
+        && let Some(flag) = adapter_of(ctx.cli).and_then(|a| a.model.flag.clone())
+    {
+        plan.args.extend([flag, m]);
+    }
+    if let Some(flag) = adapter_of(ctx.cli).and_then(|a| a.model.effort_flag.clone())
+        && let Some(e) = ctx.routing.effort(ctx.cli, task_tier(ctx.task))
+    {
+        plan.args.extend([flag, e]);
     }
 }
 
@@ -662,6 +721,7 @@ mod tests {
             "model-standard",
             "model-heavy",
             "lean",
+            "lean-skills",
             "bare",
             "lean-effort",
             "lean-effort-routed",
@@ -713,19 +773,63 @@ mod tests {
     }
 
     #[test]
-    fn lean_effort_routed_ajoute_le_modele_leger() {
+    fn lean_effort_routed_suit_le_classifieur_de_production() {
+        let r = Routing::default();
         let mut t = task();
-        t.kind = "mechanical".into();
-        let a = args_after_prompt("lean-effort-routed", &t);
-        let model = a.iter().position(|x| x == "--model").unwrap();
-        assert_eq!(a[model + 1], "haiku");
-        assert!(a.contains(&"--effort".to_string()));
+        let model = |t: &Task| {
+            let a = args_after_prompt("lean-effort-routed", t);
+            a.iter()
+                .position(|x| x == "--model")
+                .map(|i| a[i + 1].clone())
+        };
+        // Tâche légère (mot mécanique) : haiku, comme un agent `auto`.
+        t.prompt = "Rename the function foo to bar everywhere".into();
+        assert_eq!(task_tier(&t), Tier::Light);
+        assert_eq!(model(&t).as_deref(), Some("haiku"));
         assert_eq!(
-            variant_model("lean-effort-routed", "claude", &t, &Routing::default()).as_deref(),
+            variant_model("lean-effort-routed", "claude", &t, &r).as_deref(),
             Some("haiku")
         );
-        t.kind = "reasoning".into();
-        assert!(!args_after_prompt("lean-effort-routed", &t).contains(&"--model".to_string()));
+        // Question / lookup et rédaction de tests : légers pour le classifieur,
+        // quel que soit le `kind` du banc (c'est ce qui restait en Opus au run 4).
+        for id in ["shop-lookup", "shop-review", "shop-tests"] {
+            let t = by_id(id);
+            let tier = task_tier(&t);
+            assert_eq!(
+                model(&t),
+                r.model("claude", tier),
+                "{id} ({tier:?}, kind {})",
+                t.kind
+            );
+            assert_eq!(
+                variant_model("lean-effort-routed", "claude", &t, &r),
+                r.model("claude", tier)
+            );
+        }
+        // Tâche lourde : modèle lourd de la table (pas celui du banc).
+        t.prompt = "Redesign the pricing module architecture".into();
+        assert_eq!(task_tier(&t), Tier::Heavy);
+        assert_eq!(model(&t).as_deref(), Some("opus"));
+    }
+
+    #[test]
+    fn lean_skills_garde_les_skills_sans_effort_ni_routage() {
+        let t = task();
+        let mut want: Vec<String> = [
+            "--strict-mcp-config",
+            "--tools",
+            "Read,Edit,Write,Bash,Grep,Glob",
+        ]
+        .iter()
+        .map(|s| s.to_string())
+        .collect();
+        want.push(CACHE.into());
+        assert_eq!(args_after_prompt("lean-skills", &t), want);
+        assert!(!want.contains(&"--disable-slash-commands".to_string()));
+        assert_eq!(
+            variant_model("lean-skills", "claude", &t, &Routing::default()),
+            None
+        );
     }
 
     #[test]

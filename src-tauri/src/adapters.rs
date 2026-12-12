@@ -154,7 +154,10 @@ pub struct LeanFile {
 #[derive(Debug, Clone, Default, Deserialize)]
 #[serde(deny_unknown_fields, default)]
 pub struct Lean {
+    /// Niveau `lean` : MCP de la station et outils de code, skills gardées.
     pub args: Vec<String>,
+    /// Niveau `minimal` (et base de `bare`) : comme `args`, skills coupées en plus.
+    pub minimal_args: Vec<String>,
     pub bare_args: Vec<String>,
     pub cache_args: Vec<String>,
     pub prompt_args: Vec<String>,
@@ -385,6 +388,7 @@ pub fn validate(a: &Adapter) -> Vec<(String, String)> {
         ("version_args", &a.version_args),
     ];
     guarded.push(("lean.args", &a.lean.args));
+    guarded.push(("lean.minimal_args", &a.lean.minimal_args));
     guarded.push(("lean.bare_args", &a.lean.bare_args));
     guarded.push(("lean.cache_args", &a.lean.cache_args));
     guarded.push(("lean.prompt_args", &a.lean.prompt_args));

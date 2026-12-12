@@ -684,11 +684,13 @@
     "context": {
       "label": "Agent context",
       "off": "Full",
-      "lean": "Minimal",
+      "lean": "Lean",
+      "minimal": "Minimal",
       "bare": "Bare",
       "hint": {
         "off": "The CLI's usual behaviour: all your MCP servers, plugins and skills are loaded.",
-        "lean": "Only the station's MCP is kept; skills, commands and extra tools are cut. Claude Code only.",
+        "lean": "lean: only the station's MCP and the code tools; skills kept — −67% measured on the bench. Claude Code only.",
+        "minimal": "minimal: like lean, with skills and commands cut as well.",
         "bare": "Minimal, without hooks or plugins; the project's CLAUDE.md is passed back in. Needs ANTHROPIC_API_KEY (otherwise falls back to Minimal)."
       },
       "effort": "Effort by tier",
@@ -750,10 +752,11 @@
       "baseline": "Baseline",
       "optimized": "Optimized",
       "routed": "Routed",
-      "lean": "Minimal context",
+      "lean": "Minimal context (skills cut)",
+      "lean-skills": "Lean (skills kept)",
       "bare": "Bare (no hooks or plugins)",
       "lean-effort": "Minimal + effort by tier",
-      "lean-effort-routed": "Minimal + effort + routing",
+      "lean-effort-routed": "Minimal + effort + routing by tier",
       "short-prompt": "Minimal + short prompt",
       "fixed": "{{tier}} model"
     },
@@ -763,6 +766,8 @@
       "maxTurns": "turn limit",
       "routing": "light model for mechanical tasks",
       "lean": "no MCP, skills or extra tools",
+      "leanSkills": "only the station's MCP and the code tools, skills kept",
+      "tierRouting": "model by classifier tier",
       "bare": "bare mode (API key required)",
       "effort": "effort by tier",
       "shortPrompt": "short system prompt",

@@ -36,9 +36,9 @@ export const skillsRes = createResource<number, Skill[]>((projectId) =>
   invoke<Skill[]>("list_skills", { projectId: projectId === 0 ? null : projectId }),
 );
 
-/** Contexte minimal d'un agent réel (désactivé par défaut) : `lean` coupe MCP, skills et outils superflus, `bare` saute en plus hooks et plugins. */
-export type ContextMode = "off" | "lean" | "bare";
-export const CONTEXT_MODES: readonly ContextMode[] = ["off", "lean", "bare"];
+/** Contexte minimal d'un agent réel (désactivé par défaut) : `lean` ne garde que le MCP de la station et les outils de code (skills gardées), `minimal` coupe aussi les skills, `bare` saute en plus hooks et plugins. */
+export type ContextMode = "off" | "lean" | "minimal" | "bare";
+export const CONTEXT_MODES: readonly ContextMode[] = ["off", "lean", "minimal", "bare"];
 
 export interface ProfileContext {
   profileId: number;

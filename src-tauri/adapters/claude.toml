@@ -52,7 +52,12 @@ content = '''{"mcpServers":{"psas":{"type":"http","url":"{url}","headers":{"Auth
 # il exige ANTHROPIC_API_KEY ; il saute CLAUDE.md, qu'on repasse par
 # `--append-system-prompt-file`. `--settings` et `--mcp-config` restent honorés.
 [lean]
-args = ["--strict-mcp-config", "--disable-slash-commands", "--tools", "Read,Edit,Write,Bash,Grep,Glob"]
+# `--tools` ne règle que les outils intégrés : les outils MCP (mcp__psas__*,
+# injectés par `--mcp-config`) restent disponibles, orchestrateur compris. Pas de
+# `Task` : l'orchestrateur délègue via les outils psas, pas par des sous-agents.
+# `lean` garde les skills ; `minimal` les coupe (`--disable-slash-commands`).
+args = ["--strict-mcp-config", "--tools", "Read,Edit,Write,Bash,Grep,Glob"]
+minimal_args = ["--strict-mcp-config", "--disable-slash-commands", "--tools", "Read,Edit,Write,Bash,Grep,Glob"]
 bare_args = ["--bare"]
 cache_args = ["--exclude-dynamic-system-prompt-sections"]
 prompt_args = ["--system-prompt-file", "{file}"]

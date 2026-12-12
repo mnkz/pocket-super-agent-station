@@ -10,11 +10,12 @@ pub const OPTIMIZED: &str = "optimized";
 pub const ROUTED: &str = "routed";
 
 /// Ordre d'affichage des variantes ; les inconnues suivent par ordre alphabétique.
-const ORDER: [&str; 11] = [
+const ORDER: [&str; 12] = [
     BASELINE,
     OPTIMIZED,
     ROUTED,
     "lean",
+    "lean-skills",
     "bare",
     "lean-effort",
     "lean-effort-routed",

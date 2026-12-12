@@ -1,7 +1,8 @@
 //! Contexte minimal et effort par niveau des agents réels (M14). Deux réglages
-//! par profil, désactivés par défaut : `context` (`off`, `lean`, `bare`) et
-//! `effort_by_tier`. Les drapeaux viennent du bloc `[lean]` / `[effort]` de
-//! l'adaptateur (claude seulement pour l'instant) ; rien n'est codé en dur ici.
+//! par profil : `context` (`off`, `lean`, `minimal`, `bare`) et `effort_by_tier`.
+//! Les profils claude intégrés démarrent en `lean` + effort (`migrate_defaults`) ;
+//! les autres, en `off`. `lean` garde les skills, `minimal` les coupe.
+//! Les drapeaux viennent du bloc `[lean]` / `[effort]` de l'adaptateur (claude seulement pour l'instant) ; rien n'est codé en dur ici.
 //!
 //! Garanties vérifiées avec `claude --help` : `--strict-mcp-config` ne garde que
 //! les serveurs de `--mcp-config` (le MCP psas injecté par l'app reste donc
@@ -19,7 +20,10 @@ use std::path::{Path, PathBuf};
 pub enum ContextMode {
     #[default]
     Off,
+    /// MCP de la station et outils de code seulement ; skills gardées.
     Lean,
+    /// Comme `lean`, skills et commandes coupées en plus.
+    Minimal,
     Bare,
 }
 
@@ -28,6 +32,7 @@ impl ContextMode {
         match self {
             ContextMode::Off => "off",
             ContextMode::Lean => "lean",
+            ContextMode::Minimal => "minimal",
             ContextMode::Bare => "bare",
         }
     }
@@ -35,6 +40,7 @@ impl ContextMode {
     fn parse(s: &str) -> Self {
         match s {
             "lean" => ContextMode::Lean,
+            "minimal" => ContextMode::Minimal,
             "bare" => ContextMode::Bare,
             _ => ContextMode::Off,
         }
@@ -117,6 +123,69 @@ pub fn list(conn: &Connection) -> Result<Vec<ProfileContext>, String> {
     rows.collect::<Result<_, _>>().map_err(db_err)
 }
 
+const DEFAULTS_KEY: &str = "migration.leanDefaults";
+
+/// Migration douce unique des défauts validés au banc. D'abord, l'ancien niveau
+/// `lean` (qui coupait aussi les skills) devient `minimal` : le choix de
+/// l'utilisateur est conservé. Ensuite, un profil intégré claude dont les
+/// réglages sont encore les valeurs d'avant (contexte `off`, effort désactivé,
+/// ou aucune ligne) passe à `lean` + effort par niveau. Tout autre réglage et
+/// les profils personnalisés restent intacts. Idempotente (drapeau en base).
+pub fn migrate_defaults(conn: &Connection) -> Result<(), String> {
+    conn.execute(
+        "CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT NOT NULL)",
+        [],
+    )
+    .map_err(db_err)?;
+    let done: bool = conn
+        .query_row(
+            "SELECT 1 FROM settings WHERE key = ?1",
+            params![DEFAULTS_KEY],
+            |_| Ok(true),
+        )
+        .or_else(|e| match e {
+            rusqlite::Error::QueryReturnedNoRows => Ok(false),
+            e => Err(e),
+        })
+        .map_err(db_err)?;
+    if done {
+        return Ok(());
+    }
+    conn.execute(
+        "UPDATE profile_context SET context = 'minimal' WHERE context = 'lean'",
+        [],
+    )
+    .map_err(db_err)?;
+    let ids: Vec<i64> = {
+        let mut stmt = conn
+            .prepare("SELECT id FROM profiles WHERE builtin = 1 AND cli_id = 'claude'")
+            .map_err(db_err)?;
+        stmt.query_map([], |r| r.get(0))
+            .map_err(db_err)?
+            .collect::<Result<_, _>>()
+            .map_err(db_err)?
+    };
+    for id in ids {
+        let cur = get(conn, id)?;
+        if cur.context == ContextMode::Off && !cur.effort_by_tier {
+            set(
+                conn,
+                &ProfileContext {
+                    profile_id: id,
+                    context: ContextMode::Lean,
+                    effort_by_tier: true,
+                },
+            )?;
+        }
+    }
+    conn.execute(
+        "INSERT INTO settings (key, value) VALUES (?1, 'true')",
+        params![DEFAULTS_KEY],
+    )
+    .map(|_| ())
+    .map_err(db_err)
+}
+
 #[tauri::command]
 pub fn profile_context_list(
     db: tauri::State<crate::projects::Db>,
@@ -181,8 +250,19 @@ pub fn launch_args(
     };
     let mut applied = ContextMode::Off;
     if ctx.context != ContextMode::Off && !a.lean.args.is_empty() {
-        applied = ContextMode::Lean;
-        args.extend(a.lean.args.iter().cloned());
+        let minimal: &Vec<String> = if a.lean.minimal_args.is_empty() {
+            &a.lean.args
+        } else {
+            &a.lean.minimal_args
+        };
+        if ctx.context == ContextMode::Lean {
+            applied = ContextMode::Lean;
+            args.extend(a.lean.args.iter().cloned());
+        } else {
+            // `minimal` et `bare` (qui retombe sur `minimal` sans clé) coupent les skills.
+            applied = ContextMode::Minimal;
+            args.extend(minimal.iter().cloned());
+        }
         let bare_ok = a.lean.bare_requires_env.as_deref().is_none_or(has_env);
         if ctx.context == ContextMode::Bare && !a.lean.bare_args.is_empty() && bare_ok {
             applied = ContextMode::Bare;
@@ -253,7 +333,7 @@ mod tests {
     }
 
     #[test]
-    fn lean_garde_strict_mcp_et_ajoute_le_cache() {
+    fn lean_garde_les_skills_et_les_outils_mcp() {
         let (args, mode) = launch_args(
             "claude",
             &ctx(ContextMode::Lean, false),
@@ -266,12 +346,116 @@ mod tests {
             args,
             [
                 "--strict-mcp-config",
+                "--tools",
+                "Read,Edit,Write,Bash,Grep,Glob",
+                "--exclude-dynamic-system-prompt-sections"
+            ]
+        );
+        // Skills gardées ; `--tools` ne vise que les outils intégrés : aucun
+        // filtre n'écarte les outils mcp__psas__* de l'orchestrateur.
+        assert!(!args.contains(&"--disable-slash-commands".to_string()));
+        assert!(
+            !args
+                .iter()
+                .any(|a| a.to_lowercase().contains("allowedtools")
+                    || a.to_lowercase().contains("disallowedtools")
+                    || a.contains("mcp__"))
+        );
+        assert!(args.contains(&"--strict-mcp-config".to_string()));
+    }
+
+    #[test]
+    fn minimal_coupe_aussi_les_skills() {
+        let (args, mode) = launch_args(
+            "claude",
+            &ctx(ContextMode::Minimal, false),
+            None,
+            &|_| false,
+            None,
+        );
+        assert_eq!(mode, ContextMode::Minimal);
+        assert_eq!(
+            args,
+            [
+                "--strict-mcp-config",
                 "--disable-slash-commands",
                 "--tools",
                 "Read,Edit,Write,Bash,Grep,Glob",
                 "--exclude-dynamic-system-prompt-sections"
             ]
         );
+    }
+
+    fn migration_db() -> Connection {
+        let c = Connection::open_in_memory().unwrap();
+        crate::profiles::init(&c, "claude").unwrap();
+        init(&c).unwrap();
+        c
+    }
+
+    fn builtin_ids(c: &Connection) -> Vec<i64> {
+        let mut s = c
+            .prepare("SELECT id FROM profiles WHERE builtin = 1 AND cli_id = 'claude'")
+            .unwrap();
+        s.query_map([], |r| r.get(0))
+            .unwrap()
+            .collect::<Result<_, _>>()
+            .unwrap()
+    }
+
+    #[test]
+    fn migration_active_lean_et_effort_sur_les_profils_integres() {
+        let c = migration_db();
+        let ids = builtin_ids(&c);
+        assert_eq!(ids.len(), 4);
+        // Un profil personnalisé (non intégré) ne change pas.
+        c.execute(
+            "INSERT INTO profiles (name, role, cli_id, permission_mode, builtin)
+             VALUES ('Perso', 'dev', 'claude', 'ask', 0)",
+            [],
+        )
+        .unwrap();
+        let custom = c.last_insert_rowid();
+        // Un choix explicite de l'utilisateur est préservé ; l'ancien `lean` devient `minimal`.
+        set(&c, &ctx_for(ids[0], ContextMode::Bare, false)).unwrap();
+        set(&c, &ctx_for(ids[1], ContextMode::Lean, false)).unwrap();
+        set(&c, &ctx_for(ids[2], ContextMode::Off, true)).unwrap();
+        migrate_defaults(&c).unwrap();
+        assert_eq!(
+            get(&c, ids[0]).unwrap(),
+            ctx_for(ids[0], ContextMode::Bare, false)
+        );
+        assert_eq!(
+            get(&c, ids[1]).unwrap(),
+            ctx_for(ids[1], ContextMode::Minimal, false)
+        );
+        assert_eq!(
+            get(&c, ids[2]).unwrap(),
+            ctx_for(ids[2], ContextMode::Off, true)
+        );
+        assert_eq!(
+            get(&c, ids[3]).unwrap(),
+            ctx_for(ids[3], ContextMode::Lean, true)
+        );
+        assert_eq!(
+            get(&c, custom).unwrap(),
+            ctx_for(custom, ContextMode::Off, false)
+        );
+        // Idempotente : un réglage remis à `off` ensuite n'est pas réécrasé.
+        set(&c, &ctx_for(ids[3], ContextMode::Off, false)).unwrap();
+        migrate_defaults(&c).unwrap();
+        assert_eq!(
+            get(&c, ids[3]).unwrap(),
+            ctx_for(ids[3], ContextMode::Off, false)
+        );
+    }
+
+    fn ctx_for(id: i64, context: ContextMode, effort: bool) -> ProfileContext {
+        ProfileContext {
+            profile_id: id,
+            context,
+            effort_by_tier: effort,
+        }
     }
 
     #[test]
@@ -293,7 +477,7 @@ mod tests {
     }
 
     #[test]
-    fn bare_sans_cle_retombe_sur_lean() {
+    fn bare_sans_cle_retombe_sur_minimal() {
         let (args, mode) = launch_args(
             "claude",
             &ctx(ContextMode::Bare, false),
@@ -301,7 +485,7 @@ mod tests {
             &|_| false,
             None,
         );
-        assert_eq!(mode, ContextMode::Lean);
+        assert_eq!(mode, ContextMode::Minimal);
         assert!(!args.contains(&"--bare".to_string()));
         assert!(args.contains(&"--strict-mcp-config".to_string()));
     }
