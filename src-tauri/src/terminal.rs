@@ -437,6 +437,7 @@ pub fn change_notifier(app: &tauri::AppHandle) -> OnChange {
     Arc::new(move || {
         let _ = app.emit("sessions-changed", ());
         crate::alerts::on_sessions_changed(&app);
+        crate::conflicts::trigger(&app);
     })
 }
 
@@ -564,7 +565,10 @@ pub fn launch(
     };
     let mut mcp_args = Vec::new();
     if let (Some(aid), Some(cli), Some(p)) = (agent_id, cli_id.as_deref(), &profile)
-        && p.role == crate::profiles::Role::Orchestrator
+        && matches!(
+            p.role,
+            crate::profiles::Role::Orchestrator | crate::profiles::Role::Reviewer
+        )
         && let Some(inj) = crate::mcp::injection_for(app, &root, project_id, aid, cli)?
     {
         mcp_args = inj.args;

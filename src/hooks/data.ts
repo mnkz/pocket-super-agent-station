@@ -24,6 +24,8 @@ export interface Agent {
   parentAgentId: number | null;
   /** Niveau de modèle choisi par le routage (profil en `auto`), sinon `null`. */
   tier: "light" | "standard" | "heavy" | null;
+  /** Agent dont celui-ci relit le travail (revue croisée), sinon `null`. */
+  reviewOf: number | null;
 }
 
 export type AuthState = "connected" | "disconnected" | "unknown";

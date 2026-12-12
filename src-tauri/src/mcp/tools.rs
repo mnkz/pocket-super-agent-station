@@ -26,6 +26,7 @@ const DEFAULT_LINES: usize = 60;
 const MAX_LINES: usize = 500;
 const MAX_CHARS: usize = 20_000;
 const MAX_TASK: usize = 20_000;
+const MAX_REVIEW_COMMENTS: usize = 100;
 
 /// Ce dont les outils ont besoin ; l'app et les tests fournissent chacun le leur.
 pub trait Host: Send + Sync {
@@ -40,6 +41,8 @@ pub trait Host: Send + Sync {
     fn chat_changed(&self, project_id: i64);
     /// L'orchestrateur pose une question : alerte « attend ta réponse ».
     fn ask_alert(&self, agent_id: i64, question: &str);
+    /// Les commentaires de diff d'un agent ont changé (événement `diff-comments-changed`).
+    fn comments_changed(&self, agent_id: i64);
 }
 
 fn rpc_error(id: &Value, code: i64, msg: &str) -> Value {
@@ -189,6 +192,19 @@ fn tool_defs() -> Value {
             "inputSchema": {"type": "object", "properties": {
                 "question": {"type": "string", "description": "Question précise, idéalement avec des choix"}
             }, "required": ["question"]}
+        },
+        {
+            "name": "submit_review",
+            "description": "Relecteur : dépose tes remarques sur le travail de l'agent relu. Elles deviennent des commentaires sur son diff, visibles par l'utilisateur. Un seul appel avec toutes les remarques.",
+            "inputSchema": {"type": "object", "properties": {
+                "agentId": {"type": "integer", "description": "Identifiant de l'agent relu, donné dans ton brief"},
+                "comments": {"type": "array", "maxItems": MAX_REVIEW_COMMENTS, "items": {"type": "object", "properties": {
+                    "file": {"type": "string", "description": "Chemin du fichier, relatif à la racine du dépôt"},
+                    "line": {"type": "integer", "description": "Numéro de ligne dans la nouvelle version du fichier (à partir de 1)"},
+                    "text": {"type": "string", "description": "La remarque, courte et précise"},
+                    "severity": {"type": "string", "enum": ["blocking", "important", "minor"], "description": "Gravité (défaut minor)"}
+                }, "required": ["file", "line", "text"]}}
+            }, "required": ["agentId", "comments"]}
         }
     ])
 }
@@ -207,6 +223,7 @@ fn call_tool(host: &dyn Host, grant: Grant, name: &str, args: &Value) -> Option<
         "post_message" => post_message(host, grant, args),
         "ask_user" => ask_user(host, grant, args),
         "propose_lesson" => propose_lesson(host, grant, args),
+        "submit_review" => submit_review(host, grant, args),
         _ => return None,
     })
 }
@@ -591,6 +608,87 @@ fn ask_user(host: &dyn Host, grant: Grant, args: &Value) -> ToolResult {
     }))
 }
 
+/// Remarques du relecteur : elles deviennent des commentaires sur le diff de
+/// l'auteur, sources « revue par <CLI du relecteur> ». Seul le relecteur d'un
+/// agent peut déposer sur lui.
+fn submit_review(host: &dyn Host, grant: Grant, args: &Value) -> ToolResult {
+    let author = owned(host, grant, agent_id_arg(args)?)?;
+    let reviewer = owned(host, grant, grant.agent_id)?;
+    if reviewer.review_of != Some(author.id) {
+        return Err("Tu n'es pas le relecteur de cet agent".into());
+    }
+    let list = args
+        .get("comments")
+        .and_then(Value::as_array)
+        .ok_or("Paramètre `comments` manquant (liste attendue)")?;
+    if list.is_empty() {
+        return Err("Aucune remarque à déposer".into());
+    }
+    if list.len() > MAX_REVIEW_COMMENTS {
+        return Err(format!("Trop de remarques (max {MAX_REVIEW_COMMENTS})"));
+    }
+    // Tout est validé avant la première écriture : tout ou rien.
+    let mut parsed = Vec::new();
+    for (i, c) in list.iter().enumerate() {
+        let n = i + 1;
+        let file = c
+            .get("file")
+            .and_then(Value::as_str)
+            .map(str::trim)
+            .filter(|f| !f.is_empty())
+            .ok_or_else(|| format!("Remarque {n} : `file` manquant (texte attendu)"))?;
+        let line = c
+            .get("line")
+            .and_then(Value::as_i64)
+            .filter(|l| *l >= 1)
+            .ok_or_else(|| format!("Remarque {n} : `line` invalide (entier >= 1 attendu)"))?;
+        let text = c
+            .get("text")
+            .and_then(Value::as_str)
+            .filter(|t| !t.trim().is_empty())
+            .ok_or_else(|| format!("Remarque {n} : `text` manquant"))?;
+        let severity = match c.get("severity") {
+            None | Some(Value::Null) => "minor",
+            Some(Value::String(s)) if crate::diff_comments::SEVERITIES.contains(&s.as_str()) => {
+                s.as_str()
+            }
+            Some(_) => {
+                return Err(format!(
+                    "Remarque {n} : `severity` invalide (blocking, important ou minor)"
+                ));
+            }
+        };
+        parsed.push((file, line, text, severity));
+    }
+    let source = reviewer
+        .cli_id
+        .clone()
+        .unwrap_or_else(|| reviewer.name.clone());
+    {
+        let conn = lock(host)?;
+        for (file, line, text, severity) in &parsed {
+            crate::diff_comments::add(
+                &conn, author.id, file, *line, *line, text, &source, severity,
+            )?;
+        }
+        let meta = json!({
+            "name": author.name, "reviewer": source, "count": parsed.len(), "direction": "received"
+        });
+        let _ = chat::add(
+            &conn,
+            grant.project_id,
+            chat::ROLE_EVENT,
+            &author.name,
+            Some(author.id),
+            chat::KIND_REVIEW,
+            Some(&meta),
+        );
+    }
+    host.comments_changed(author.id);
+    host.chat_changed(grant.project_id);
+    Ok(json!({"submitted": parsed.len(), "agentId": author.id}))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -615,6 +713,7 @@ mod tests {
         fn chat_changed(&self, project_id: i64) {
             self.changed.lock().unwrap().push(project_id);
         }
+        fn comments_changed(&self, _agent_id: i64) {}
         fn ask_alert(&self, agent_id: i64, question: &str) {
             self.asks.lock().unwrap().push((agent_id, question.into()));
         }
@@ -672,6 +771,7 @@ mod tests {
         station::init(&c).unwrap();
         chat::init(&c).unwrap();
         crate::lessons::init(&c).unwrap();
+        crate::diff_comments::init(&c).unwrap();
         profiles::init(&c, "claude").unwrap();
         let ra = crate::git::test_util::temp_repo(&format!("{name}-a"));
         let rb = crate::git::test_util::temp_repo(&format!("{name}-b"));
@@ -824,7 +924,8 @@ mod tests {
                 "stop_agent",
                 "post_message",
                 "propose_lesson",
-                "ask_user"
+                "ask_user",
+                "submit_review"
             ]
         );
         assert!(
@@ -1016,6 +1117,91 @@ mod tests {
         drop(conn);
         let (e, _) = spawn("x", Some("enorme"));
         assert!(e);
+    }
+
+    #[test]
+    fn submit_review_depose_des_commentaires_sur_l_auteur() {
+        let f = fixture("review", false);
+        let root = f.host.root.clone();
+        // Un auteur et un relecteur (autre CLI) dans le projet A.
+        let (author, reviewer) = {
+            let rp = profiles::list(&f.host.db.lock().unwrap())
+                .unwrap()
+                .into_iter()
+                .find(|p| p.role == Role::Reviewer)
+                .unwrap();
+            let author = agents::create(
+                &f.host.db,
+                &root,
+                f.a.project_id,
+                "auteur",
+                Some("claude"),
+                None,
+            )
+            .unwrap();
+            let mut r = agents::create(
+                &f.host.db,
+                &root,
+                f.a.project_id,
+                "relecteur",
+                Some("codex"),
+                Some(rp.id),
+            )
+            .unwrap();
+            agents::set_review_of(&f.host.db.lock().unwrap(), &mut r, author.id).unwrap();
+            (author, r)
+        };
+        let tok = f.state.token_for_agent(f.a.project_id, reviewer.id);
+        let args = json!({"agentId": author.id, "comments": [
+            {"file": "a.txt", "line": 1, "text": "Pourquoi ?", "severity": "important"},
+            {"file": "b.txt", "line": 4, "text": "Typo"}
+        ]});
+        let (e, r) = call(&f, &tok, "submit_review", args);
+        assert!(!e, "{r}");
+        assert_eq!(r["submitted"], 2);
+        {
+            let conn = f.host.db.lock().unwrap();
+            let l = crate::diff_comments::list(&conn, author.id).unwrap();
+            assert_eq!(l.len(), 2);
+            assert_eq!(
+                (
+                    l[0].source.as_str(),
+                    l[0].severity.as_str(),
+                    l[0].status.as_str()
+                ),
+                ("codex", "important", "open")
+            );
+            assert_eq!(l[1].severity, "minor");
+            let ev = chat::list(&conn, f.a.project_id).unwrap();
+            assert_eq!(ev[0].kind, "review");
+        }
+        // Données invalides : rien n'est écrit.
+        let bad = |c: Value| {
+            call(
+                &f,
+                &tok,
+                "submit_review",
+                json!({"agentId": author.id, "comments": c}),
+            )
+        };
+        assert!(bad(json!([])).0);
+        assert!(bad(json!([{"file": "a", "line": 0, "text": "x"}])).0);
+        assert!(bad(json!([{"file": "a", "line": 1, "text": "x", "severity": "grave"}])).0);
+        assert!(bad(json!([{"file": "a", "line": 2, "text": "ok"}, {"file": "", "line": 1, "text": "x"}])).0);
+        // Pas le relecteur de cet agent (l'orchestrateur, ou l'auteur sur lui-même) : refusé.
+        let own = f.state.token_for_agent(f.a.project_id, author.id);
+        let ok = json!({"agentId": author.id, "comments": [{"file": "a", "line": 1, "text": "x"}]});
+        assert!(call(&f, &f.tok_a, "submit_review", ok.clone()).0);
+        assert!(call(&f, &own, "submit_review", ok.clone()).0);
+        // Un agent d'un autre projet reste introuvable.
+        assert!(call(&f, &f.tok_b, "submit_review", ok).0);
+        assert_eq!(
+            crate::diff_comments::list(&f.host.db.lock().unwrap(), author.id)
+                .unwrap()
+                .len(),
+            2
+        );
+        let _ = std::fs::remove_dir_all(&root);
     }
 
     #[test]

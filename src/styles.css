@@ -2953,3 +2953,189 @@ input::placeholder {
   align-items: center;
   gap: 4px;
 }
+
+/* ===== M7.1 : conflits, revue croisée, commentaires de diff ===== */
+.edges--cross {
+  position: absolute;
+  top: 0;
+  left: 0;
+  z-index: 0;
+  pointer-events: none;
+  overflow: visible;
+}
+.xedge-line {
+  fill: none;
+  stroke-width: 1.5;
+}
+.xedge-hit {
+  fill: none;
+  stroke: transparent;
+  stroke-width: 14;
+  pointer-events: stroke;
+  cursor: help;
+}
+.xedge--conflict .xedge-line {
+  stroke: var(--st-failed);
+  stroke-dasharray: 5 4;
+}
+.xedge--clean .xedge-line,
+.xedge--unknown .xedge-line {
+  stroke: var(--accent);
+  stroke-dasharray: 2 4;
+  opacity: 0.7;
+}
+.xedge--review .xedge-line {
+  stroke: var(--text-dim);
+}
+.edge-arrow {
+  fill: var(--text-dim);
+}
+.conflict-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 0 6px;
+  border-radius: 4px;
+  font-size: 11px;
+  line-height: 18px;
+  background: var(--accent-soft);
+  color: var(--accent-strong);
+}
+.conflict-badge--conflict {
+  background: var(--del-bg);
+  color: var(--del);
+}
+.conflict-badge--review {
+  background: var(--surface-3);
+  color: var(--text-dim);
+}
+.drawer-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.btn--sm {
+  height: 28px;
+  padding: 0 10px;
+  font-size: 12px;
+  gap: 6px;
+}
+.drawer-strip {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  padding: 8px 16px;
+  border-bottom: 1px solid var(--border);
+  background: var(--surface-2);
+  font-size: 12px;
+}
+.field--inline {
+  display: inline-flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 8px;
+}
+.diff-hint {
+  padding: 6px 16px 0;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.diff-ccount {
+  margin-right: 6px;
+  padding: 0 5px;
+  border-radius: 8px;
+  background: var(--accent-soft);
+  color: var(--accent-strong);
+}
+.dl {
+  display: flex;
+  gap: 10px;
+}
+.dl--pick {
+  cursor: pointer;
+}
+.dl--pick:hover {
+  filter: brightness(1.2);
+}
+.dl--sel {
+  outline: 1px solid var(--accent);
+  outline-offset: -1px;
+}
+.dl-gutter {
+  flex: 0 0 40px;
+  text-align: right;
+  color: var(--text-faint);
+  font: inherit;
+  user-select: none;
+}
+button.dl-gutter:hover {
+  color: var(--accent);
+}
+.dcomment,
+.dcomposer {
+  position: sticky;
+  left: 16px;
+  box-sizing: border-box;
+  width: min(520px, calc(100vw - 80px));
+  margin: 4px 16px 4px 66px;
+  padding: 8px 10px;
+  white-space: normal;
+  font-family: var(--font-sans, inherit);
+  background: var(--surface-2);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+}
+.dcomment--sent {
+  opacity: 0.65;
+}
+.dcomment-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.dcomment-del {
+  margin-left: auto;
+}
+.dcomment-text {
+  font-weight: 400;
+  margin: 4px 0 0;
+  font-size: 12px;
+  line-height: 18px;
+  color: var(--text);
+  white-space: pre-wrap;
+}
+.sev--blocking {
+  background: var(--del-bg);
+  color: var(--del);
+}
+.sev--important {
+  background: var(--accent-soft);
+  color: var(--accent-strong);
+}
+.dcomposer {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.dcomposer textarea {
+  background: var(--bg);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+  padding: 6px 8px;
+  color: var(--text);
+  font-family: var(--font-mono);
+  font-size: 12px;
+  line-height: 18px;
+  resize: vertical;
+}
+.dcomposer textarea:focus-visible {
+  outline: none;
+  border-color: var(--accent);
+  box-shadow: 0 0 0 2px var(--accent-soft);
+}
+.dcomposer-actions {
+  display: flex;
+  gap: 8px;
+}

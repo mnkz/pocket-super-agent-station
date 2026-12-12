@@ -138,6 +138,14 @@ macro_rules! lesson_line {
 }
 const LESSON_LINE: &str = lesson_line!();
 
+/// Ligne ajoutée en M7.1 aux consignes du relecteur intégré.
+macro_rules! review_line {
+    () => {
+        "- Quand le brief te le demande, dépose tes remarques avec l'outil psas submit_review (fichier, ligne, texte, gravité) plutôt que de les écrire en prose."
+    };
+}
+const REVIEW_LINE: &str = review_line!();
+
 const BUILTINS: [BuiltinSpec; 4] = [
     BuiltinSpec {
         role: Role::Orchestrator,
@@ -184,6 +192,8 @@ const BUILTINS: [BuiltinSpec; 4] = [
 - Classe les remarques par gravité (bloquant, important, mineur), avec fichier et ligne.\n\
 - N'écris aucun fichier et ne lance aucune commande qui modifie le dépôt.\n\
 - Termine par un verdict court : à corriger ou prêt à fusionner.",
+            "\n",
+            review_line!(),
             "\n",
             lesson_line!()
         ),
@@ -240,6 +250,7 @@ pub fn init(conn: &Connection, default_cli: &str) -> Result<(), String> {
     migrate_orchestrator_tier(conn)?;
     migrate_dev_auto(conn)?;
     migrate_lesson_line(conn)?;
+    migrate_review_line(conn)?;
     Ok(())
 }
 
@@ -403,6 +414,64 @@ fn migrate_lesson_line(conn: &Connection) -> Result<(), String> {
     conn.execute(
         "INSERT INTO settings (key, value) VALUES (?1, 'true')",
         params![LESSON_KEY],
+    )
+    .map(|_| ())
+    .map_err(db_err)
+}
+
+/// Clé (table `settings`) qui marque la migration de la ligne `submit_review` comme faite.
+const REVIEW_KEY: &str = "migration.reviewLine";
+
+/// Migration douce unique (M7.1) : le relecteur intégré existant reçoit la
+/// ligne `submit_review` à la fin de ses consignes (jamais deux fois). Les
+/// autres profils ne sont pas touchés ; une ligne retirée ensuite ne revient pas.
+fn migrate_review_line(conn: &Connection) -> Result<(), String> {
+    conn.execute(
+        "CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT NOT NULL)",
+        [],
+    )
+    .map_err(db_err)?;
+    let done: bool = conn
+        .query_row(
+            "SELECT 1 FROM settings WHERE key = ?1",
+            params![REVIEW_KEY],
+            |_| Ok(true),
+        )
+        .optional()
+        .map_err(db_err)?
+        .unwrap_or(false);
+    if done {
+        return Ok(());
+    }
+    let rows: Vec<(i64, String)> = {
+        let mut stmt = conn
+            .prepare(
+                "SELECT id, instructions FROM profiles WHERE builtin = 1 AND role = 'reviewer'",
+            )
+            .map_err(db_err)?;
+        stmt.query_map([], |r| Ok((r.get(0)?, r.get(1)?)))
+            .map_err(db_err)?
+            .collect::<Result<_, _>>()
+            .map_err(db_err)?
+    };
+    for (id, text) in rows {
+        if text.contains("submit_review") {
+            continue;
+        }
+        let next = if text.trim().is_empty() {
+            REVIEW_LINE.to_string()
+        } else {
+            format!("{}\n{REVIEW_LINE}", text.trim_end())
+        };
+        conn.execute(
+            "UPDATE profiles SET instructions = ?1 WHERE id = ?2",
+            params![next, id],
+        )
+        .map_err(db_err)?;
+    }
+    conn.execute(
+        "INSERT INTO settings (key, value) VALUES (?1, 'true')",
+        params![REVIEW_KEY],
     )
     .map(|_| ())
     .map_err(db_err)
@@ -872,6 +941,51 @@ mod tests {
             )
             .unwrap();
         assert_eq!(perso, "Mienne");
+    }
+
+    #[test]
+    fn migration_ligne_submit_review() {
+        let c = Connection::open_in_memory().unwrap();
+        init(&c, "claude").unwrap();
+        // Les profils neufs ont déjà la ligne, une seule fois.
+        let reviewer = |c: &Connection| {
+            list(c)
+                .unwrap()
+                .into_iter()
+                .find(|p| p.builtin && p.role == Role::Reviewer)
+                .unwrap()
+        };
+        assert_eq!(
+            reviewer(&c).instructions.matches("submit_review").count(),
+            1
+        );
+        // Base d'avant M7.1 : ligne et marqueur absents.
+        c.execute(
+            "UPDATE profiles SET instructions = 'Ancienne consigne' WHERE builtin = 1",
+            [],
+        )
+        .unwrap();
+        c.execute("DELETE FROM settings WHERE key = ?1", params![REVIEW_KEY])
+            .unwrap();
+        init(&c, "claude").unwrap();
+        init(&c, "claude").unwrap();
+        for p in list(&c).unwrap().iter().filter(|p| p.builtin) {
+            let n = p.instructions.matches("submit_review").count();
+            if p.role == Role::Reviewer {
+                assert_eq!(n, 1);
+                assert!(p.instructions.starts_with("Ancienne consigne\n"));
+            } else {
+                assert_eq!(n, 0, "{}", p.name);
+            }
+        }
+        // Retirée par l'utilisateur : elle ne revient pas.
+        c.execute(
+            "UPDATE profiles SET instructions = 'Mienne' WHERE builtin = 1",
+            [],
+        )
+        .unwrap();
+        init(&c, "claude").unwrap();
+        assert_eq!(reviewer(&c).instructions, "Mienne");
     }
 
     #[test]

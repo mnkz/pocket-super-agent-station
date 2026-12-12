@@ -31,6 +31,8 @@ pub const KIND_STOPPED: &str = "stopped";
 pub const KIND_BUDGET: &str = "budget";
 /// Leçon proposée par un agent (M6.4).
 pub const KIND_LESSON: &str = "lesson";
+/// Retours de revue envoyés à un agent, ou remarques d'un relecteur reçues.
+pub const KIND_REVIEW: &str = "review";
 
 #[derive(Debug, Clone, Serialize, PartialEq)]
 #[serde(rename_all = "camelCase")]

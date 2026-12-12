@@ -4,6 +4,8 @@ mod bench;
 mod budget;
 mod chat;
 mod clis;
+mod conflicts;
+mod diff_comments;
 mod disk;
 mod git;
 mod lessons;
@@ -92,6 +94,7 @@ pub fn run() {
             chat::init(&conn)?;
             lessons::init(&conn)?;
             bench::init(&conn)?;
+            diff_comments::init(&conn)?;
             settings::init(&conn)?;
             let default_cli = settings::load(&conn)?
                 .default_cli_id
@@ -102,6 +105,7 @@ pub fn run() {
             app.manage(alerts::Alerts::new(dir.join("psas.db")));
             app.manage(budget::BudgetState::new(dir.join("psas.db")));
             app.manage(otel::OtelState::default());
+            app.manage(conflicts::ConflictsState::default());
             usage::start(app.handle().clone(), dir.join("psas.db"));
             alerts::start(app.handle().clone());
             app.manage(projects::Db(Mutex::new(conn)));
@@ -111,6 +115,7 @@ pub fn run() {
             app.manage(mcp::McpState::default());
             app.manage(bench::BenchState::default());
             mcp::start(app.handle().clone());
+            conflicts::start(app.handle().clone());
             // Détection des CLI en arrière-plan : l'interface ne l'attend jamais.
             let handle = app.handle().clone();
             tauri::async_runtime::spawn_blocking(move || {
@@ -164,6 +169,12 @@ pub fn run() {
             agents::remove_agent,
             agents::agent_diff_stats,
             agents::agent_diff,
+            conflicts::conflicts,
+            diff_comments::list_diff_comments,
+            diff_comments::add_diff_comment,
+            diff_comments::delete_diff_comment,
+            diff_comments::send_diff_comments,
+            diff_comments::start_review,
             clis::detect_clis,
             usage::query::usage_summary,
             usage::query::usage_by_agent,

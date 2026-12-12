@@ -24,9 +24,11 @@ pub struct Agent {
     /// Niveau de modèle choisi (`light|standard|heavy`) quand le profil est en
     /// `auto` ; `None` sinon.
     pub tier: Option<String>,
+    /// Agent dont cet agent relit le travail (revue croisée).
+    pub review_of: Option<i64>,
 }
 
-const COLS: &str = "id, project_id, name, cli_id, branch, base_branch, worktree_path, created_at, profile_id, parent_agent_id, tier";
+const COLS: &str = "id, project_id, name, cli_id, branch, base_branch, worktree_path, created_at, profile_id, parent_agent_id, tier, review_of";
 
 fn db_err(e: rusqlite::Error) -> String {
     format!("Base de données : {e}")
@@ -45,6 +47,7 @@ fn row(r: &rusqlite::Row) -> rusqlite::Result<Agent> {
         profile_id: r.get(8)?,
         parent_agent_id: r.get(9)?,
         tier: r.get(10)?,
+        review_of: r.get(11)?,
     })
 }
 
@@ -93,6 +96,15 @@ pub fn init(conn: &Connection) -> Result<(), String> {
         conn.execute("ALTER TABLE agents ADD COLUMN tier TEXT", [])
             .map_err(db_err)?;
     }
+    // Migration : agent relecteur d'un autre agent (M7.1).
+    let has_review = conn
+        .prepare("SELECT 1 FROM pragma_table_info('agents') WHERE name = 'review_of'")
+        .and_then(|mut s| s.exists([]))
+        .map_err(db_err)?;
+    if !has_review {
+        conn.execute("ALTER TABLE agents ADD COLUMN review_of INTEGER", [])
+            .map_err(db_err)?;
+    }
     Ok(())
 }
 
@@ -135,6 +147,33 @@ pub fn create(
     cli_id: Option<&str>,
     profile_id: Option<i64>,
 ) -> Result<Agent, String> {
+    create_from(
+        db,
+        worktrees_root,
+        project_id,
+        name,
+        cli_id,
+        profile_id,
+        None,
+        None,
+    )
+}
+
+/// Comme `create`, avec un point de départ (`start`, par défaut la branche
+/// courante) et une branche de base (`base`, par défaut la branche courante)
+/// : un relecteur part de l'état de l'auteur mais garde la base de l'auteur,
+/// son diff montre donc le travail relu.
+#[allow(clippy::too_many_arguments)]
+pub fn create_from(
+    db: &Mutex<Connection>,
+    worktrees_root: &Path,
+    project_id: i64,
+    name: &str,
+    cli_id: Option<&str>,
+    profile_id: Option<i64>,
+    start: Option<&str>,
+    base: Option<&str>,
+) -> Result<Agent, String> {
     let project_path = {
         let conn = db.lock().map_err(|e| e.to_string())?;
         let path = projects::list(&conn)?
@@ -150,7 +189,9 @@ pub fn create(
         return Err(format!("Le projet n'est pas un dépôt git : {project_path}"));
     }
     let name = name.trim();
-    let base = git::current_branch(repo)?;
+    let current = git::current_branch(repo)?;
+    let base = base.map_or(current.clone(), str::to_string);
+    let start = start.map_or(current, str::to_string);
     let s = slug(name);
     let sid = short_id();
     let branch = format!("psas/{s}-{sid}");
@@ -160,7 +201,7 @@ pub fn create(
     if let Some(parent) = wt.parent() {
         std::fs::create_dir_all(parent).map_err(|e| format!("Création du dossier : {e}"))?;
     }
-    git::worktree_add(repo, &wt, &branch, &base)?;
+    git::worktree_add(repo, &wt, &branch, &start)?;
     let created_at = SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .map(|d| d.as_secs() as i64)
@@ -195,7 +236,19 @@ pub fn create(
         profile_id,
         parent_agent_id: None,
         tier: None,
+        review_of: None,
     })
+}
+
+/// Rattache un agent à celui dont il relit le travail.
+pub fn set_review_of(conn: &Connection, agent: &mut Agent, author_id: i64) -> Result<(), String> {
+    conn.execute(
+        "UPDATE agents SET review_of = ?1 WHERE id = ?2",
+        params![author_id, agent.id],
+    )
+    .map_err(db_err)?;
+    agent.review_of = Some(author_id);
+    Ok(())
 }
 
 /// Fixe le niveau de modèle d'un agent (profil en `auto`).

@@ -6,6 +6,7 @@ import {
   CheckCircle2,
   CircleHelp,
   Lightbulb,
+  MessageSquareText,
   MessageSquare,
   PanelLeftClose,
   PanelLeftOpen,
@@ -45,6 +46,7 @@ const EVENT_ICONS: Record<string, LucideIcon> = {
   stopped: Square,
   budget: Wallet,
   lesson: Lightbulb,
+  review: MessageSquareText,
 };
 
 function initialCollapsed(): boolean {
@@ -73,6 +75,12 @@ function EventLine({ m, onSelectAgent }: { m: ChatMessage; onSelectAgent: (id: n
     });
   } else if (m.kind === "lesson") {
     label = t("chat.event.lesson", { name: name ?? "", text: m.meta?.text ?? m.text });
+  } else if (m.kind === "review") {
+    const count = m.meta?.count ?? 0;
+    label =
+      m.meta?.direction === "received"
+        ? t("chat.event.reviewReceived", { reviewer: m.meta.reviewer ?? "", name, count })
+        : t("chat.event.reviewSent", { name, count });
   } else if (m.kind === "stopped") {
     label = t("chat.event.stopped", { name });
   } else if (m.kind === "done") {

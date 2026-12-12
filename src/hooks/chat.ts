@@ -2,12 +2,16 @@ import { invoke } from "@tauri-apps/api/core";
 import { createResource } from "./resource";
 
 export type ChatRole = "user" | "orchestrator" | "event";
-export type ChatKind = "" | "ask" | "started" | "done" | "failed" | "stopped" | "budget" | "lesson";
+export type ChatKind = "" | "ask" | "started" | "done" | "failed" | "stopped" | "budget" | "lesson" | "review";
 
 export interface ChatMeta {
   name?: string | null;
   text?: string;
   lessonId?: number;
+  /** Revue : CLI du relecteur, nombre de remarques, sens (envoyées à l'agent ou reçues d'un relecteur). */
+  reviewer?: string;
+  count?: number;
+  direction?: "sent" | "received";
   profile?: string;
   code?: number | null;
   spentUsd?: number;

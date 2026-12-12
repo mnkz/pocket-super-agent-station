@@ -4,8 +4,13 @@ use std::process::Command;
 
 /// Exécute `git -C <dir> <args>` ; retourne stdout brut ou le stderr de git.
 fn run_raw(dir: &Path, args: &[&str]) -> Result<String, String> {
+    run_raw_env(dir, args, &[])
+}
+
+/// Comme `run_raw`, avec des variables d'environnement en plus.
+fn run_raw_env(dir: &Path, args: &[&str], env: &[(&str, &str)]) -> Result<String, String> {
     let mut cmd = Command::new("git");
-    cmd.arg("-C").arg(dir).args(args);
+    cmd.arg("-C").arg(dir).args(args).envs(env.iter().copied());
     #[cfg(windows)]
     {
         use std::os::windows::process::CommandExt;
@@ -256,6 +261,142 @@ pub fn diff_files(dir: &Path, base: &str) -> Result<Vec<FileDiff>, String> {
         });
     }
     Ok(files)
+}
+
+/// Fichiers touchés par le travail d'un worktree depuis sa merge-base avec
+/// `base` : suivis (commités ou non) et non suivis, triés, sans doublon.
+pub fn changed_files(dir: &Path, base: &str) -> Result<Vec<String>, String> {
+    let mb = merge_base(dir, base)?;
+    let raw = run_raw(
+        dir,
+        &[
+            "-c",
+            "core.quotepath=false",
+            "diff",
+            "--name-only",
+            "--no-renames",
+            "-z",
+            &mb,
+        ],
+    )?;
+    let mut out: Vec<String> = raw
+        .split('\0')
+        .filter(|p| !p.is_empty())
+        .map(str::to_string)
+        .collect();
+    out.extend(untracked_texts(dir)?.into_iter().map(|(p, _)| p));
+    out.sort();
+    out.dedup();
+    Ok(out)
+}
+
+/// Fichiers modifiés sur la branche `base` depuis la merge-base du worktree.
+pub fn base_changed_files(dir: &Path, base: &str) -> Result<Vec<String>, String> {
+    let mb = merge_base(dir, base)?;
+    let raw = run_raw(
+        dir,
+        &[
+            "-c",
+            "core.quotepath=false",
+            "diff",
+            "--name-only",
+            "--no-renames",
+            "-z",
+            &mb,
+            base,
+        ],
+    )?;
+    Ok(raw
+        .split('\0')
+        .filter(|p| !p.is_empty())
+        .map(str::to_string)
+        .collect())
+}
+
+/// Commit « instantané » de l'état du worktree (suivis, modifiés et non
+/// suivis), parent HEAD. Passe par un index temporaire : ni l'index ni les
+/// fichiers du worktree ne bougent, et aucune branche n'est créée.
+pub fn snapshot_commit(dir: &Path) -> Result<String, String> {
+    let nanos = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |d| d.as_nanos());
+    let idx = std::env::temp_dir().join(format!("psas-idx-{}-{nanos}", std::process::id()));
+    let idx_s = idx.to_string_lossy().into_owned();
+    let env = [("GIT_INDEX_FILE", idx_s.as_str())];
+    let result = (|| {
+        run_raw_env(dir, &["read-tree", "HEAD"], &env)?;
+        run_raw_env(dir, &["add", "-A"], &env)?;
+        let tree = run_raw_env(dir, &["write-tree"], &env)?.trim().to_string();
+        run_raw(
+            dir,
+            &[
+                "-c",
+                "user.name=psas",
+                "-c",
+                "user.email=psas@localhost",
+                "-c",
+                "commit.gpgsign=false",
+                "commit-tree",
+                &tree,
+                "-p",
+                "HEAD",
+                "-m",
+                "psas snapshot",
+            ],
+        )
+        .map(|s| s.trim().to_string())
+    })();
+    let _ = std::fs::remove_file(&idx);
+    result
+}
+
+/// Résultat d'une fusion à blanc de deux commits.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum MergeCheck {
+    Clean,
+    /// Fichiers en conflit.
+    Conflicts(Vec<String>),
+    /// `git merge-tree --write-tree` indisponible (git < 2.38) ou en échec.
+    Unsupported,
+}
+
+/// Essaie de fusionner `a` et `b` sans toucher à rien (`git merge-tree
+/// --write-tree`, git >= 2.38) : code 0 = propre, 1 = conflits.
+pub fn merge_check(dir: &Path, a: &str, b: &str) -> MergeCheck {
+    let mut cmd = Command::new("git");
+    cmd.arg("-C").arg(dir).args([
+        "merge-tree",
+        "--write-tree",
+        "--name-only",
+        "--no-messages",
+        a,
+        b,
+    ]);
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        cmd.creation_flags(0x0800_0000);
+    }
+    let Ok(out) = cmd.output() else {
+        return MergeCheck::Unsupported;
+    };
+    match out.status.code() {
+        Some(0) => MergeCheck::Clean,
+        Some(1) => {
+            let text = String::from_utf8_lossy(&out.stdout);
+            // 1re ligne : arbre résultant ; puis les fichiers en conflit, jusqu'à une ligne vide.
+            let mut files: Vec<String> = text
+                .lines()
+                .skip(1)
+                .take_while(|l| !l.is_empty())
+                .map(str::to_string)
+                .collect();
+            files.sort();
+            files.dedup();
+            MergeCheck::Conflicts(files)
+        }
+        _ => MergeCheck::Unsupported,
+    }
 }
 
 #[cfg(test)]

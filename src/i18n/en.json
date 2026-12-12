@@ -110,7 +110,11 @@
       "failedCode": "{{name}} failed (code {{code}})",
       "noDiff": "no changes",
       "budget": "{{name}} stopped ({{scope}} budget: {{spent}} of {{limit}})",
-      "lesson": "{{name}} proposes a rule: {{text}}"
+      "lesson": "{{name}} proposes a rule: {{text}}",
+      "reviewSent_one": "Review feedback sent to {{name}} ({{count}})",
+      "reviewSent_other": "Review feedback sent to {{name}} ({{count}})",
+      "reviewReceived_one": "{{reviewer}} reviewed {{name}}: {{count}} comment",
+      "reviewReceived_other": "{{reviewer}} reviewed {{name}}: {{count}} comments"
     }
   },
   "terminal": {
@@ -233,7 +237,43 @@
       "renamed": "Renamed"
     },
     "close": "Close",
-    "loadFailed": "Could not load the diff"
+    "loadFailed": "Could not load the diff",
+    "comments": {
+      "gutter": "Comment on line {{line}}",
+      "hint": "Click a line to comment on it, Shift+click for a range.",
+      "placeholder": "Your comment for the agent…",
+      "save": "Add",
+      "cancel": "Cancel",
+      "range": "lines {{from}} to {{to}}",
+      "delete": "Delete comment",
+      "sentTag": "sent",
+      "reviewBy": "review by {{name}}",
+      "severity": {
+        "blocking": "blocking",
+        "important": "important",
+        "minor": "minor"
+      },
+      "send": "Send to agent",
+      "sendHint": "Writes the feedback into the agent's terminal",
+      "sentToast_one": "{{count}} comment sent to {{name}}",
+      "sentToast_other": "{{count}} comments sent to {{name}}",
+      "relaunchAsk": "{{name}} has no running terminal. Relaunch it with this feedback as its task?",
+      "relaunch": "Relaunch with this feedback",
+      "failed": "Could not send",
+      "loadFailed": "Could not load comments",
+      "openCount_one": "{{count}} comment to send",
+      "openCount_other": "{{count}} comments to send"
+    },
+    "review": {
+      "button": "Request review",
+      "hint": "A reviewer agent reads the diff in a separate worktree without changing it",
+      "cli": "Reviewer CLI",
+      "start": "Start review",
+      "started": "Review started: {{name}}",
+      "failed": "Could not start the review",
+      "differentCli": "different CLI from the author",
+      "sameCli": "same CLI as the author (no other available)"
+    }
   },
   "toast": {
     "region": "Notifications",
@@ -464,7 +504,8 @@
       "quota": "Quota",
       "ask": "Question",
       "budget": "Budget",
-      "pace": "Pace"
+      "pace": "Pace",
+      "conflict": "Conflict"
     }
   },
   "statusbar": {
@@ -700,5 +741,19 @@
     "reject": "Reject",
     "lessonFailed": "Action failed",
     "saveFirst": "Save your changes first to accept a lesson."
+  },
+  "conflicts": {
+    "edgeConflict": "Conflict between {{a}} and {{b}}: {{files}}",
+    "edgeClean": "{{a}} and {{b}} touch the same files, the merge is clean: {{files}}",
+    "edgeUnknown": "{{a}} and {{b}} touch the same files (merge not checked, git too old): {{files}}",
+    "edgeReview": "{{reviewer}} reviews {{author}}",
+    "badgeConflict": "Conflict",
+    "badgeOverlap": "Overlap",
+    "badgeDiverge": "Diverges",
+    "badgeConflictHint": "Does not merge with another agent: {{files}}",
+    "badgeOverlapHint": "Touches files of another agent: {{files}}",
+    "badgeDivergeHint": "Files also changed on {{base}} since the agent was created: {{files}}",
+    "reviewTag": "reviewer",
+    "edges": "Conflicts and reviews between agents"
   }
 }

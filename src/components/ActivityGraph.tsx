@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { useTranslation } from "react-i18next";
-import { Activity, FolderGit2, GitBranch } from "lucide-react";
+import { Activity, AlertTriangle, FolderGit2, GitBranch, GitMerge, ScanSearch } from "lucide-react";
 import { agentsRes, clisRes, type Agent } from "../hooks/data";
 import { byAgentRes, sumTotals, totalTokens, type Totals } from "../hooks/usage";
 import { formatTokens, formatUsd } from "../format";
@@ -19,6 +19,7 @@ import TierBadge from "./TierBadge";
 import StatusDot, { visualStatus } from "./StatusDot";
 import ChatPanel from "./ChatPanel";
 import { budgetRes, liveRes, type BudgetStatus } from "../hooks/live";
+import { conflictsRes, type ConflictReport, type PairKind } from "../hooks/conflicts";
 import type { SessionInfo } from "../hooks/useSessions";
 
 interface Props {
@@ -47,6 +48,82 @@ interface Row {
 }
 
 const INDENT = 36;
+/** Largeur maximale d'un nœud d'agent (voir `.node--agent`). */
+const NODE_W = 288;
+const LANE = 12;
+
+interface Relation {
+  key: string;
+  /** `review` : le relecteur (from) relit l'auteur (to). */
+  kind: PairKind | "review";
+  from: number;
+  to: number;
+  tip: string;
+}
+
+interface AgentFlags {
+  conflict: string[];
+  overlap: string[];
+  diverge: string[];
+}
+
+/** Fichiers en conflit, en chevauchement ou en divergence, par agent. */
+function flagsByAgent(report: ConflictReport | undefined): Map<number, AgentFlags> {
+  const out = new Map<number, AgentFlags>();
+  const of = (id: number): AgentFlags => {
+    const cur = out.get(id) ?? { conflict: [], overlap: [], diverge: [] };
+    out.set(id, cur);
+    return cur;
+  };
+  for (const p of report?.pairs ?? []) {
+    for (const id of [p.agentA, p.agentB]) {
+      const f = of(id);
+      if (p.kind === "conflict") f.conflict.push(...p.conflicting);
+      else f.overlap.push(...p.files);
+    }
+  }
+  for (const d of report?.divergences ?? []) of(d.agentId).diverge.push(...d.files);
+  return out;
+}
+
+const listFiles = (files: string[]): string => {
+  const uniq = [...new Set(files)];
+  return uniq.length > 4 ? `${uniq.slice(0, 4).join(", ")} (+${uniq.length - 4})` : uniq.join(", ");
+};
+
+/** Badge de conflit : conflit réel (rouge), chevauchement ou divergence (ambre). */
+function ConflictBadge({ flags, base }: { flags: AgentFlags | undefined; base: string }) {
+  const { t } = useTranslation();
+  if (flags === undefined) return null;
+  if (flags.conflict.length > 0) {
+    const files = listFiles(flags.conflict);
+    return (
+      <span className="conflict-badge conflict-badge--conflict" title={t("conflicts.badgeConflictHint", { files })} data-testid="conflict-badge">
+        <AlertTriangle size={11} aria-hidden="true" />
+        {t("conflicts.badgeConflict")}
+      </span>
+    );
+  }
+  if (flags.overlap.length > 0) {
+    const files = listFiles(flags.overlap);
+    return (
+      <span className="conflict-badge" title={t("conflicts.badgeOverlapHint", { files })} data-testid="conflict-badge">
+        <GitMerge size={11} aria-hidden="true" />
+        {t("conflicts.badgeOverlap")}
+      </span>
+    );
+  }
+  if (flags.diverge.length > 0) {
+    const files = listFiles(flags.diverge);
+    return (
+      <span className="conflict-badge" title={t("conflicts.badgeDivergeHint", { files, base })} data-testid="conflict-badge">
+        <GitMerge size={11} aria-hidden="true" />
+        {t("conflicts.badgeDiverge")}
+      </span>
+    );
+  }
+  return null;
+}
 
 /** Ordre d'affichage : les agents sans parent dans l'ordre d'origine, chacun suivi de ses descendants. */
 function orderTree(agents: Agent[]): Row[] {
@@ -157,6 +234,8 @@ function ActivityGraph({ project, agentsVersion, onOpenSettings, onOpenTerminal 
   const liveList = liveRes.use("all").data;
   const liveByAgent = useMemo(() => new Map((liveList ?? []).map((l) => [l.agentId, l.costUsd])), [liveList]);
   const isolated = stationRes.use(projectId).data?.isolation === true;
+  const conflictState = conflictsRes.use(projectId);
+  const flags = useMemo(() => flagsByAgent(conflictState.data), [conflictState.data]);
   const [stats, setStats] = useState<Record<number, DiffStats>>({});
   const [selected, setSelected] = useState<number | null>(null);
   const [tick, setTick] = useState<number>(0);
@@ -175,6 +254,17 @@ function ActivityGraph({ project, agentsVersion, onOpenSettings, onOpenTerminal 
     const unlisten = listen("sessions-changed", () => {
       setTick((n) => n + 1);
       if (projectId !== null) void agentsRes.reload(projectId);
+    });
+    return () => {
+      void unlisten.then((fn) => fn());
+    };
+  }, [projectId]);
+
+  // La détection de conflits tourne en tâche de fond : on recharge quand elle signale un changement.
+  useEffect(() => {
+    if (projectId === null) return;
+    const unlisten = listen<number>("conflicts-changed", (e) => {
+      if (e.payload === projectId) void conflictsRes.reload(projectId);
     });
     return () => {
       void unlisten.then((fn) => fn());
@@ -226,6 +316,46 @@ function ActivityGraph({ project, agentsVersion, onOpenSettings, onOpenTerminal 
 
   const mid = (rows.length * ROW) / 2;
   const maxDepth = rows.reduce((m, r) => Math.max(m, r.depth), 0);
+  const indexOf = new Map(rows.map((r, i) => [r.agent.id, i]));
+  const nameOf = (id: number): string => agents.find((x) => x.id === id)?.name ?? `#${id}`;
+  const relations: Relation[] = [];
+  for (const p of conflictState.data?.pairs ?? []) {
+    const files = listFiles(p.kind === "conflict" ? p.conflicting : p.files);
+    const key = p.kind === "conflict" ? "conflicts.edgeConflict" : p.kind === "clean" ? "conflicts.edgeClean" : "conflicts.edgeUnknown";
+    relations.push({
+      key: `${p.agentA}-${p.agentB}`,
+      kind: p.kind,
+      from: p.agentA,
+      to: p.agentB,
+      tip: t(key, { a: nameOf(p.agentA), b: nameOf(p.agentB), files }),
+    });
+  }
+  for (const a of agents) {
+    if (a.reviewOf === null) continue;
+    relations.push({
+      key: `review-${a.id}`,
+      kind: "review",
+      from: a.id,
+      to: a.reviewOf,
+      tip: t("conflicts.edgeReview", { reviewer: a.name, author: nameOf(a.reviewOf) }),
+    });
+  }
+  const crossEdges = relations
+    .map((r, lane) => {
+      const i = indexOf.get(r.from);
+      const j = indexOf.get(r.to);
+      if (i === undefined || j === undefined || i === j) return null;
+      const xa = (rows[i]?.depth ?? 0) * INDENT + NODE_W;
+      const xb = (rows[j]?.depth ?? 0) * INDENT + NODE_W;
+      const bx = Math.max(xa, xb) + 18 + (lane % 4) * LANE;
+      const ya = i * ROW + ROW / 2 + (r.kind === "review" ? 8 : -8);
+      const yb = j * ROW + ROW / 2 + (r.kind === "review" ? 8 : -8);
+      const dir = yb > ya ? 1 : -1;
+      const d = `M${xa} ${ya} H ${bx - 8} Q ${bx} ${ya} ${bx} ${ya + dir * 8} V ${yb - dir * 8} Q ${bx} ${yb} ${bx - 8} ${yb} H ${xb}`;
+      return { r, d, width: bx + 6 };
+    })
+    .filter((e): e is { r: Relation; d: string; width: number } => e !== null);
+  const crossWidth = crossEdges.reduce((m, e) => Math.max(m, e.width), 0);
 
   return (
     <div className="activity-layout">
@@ -320,6 +450,30 @@ function ActivityGraph({ project, agentsVersion, onOpenSettings, onOpenTerminal 
                   })}
                 </svg>
               )}
+              {crossEdges.length > 0 && (
+                <svg
+                  className="edges edges--cross"
+                  width={crossWidth}
+                  height={rows.length * ROW}
+                  role="group"
+                  aria-label={t("conflicts.edges")}
+                  data-testid="cross-edges"
+                >
+                  <defs>
+                    <marker id="arrow-review" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto">
+                      <path d="M0 0 L8 4 L0 8 z" className="edge-arrow" />
+                    </marker>
+                  </defs>
+                  {crossEdges.map(({ r, d }) => (
+                    <g key={r.key} className={`xedge xedge--${r.kind}`} data-kind={r.kind} data-from={r.from} data-to={r.to}>
+                      <path className="xedge-line" d={d} markerEnd={r.kind === "review" ? "url(#arrow-review)" : undefined} />
+                      <path className="xedge-hit" d={d}>
+                        <title>{r.tip}</title>
+                      </path>
+                    </g>
+                  ))}
+                </svg>
+              )}
               {rows.map(({ agent: a, depth }) => {
                 const status = visualStatus(a.id, sessions);
                 const s = stats[a.id];
@@ -340,6 +494,13 @@ function ActivityGraph({ project, agentsVersion, onOpenSettings, onOpenTerminal 
                           <RoleBadge role={profiles.find((p) => p.id === a.profileId)?.role ?? "custom"} />
                         )}
                         {a.tier !== null && <TierBadge tier={a.tier} />}
+                        {a.reviewOf !== null && (
+                          <span className="conflict-badge conflict-badge--review" title={t("conflicts.edgeReview", { reviewer: a.name, author: nameOf(a.reviewOf) })}>
+                            <ScanSearch size={11} aria-hidden="true" />
+                            {t("conflicts.reviewTag")}
+                          </span>
+                        )}
+                        <ConflictBadge flags={flags.get(a.id)} base={a.baseBranch} />
                         <WasteBadge projectId={a.projectId} agentId={a.id} />
                         <span className="badge">{a.cliId === null ? t("activity.shell") : (cliNames[a.cliId] ?? a.cliId)}</span>
                         {a.parentAgentId !== null && (
@@ -389,6 +550,8 @@ function ActivityGraph({ project, agentsVersion, onOpenSettings, onOpenTerminal 
           key={selectedAgent.id}
           agentId={selectedAgent.id}
           agentName={selectedAgent.name}
+          cliId={selectedAgent.cliId}
+          isReviewer={selectedAgent.reviewOf !== null}
           refreshKey={tick}
           onClose={() => setSelected(null)}
         />

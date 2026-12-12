@@ -37,6 +37,8 @@ pub enum AlertKind {
     Budget,
     /// Épuisement d'une fenêtre de quota prévu avant sa remise à zéro.
     Pace,
+    /// Deux agents ont des changements qui ne fusionnent pas.
+    Conflict,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -224,6 +226,11 @@ fn lang_of(l: Language) -> Lang {
             }
         }
     }
+}
+
+/// Vrai si la langue effective de l'interface est l'anglais.
+pub(crate) fn is_english(l: Language) -> bool {
+    lang_of(l) == Lang::En
 }
 
 fn msg_end(l: Lang, agent: &str, code: Option<u32>) -> String {
@@ -417,6 +424,37 @@ pub(crate) fn dispatch(
             .body(&alert.message)
             .show();
     }
+}
+
+fn msg_conflict(l: Lang, a: &str, b: &str, files: &[String]) -> String {
+    let shown: Vec<&str> = files.iter().take(3).map(String::as_str).collect();
+    let more = files.len().saturating_sub(shown.len());
+    let list = if more > 0 {
+        format!("{} (+{more})", shown.join(", "))
+    } else {
+        shown.join(", ")
+    };
+    match l {
+        Lang::Fr => format!("Conflit entre {a} et {b} : {list}"),
+        Lang::En => format!("Conflict between {a} and {b}: {list}"),
+    }
+}
+
+/// Deux agents ont un vrai conflit de fusion (une fois par paire et par
+/// fichier, voir `conflicts`) : alerte toujours émise.
+pub fn conflict_alert(app: &tauri::AppHandle, agent_id: i64, a: &str, b: &str, files: &[String]) {
+    let Some((_, s)) = open_conn(app) else {
+        return;
+    };
+    let lang = lang_of(s.language);
+    dispatch(
+        app,
+        AlertKind::Conflict,
+        Some(agent_id),
+        a,
+        msg_conflict(lang, a, b, files),
+        true,
+    );
 }
 
 /// Alerte de budget (80 % ou 100 %) : toujours émise, c'est un réglage explicite.

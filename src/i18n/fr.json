@@ -110,7 +110,11 @@
       "failedCode": "{{name}} a échoué (code {{code}})",
       "noDiff": "aucun changement",
       "budget": "{{name}} arrêté (budget {{scope}} : {{spent}} sur {{limit}})",
-      "lesson": "{{name}} propose une règle : {{text}}"
+      "lesson": "{{name}} propose une règle : {{text}}",
+      "reviewSent_one": "Retours de revue envoyés à {{name}} ({{count}})",
+      "reviewSent_other": "Retours de revue envoyés à {{name}} ({{count}})",
+      "reviewReceived_one": "{{reviewer}} a relu {{name}} : {{count}} remarque",
+      "reviewReceived_other": "{{reviewer}} a relu {{name}} : {{count}} remarques"
     }
   },
   "terminal": {
@@ -233,7 +237,43 @@
       "renamed": "Renommé"
     },
     "close": "Fermer",
-    "loadFailed": "Impossible de charger le diff"
+    "loadFailed": "Impossible de charger le diff",
+    "comments": {
+      "gutter": "Commenter la ligne {{line}}",
+      "hint": "Clique une ligne pour la commenter, Maj+clic pour une plage.",
+      "placeholder": "Ton commentaire pour l'agent…",
+      "save": "Ajouter",
+      "cancel": "Annuler",
+      "range": "lignes {{from}} à {{to}}",
+      "delete": "Supprimer le commentaire",
+      "sentTag": "envoyé",
+      "reviewBy": "revue par {{name}}",
+      "severity": {
+        "blocking": "bloquant",
+        "important": "important",
+        "minor": "mineur"
+      },
+      "send": "Envoyer à l'agent",
+      "sendHint": "Écrit les retours dans le terminal de l'agent",
+      "sentToast_one": "{{count}} retour envoyé à {{name}}",
+      "sentToast_other": "{{count}} retours envoyés à {{name}}",
+      "relaunchAsk": "{{name}} n'a pas de terminal en cours. Le relancer avec ces retours comme tâche ?",
+      "relaunch": "Relancer avec ces retours",
+      "failed": "Envoi impossible",
+      "loadFailed": "Impossible de charger les commentaires",
+      "openCount_one": "{{count}} commentaire à envoyer",
+      "openCount_other": "{{count}} commentaires à envoyer"
+    },
+    "review": {
+      "button": "Faire relire",
+      "hint": "Un agent relecteur lit le diff dans un worktree à part, sans le modifier",
+      "cli": "CLI du relecteur",
+      "start": "Lancer la relecture",
+      "started": "Relecture lancée : {{name}}",
+      "failed": "Relecture impossible",
+      "differentCli": "autre CLI que l'auteur",
+      "sameCli": "même CLI que l'auteur (aucune autre disponible)"
+    }
   },
   "toast": {
     "region": "Notifications",
@@ -464,7 +504,8 @@
       "quota": "Quota",
       "ask": "Question",
       "budget": "Budget",
-      "pace": "Rythme"
+      "pace": "Rythme",
+      "conflict": "Conflit"
     }
   },
   "statusbar": {
@@ -700,5 +741,19 @@
     "reject": "Rejeter",
     "lessonFailed": "Action impossible",
     "saveFirst": "Enregistre d'abord tes modifications pour accepter une leçon."
+  },
+  "conflicts": {
+    "edgeConflict": "Conflit entre {{a}} et {{b}} : {{files}}",
+    "edgeClean": "{{a}} et {{b}} touchent les mêmes fichiers, la fusion est propre : {{files}}",
+    "edgeUnknown": "{{a}} et {{b}} touchent les mêmes fichiers (fusion non vérifiée, git trop ancien) : {{files}}",
+    "edgeReview": "{{reviewer}} relit {{author}}",
+    "badgeConflict": "Conflit",
+    "badgeOverlap": "Chevauchement",
+    "badgeDiverge": "Diverge",
+    "badgeConflictHint": "Ne fusionne pas avec un autre agent : {{files}}",
+    "badgeOverlapHint": "Touche des fichiers d'un autre agent : {{files}}",
+    "badgeDivergeHint": "Fichiers aussi modifiés sur {{base}} depuis la création de l'agent : {{files}}",
+    "reviewTag": "relecteur",
+    "edges": "Conflits et revues entre agents"
   }
 }

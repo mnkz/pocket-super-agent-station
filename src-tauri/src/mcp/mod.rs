@@ -328,6 +328,9 @@ impl Host for AppHost {
     fn chat_changed(&self, project_id: i64) {
         let _ = self.0.emit("chat-changed", project_id);
     }
+    fn comments_changed(&self, agent_id: i64) {
+        let _ = self.0.emit("diff-comments-changed", agent_id);
+    }
     fn ask_alert(&self, agent_id: i64, question: &str) {
         crate::alerts::ask_user(&self.0, agent_id, question);
     }
