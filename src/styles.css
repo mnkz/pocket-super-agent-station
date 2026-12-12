@@ -3622,3 +3622,39 @@ button.dl-gutter:hover {
   align-items: center;
   gap: 3px;
 }
+
+/* ===== Reprise après crash (M8.3) ===== */
+.dot--interrupted {
+  background: var(--st-warn, #f5a524);
+}
+.edge--interrupted {
+  stroke: var(--st-warn, #f5a524);
+  stroke-dasharray: 2 5;
+  opacity: 0.7;
+}
+.node--interrupted {
+  border-style: dashed;
+  border-color: rgba(245, 165, 36, 0.6);
+}
+.node-resume {
+  position: absolute;
+  right: 12px;
+  bottom: 10px;
+}
+.resume-banner {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin: 0 0 10px;
+  padding: 10px 14px;
+  border: 1px solid rgba(245, 165, 36, 0.5);
+  border-radius: 8px;
+  background: rgba(245, 165, 36, 0.1);
+  color: var(--text);
+}
+.resume-text {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 2px;
+}

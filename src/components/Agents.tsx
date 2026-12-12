@@ -202,7 +202,7 @@ function Agents({ projectId, sessions, onOpen, openingId = null, onChanged }: Pr
       ) : (
         <ul className="agent-list">
           {agents.map((a) => {
-            const status = visualStatus(a.id, sessions);
+            const status = visualStatus(a.id, sessions, a.sessionState);
             const label = t(`agents.status.${status}`);
             const rowBusy = removingId === a.id || openingId === a.id;
             return (

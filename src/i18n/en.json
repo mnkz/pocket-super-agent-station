@@ -47,7 +47,8 @@
       "exited": "Finished",
       "none": "No session",
       "ok": "Done",
-      "failed": "Failed"
+      "failed": "Failed",
+      "interrupted": "Interrupted"
     },
     "confirmBranch": "Also delete branch {{branch}}?",
     "emptyHint": "Create an agent: it works in its own worktree",
@@ -339,7 +340,9 @@
       "mcpActive": "Active",
       "mcpInactive": "Inactive",
       "otel": "Live cost of claude agents",
-      "otelHint": "Makes the claude terminals of agents send OpenTelemetry metrics (cost and tokens, nothing else) to the station's local server. Logs and events, which can contain prompts, are never enabled. Takes effect the next time a terminal starts."
+      "otelHint": "Makes the claude terminals of agents send OpenTelemetry metrics (cost and tokens, nothing else) to the station's local server. Logs and events, which can contain prompts, are never enabled. Takes effect the next time a terminal starts.",
+      "autoResume": "Resume automatically on startup",
+      "autoResumeHint": "When the app starts, restarts only the agents interrupted by a shutdown. Off by default."
     },
     "about": {
       "title": "About",
@@ -898,5 +901,20 @@
       "failed": "failed",
       "blocked": "blocked"
     }
+  },
+  "resume": {
+    "banner_one": "1 interrupted agent",
+    "banner_other": "{{count}} interrupted agents",
+    "bannerHint": "The app stopped during their session. Resumed in their worktree, keeping context when the CLI allows it.",
+    "all": "Resume all",
+    "one": "Resume",
+    "nativeHint": "Resumes the CLI's last conversation in the worktree",
+    "fallbackHint": "This CLI has no native resume: restarts with a short brief (state is in the worktree)",
+    "fallbackTag": "plain restart",
+    "resumedNative": "{{name}}: conversation resumed",
+    "resumedFallback": "{{name}}: restarted with a short brief (no native resume)",
+    "resumedCount_one": "{{count}} agent resumed",
+    "resumedCount_other": "{{count}} agents resumed",
+    "failed": "Could not resume"
   }
 }

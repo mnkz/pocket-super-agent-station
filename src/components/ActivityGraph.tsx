@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { useTranslation } from "react-i18next";
-import { Activity, AlertTriangle, Ban, Columns2, FolderGit2, GitBranch, GitMerge, Globe, Hourglass, ScanSearch } from "lucide-react";
+import { Activity, AlertTriangle, Ban, Columns2, FolderGit2, GitBranch, GitMerge, Globe, Hourglass, RotateCcw, ScanSearch } from "lucide-react";
 import { agentsRes, clisRes, type Agent } from "../hooks/data";
 import { byAgentRes, sumTotals, totalTokens, type Totals } from "../hooks/usage";
 import { formatTokens, formatUsd } from "../format";
@@ -25,6 +25,7 @@ import { agentModelsRes, listenModels, type AgentModel } from "../hooks/models";
 import TierBadge from "./TierBadge";
 import StatusDot, { visualStatus } from "./StatusDot";
 import ChatPanel from "./ChatPanel";
+import ResumeBanner, { useResume } from "./ResumeBanner";
 import { budgetRes, liveRes, type BudgetStatus } from "../hooks/live";
 import { conflictsRes, type ConflictReport, type PairKind } from "../hooks/conflicts";
 import type { SessionInfo } from "../hooks/useSessions";
@@ -297,6 +298,7 @@ function ActivityGraph({ project, agentsVersion, onOpenSettings, onOpenTerminal 
     };
   }, [projectId]);
 
+  const resume = useResume(projectId, agents);
   const anyRunning = agents.some((a) => visualStatus(a.id, sessions) === "running");
 
   // Toutes les 5 s tant qu'une session d'agent tourne.
@@ -413,7 +415,7 @@ function ActivityGraph({ project, agentsVersion, onOpenSettings, onOpenTerminal 
 
   const renderCard = (n: LNode) => {
     const a = n.agent;
-    const status = visualStatus(a.id, sessions);
+    const status = visualStatus(a.id, sessions, a.sessionState);
     const label = t(`agents.status.${status}`);
     const s = stats[a.id];
     const role = profileOf(a)?.role;
@@ -514,6 +516,20 @@ function ActivityGraph({ project, agentsVersion, onOpenSettings, onOpenTerminal 
               </>
             )}
           </button>
+          {status === "interrupted" && a.reviewState === null && (
+            <button
+              type="button"
+              className="btn btn--sm btn--primary node-resume"
+              title={a.resumeNative ? t("resume.nativeHint") : t("resume.fallbackHint")}
+              data-testid="resume-one"
+              data-agent={a.id}
+              disabled={resume.busy}
+              onClick={() => void resume.one(a)}
+            >
+              <RotateCcw size={13} aria-hidden="true" /> {t("resume.one")}
+              {!a.resumeNative && <span className="tag">{t("resume.fallbackTag")}</span>}
+            </button>
+          )}
           {previews.has(a.id) && (
             <button
               type="button"
@@ -562,6 +578,7 @@ function ActivityGraph({ project, agentsVersion, onOpenSettings, onOpenTerminal 
           ))}
         </div>
       </header>
+      <ResumeBanner resume={resume} />
       {agentsState.data === undefined && !agentsState.loading && agentsState.error !== "" && (
         <p role="alert" className="alert">{`${t("agents.loadFailed")} : ${agentsState.error}`}</p>
       )}
@@ -590,7 +607,7 @@ function ActivityGraph({ project, agentsVersion, onOpenSettings, onOpenTerminal 
               return (
                 <path
                   key={e.to}
-                  className={`edge edge--${visualStatus(e.to, sessions)}`}
+                  className={`edge edge--${visualStatus(e.to, sessions, posOf.get(e.to)?.agent.sessionState)}`}
                   data-parent={e.from ?? "root"}
                   data-child={e.to}
                   d={curve(x1, y1, child.x, child.y)}

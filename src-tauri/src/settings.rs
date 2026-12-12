@@ -99,6 +99,8 @@ pub struct Settings {
     /// Modèle par CLI et par niveau de tâche (M6.1).
     pub routing: crate::routing::Routing,
     pub telemetry: Telemetry,
+    /// Reprend seuls les agents interrompus au démarrage (M8.3).
+    pub auto_resume: bool,
 }
 
 impl Settings {

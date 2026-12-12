@@ -29,6 +29,11 @@ pub struct Agent {
     /// Relecteur : `waiting` (attend la fin de l'auteur, ni worktree ni terminal)
     /// ou `cancelled` (l'auteur a échoué ou a été arrêté) ; `None` sinon.
     pub review_state: Option<String>,
+    /// État de la dernière session (`running|exited|interrupted`) ; `None` si
+    /// l'agent n'a jamais été lancé. Voir `resume.rs`.
+    pub session_state: Option<String>,
+    /// La CLI sait reprendre sa conversation (sinon relance avec un brief court).
+    pub resume_native: bool,
 }
 
 /// Relecteur créé pendant que l'auteur tourne encore.
@@ -36,7 +41,7 @@ pub const REVIEW_WAITING: &str = "waiting";
 /// Relecture annulée : l'auteur a échoué, a été arrêté ou n'a rien changé.
 pub const REVIEW_CANCELLED: &str = "cancelled";
 
-const COLS: &str = "id, project_id, name, cli_id, branch, base_branch, worktree_path, created_at, profile_id, parent_agent_id, tier, review_of, review_state";
+const COLS: &str = "id, project_id, name, cli_id, branch, base_branch, worktree_path, created_at, profile_id, parent_agent_id, tier, review_of, review_state, session_state";
 
 fn db_err(e: rusqlite::Error) -> String {
     format!("Base de données : {e}")
@@ -57,6 +62,9 @@ fn row(r: &rusqlite::Row) -> rusqlite::Result<Agent> {
         tier: r.get(10)?,
         review_of: r.get(11)?,
         review_state: r.get(12)?,
+        session_state: r.get(13)?,
+        resume_native: crate::resume::native_args(r.get::<_, Option<String>>(3)?.as_deref())
+            .is_some(),
     })
 }
 
@@ -122,6 +130,17 @@ pub fn init(conn: &Connection) -> Result<(), String> {
     if !has_state {
         conn.execute("ALTER TABLE agents ADD COLUMN review_state TEXT", [])
             .map_err(db_err)?;
+    }
+    // Migration : état de session et instance propriétaire (M8.3).
+    for (col, ty) in [("session_state", "TEXT"), ("session_owner", "INTEGER")] {
+        let has = conn
+            .prepare("SELECT 1 FROM pragma_table_info('agents') WHERE name = ?1")
+            .and_then(|mut s| s.exists([col]))
+            .map_err(db_err)?;
+        if !has {
+            conn.execute(&format!("ALTER TABLE agents ADD COLUMN {col} {ty}"), [])
+                .map_err(db_err)?;
+        }
     }
     Ok(())
 }
@@ -256,6 +275,8 @@ pub fn create_from(
         tier: None,
         review_of: None,
         review_state: None,
+        session_state: None,
+        resume_native: crate::resume::native_args(cli_id).is_some(),
     })
 }
 
@@ -761,10 +782,13 @@ mod tests {
             },
         )
         .unwrap();
-        create(&c, &root, pid, "un", None, None).unwrap();
+        let un = create(&c, &root, pid, "un", None, None).unwrap();
+        // Un agent sans session en cours ne compte pas (voir `station::check_agent_limit`).
+        create(&c, &root, pid, "libre", None, None).unwrap();
+        crate::resume::set_state(&c.lock().unwrap(), un.id, crate::resume::RUNNING, 1).unwrap();
         let err = create(&c, &root, pid, "deux", None, None).unwrap_err();
         assert!(err.contains("Limite atteinte"), "{err}");
-        assert_eq!(list(&c.lock().unwrap(), pid).unwrap().len(), 1);
+        assert_eq!(list(&c.lock().unwrap(), pid).unwrap().len(), 2);
     }
 
     #[test]

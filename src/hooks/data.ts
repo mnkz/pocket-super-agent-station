@@ -28,6 +28,10 @@ export interface Agent {
   reviewOf: number | null;
   /** Relecteur : `waiting` (attend la fin de l'auteur) ou `cancelled`, sinon `null`. */
   reviewState: "waiting" | "cancelled" | null;
+  /** Dernière session : en cours, terminée, ou interrompue par un arrêt de l'app ; `null` si jamais lancé. */
+  sessionState: "running" | "exited" | "interrupted" | null;
+  /** La CLI reprend sa conversation ; sinon la reprise relance avec un brief court. */
+  resumeNative: boolean;
 }
 
 export type AuthState = "connected" | "disconnected" | "unknown";
@@ -81,6 +85,8 @@ export interface Settings {
   routing: Record<string, Record<"light" | "standard" | "heavy", string>>;
   /** Télémétrie locale : variables OpenTelemetry (métriques seulement) dans les terminaux claude. */
   telemetry: { injectOtel: boolean };
+  /** Reprend seuls les agents interrompus au démarrage. */
+  autoResume: boolean;
 }
 
 export interface SettingsPatch {
@@ -92,6 +98,7 @@ export interface SettingsPatch {
   notifications?: Partial<Notifications>;
   routing?: Record<string, Partial<Record<"light" | "standard" | "heavy", string>>>;
   telemetry?: { injectOtel?: boolean };
+  autoResume?: boolean;
 }
 
 export interface SessionInfo {

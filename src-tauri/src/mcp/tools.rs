@@ -1432,6 +1432,13 @@ mod tests {
             json!({"profile": "Dev", "task": "un"}),
         );
         assert!(!e1);
+        // Seules les sessions en cours comptent : les deux agents « tournent ».
+        f.host
+            .db
+            .lock()
+            .unwrap()
+            .execute("UPDATE agents SET session_state = 'running'", [])
+            .unwrap();
         let (e2, msg) = call(
             &f,
             &f.tok_a,

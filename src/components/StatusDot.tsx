@@ -1,11 +1,16 @@
 import type { SessionInfo } from "../hooks/useSessions";
 
-export type VisualStatus = "running" | "ok" | "failed" | "none";
+export type VisualStatus = "running" | "ok" | "failed" | "none" | "interrupted";
 
 /** Statut d'affichage d'un agent, dérivé de ses sessions (présentation uniquement). */
-export function visualStatus(agentId: number, sessions: SessionInfo[]): VisualStatus {
+export function visualStatus(
+  agentId: number,
+  sessions: SessionInfo[],
+  sessionState?: "running" | "exited" | "interrupted" | null,
+): VisualStatus {
   const own = sessions.filter((s) => s.agentId === agentId);
   if (own.some((s) => s.status === "running")) return "running";
+  if (sessionState === "interrupted" && own.length === 0) return "interrupted";
   const last = own[own.length - 1];
   if (last === undefined) return "none";
   return last.exitCode === 0 || last.exitCode === null ? "ok" : "failed";

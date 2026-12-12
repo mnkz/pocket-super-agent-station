@@ -534,6 +534,44 @@ pub fn launch(
     rows: u16,
     prompt: Option<&str>,
 ) -> Result<u32, String> {
+    launch_with(app, project_id, cli_id, agent_id, cols, rows, prompt, None)
+}
+
+/// Relance d'un agent interrompu : même chemin que `launch` (profil, modèle,
+/// MCP, env de station), avec la reprise native de la CLI (`resume.rs`) ou, à
+/// défaut, un brief court construit sur `task`.
+pub fn launch_resume(
+    app: &tauri::AppHandle,
+    project_id: i64,
+    cli_id: Option<String>,
+    agent_id: i64,
+    cols: u16,
+    rows: u16,
+    task: &str,
+) -> Result<u32, String> {
+    launch_with(
+        app,
+        project_id,
+        cli_id,
+        Some(agent_id),
+        cols,
+        rows,
+        None,
+        Some(task),
+    )
+}
+
+#[allow(clippy::too_many_arguments)]
+fn launch_with(
+    app: &tauri::AppHandle,
+    project_id: i64,
+    cli_id: Option<String>,
+    agent_id: Option<i64>,
+    cols: u16,
+    rows: u16,
+    prompt: Option<&str>,
+    resume_task: Option<&str>,
+) -> Result<u32, String> {
     let root = app.path().app_data_dir().map_err(|e| e.to_string())?;
     let (cwd, cli_id, clis_cfg, mut env, launch, profile) = {
         let db = app.state::<crate::projects::Db>();
@@ -596,7 +634,10 @@ pub fn launch(
     if let (Some(aid), Some("claude")) = (agent_id, cli_id.as_deref()) {
         env.extend(crate::otel::env_for(app, aid));
     }
-    let args = crate::mcp::compose_args(cli_id.as_deref(), base_args, mcp_args, prompt);
+    let args = match resume_task {
+        Some(task) => crate::resume::compose(cli_id.as_deref(), base_args, mcp_args, task).0,
+        None => crate::mcp::compose_args(cli_id.as_deref(), base_args, mcp_args, prompt),
+    };
     app.state::<Terminals>().spawn(
         project_id,
         agent_id,

@@ -499,6 +499,12 @@ fn agent_name(conn: &Connection, id: i64) -> String {
 
 /// Appelé à chaque changement de sessions : signale les fins de session.
 pub fn on_sessions_changed(app: &tauri::AppHandle) {
+    // État de session en base d'abord : la place d'un agent terminé est libre
+    // avant que le graphe de tâches ne relance les suivantes.
+    crate::resume::sync(app);
+    if crate::resume::shutting_down() {
+        return;
+    }
     let Some(alerts) = app.try_state::<Alerts>() else {
         return;
     };

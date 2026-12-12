@@ -301,9 +301,13 @@ pub fn get_settings(conn: &Connection, project_id: i64) -> Result<StationSetting
 }
 
 /// Refuse la création d'un agent au-delà de `max_agents`.
+///
+/// Règle (M8.3) : seuls comptent les agents dont une session est en cours
+/// (`session_state = running`). Un agent terminé, interrompu, jamais lancé ou
+/// un relecteur en attente/annulé garde son worktree mais libère sa place.
 pub fn check_agent_limit(conn: &Connection, project_id: i64) -> Result<(), String> {
     let s = load(conn, project_id)?;
-    let count = crate::agents::list(conn, project_id)?.len() as u32;
+    let count = crate::resume::running_count(conn, project_id)?;
     if count >= s.max_agents {
         return Err(format!(
             "Limite atteinte : ce projet autorise {} agent(s) (réglage « Agents max » de la station)",
@@ -662,6 +666,10 @@ mod tests {
             params![ids[0]],
         )
         .unwrap();
+        // Jamais lancé : ne compte pas.
+        check_agent_limit(&c, ids[0]).unwrap();
+        c.execute("UPDATE agents SET session_state = 'running'", [])
+            .unwrap();
         let err = check_agent_limit(&c, ids[0]).unwrap_err();
         assert!(err.contains("Limite atteinte"), "{err}");
         let bad = SettingsPatch {

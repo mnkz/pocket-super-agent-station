@@ -228,7 +228,7 @@ pub fn create_group(
     let (profiles, group) = {
         let conn = db.lock().map_err(|e| e.to_string())?;
         let max = crate::station::load(&conn, project_id)?.max_agents as usize;
-        let present = agents::list(&conn, project_id)?.len();
+        let present = crate::resume::running_count(&conn, project_id)? as usize;
         if present + clis.len() > max {
             return Err(format!(
                 "Limite atteinte : {} candidats demandés mais ce projet autorise {max} agent(s) dont {present} déjà présent(s) (réglage « Agents max » de la station)",

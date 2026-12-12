@@ -47,7 +47,8 @@
       "exited": "Terminé",
       "none": "Aucune session",
       "ok": "Terminé",
-      "failed": "Échec"
+      "failed": "Échec",
+      "interrupted": "Interrompu"
     },
     "confirmBranch": "Supprimer aussi la branche {{branch}} ?",
     "emptyHint": "Créez un agent : il travaille dans son propre worktree",
@@ -339,7 +340,9 @@
       "mcpActive": "Actif",
       "mcpInactive": "Inactif",
       "otel": "Coût en direct des agents claude",
-      "otelHint": "Active, dans les terminaux claude des agents, l'envoi des métriques OpenTelemetry (coût et tokens, rien d'autre) vers le serveur local de la station. Les journaux et événements, qui peuvent contenir les prompts, ne sont jamais activés. Prend effet au prochain lancement d'un terminal."
+      "otelHint": "Active, dans les terminaux claude des agents, l'envoi des métriques OpenTelemetry (coût et tokens, rien d'autre) vers le serveur local de la station. Les journaux et événements, qui peuvent contenir les prompts, ne sont jamais activés. Prend effet au prochain lancement d'un terminal.",
+      "autoResume": "Reprendre automatiquement au démarrage",
+      "autoResumeHint": "Au lancement de l'app, relance seuls les agents interrompus par un arrêt. Désactivé par défaut."
     },
     "about": {
       "title": "À propos",
@@ -898,5 +901,20 @@
       "failed": "échouée",
       "blocked": "bloquée"
     }
+  },
+  "resume": {
+    "banner_one": "1 agent interrompu",
+    "banner_other": "{{count}} agents interrompus",
+    "bannerHint": "L'app s'est arrêtée pendant leur session. Reprise dans leur worktree, contexte conservé quand la CLI le permet.",
+    "all": "Tout reprendre",
+    "one": "Reprendre",
+    "nativeHint": "Reprend la dernière conversation de la CLI dans le worktree",
+    "fallbackHint": "Cette CLI n'a pas de reprise native : relance avec un brief court (l'état est dans la worktree)",
+    "fallbackTag": "relance simple",
+    "resumedNative": "{{name}} : conversation reprise",
+    "resumedFallback": "{{name}} : relancé avec un brief court (pas de reprise native)",
+    "resumedCount_one": "{{count}} agent repris",
+    "resumedCount_other": "{{count}} agents repris",
+    "failed": "Reprise impossible"
   }
 }

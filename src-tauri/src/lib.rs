@@ -16,6 +16,7 @@ mod otel;
 mod preview;
 mod profiles;
 mod projects;
+mod resume;
 mod routing;
 mod rules;
 mod settings;
@@ -108,6 +109,8 @@ pub fn run() {
                 .unwrap_or_else(|| "claude".to_string());
             profiles::init(&conn, &default_cli)?;
             usage::store::init(&conn)?;
+            // Agents dont l'app s'est arrêtée en cours de session : interrompus.
+            resume::mark_interrupted(&conn, std::process::id(), &resume::pid_alive)?;
             let initial = settings::load(&conn)?;
             app.manage(alerts::Alerts::new(dir.join("psas.db")));
             app.manage(budget::BudgetState::new(dir.join("psas.db")));
@@ -125,6 +128,7 @@ pub fn run() {
             mcp::start(app.handle().clone());
             conflicts::start(app.handle().clone());
             preview::start(app.handle().clone());
+            resume::auto_resume_on_start(app.handle());
             // Détection des CLI en arrière-plan : l'interface ne l'attend jamais.
             let handle = app.handle().clone();
             tauri::async_runtime::spawn_blocking(move || {
@@ -195,6 +199,8 @@ pub fn run() {
             taskgraph::taskgraph_set_auto,
             taskgraph::taskgraph_retry,
             taskgraph::taskgraph_clear,
+            resume::resume_agent_cmd,
+            resume::resume_all_cmd,
             clis::detect_clis,
             usage::query::usage_summary,
             usage::query::usage_by_agent,
@@ -228,6 +234,7 @@ pub fn run() {
         .expect("error while building tauri application")
         .run(|app, event| {
             if let tauri::RunEvent::Exit = event {
+                resume::begin_shutdown();
                 app.state::<terminal::Terminals>().kill_all();
             }
         });

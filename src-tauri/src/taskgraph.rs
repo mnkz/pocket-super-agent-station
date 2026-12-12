@@ -947,18 +947,59 @@ pub fn on_agent_ended(app: &tauri::AppHandle, agent_id: i64, code: Option<u32>, 
                     |r| r.get(0),
                 )
                 .ok();
-            let Some(task) = task else { return };
-            finish_task(&conn, task, code == Some(0) && !stopped)
-                .map(|(p, ok)| (p, ok, is_auto(&conn, p)))
+            match task {
+                Some(task) => finish_task(&conn, task, code == Some(0) && !stopped)
+                    .map(|(p, _)| (p, true, slot_wanted(&conn, p))),
+                // Pas une tâche du graphe : la place libérée peut servir à
+                // une tâche prête restée en attente de la limite `maxAgents`.
+                None => match crate::agents::get(&conn, agent_id) {
+                    Ok(a) => Ok((a.project_id, false, slot_wanted(&conn, a.project_id))),
+                    Err(_) => return,
+                },
+            }
         };
-        let Ok((project_id, ok, auto)) = result else {
+        let Ok((project_id, finished, wanted)) = result else {
             return;
         };
-        changed(&app, project_id);
-        if ok && auto {
+        if finished {
+            changed(&app, project_id);
+        }
+        if wanted {
             let _ = launch_ready(&app, project_id);
         }
     });
+}
+
+/// Mode auto et au moins une tâche prête : une place libérée doit servir.
+fn slot_wanted(conn: &Connection, project_id: i64) -> bool {
+    is_auto(conn, project_id)
+        && list(conn, project_id)
+            .map(|t| !ready_ids(&t).is_empty())
+            .unwrap_or(false)
+}
+
+/// L'agent d'une tâche est relancé après une interruption : la tâche repasse
+/// `running` (la chaîne auto continue à sa fin) et les dépendants sont
+/// débloqués. Renvoie le projet de la tâche, s'il y en a une.
+pub fn on_agent_resumed(conn: &Connection, agent_id: i64) -> Result<Option<i64>, String> {
+    let row: Option<(i64, i64)> = conn
+        .query_row(
+            "SELECT id, project_id FROM task_items
+             WHERE agent_id = ?1 AND status IN ('running', 'failed')",
+            params![agent_id],
+            |r| Ok((r.get(0)?, r.get(1)?)),
+        )
+        .ok();
+    let Some((task, project_id)) = row else {
+        return Ok(None);
+    };
+    conn.execute(
+        "UPDATE task_items SET status = 'running' WHERE id = ?1",
+        params![task],
+    )
+    .map_err(db_err)?;
+    recompute_blocked(conn, project_id)?;
+    Ok(Some(project_id))
 }
 
 // ---------------------------------------------------------------------------
@@ -1125,6 +1166,40 @@ mod tests {
         )
         .unwrap();
         id
+    }
+
+    #[test]
+    fn coherence_apres_reprise_d_un_agent_interrompu() {
+        let (c, pid) = db_with_project("resume");
+        let defs = vec![def("a", &[]), def("b", &["a"]), def("c", &[])];
+        import(&c, pid, &defs, true).unwrap();
+        let a = run_task(&c, pid, "a");
+        let agent: i64 = c
+            .query_row("SELECT agent_id FROM task_items WHERE id = ?1", [a], |r| {
+                r.get(0)
+            })
+            .unwrap();
+        crate::resume::set_state(&c, agent, crate::resume::INTERRUPTED, 1).unwrap();
+        // Interrompue : la tâche reste `running`, la suivante attend.
+        assert_eq!(status_of(&c, pid, "a"), RUNNING);
+        assert_eq!(status_of(&c, pid, "b"), TODO);
+        // Une tâche marquée en échec par la coupure revient `running`, ses dépendants se débloquent.
+        c.execute("UPDATE task_items SET status = 'failed' WHERE id = ?1", [a])
+            .unwrap();
+        recompute_blocked(&c, pid).unwrap();
+        assert_eq!(status_of(&c, pid, "b"), BLOCKED);
+        assert_eq!(on_agent_resumed(&c, agent).unwrap(), Some(pid));
+        crate::resume::set_state(&c, agent, crate::resume::RUNNING, 1).unwrap();
+        assert_eq!(status_of(&c, pid, "a"), RUNNING);
+        assert_eq!(status_of(&c, pid, "b"), TODO);
+        // À la fin de l'agent repris, la chaîne continue : `b` devient prête.
+        let (_, ok) = finish_task(&c, a, true).unwrap();
+        assert!(ok);
+        assert_eq!(status_of(&c, pid, "a"), DONE);
+        let ready = ready_ids(&list(&c, pid).unwrap());
+        assert_eq!(ready.len(), 2);
+        // Un agent sans tâche : rien à faire.
+        assert_eq!(on_agent_resumed(&c, 424242).unwrap(), None);
     }
 
     #[test]

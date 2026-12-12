@@ -565,8 +565,27 @@ function SettingsView({ onClose, section = null }: Props) {
                   <span className="switch-track" aria-hidden="true" />
                 </label>
               </li>
+              <li className="notif-row">
+                <span>{t("settings.advanced.autoResume")}</span>
+                <label className="switch">
+                  <input
+                    type="checkbox"
+                    role="switch"
+                    checked={data.autoResume}
+                    aria-label={t("settings.advanced.autoResume")}
+                    data-testid="auto-resume-switch"
+                    onChange={(e) =>
+                      void updateSettings({ autoResume: e.target.checked }).catch((err: unknown) =>
+                        toast.error(`${t("settings.saveFailed")} : ${errMsg(err)}`),
+                      )
+                    }
+                  />
+                  <span className="switch-track" aria-hidden="true" />
+                </label>
+              </li>
             </ul>
             <p className="muted small">{t("settings.advanced.otelHint")}</p>
+            <p className="muted small">{t("settings.advanced.autoResumeHint")}</p>
           </div>
 
           <div className="settings-block" aria-labelledby="set-about">

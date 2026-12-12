@@ -738,6 +738,8 @@ mod tests {
             tier: None,
             review_of: None,
             review_state: None,
+            session_state: None,
+            resume_native: true,
         };
         let stats = git::DiffStats {
             files_changed: 1,
