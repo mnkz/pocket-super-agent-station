@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { ask } from "@tauri-apps/plugin-dialog";
 import { useTranslation } from "react-i18next";
-import { Clipboard, FlaskConical, Loader2, Play, Square } from "lucide-react";
+import { Clipboard, FlaskConical, Loader2, Play, Square, Trash2 } from "lucide-react";
 import { formatTokens, formatUsd } from "../format";
 import {
   benchRunRes,
@@ -125,6 +125,26 @@ function Bench() {
       toast.success(t("bench.copied"));
     } catch (e) {
       toast.error(`${t("bench.exportFailed")} : ${errMsg(e)}`);
+    }
+  };
+
+  const deleteRun = async () => {
+    const runId = run.data?.runId ?? null;
+    if (runId === null) return;
+    try {
+      const ok = await ask(t("bench.deleteConfirm", { date: new Date(runId).toLocaleString(lng) }), {
+        title: t("bench.delete"),
+        kind: "warning",
+        okLabel: t("bench.delete"),
+        cancelLabel: t("bench.cancel"),
+      });
+      if (!ok) return;
+      await invoke<number>("bench_delete_run", { runId });
+      setRunKey("latest");
+      await benchRunRes.reload("latest");
+      toast.success(t("bench.deleted"));
+    } catch (e) {
+      toast.error(`${t("bench.deleteFailed")} : ${errMsg(e)}`);
     }
   };
 
@@ -300,9 +320,14 @@ function Bench() {
                   })
                 )}
               </div>
-              <button type="button" className="btn btn--soft" onClick={() => void exportMd()}>
-                <Clipboard size={14} aria-hidden="true" /> {t("bench.export")}
-              </button>
+              <div className="bench-actions">
+                <button type="button" className="btn btn--soft" onClick={() => void exportMd()}>
+                  <Clipboard size={14} aria-hidden="true" /> {t("bench.export")}
+                </button>
+                <button type="button" className="btn btn--soft" disabled={running} onClick={() => void deleteRun()}>
+                  <Trash2 size={14} aria-hidden="true" /> {t("bench.delete")}
+                </button>
+              </div>
             </div>
             <div className="bench-scroll">
             <table className="disk-table bench-table" data-testid="bench-table">

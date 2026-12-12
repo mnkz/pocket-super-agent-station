@@ -108,7 +108,8 @@
       "done": "{{name}} finished",
       "failed": "{{name}} failed",
       "failedCode": "{{name}} failed (code {{code}})",
-      "noDiff": "no changes"
+      "noDiff": "no changes",
+      "budget": "{{name}} stopped ({{scope}} budget: {{spent}} of {{limit}})"
     }
   },
   "terminal": {
@@ -120,7 +121,8 @@
     "collapse": "Collapse panel",
     "expand": "Expand panel",
     "resize": "Resize panel",
-    "closeFailed": "Could not close the terminal"
+    "closeFailed": "Could not close the terminal",
+    "stoppedBudget": "stopped (budget)"
   },
   "clis": {
     "refresh": "Refresh",
@@ -290,7 +292,9 @@
       "mcpUrl": "Orchestration MCP server",
       "mcpHint": "Agents with the orchestrator role get this address and a token tied to their project at launch. The token is never shown.",
       "mcpActive": "Active",
-      "mcpInactive": "Inactive"
+      "mcpInactive": "Inactive",
+      "otel": "Live cost of claude agents",
+      "otelHint": "Makes the claude terminals of agents send OpenTelemetry metrics (cost and tokens, nothing else) to the station's local server. Logs and events, which can contain prompts, are never enabled. Takes effect the next time a terminal starts."
     },
     "about": {
       "title": "About",
@@ -433,7 +437,9 @@
       "waiting": "Waiting",
       "drift": "Drift",
       "quota": "Quota",
-      "ask": "Question"
+      "ask": "Question",
+      "budget": "Budget",
+      "pace": "Pace"
     }
   },
   "statusbar": {
@@ -542,6 +548,10 @@
     },
     "export": "Copy as Markdown",
     "copied": "Markdown table copied",
+    "delete": "Delete this run",
+    "deleteConfirm": "Delete the run from {{date}}? Its results will be erased.",
+    "deleted": "Run deleted",
+    "deleteFailed": "Delete failed",
     "exportFailed": "Export failed",
     "someErrors": "Some runs failed",
     "noResults": "No results yet.",
@@ -573,5 +583,30 @@
     "lightWords": "\"Light\" keywords (mechanical task)",
     "heavyWords": "\"Heavy\" keywords (design, security, hard bug)",
     "wordsHint": "Read only. The classifier reads the first line of the task; a heavy word wins, otherwise a light word, otherwise standard. A * marks a word stem."
+  },
+  "budget": {
+    "title": "Budgets",
+    "hint": "Dollar budgets: an alert at 80%, the action chosen below at 100%. An empty field removes the budget.",
+    "perAgent": "Per agent",
+    "perDay": "Per day (project)",
+    "atLimit": "At 100%",
+    "mode": {
+      "warn": "Alert",
+      "stop": "Stop"
+    },
+    "modeWarnHint": "At 100%, an alert only: the agent keeps running.",
+    "modeStopHint": "At 100%, the sessions concerned are stopped (marked \"stopped (budget)\"), with a chat message and a notification.",
+    "scopeAgent": "agent",
+    "scopeDay": "daily",
+    "live": "live",
+    "liveHint": "Live cost (OpenTelemetry metrics received since the app started)",
+    "logsHint": "Cost read from the CLI logs",
+    "gauge": "Budget of agent {{name}}"
+  },
+  "pace": {
+    "rate": "Pace (30 min): {{tokens}} tokens/h · {{usd}}/h",
+    "idle": "no recent usage",
+    "exhaust": "at the current pace: runs out around {{when}}",
+    "exhaustBefore": "at the current pace: runs out around {{when}}, before it resets"
   }
 }

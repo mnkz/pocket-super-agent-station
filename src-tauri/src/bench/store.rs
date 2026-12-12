@@ -153,6 +153,12 @@ pub fn run_ids(conn: &Connection) -> Result<Vec<i64>, String> {
         .map_err(db_err)
 }
 
+/// Supprime toutes les lignes d'un run ; renvoie leur nombre.
+pub fn delete_run(conn: &Connection, run_id: i64) -> Result<usize, String> {
+    conn.execute("DELETE FROM bench_results WHERE run_id = ?1", [run_id])
+        .map_err(db_err)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -179,6 +185,18 @@ mod tests {
             model: "claude-haiku".into(),
             created_at: 5,
         }
+    }
+
+    #[test]
+    fn suppression_d_un_run() {
+        let c = Connection::open_in_memory().unwrap();
+        init(&c).unwrap();
+        insert(&c, &sample(1, "baseline", 10, true)).unwrap();
+        insert(&c, &sample(1, "optimized", 8, true)).unwrap();
+        insert(&c, &sample(2, "baseline", 10, true)).unwrap();
+        assert_eq!(delete_run(&c, 1).unwrap(), 2);
+        assert_eq!(run_ids(&c).unwrap(), vec![2]);
+        assert_eq!(delete_run(&c, 1).unwrap(), 0);
     }
 
     #[test]

@@ -13,12 +13,21 @@ export interface StationSettings {
   modes: Modes;
   maxAgents: number;
   basePort: number | null;
+  /** Budget en dollars par agent, `null` : aucun. */
+  agentBudgetUsd: number | null;
+  /** Budget en dollars par jour pour le projet, `null` : aucun. */
+  dayBudgetUsd: number | null;
+  budgetMode: "warn" | "stop";
 }
 
 export interface StationPatch {
   isolation?: boolean;
   modes?: Partial<Modes>;
   maxAgents?: number;
+  /** Un montant nul ou négatif retire le budget. */
+  agentBudgetUsd?: number;
+  dayBudgetUsd?: number;
+  budgetMode?: "warn" | "stop";
 }
 
 export interface EnvVar {

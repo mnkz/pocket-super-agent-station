@@ -1,11 +1,13 @@
 mod agents;
 mod alerts;
 mod bench;
+mod budget;
 mod chat;
 mod clis;
 mod disk;
 mod git;
 mod mcp;
+mod otel;
 mod profiles;
 mod projects;
 mod routing;
@@ -95,6 +97,8 @@ pub fn run() {
             usage::store::init(&conn)?;
             let initial = settings::load(&conn)?;
             app.manage(alerts::Alerts::new(dir.join("psas.db")));
+            app.manage(budget::BudgetState::new(dir.join("psas.db")));
+            app.manage(otel::OtelState::default());
             usage::start(app.handle().clone(), dir.join("psas.db"));
             alerts::start(app.handle().clone());
             app.manage(projects::Db(Mutex::new(conn)));
@@ -150,6 +154,7 @@ pub fn run() {
             bench::bench_start,
             bench::bench_cancel,
             bench::bench_results,
+            bench::bench_delete_run,
             bench::bench_export,
             agents::create_agent,
             agents::list_agents,
@@ -163,6 +168,10 @@ pub fn run() {
             usage::query::quota_status,
             usage::dashboard::dashboard_summary,
             alerts::list_alerts,
+            usage::pace::usage_pace,
+            otel::live_costs,
+            budget::budget_status,
+            budget::set_tz_offset,
             terminal::spawn_terminal,
             terminal::write_terminal,
             terminal::resize_terminal,

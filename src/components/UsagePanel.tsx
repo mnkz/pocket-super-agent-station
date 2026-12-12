@@ -2,6 +2,8 @@ import { useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ChevronDown, ChevronRight, Gauge } from "lucide-react";
 import { agentsRes, clisRes } from "../hooks/data";
+import PaceLines from "./PaceLines";
+import { paceRes, type CliPace } from "../hooks/live";
 import QuotaGauges, { quotaEntries } from "./QuotaGauges";
 import {
   periodKey,
@@ -53,16 +55,25 @@ function Bars({ rows }: { rows: BarRow[] }) {
   );
 }
 
+function PaceFor({ paces, cliId }: { paces: CliPace[] | undefined; cliId: string }) {
+  const pace = paces?.find((p) => p.cliId === cliId);
+  return pace === undefined ? null : <PaceLines pace={pace} />;
+}
+
 function QuotaSection({ onOpenSettings }: { onOpenSettings: () => void }) {
   const { t } = useTranslation();
   const entries = quotaEntries(clisRes.use("all").data ?? [], quotaRes.use("all").data);
+  const paces = paceRes.use("all").data;
   return (
     <>
       {entries.map(({ cli, quota }) => (
         <div key={cli.id} className="usage-quota">
           <h3 className="usage-h">{cli.name}</h3>
           {quota.windows.length > 0 ? (
-            <QuotaGauges cliName={cli.name} quota={quota} />
+            <>
+              <QuotaGauges cliName={cli.name} quota={quota} />
+              <PaceFor paces={paces} cliId={cli.id} />
+            </>
           ) : (
             <button type="button" className="link-btn small" onClick={onOpenSettings}>
               {t("clis.quota.setBudget")}

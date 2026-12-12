@@ -82,7 +82,7 @@ pub struct ModesPatch {
     pub tmp: Option<CacheMode>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 #[serde(rename_all = "camelCase", default)]
 pub struct StationSettings {
     pub isolation: bool,
@@ -90,6 +90,12 @@ pub struct StationSettings {
     pub max_agents: u32,
     /// Premier port du bloc du projet ; attribué une fois puis mémorisé.
     pub base_port: Option<u16>,
+    /// Budget en dollars par agent du projet (vide : aucun).
+    pub agent_budget_usd: Option<f64>,
+    /// Budget en dollars par jour pour tout le projet (vide : aucun).
+    pub day_budget_usd: Option<f64>,
+    /// Que faire à 100 % : alerter seulement ou arrêter l'agent.
+    pub budget_mode: crate::budget::BudgetMode,
 }
 
 impl Default for StationSettings {
@@ -99,6 +105,9 @@ impl Default for StationSettings {
             modes: Modes::default(),
             max_agents: MAX_AGENTS_CAP,
             base_port: None,
+            agent_budget_usd: None,
+            day_budget_usd: None,
+            budget_mode: crate::budget::BudgetMode::Warn,
         }
     }
 }
@@ -110,6 +119,10 @@ pub struct SettingsPatch {
     pub modes: Option<ModesPatch>,
     pub max_agents: Option<u32>,
     pub base_port: Option<u16>,
+    /// Un montant nul ou négatif retire le budget.
+    pub agent_budget_usd: Option<f64>,
+    pub day_budget_usd: Option<f64>,
+    pub budget_mode: Option<crate::budget::BudgetMode>,
 }
 
 /// Une variable injectée. `reason` est un code (`node.shared`, `port`…) que
@@ -249,6 +262,16 @@ pub fn update(
             ));
         }
         s.max_agents = n;
+    }
+    let budget = |v: f64| (v.is_finite() && v > 0.0).then_some(v);
+    if let Some(v) = patch.agent_budget_usd {
+        s.agent_budget_usd = budget(v);
+    }
+    if let Some(v) = patch.day_budget_usd {
+        s.day_budget_usd = budget(v);
+    }
+    if let Some(m) = patch.budget_mode {
+        s.budget_mode = m;
     }
     if let Some(b) = patch.base_port
         && s.base_port != Some(b)

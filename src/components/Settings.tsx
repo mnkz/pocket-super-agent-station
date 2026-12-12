@@ -546,6 +546,27 @@ function SettingsView({ onClose, section = null }: Props) {
               </dd>
             </dl>
             <p className="muted small">{t("settings.advanced.mcpHint")}</p>
+            <ul className="notif-switches">
+              <li className="notif-row">
+                <span>{t("settings.advanced.otel")}</span>
+                <label className="switch">
+                  <input
+                    type="checkbox"
+                    role="switch"
+                    checked={data.telemetry.injectOtel}
+                    aria-label={t("settings.advanced.otel")}
+                    data-testid="otel-switch"
+                    onChange={(e) =>
+                      void updateSettings({ telemetry: { injectOtel: e.target.checked } }).catch((err: unknown) =>
+                        toast.error(`${t("settings.saveFailed")} : ${errMsg(err)}`),
+                      )
+                    }
+                  />
+                  <span className="switch-track" aria-hidden="true" />
+                </label>
+              </li>
+            </ul>
+            <p className="muted small">{t("settings.advanced.otelHint")}</p>
           </div>
 
           <div className="settings-block" aria-labelledby="set-about">

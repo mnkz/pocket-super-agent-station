@@ -33,6 +33,10 @@ pub enum AlertKind {
     Quota,
     /// L'orchestrateur pose une question (outil MCP `ask_user`).
     Ask,
+    /// Budget en dollars d'un agent ou du jour : 80 % ou 100 %.
+    Budget,
+    /// Épuisement d'une fenêtre de quota prévu avant sa remise à zéro.
+    Pace,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -104,6 +108,8 @@ pub struct DriftState {
     primed: bool,
     over: HashSet<i64>,
     quota_levels: HashMap<String, u8>,
+    /// Fenêtres dont l'épuisement anticipé a déjà été signalé.
+    pace_alerted: HashSet<String>,
 }
 
 fn level_for(percent: f64) -> u8 {
@@ -128,6 +134,20 @@ impl DriftState {
             .collect();
         crossed.sort_unstable();
         crossed
+    }
+
+    /// Fenêtres dont l'épuisement vient de passer avant leur remise à zéro :
+    /// une alerte par fenêtre, réarmée quand la prévision redevient sûre ou
+    /// que la fenêtre change (la clé porte l'heure de remise à zéro).
+    pub fn update_pace(&mut self, items: &[(String, bool)]) -> Vec<usize> {
+        let at_risk: HashSet<&String> = items.iter().filter(|(_, r)| *r).map(|(k, _)| k).collect();
+        self.pace_alerted.retain(|k| at_risk.contains(k));
+        items
+            .iter()
+            .enumerate()
+            .filter(|(_, (k, risk))| *risk && self.pace_alerted.insert(k.clone()))
+            .map(|(i, _)| i)
+            .collect()
     }
 
     /// Franchissements de 75 % puis 90 % : indice dans `items` et palier atteint.
@@ -251,6 +271,66 @@ fn msg_quota(l: Lang, cli: &str, label: &str, level: u8) -> String {
     }
 }
 
+fn usd(l: Lang, v: f64) -> String {
+    match l {
+        Lang::Fr => format!("{v:.2} $").replace('.', ","),
+        Lang::En => format!("${v:.2}"),
+    }
+}
+
+/// Heure locale « 15 h 40 » (fr) ou « 15:40 » (en).
+fn clock(l: Lang, ms: i64) -> String {
+    clock_at(l, ms, crate::budget::tz_ms())
+}
+
+fn clock_at(l: Lang, ms: i64, tz_ms: i64) -> String {
+    let local = (ms + tz_ms).rem_euclid(86_400_000);
+    let (h, m) = (local / 3_600_000, local / 60_000 % 60);
+    match l {
+        Lang::Fr => format!("{h} h {m:02}"),
+        Lang::En => format!("{h:02}:{m:02}"),
+    }
+}
+
+fn msg_pace(l: Lang, cli: &str, label: &str, at: i64) -> String {
+    let when = clock(l, at);
+    match l {
+        Lang::Fr => format!(
+            "Au rythme actuel, le quota {cli} ({label}) sera épuisé vers {when}, avant sa remise à zéro"
+        ),
+        Lang::En => format!(
+            "At the current pace, the {cli} quota ({label}) runs out around {when}, before it resets"
+        ),
+    }
+}
+
+fn msg_budget(
+    l: Lang,
+    name: &str,
+    limit_hit: bool,
+    day: bool,
+    spent: f64,
+    limit: f64,
+    stopped: bool,
+) -> String {
+    let pct = if limit_hit { 100 } else { 80 };
+    let amounts = match l {
+        Lang::Fr => format!("{} sur {}", usd(l, spent), usd(l, limit)),
+        Lang::En => format!("{} of {}", usd(l, spent), usd(l, limit)),
+    };
+    let tail = match (l, stopped) {
+        (Lang::Fr, true) => " · agent arrêté (budget)",
+        (Lang::En, true) => " · agent stopped (budget)",
+        _ => "",
+    };
+    match (l, day) {
+        (Lang::Fr, false) => format!("{name} : {pct} % de son budget ({amounts}){tail}"),
+        (Lang::En, false) => format!("{name}: {pct}% of its budget ({amounts}){tail}"),
+        (Lang::Fr, true) => format!("Projet {name} : {pct} % du budget du jour ({amounts}){tail}"),
+        (Lang::En, true) => format!("Project {name}: {pct}% of today's budget ({amounts}){tail}"),
+    }
+}
+
 // ---------- État et diffusion ----------
 
 struct Inner {
@@ -306,7 +386,7 @@ fn window_focused(app: &tauri::AppHandle) -> bool {
 
 /// Enregistre l'alerte puis la diffuse : toast si la fenêtre a le focus,
 /// notification système sinon.
-fn dispatch(
+pub(crate) fn dispatch(
     app: &tauri::AppHandle,
     kind: AlertKind,
     agent_id: Option<i64>,
@@ -337,6 +417,32 @@ fn dispatch(
             .body(&alert.message)
             .show();
     }
+}
+
+/// Alerte de budget (80 % ou 100 %) : toujours émise, c'est un réglage explicite.
+#[allow(clippy::too_many_arguments)]
+pub fn budget_alert(
+    app: &tauri::AppHandle,
+    agent_id: Option<i64>,
+    name: &str,
+    limit_hit: bool,
+    day: bool,
+    spent: f64,
+    limit: f64,
+    stopped: bool,
+) {
+    let Some((_, s)) = open_conn(app) else {
+        return;
+    };
+    let lang = lang_of(s.language);
+    dispatch(
+        app,
+        AlertKind::Budget,
+        agent_id,
+        name,
+        msg_budget(lang, name, limit_hit, day, spent, limit, stopped),
+        limit_hit && stopped,
+    );
 }
 
 fn open_conn(app: &tauri::AppHandle) -> Option<(Connection, settings::Settings)> {
@@ -382,6 +488,10 @@ pub fn on_sessions_changed(app: &tauri::AppHandle) {
     let lang = lang_of(s.language);
     for sess in ended {
         let Some(aid) = sess.agent_id else { continue };
+        // Un arrêt par budget a déjà son alerte : pas de « a échoué (code 1) » en plus.
+        if sess.stop_reason.is_some() {
+            continue;
+        }
         let name = agent_name(&conn, aid);
         let failed = sess.exit_code != Some(0);
         dispatch(
@@ -452,11 +562,43 @@ pub fn on_usage_changed(app: &tauri::AppHandle) {
         }
         Err(_) => return,
     };
+    // Budgets en dollars : indépendants des réglages de bruit.
+    crate::budget::check(app);
+    // Rythme de consommation : épuisement avant remise à zéro.
+    let paces = crate::usage::pace::compute(&conn, &s, now).unwrap_or_default();
+    let mut pace_items: Vec<(String, bool)> = Vec::new();
+    let mut pace_meta: Vec<(String, String, Option<i64>)> = Vec::new();
+    for c in &paces {
+        for w in &c.windows {
+            pace_items.push((
+                format!("{}:{}:{}", c.cli_id, w.label, w.resets_at.unwrap_or(0)),
+                w.before_reset,
+            ));
+            pace_meta.push((c.cli_id.clone(), w.label.clone(), w.exhaust_at));
+        }
+    }
+    let pace_hits = match alerts.inner.lock() {
+        Ok(mut i) => i.drift.update_pace(&pace_items),
+        Err(_) => return,
+    };
     // Premier passage : on mémorise l'état sans alerter sur l'existant.
     if !primed || !s.notifications.drift {
         return;
     }
     let lang = lang_of(s.language);
+    for i in pace_hits {
+        let (cli, label, at) = &pace_meta[i];
+        let Some(at) = at else { continue };
+        let name = crate::clis::display_name(cli);
+        dispatch(
+            app,
+            AlertKind::Pace,
+            None,
+            &name,
+            msg_pace(lang, &name, label, *at),
+            false,
+        );
+    }
     for aid in rates {
         let name = agent_name(&conn, aid);
         let t = tokens.get(&aid).copied().unwrap_or(0);
@@ -556,6 +698,7 @@ mod tests {
             started_at: 0,
             ended_at: None,
             stopped: false,
+            stop_reason: None,
         }
     }
 
@@ -642,6 +785,38 @@ mod tests {
         assert!(d.update_quotas(&q(91.0)).is_empty());
         assert!(d.update_quotas(&q(2.0)).is_empty());
         assert_eq!(d.update_quotas(&q(80.0)), vec![(0, 75)]);
+    }
+
+    #[test]
+    fn alerte_de_rythme_une_fois_par_fenetre() {
+        let mut d = DriftState::default();
+        let k = |reset: i64, risk: bool| vec![(format!("claude:5h:{reset}"), risk)];
+        assert!(d.update_pace(&k(100, false)).is_empty());
+        assert_eq!(d.update_pace(&k(100, true)), vec![0]);
+        assert!(d.update_pace(&k(100, true)).is_empty());
+        // La prévision redevient sûre : réarmée.
+        assert!(d.update_pace(&k(100, false)).is_empty());
+        assert_eq!(d.update_pace(&k(100, true)), vec![0]);
+        // Nouvelle fenêtre (autre remise à zéro) : nouvelle alerte.
+        assert_eq!(d.update_pace(&k(200, true)), vec![0]);
+    }
+
+    #[test]
+    fn messages_de_budget_et_de_rythme() {
+        assert_eq!(
+            msg_budget(Lang::Fr, "alpha", false, false, 4.0, 5.0, false),
+            "alpha : 80 % de son budget (4,00 $ sur 5,00 $)"
+        );
+        assert_eq!(
+            msg_budget(Lang::En, "alpha", true, false, 5.0, 5.0, true),
+            "alpha: 100% of its budget ($5.00 of $5.00) · agent stopped (budget)"
+        );
+        assert!(msg_budget(Lang::Fr, "P", true, true, 10.0, 10.0, true).contains("budget du jour"));
+        assert_eq!(
+            clock_at(Lang::Fr, (13 * 60 + 40) * 60_000, 7_200_000),
+            "15 h 40"
+        );
+        assert_eq!(clock_at(Lang::En, (9 * 60 + 5) * 60_000, 0), "09:05");
     }
 
     #[test]

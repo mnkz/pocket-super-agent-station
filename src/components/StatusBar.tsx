@@ -8,6 +8,8 @@ import type { SessionInfo } from "../hooks/useSessions";
 import { formatReset, formatUsd } from "../format";
 import StatusDot from "./StatusDot";
 import { gaugeLevel } from "./QuotaGauges";
+import { paceTip } from "./PaceLines";
+import { paceRes } from "../hooks/live";
 
 interface Props {
   sessions: SessionInfo[];
@@ -23,6 +25,7 @@ function StatusBar({ sessions, onOpenCliSettings }: Props) {
   const { data, loading, error } = clisRes.use("all");
   const today = summaryRes.use(periodKey("all", "today")).data;
   const quotas = quotaRes.use("all").data;
+  const paces = paceRes.use("all").data;
   const [refreshing, setRefreshing] = useState<boolean>(false);
   const busy = loading || refreshing;
   const running = sessions.filter((s) => s.status === "running").length;
@@ -47,6 +50,8 @@ function StatusBar({ sessions, onOpenCliSettings }: Props) {
     }
     const quota = quotas?.find((q) => q.cliId === c.id && q.supported);
     if (quota !== undefined && quota.windows.length > 0) lines.push(quotaTip(quota));
+    const pace = paces?.find((p) => p.cliId === c.id);
+    if (pace !== undefined) lines.push(paceTip(pace, t, i18n.language));
     return lines.join("\n");
   };
 

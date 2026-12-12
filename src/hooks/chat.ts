@@ -2,12 +2,15 @@ import { invoke } from "@tauri-apps/api/core";
 import { createResource } from "./resource";
 
 export type ChatRole = "user" | "orchestrator" | "event";
-export type ChatKind = "" | "ask" | "started" | "done" | "failed" | "stopped";
+export type ChatKind = "" | "ask" | "started" | "done" | "failed" | "stopped" | "budget";
 
 export interface ChatMeta {
   name?: string;
   profile?: string;
   code?: number | null;
+  spentUsd?: number;
+  limitUsd?: number;
+  scope?: "agent" | "day";
   diff?: { filesChanged: number; insertions: number; deletions: number } | null;
 }
 

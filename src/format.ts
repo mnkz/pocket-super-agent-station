@@ -59,3 +59,13 @@ export function formatDuration(ms: number): string {
   if (min < 60) return `${min} min`;
   return `${Math.floor(min / 60)} h ${String(min % 60).padStart(2, "0")}`;
 }
+
+/** Heure d'un événement prévu : « 15 h 40 » en français, « 3:40 PM » en anglais ; avec le jour au-delà de 24 h. */
+export function formatClock(ms: number, lng: string, nowMs: number = Date.now()): string {
+  const d = new Date(ms);
+  const time = lng.startsWith("fr")
+    ? `${d.getHours()} h ${String(d.getMinutes()).padStart(2, "0")}`
+    : new Intl.DateTimeFormat(lng, { hour: "numeric", minute: "2-digit" }).format(d);
+  if (Math.abs(ms - nowMs) < 24 * 3_600_000) return time;
+  return `${new Intl.DateTimeFormat(lng, { weekday: "short" }).format(d)} ${time}`;
+}

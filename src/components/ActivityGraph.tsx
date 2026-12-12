@@ -16,6 +16,8 @@ import RoleBadge from "./RoleBadge";
 import TierBadge from "./TierBadge";
 import StatusDot, { visualStatus } from "./StatusDot";
 import ChatPanel from "./ChatPanel";
+import { budgetRes, liveRes, type BudgetStatus } from "../hooks/live";
+import type { SessionInfo } from "../hooks/useSessions";
 
 interface Props {
   project: { id: number; name: string; path: string } | null;
@@ -32,7 +34,7 @@ interface DiffStats {
   deletions: number;
 }
 
-const ROW = 140;
+const ROW = 172;
 const NO_AGENTS: never[] = [];
 const NO_AGENTS_PROFILES: never[] = [];
 
@@ -79,6 +81,57 @@ function UsageLine({ totals, failed }: { totals: Totals | undefined; failed: boo
   );
 }
 
+/** Pourcentage de budget : 80 % alerte, 100 % limite atteinte. */
+const budgetLevel = (pct: number): "ok" | "warn" | "high" => (pct >= 100 ? "high" : pct >= 80 ? "warn" : "ok");
+
+interface BudgetLineProps {
+  agentId: number;
+  budget: BudgetStatus | undefined;
+  liveCost: number | undefined;
+  sessions: SessionInfo[];
+}
+
+/** Coût en direct (OTLP) ou des journaux, jauge de budget et marque « arrêté (budget) ». */
+function BudgetLine({ agentId, budget, liveCost, sessions }: BudgetLineProps) {
+  const { t, i18n } = useTranslation();
+  const entry = budget?.agents.find((x) => x.agentId === agentId);
+  const spent = Math.max(entry?.spentUsd ?? 0, liveCost ?? 0);
+  const isLive = liveCost !== undefined && liveCost >= (entry?.spentUsd ?? 0);
+  const limit = budget?.agentLimitUsd ?? null;
+  const own = sessions.filter((x) => x.agentId === agentId);
+  const last = own[own.length - 1];
+  const stopped = last !== undefined && last.status === "exited" && last.stopReason === "budget";
+  if (spent <= 0 && limit === null && !stopped) return null;
+  const pct = limit === null ? 0 : (spent / limit) * 100;
+  const level = budgetLevel(pct);
+  const money = formatUsd(spent, i18n.language);
+  return (
+    <div className="node-budget mono small" data-testid={`node-budget-${agentId}`}>
+      <span className={isLive ? "node-live" : "muted"} title={isLive ? t("budget.liveHint") : t("budget.logsHint")}>
+        {isLive && <span className="dot dot--running" aria-hidden="true" />}
+        <span data-testid={`node-cost-${agentId}`}>{money}</span>
+        {isLive && <span className="tag tag--live">{t("budget.live")}</span>}
+      </span>
+      {limit !== null && (
+        <span className={`node-budget-gauge gauge--${level}`}>
+          <span
+            className="node-budget-track"
+            role="progressbar"
+            aria-label={t("budget.gauge", { name: String(agentId) })}
+            aria-valuemin={0}
+            aria-valuemax={100}
+            aria-valuenow={Math.min(100, Math.round(pct))}
+          >
+            <span className="gauge-fill" style={{ width: `${Math.min(100, pct)}%` }} />
+          </span>
+          <span className="node-budget-pct">{`${Math.round(pct)} % / ${formatUsd(limit, i18n.language)}`}</span>
+        </span>
+      )}
+      {stopped && <span className="tag tag--stopped">{t("terminal.stoppedBudget")}</span>}
+    </div>
+  );
+}
+
 function ActivityGraph({ project, agentsVersion, onOpenSettings, onOpenTerminal }: Props) {
   const { t } = useTranslation();
   const sessions = useSessions();
@@ -98,6 +151,9 @@ function ActivityGraph({ project, agentsVersion, onOpenSettings, onOpenTerminal 
   );
   const usageFailed = usageState.data === undefined && !usageState.loading && usageState.error !== "";
   const projectUsage = usageState.data === undefined ? undefined : sumTotals(usageState.data);
+  const budget = budgetRes.use(projectId).data;
+  const liveList = liveRes.use("all").data;
+  const liveByAgent = useMemo(() => new Map((liveList ?? []).map((l) => [l.agentId, l.costUsd])), [liveList]);
   const isolated = stationRes.use(projectId).data?.isolation === true;
   const [stats, setStats] = useState<Record<number, DiffStats>>({});
   const [selected, setSelected] = useState<number | null>(null);
@@ -313,6 +369,7 @@ function ActivityGraph({ project, agentsVersion, onOpenSettings, onOpenTerminal 
                           failed={usageFailed}
                         />
                       </div>
+                      <BudgetLine agentId={a.id} budget={budget} liveCost={liveByAgent.get(a.id)} sessions={sessions} />
                     </button>
                   </li>
                 );

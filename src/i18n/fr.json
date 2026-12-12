@@ -108,7 +108,8 @@
       "done": "{{name}} a fini",
       "failed": "{{name}} a échoué",
       "failedCode": "{{name}} a échoué (code {{code}})",
-      "noDiff": "aucun changement"
+      "noDiff": "aucun changement",
+      "budget": "{{name}} arrêté (budget {{scope}} : {{spent}} sur {{limit}})"
     }
   },
   "terminal": {
@@ -120,7 +121,8 @@
     "collapse": "Replier le panneau",
     "expand": "Déplier le panneau",
     "resize": "Redimensionner le panneau",
-    "closeFailed": "Impossible de fermer le terminal"
+    "closeFailed": "Impossible de fermer le terminal",
+    "stoppedBudget": "arrêté (budget)"
   },
   "clis": {
     "refresh": "Actualiser",
@@ -290,7 +292,9 @@
       "mcpUrl": "Serveur MCP d'orchestration",
       "mcpHint": "Les agents au rôle orchestrateur reçoivent cette adresse et un jeton propre à leur projet au lancement. Le jeton n'est jamais affiché.",
       "mcpActive": "Actif",
-      "mcpInactive": "Inactif"
+      "mcpInactive": "Inactif",
+      "otel": "Coût en direct des agents claude",
+      "otelHint": "Active, dans les terminaux claude des agents, l'envoi des métriques OpenTelemetry (coût et tokens, rien d'autre) vers le serveur local de la station. Les journaux et événements, qui peuvent contenir les prompts, ne sont jamais activés. Prend effet au prochain lancement d'un terminal."
     },
     "about": {
       "title": "À propos",
@@ -433,7 +437,9 @@
       "waiting": "Attente",
       "drift": "Dérive",
       "quota": "Quota",
-      "ask": "Question"
+      "ask": "Question",
+      "budget": "Budget",
+      "pace": "Rythme"
     }
   },
   "statusbar": {
@@ -542,6 +548,10 @@
     },
     "export": "Copier en Markdown",
     "copied": "Tableau Markdown copié",
+    "delete": "Supprimer ce run",
+    "deleteConfirm": "Supprimer le run du {{date}} ? Ses résultats seront effacés.",
+    "deleted": "Run supprimé",
+    "deleteFailed": "Suppression impossible",
     "exportFailed": "Export impossible",
     "someErrors": "Certaines exécutions ont échoué",
     "noResults": "Aucun résultat pour l'instant.",
@@ -573,5 +583,30 @@
     "lightWords": "Mots-clés « léger » (tâche mécanique)",
     "heavyWords": "Mots-clés « lourd » (conception, sécurité, bug difficile)",
     "wordsHint": "Lecture seule. Le classifieur lit la première ligne de la tâche ; un mot « lourd » l'emporte, sinon un mot « léger », sinon standard. Un * marque un radical."
+  },
+  "budget": {
+    "title": "Budgets",
+    "hint": "Budgets en dollars : à 80 % une alerte, à 100 % l'action choisie ci-dessous. Un champ vide retire le budget.",
+    "perAgent": "Par agent",
+    "perDay": "Par jour (projet)",
+    "atLimit": "À 100 %",
+    "mode": {
+      "warn": "Alerter",
+      "stop": "Arrêter"
+    },
+    "modeWarnHint": "À 100 %, une alerte seulement : l'agent continue.",
+    "modeStopHint": "À 100 %, les sessions concernées sont arrêtées (marquées « arrêté (budget) »), avec un message dans le chat et une notification.",
+    "scopeAgent": "agent",
+    "scopeDay": "du jour",
+    "live": "direct",
+    "liveHint": "Coût en direct (métriques OpenTelemetry reçues depuis le démarrage)",
+    "logsHint": "Coût lu dans les journaux de la CLI",
+    "gauge": "Budget de l'agent {{name}}"
+  },
+  "pace": {
+    "rate": "Rythme (30 min) : {{tokens}} tokens/h · {{usd}}/h",
+    "idle": "pas de consommation récente",
+    "exhaust": "au rythme actuel : épuisé vers {{when}}",
+    "exhaustBefore": "au rythme actuel : épuisé vers {{when}}, avant la remise à zéro"
   }
 }

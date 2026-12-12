@@ -13,6 +13,7 @@ import {
   Square,
   SquareTerminal,
   Trash2,
+  Wallet,
   XCircle,
   type LucideIcon,
 } from "lucide-react";
@@ -20,6 +21,7 @@ import { chatRes, orchestratorRes, type ChatMessage, type OrchestratorState } fr
 import { errMsg } from "../hooks/resource";
 import { useToast } from "../hooks/useToast";
 import { RoleIcon } from "./RoleBadge";
+import { formatUsd } from "../format";
 
 const COLLAPSED_KEY = "chat.collapsed";
 const EXAMPLES = ["tests", "review", "bug"] as const;
@@ -40,6 +42,7 @@ const EVENT_ICONS: Record<string, LucideIcon> = {
   done: CheckCircle2,
   failed: XCircle,
   stopped: Square,
+  budget: Wallet,
 };
 
 function initialCollapsed(): boolean {
@@ -53,12 +56,19 @@ function initialCollapsed(): boolean {
 }
 
 function EventLine({ m, onSelectAgent }: { m: ChatMessage; onSelectAgent: (id: number) => void }) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const name = m.meta?.name ?? m.text;
   const Icon = EVENT_ICONS[m.kind] ?? Play;
   let label: string;
   if (m.kind === "started") {
     label = t("chat.event.started", { name, profile: m.meta?.profile ?? "" });
+  } else if (m.kind === "budget") {
+    label = t("chat.event.budget", {
+      name,
+      spent: formatUsd(m.meta?.spentUsd ?? 0, i18n.language),
+      limit: formatUsd(m.meta?.limitUsd ?? 0, i18n.language),
+      scope: t(m.meta?.scope === "day" ? "budget.scopeDay" : "budget.scopeAgent"),
+    });
   } else if (m.kind === "stopped") {
     label = t("chat.event.stopped", { name });
   } else if (m.kind === "done") {

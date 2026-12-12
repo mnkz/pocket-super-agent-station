@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import { ChevronDown, ChevronRight, Container, Copy, HardDrive } from "lucide-react";
+import { ChevronDown, ChevronRight, Container, Copy, HardDrive, Wallet } from "lucide-react";
 import DiskPanel from "./DiskPanel";
 import { agentsRes } from "../hooks/data";
 import { errMsg } from "../hooks/resource";
@@ -22,6 +22,51 @@ import {
 
 interface Props {
   projectId: number;
+}
+
+/** Champ de montant en dollars : enregistré à la sortie du champ ou sur Entrée ; vide retire le budget. */
+function BudgetField({
+  label,
+  value,
+  disabled,
+  testId,
+  onSave,
+}: {
+  label: string;
+  value: number | null;
+  disabled: boolean;
+  testId: string;
+  onSave: (v: number) => void;
+}) {
+  const [text, setText] = useState<string | null>(null);
+  const shown = text ?? (value === null ? "" : String(value));
+  const commit = () => {
+    if (text === null) return;
+    const n = text.trim() === "" ? 0 : Number(text.replace(",", "."));
+    setText(null);
+    if (Number.isFinite(n) && n >= 0 && n !== (value ?? 0)) onSave(n);
+  };
+  return (
+    <label className="field field--narrow budget-field">
+      <span>{label}</span>
+      <span className="budget-input">
+        <span className="muted" aria-hidden="true">$</span>
+        <input
+          type="text"
+          inputMode="decimal"
+          value={shown}
+          disabled={disabled}
+          data-testid={testId}
+          placeholder="—"
+          onChange={(e) => setText(e.target.value)}
+          onBlur={commit}
+          onKeyDown={(e) => {
+            if (e.key === "Enter") commit();
+          }}
+        />
+      </span>
+    </label>
+  );
 }
 
 const AGENT_COUNTS: readonly number[] = Array.from({ length: MAX_AGENTS_CAP }, (_, i) => i + 1);
@@ -163,6 +208,46 @@ function StationPanel({ projectId }: Props) {
                     </dd>
                   </div>
                 </dl>
+              </div>
+              <div className="station-budget">
+                <h3 className="usage-h with-icon">
+                  <Wallet size={14} aria-hidden="true" />
+                  {t("budget.title")}
+                </h3>
+                <p className="muted small">{t("budget.hint")}</p>
+                <div className="budget-fields">
+                  <BudgetField
+                    label={t("budget.perAgent")}
+                    value={s.agentBudgetUsd}
+                    disabled={saving}
+                    testId="budget-agent"
+                    onSave={(v) => void save({ agentBudgetUsd: v })}
+                  />
+                  <BudgetField
+                    label={t("budget.perDay")}
+                    value={s.dayBudgetUsd}
+                    disabled={saving}
+                    testId="budget-day"
+                    onSave={(v) => void save({ dayBudgetUsd: v })}
+                  />
+                  <div className="field field--narrow budget-field">
+                    <span>{t("budget.atLimit")}</span>
+                    <div className="seg" role="group" aria-label={t("budget.atLimit")}>
+                      {(["warn", "stop"] as const).map((m) => (
+                        <button
+                          key={m}
+                          type="button"
+                          aria-pressed={s.budgetMode === m}
+                          disabled={saving}
+                          onClick={() => void save({ budgetMode: m })}
+                        >
+                          {t(`budget.mode.${m}`)}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                </div>
+                <p className="muted small">{s.budgetMode === "stop" ? t("budget.modeStopHint") : t("budget.modeWarnHint")}</p>
               </div>
               <div className="station-disk">
                 <h3 className="usage-h with-icon">

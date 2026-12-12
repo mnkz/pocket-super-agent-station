@@ -14,6 +14,7 @@ import { useSessions } from "./hooks/useSessions";
 import { errMsg } from "./hooks/resource";
 import { settingsRes } from "./hooks/data";
 import { listenUsage } from "./hooks/usage";
+import { listenLive } from "./hooks/live";
 import { listenAlerts } from "./hooks/alerts";
 import { listenBench } from "./hooks/bench";
 import AlertsBell from "./components/AlertsBell";
@@ -43,6 +44,7 @@ function App() {
 
   useEffect(() => {
     listenUsage();
+    listenLive();
     listenBench();
   }, []);
 

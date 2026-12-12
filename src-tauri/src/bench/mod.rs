@@ -687,6 +687,26 @@ pub fn bench_cancel(state: tauri::State<BenchState>) {
     state.cancel.store(true, Ordering::SeqCst);
 }
 
+/// Supprime un run du banc (pas celui qui tourne).
+#[tauri::command]
+pub async fn bench_delete_run(app: tauri::AppHandle, run_id: i64) -> Result<usize, String> {
+    crate::blocking(move || {
+        if *app
+            .state::<BenchState>()
+            .running
+            .lock()
+            .map_err(|e| e.to_string())?
+            == Some(run_id)
+        {
+            return Err("Ce run est en cours : annule-le d'abord".to_string());
+        }
+        let db = app.state::<Db>();
+        let conn = db.0.lock().map_err(|e| e.to_string())?;
+        store::delete_run(&conn, run_id)
+    })
+    .await
+}
+
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct RunResults {

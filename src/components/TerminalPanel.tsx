@@ -86,7 +86,9 @@ function TerminalPanel({ sessions, activeId, onSelect, onClose, closing }: Props
             const status =
               s.status === "running"
                 ? t("terminal.running")
-                : t("terminal.exited", { code: s.exitCode ?? "?" });
+                : s.stopReason === "budget"
+                  ? t("terminal.stoppedBudget")
+                  : t("terminal.exited", { code: s.exitCode ?? "?" });
             const kind = s.status === "running" ? "running" : s.exitCode === 0 ? "ok" : "failed";
             return (
               <span key={s.sessionId} className={s.sessionId === activeId ? "tab tab--active" : "tab"}>

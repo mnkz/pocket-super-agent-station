@@ -60,6 +60,10 @@ impl McpState {
         self.lock().port = Some(port);
     }
 
+    pub fn port(&self) -> Option<u16> {
+        self.lock().port
+    }
+
     pub fn url(&self) -> Option<String> {
         self.lock()
             .port
@@ -136,7 +140,7 @@ fn plain(status: u16, msg: &str) -> HttpResp {
 
 /// Une origine de navigateur doit être locale (anti DNS rebinding) ; l'absence
 /// d'en-tête `Origin` (clients non-navigateur) est acceptée.
-fn origin_ok(origin: Option<&str>) -> bool {
+pub(crate) fn origin_ok(origin: Option<&str>) -> bool {
     let Some(o) = origin else { return true };
     let rest = o.split_once("://").map_or(o, |(_, r)| r);
     let host = rest.split('/').next().unwrap_or("");
@@ -356,7 +360,12 @@ fn serve(app: &tauri::AppHandle, mut rq: tiny_http::Request) {
     let path = rq.url().to_string();
     let auth = header(&rq, "Authorization").map(str::to_string);
     let origin = header(&rq, "Origin").map(str::to_string);
-    let resp = if read {
+    let resp = if !read {
+        plain(400, "Corps illisible")
+    } else if path.starts_with("/v1/") {
+        // Récepteur OTLP local (coût en direct) : même serveur, autre chemin.
+        crate::otel::serve(app, &method, &path, origin.as_deref(), &body)
+    } else {
         let host = AppHost(app.clone());
         route(
             &app.state::<McpState>(),
@@ -369,8 +378,6 @@ fn serve(app: &tauri::AppHandle, mut rq: tiny_http::Request) {
                 body: &body,
             },
         )
-    } else {
-        plain(400, "Corps illisible")
     };
     let mut out = tiny_http::Response::from_string(resp.body.unwrap_or_default())
         .with_status_code(resp.status);

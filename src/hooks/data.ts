@@ -75,6 +75,8 @@ export interface Settings {
   notifications: Notifications;
   /** Modèle par CLI et par niveau ; chaîne vide = modèle par défaut de la CLI. */
   routing: Record<string, Record<"light" | "standard" | "heavy", string>>;
+  /** Télémétrie locale : variables OpenTelemetry (métriques seulement) dans les terminaux claude. */
+  telemetry: { injectOtel: boolean };
 }
 
 export interface SettingsPatch {
@@ -85,6 +87,7 @@ export interface SettingsPatch {
   budgets?: Record<string, Partial<Budget> | null>;
   notifications?: Partial<Notifications>;
   routing?: Record<string, Partial<Record<"light" | "standard" | "heavy", string>>>;
+  telemetry?: { injectOtel?: boolean };
 }
 
 export interface SessionInfo {
@@ -97,6 +100,8 @@ export interface SessionInfo {
   startedAt: number;
   /** Arrêtée volontairement (stop_agent ou utilisateur). */
   stopped: boolean;
+  /** Raison de l'arrêt volontaire (`budget`). */
+  stopReason: string | null;
 }
 
 /** Liste des projets (clé unique). */

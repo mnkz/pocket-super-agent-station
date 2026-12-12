@@ -2,7 +2,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { createResource } from "./resource";
 
-export type AlertKind = "sessionEnd" | "waiting" | "drift" | "quota" | "ask";
+export type AlertKind = "sessionEnd" | "waiting" | "drift" | "quota" | "ask" | "budget" | "pace";
 
 export interface Alert {
   id: number;

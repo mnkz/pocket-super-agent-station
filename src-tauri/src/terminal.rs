@@ -34,6 +34,8 @@ pub struct SessionInfo {
     pub ended_at: Option<u64>,
     /// Arrêtée volontairement (outil `stop_agent` ou bouton de l'utilisateur).
     pub stopped: bool,
+    /// Raison de l'arrêt volontaire (`budget`), sinon `None`.
+    pub stop_reason: Option<String>,
 }
 
 struct Session {
@@ -229,6 +231,7 @@ impl Terminals {
                         started_at,
                         ended_at: None,
                         stopped: false,
+                        stop_reason: None,
                     },
                     writer: Some(writer),
                     master: Some(pair.master),
@@ -379,9 +382,15 @@ impl Terminals {
     }
 
     pub fn kill(&self, id: u32) -> Result<(), String> {
+        self.kill_with_reason(id, None)
+    }
+
+    /// Comme `kill`, en mémorisant pourquoi la session est arrêtée.
+    pub fn kill_with_reason(&self, id: u32, reason: Option<&str>) -> Result<(), String> {
         if let Some(s) = lock(&self.sessions)?.get_mut(&id) {
             if s.info.status == Status::Running {
                 s.info.stopped = true;
+                s.info.stop_reason = reason.map(str::to_string);
             }
             let _ = s.killer.kill();
         }
@@ -547,6 +556,9 @@ pub fn launch(
     {
         mcp_args = inj.args;
         env.extend(inj.env);
+    }
+    if let (Some(aid), Some("claude")) = (agent_id, cli_id.as_deref()) {
+        env.extend(crate::otel::env_for(app, aid));
     }
     let args = crate::mcp::compose_args(cli_id.as_deref(), base_args, mcp_args, prompt);
     app.state::<Terminals>().spawn(

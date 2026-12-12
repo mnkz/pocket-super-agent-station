@@ -395,6 +395,7 @@ pub async fn remove_agent(
         app.state::<crate::terminal::Terminals>()
             .close_agent(id, &app);
         app.state::<crate::mcp::McpState>().revoke_agent(id);
+        app.state::<crate::otel::OtelState>().forget_agent(id);
         let db = app.state::<Db>();
         remove(&db.0, id, delete_branch)
     })

@@ -2597,3 +2597,104 @@ input::placeholder {
 .routing-table td {
   text-align: left;
 }
+
+/* M6.2 : coût en direct, budgets, rythme */
+.bench-actions {
+  display: flex;
+  gap: 8px;
+}
+.node-budget {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px 8px;
+  font-variant-numeric: tabular-nums;
+}
+.node-live {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--st-running);
+}
+.node-live .dot {
+  position: relative;
+  width: 6px;
+  height: 6px;
+}
+.tag--live {
+  background: rgba(76, 195, 138, 0.14);
+  color: var(--st-running);
+  font-size: 10px;
+  line-height: 14px;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+.tag--stopped {
+  background: rgba(229, 72, 77, 0.14);
+  color: var(--st-failed);
+}
+.node-budget-gauge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+.node-budget-track {
+  position: relative;
+  width: 44px;
+  height: 4px;
+  border-radius: 2px;
+  background: var(--surface-3);
+  overflow: hidden;
+}
+.node-budget-track .gauge-fill {
+  display: block;
+  height: 100%;
+}
+.node-budget-pct {
+  color: var(--text-dim);
+  white-space: nowrap;
+}
+.station-budget {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 16px;
+}
+.budget-fields {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px 24px;
+  align-items: flex-end;
+}
+.budget-field {
+  gap: 4px;
+}
+.budget-input {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.budget-input input {
+  width: 96px;
+}
+.pace-line {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 12px;
+  color: var(--text-dim);
+}
+.pace-line--risk {
+  color: var(--st-failed);
+}
+.pace-rates {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.bench-actions {
+  flex-shrink: 0;
+}
+.bench-actions .btn {
+  white-space: nowrap;
+}

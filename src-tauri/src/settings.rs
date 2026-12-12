@@ -73,6 +73,21 @@ impl Default for Notifications {
     }
 }
 
+/// Télémétrie locale des CLI (coût en direct, M6.2).
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase", default)]
+pub struct Telemetry {
+    /// Injecte les variables OpenTelemetry (métriques seulement) dans les
+    /// terminaux claude pour alimenter le coût en direct.
+    pub inject_otel: bool,
+}
+
+impl Default for Telemetry {
+    fn default() -> Self {
+        Self { inject_otel: true }
+    }
+}
+
 #[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]
 #[serde(rename_all = "camelCase", default)]
 pub struct Settings {
@@ -83,6 +98,7 @@ pub struct Settings {
     pub notifications: Notifications,
     /// Modèle par CLI et par niveau de tâche (M6.1).
     pub routing: crate::routing::Routing,
+    pub telemetry: Telemetry,
 }
 
 impl Settings {
