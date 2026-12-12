@@ -93,3 +93,25 @@
 - Haiku lit plus (jusqu'à 2 fois plus de tokens sur le bug) et prend un peu plus de temps, mais son prix par token écrase l'écart.
 - Sonnet coûte environ 45 % de moins qu'Opus, à durée égale ou plus courte.
 - Limites : tâches petites, sur un dépôt de 46 fichiers, critères de réussite binaires, 1 répétition. Le banc ne mesure ni la qualité fine du code ni les tâches longues : c'est là qu'un modèle plus fort peut se justifier.
+
+# Run 4 : leviers de contexte (suite « shop », 7 tâches × 3 répétitions)
+
+- Date : 2026-12-12, approuvé par l'utilisateur avec un plafond de 15 % du quota hebdo
+- CLI : Claude Code (modèle par défaut : Opus 5.5) ; 105 exécutions ; coût réel 10,94 $ ; quota hebdo passé de 11 % à 12 %
+- Leviers : contexte minimal = `--strict-mcp-config` (aucun MCP global), `--disable-slash-commands`, `--tools Read,Edit,Write,Bash,Grep,Glob`, `--exclude-dynamic-system-prompt-sections` ; effort = `--effort low` (léger) / `medium` (standard) ; prompt court = `--system-prompt-file` (≤ 400 tokens) ; routage = modèle par niveau de tâche
+
+| Variante | Réussite | Coût moyen par exécution | Écart | Tokens moyens | dont cache lu | Sortie | Durée |
+|---|--:|--:|--:|--:|--:|--:|--:|
+| baseline | 21/21 | 0,254 $ | — | 227 692 | 203 280 | 1 530 | 27 s |
+| lean | 21/21 | 0,084 $ | −67 % | 62 118 | 55 267 | 1 544 | 24 s |
+| lean-effort | 21/21 | 0,072 $ | −72 % | 54 845 | 48 910 | 1 212 | 21 s |
+| lean-effort-routed | 21/21 | 0,053 $ | −79 % | 55 901 | 48 925 | 1 631 | 19 s |
+| short-prompt | 21/21 | 0,057 $ | −77 % | 41 714 | 37 274 | 1 196 | 20 s |
+
+## Lecture
+
+- Le contexte de base de la CLI (serveurs MCP de la configuration globale, outils inutilisés, sections dynamiques) représentait environ deux tiers du coût de chaque tâche. Le couper divise le coût par 3, sans échec, sur les 7 classes de tâches.
+- Les écarts entre répétitions sont faibles (ex. lookup : 0,189 à 0,190 $ en baseline, 0,038 à 0,039 $ en lean) : le gain n'est pas du bruit.
+- L'effort réduit ajoute environ 15 % d'économie, le routage vers Haiku environ 25 % de plus (seules les tâches mécaniques ont été routées dans ce run).
+- Le prompt système court économise encore 30 % par rapport à lean, mais il remplace les consignes de Claude Code : à garder en option tant que la qualité sur de longues sessions n'est pas mesurée.
+- Limites : tâches petites, critères binaires, une seule CLI.
