@@ -20,6 +20,7 @@ import { agentsRes, clisRes, launchable, sessionsRes } from "../hooks/data";
 import { stationRes } from "../hooks/station";
 import { errMsg } from "../hooks/resource";
 import { useToast } from "../hooks/useToast";
+import { useIntent } from "../hooks/intents";
 import {
   bestofCompareRes,
   bestofGroupsRes,
@@ -122,6 +123,10 @@ function BestOfPanel({ projectId }: Props) {
     setCreating(true);
     setChosen(clis.slice(0, 2).map((c) => c.id));
   };
+
+  useIntent("bestOf", projectId, () => {
+    if (!creating) startForm();
+  });
 
   const max = station?.maxAgents ?? null;
   const tooMany = max !== null && present + chosen.length > max;

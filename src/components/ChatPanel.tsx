@@ -137,7 +137,57 @@ function EventLine({ m, onSelectAgent }: { m: ChatMessage; onSelectAgent: (id: n
   );
 }
 
-function Bubble({ m }: { m: ChatMessage }) {
+/** Réponse rapide à la demande d'un agent : boutons des options proposées et saisie libre. */
+function AskReply({ m }: { m: ChatMessage }) {
+  const { t } = useTranslation();
+  const toast = useToast();
+  const [text, setText] = useState<string>("");
+  const [busy, setBusy] = useState<boolean>(false);
+  const options = m.meta?.options ?? [];
+  const send = (value: string) => {
+    const v = value.trim();
+    if (v === "" || busy || m.agentId === null) return;
+    setBusy(true);
+    invoke<ChatMessage>("answer_ask", { projectId: m.projectId, agentId: m.agentId, text: v })
+      .then(() => setText(""))
+      .catch((e: unknown) => toast.error(`${t("chat.answerFailed")} : ${errMsg(e)}`))
+      .finally(() => setBusy(false));
+  };
+  return (
+    <div className="ask-reply" data-testid="ask-reply">
+      {options.length > 0 && (
+        <div className="ask-options">
+          {options.map((o) => (
+            <button key={o} type="button" className="btn btn--soft btn--sm" disabled={busy} onClick={() => send(o)}>
+              {o}
+            </button>
+          ))}
+        </div>
+      )}
+      <form
+        className="ask-form"
+        onSubmit={(e) => {
+          e.preventDefault();
+          send(text);
+        }}
+      >
+        <input
+          type="text"
+          value={text}
+          disabled={busy}
+          placeholder={t("chat.answerPlaceholder")}
+          aria-label={t("chat.answerPlaceholder")}
+          onChange={(e) => setText(e.target.value)}
+        />
+        <button type="submit" className="btn btn--sm btn--primary" disabled={busy || text.trim() === ""}>
+          {t("chat.answerSend")}
+        </button>
+      </form>
+    </div>
+  );
+}
+
+function Bubble({ m, answerable }: { m: ChatMessage; answerable: boolean }) {
   const { t, i18n } = useTranslation();
   const time = new Date(m.createdAt).toLocaleTimeString(i18n.language, { hour: "2-digit", minute: "2-digit" });
   if (m.role === "user") {
@@ -159,6 +209,7 @@ function Bubble({ m }: { m: ChatMessage }) {
       <div className="chat-col">
         {ask && <span className="chat-ask-tag">{t("chat.asking")}</span>}
         <div className="chat-bubble">{m.text}</div>
+        {ask && answerable && m.agentId !== null && <AskReply m={m} />}
         <span className="chat-meta mono">
           {t("chat.orchestrator")} · {time}
         </span>
@@ -334,11 +385,12 @@ function ChatPanel({ projectId, onSelectAgent, onOpenTerminal }: Props) {
         </div>
       ) : (
         <ul className="chat-list" ref={listRef}>
-          {messages.map((m) =>
+          {messages.map((m, i) =>
             m.role === "event" ? (
               <EventLine key={m.id} m={m} onSelectAgent={onSelectAgent} />
             ) : (
-              <Bubble key={m.id} m={m} />
+              // Une demande reste sans réponse tant qu'aucun message de l'utilisateur ne la suit.
+              <Bubble key={m.id} m={m} answerable={!messages.slice(i + 1).some((x) => x.role === "user")} />
             ),
           )}
         </ul>

@@ -132,6 +132,30 @@ pub fn add(
     })
 }
 
+/// Un message par son identifiant.
+pub fn get(conn: &Connection, id: i64) -> Result<ChatMessage, String> {
+    conn.query_row(
+        &format!("SELECT {COLS} FROM chat_messages WHERE id = ?1"),
+        params![id],
+        row,
+    )
+    .map_err(|_| "Message introuvable".to_string())
+}
+
+/// Options d'un message `ask` (outil `ask_user`, paramètre `options`).
+pub fn ask_options(msg: &ChatMessage) -> Vec<String> {
+    msg.meta
+        .as_ref()
+        .and_then(|m| m.get("options"))
+        .and_then(Value::as_array)
+        .map(|a| {
+            a.iter()
+                .filter_map(|v| v.as_str().map(str::to_string))
+                .collect()
+        })
+        .unwrap_or_default()
+}
+
 /// Les `LIST_LIMIT` derniers messages du projet, du plus ancien au plus récent.
 pub fn list(conn: &Connection, project_id: i64) -> Result<Vec<ChatMessage>, String> {
     let mut stmt = conn
@@ -217,7 +241,7 @@ pub fn orchestrator_status(
     })
 }
 
-fn waiting_ms(conn: &Connection) -> i64 {
+pub fn waiting_ms(conn: &Connection) -> i64 {
     crate::settings::load(conn).map_or(30_000, |s| {
         i64::from(s.notifications.waiting_seconds.max(1)) * 1000
     })
@@ -382,41 +406,72 @@ fn start_orchestrator(app: &tauri::AppHandle, project_id: i64, text: &str) -> Re
     Ok(())
 }
 
-/// Envoie un message : crée l'orchestrateur s'il n'y en a pas en cours (le
-/// message est sa tâche initiale), sinon l'écrit dans son terminal suivi de
-/// Entrée.
+/// Livre un message de l'utilisateur. `to_agent` : un agent précis (réponse à
+/// sa demande `ask_user`, depuis l'app ou une notification) ; sinon
+/// l'orchestrateur du projet, créé s'il n'y en a pas en cours (le message est
+/// sa tâche initiale). Le texte est écrit dans le terminal suivi de Entrée.
+/// Chemin unique : l'interface et les boutons de notification passent ici.
+pub fn deliver(
+    app: &tauri::AppHandle,
+    project_id: i64,
+    to_agent: Option<i64>,
+    text: &str,
+) -> Result<ChatMessage, String> {
+    let text = clean_text(text)?;
+    let terminals = app.state::<Terminals>();
+    let session = match to_agent {
+        Some(aid) => Some(
+            terminals
+                .session_for_agent(aid)
+                .filter(|s| s.status == Status::Running)
+                .map(|s| s.session_id)
+                .ok_or("L'agent ne tourne plus : réponse non envoyée")?,
+        ),
+        None => {
+            let db = app.state::<Db>();
+            let conn = db.0.lock().map_err(|e| e.to_string())?;
+            orchestrator_status(
+                &conn,
+                &terminals,
+                project_id,
+                crate::usage::ingest::now_ms(),
+                waiting_ms(&conn),
+            )?
+            .session_id
+        }
+    };
+    match session {
+        Some(sid) => terminals.write(sid, &format!("{text}\r"))?,
+        None => start_orchestrator(app, project_id, &text)?,
+    }
+    let msg = {
+        let db = app.state::<Db>();
+        let conn = db.0.lock().map_err(|e| e.to_string())?;
+        add(&conn, project_id, ROLE_USER, &text, None, "", None)?
+    };
+    notify(app, project_id);
+    Ok(msg)
+}
+
+/// Envoie un message à l'orchestrateur (voir `deliver`).
 #[tauri::command]
 pub async fn send_chat(
     app: tauri::AppHandle,
     project_id: i64,
     text: String,
 ) -> Result<ChatMessage, String> {
-    crate::blocking(move || {
-        let text = clean_text(&text)?;
-        let status = {
-            let db = app.state::<Db>();
-            let conn = db.0.lock().map_err(|e| e.to_string())?;
-            orchestrator_status(
-                &conn,
-                &app.state::<Terminals>(),
-                project_id,
-                crate::usage::ingest::now_ms(),
-                waiting_ms(&conn),
-            )?
-        };
-        match status.session_id {
-            Some(sid) => app.state::<Terminals>().write(sid, &format!("{text}\r"))?,
-            None => start_orchestrator(&app, project_id, &text)?,
-        }
-        let msg = {
-            let db = app.state::<Db>();
-            let conn = db.0.lock().map_err(|e| e.to_string())?;
-            add(&conn, project_id, ROLE_USER, &text, None, "", None)?
-        };
-        notify(&app, project_id);
-        Ok(msg)
-    })
-    .await
+    crate::blocking(move || deliver(&app, project_id, None, &text)).await
+}
+
+/// Répond à la demande (`ask_user`) d'un agent : même chemin que le chat.
+#[tauri::command]
+pub async fn answer_ask(
+    app: tauri::AppHandle,
+    project_id: i64,
+    agent_id: i64,
+    text: String,
+) -> Result<ChatMessage, String> {
+    crate::blocking(move || deliver(&app, project_id, Some(agent_id), &text)).await
 }
 
 #[cfg(test)]

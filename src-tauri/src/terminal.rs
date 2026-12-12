@@ -3,7 +3,7 @@ use serde::Serialize;
 use std::collections::HashMap;
 use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicU32, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use std::sync::{Arc, Mutex, mpsc};
 use std::thread;
 use std::time::Duration;
@@ -64,6 +64,51 @@ impl Session {
         if let Some(sub) = &self.subscriber {
             sub(text);
         }
+    }
+}
+
+fn now_secs() -> u64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_secs())
+        .unwrap_or(0)
+}
+
+/// Session simulée (mode démo) : voir `Terminals::spawn_virtual`.
+pub struct VirtualSession {
+    pub id: u32,
+    /// Saisie de l'utilisateur dans le terminal.
+    pub input: mpsc::Receiver<Vec<u8>>,
+    /// Levé par `kill` : le simulateur doit s'arrêter.
+    pub cancel: Arc<AtomicBool>,
+}
+
+struct ChannelWriter(mpsc::Sender<Vec<u8>>);
+
+impl Write for ChannelWriter {
+    fn write(&mut self, buf: &[u8]) -> std::io::Result<usize> {
+        self.0
+            .send(buf.to_vec())
+            .map_err(|_| std::io::Error::other("session terminée"))?;
+        Ok(buf.len())
+    }
+
+    fn flush(&mut self) -> std::io::Result<()> {
+        Ok(())
+    }
+}
+
+#[derive(Debug)]
+struct FlagKiller(Arc<AtomicBool>);
+
+impl ChildKiller for FlagKiller {
+    fn kill(&mut self) -> std::io::Result<()> {
+        self.0.store(true, Ordering::SeqCst);
+        Ok(())
+    }
+
+    fn clone_killer(&self) -> Box<dyn ChildKiller + Send + Sync> {
+        Box::new(FlagKiller(self.0.clone()))
     }
 }
 
@@ -298,6 +343,79 @@ impl Terminals {
         });
         on_change();
         Ok(id)
+    }
+
+    /// Session sans processus (mode démo) : la sortie vient de `virtual_push`,
+    /// la saisie de l'utilisateur arrive sur le canal rendu, et `kill` lève le
+    /// drapeau d'annulation que le simulateur surveille.
+    pub fn spawn_virtual(
+        &self,
+        project_id: i64,
+        agent_id: Option<i64>,
+        cli_id: Option<String>,
+        on_change: &OnChange,
+    ) -> Result<VirtualSession, String> {
+        let (tx, rx) = mpsc::channel::<Vec<u8>>();
+        let cancel = Arc::new(AtomicBool::new(false));
+        let id = {
+            let mut m = lock(&self.sessions)?;
+            let id = self.next.fetch_add(1, Ordering::Relaxed) + 1;
+            m.insert(
+                id,
+                Session {
+                    info: SessionInfo {
+                        session_id: id,
+                        project_id,
+                        agent_id,
+                        cli_id,
+                        status: Status::Running,
+                        exit_code: None,
+                        started_at: now_secs(),
+                        ended_at: None,
+                        stopped: false,
+                        stop_reason: None,
+                    },
+                    writer: Some(Box::new(ChannelWriter(tx))),
+                    master: None,
+                    killer: Box::new(FlagKiller(cancel.clone())),
+                    buffer: String::new(),
+                    subscriber: None,
+                    silence: crate::alerts::Silence::default(),
+                    urls: crate::preview::UrlScanner::default(),
+                },
+            );
+            id
+        };
+        on_change();
+        Ok(VirtualSession {
+            id,
+            input: rx,
+            cancel,
+        })
+    }
+
+    /// Ajoute de la sortie à une session virtuelle.
+    pub fn virtual_push(&self, id: u32, text: &str) {
+        if let Ok(mut m) = self.sessions.lock()
+            && let Some(s) = m.get_mut(&id)
+            && s.info.status == Status::Running
+        {
+            s.push(text);
+        }
+    }
+
+    /// Termine une session virtuelle (comme la fin d'un processus).
+    pub fn virtual_exit(&self, id: u32, code: u32, on_change: &OnChange) {
+        if let Ok(mut m) = self.sessions.lock()
+            && let Some(s) = m.get_mut(&id)
+        {
+            s.writer = None;
+            s.info.status = Status::Exited;
+            s.info.exit_code = Some(code);
+            s.info.ended_at = Some(now_secs());
+            s.subscriber = None;
+        }
+        on_change();
     }
 
     pub fn list(&self) -> Vec<SessionInfo> {

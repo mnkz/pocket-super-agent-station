@@ -6,6 +6,7 @@ import { Bot, GitBranch, Loader2, Play, Plus, Trash2 } from "lucide-react";
 import { agentsRes, clisRes, launchable, settingsRes, type Agent } from "../hooks/data";
 import { errMsg } from "../hooks/resource";
 import { useToast } from "../hooks/useToast";
+import { useIntent } from "../hooks/intents";
 import type { SessionInfo } from "../hooks/useSessions";
 import { profilesRes } from "../hooks/profiles";
 import RoleBadge from "./RoleBadge";
@@ -52,6 +53,11 @@ function Agents({ projectId, sessions, onOpen, openingId = null, onChanged }: Pr
     setProfileId(dev === undefined ? "" : String(dev.id));
     setCliId(clis.find((c) => c.id === dev?.cliId)?.id ?? preferred);
   };
+
+  // Palette de commandes : « Nouvel agent » ouvre le formulaire.
+  useIntent("newAgent", projectId, () => {
+    if (!creating) startCreating();
+  });
 
   const changeProfile = (value: string) => {
     setProfileId(value);

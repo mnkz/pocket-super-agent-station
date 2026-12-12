@@ -3,8 +3,10 @@
 //! `alert` affiché en toast par l'interface. L'historique (100 dernières)
 //! reste en mémoire.
 
+use crate::chat::{self, ChatMessage};
 use crate::settings::{self, Language, Notifications};
 use crate::terminal::{SessionInfo, Status, Terminals};
+use crate::toast;
 use crate::usage::paths::Resolver;
 use crate::usage::{ingest, quota};
 use rusqlite::Connection;
@@ -372,6 +374,15 @@ impl Alerts {
             .unwrap_or_default()
     }
 
+    /// Retire de l'historique les alertes d'agents supprimés (mode démo).
+    pub fn forget_agents(&self, ids: &[i64]) {
+        if let Ok(mut i) = self.inner.lock() {
+            i.history
+                .retain(|a| !a.agent_id.is_some_and(|id| ids.contains(&id)));
+        }
+        // L'historique a changé : la cloche se recharge.
+    }
+
     fn record(&self, mut alert: Alert) -> Alert {
         if let Ok(mut i) = self.inner.lock() {
             alert.id = i.next_id;
@@ -401,6 +412,20 @@ pub(crate) fn dispatch(
     msg: String,
     failed: bool,
 ) {
+    dispatch_with(app, kind, agent_id, agent, msg, failed, None);
+}
+
+/// Comme `dispatch` ; `ask` : la demande d'un agent, qui donne à la
+/// notification système des boutons de réponse (réglage `toastActions`).
+fn dispatch_with(
+    app: &tauri::AppHandle,
+    kind: AlertKind,
+    agent_id: Option<i64>,
+    agent: &str,
+    msg: String,
+    failed: bool,
+    ask: Option<(&ChatMessage, Language)>,
+) {
     let Some(alerts) = app.try_state::<Alerts>() else {
         return;
     };
@@ -416,14 +441,35 @@ pub(crate) fn dispatch(
     let _ = app.emit("alerts-changed", ());
     if window_focused(app) {
         let _ = app.emit("alert", &alert);
-    } else {
-        let _ = app
-            .notification()
-            .builder()
-            .title(APP_TITLE)
-            .body(&alert.message)
-            .show();
+        return;
     }
+    if let Some((req, language)) = ask
+        && open_conn(app).is_some_and(|(_, s)| s.notifications.toast_actions)
+    {
+        let choice = toast::parse_choice(&req.text, &chat::ask_options(req));
+        let open = if is_english(language) {
+            "Open"
+        } else {
+            "Ouvrir"
+        };
+        let spec = toast::build_spec(APP_TITLE, &alert.message, &choice, open);
+        let shown = toast::show(app, &spec, req);
+        if cfg!(debug_assertions) {
+            eprintln!(
+                "[psas] notification à boutons ({} bouton(s)) : {shown:?}",
+                spec.buttons.len()
+            );
+        }
+        if shown.is_ok() {
+            return;
+        }
+    }
+    let _ = app
+        .notification()
+        .builder()
+        .title(APP_TITLE)
+        .body(&alert.message)
+        .show();
 }
 
 fn msg_conflict(l: Lang, a: &str, b: &str, files: &[String]) -> String {
@@ -553,21 +599,26 @@ pub fn on_sessions_changed(app: &tauri::AppHandle) {
     }
 }
 
-/// L'orchestrateur attend une réponse : alerte toujours émise (c'est une
-/// demande explicite, pas un réglage de bruit).
-pub fn ask_user(app: &tauri::AppHandle, agent_id: i64, question: &str) {
+/// Un agent attend une réponse (outil `ask_user`) : alerte toujours émise (c'est
+/// une demande explicite, pas un réglage de bruit). `msg` : le message `ask`
+/// du chat, dont les `options` deviennent les boutons de la notification.
+pub fn ask_user(app: &tauri::AppHandle, msg: &ChatMessage) {
+    let Some(agent_id) = msg.agent_id else {
+        return;
+    };
     let Some((conn, s)) = open_conn(app) else {
         return;
     };
     let name = agent_name(&conn, agent_id);
     let lang = lang_of(s.language);
-    dispatch(
+    dispatch_with(
         app,
         AlertKind::Ask,
         Some(agent_id),
         &name,
-        msg_ask(lang, &name, question),
+        msg_ask(lang, &name, &msg.text),
         false,
+        Some((msg, s.language)),
     );
 }
 

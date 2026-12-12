@@ -59,6 +59,9 @@ pub struct Notifications {
     pub waiting_seconds: u32,
     /// Seuil de débit (hors lecture cache) sur 10 minutes glissantes.
     pub drift_tokens_per_10_min: u64,
+    /// Notification Windows avec boutons pour répondre à une demande d'agent
+    /// (`ask_user`) sans ouvrir l'app (M9.2).
+    pub toast_actions: bool,
 }
 
 impl Default for Notifications {
@@ -69,6 +72,7 @@ impl Default for Notifications {
             drift: true,
             waiting_seconds: 30,
             drift_tokens_per_10_min: 2_000_000,
+            toast_actions: true,
         }
     }
 }
@@ -101,6 +105,8 @@ pub struct Settings {
     pub telemetry: Telemetry,
     /// Reprend seuls les agents interrompus au démarrage (M8.3).
     pub auto_resume: bool,
+    /// La prise en main (onboarding) a été faite ou passée (M9.2).
+    pub onboarding_done: bool,
 }
 
 impl Settings {
@@ -113,6 +119,10 @@ impl Settings {
             self.clis.entry((*id).to_string()).or_default();
         }
         self.routing.normalize(&ids);
+        // La CLI Gemini a été remplacée par Antigravity.
+        if self.default_cli_id.as_deref() == Some("gemini") {
+            self.default_cli_id = Some("agy".into());
+        }
         self
     }
 }

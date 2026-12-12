@@ -14,6 +14,7 @@ import BestOfPanel from "./BestOfPanel";
 import TaskGraphPanel from "./TaskGraphPanel";
 import { stationRes } from "../hooks/station";
 import { useSessions } from "../hooks/useSessions";
+import { useIntent } from "../hooks/intents";
 import DiffView from "./DiffView";
 import PreviewPanel, { type PreviewTarget } from "./PreviewPanel";
 import { firstByAgent, previewsRes } from "../hooks/preview";
@@ -25,6 +26,8 @@ import { agentModelsRes, listenModels, type AgentModel } from "../hooks/models";
 import TierBadge from "./TierBadge";
 import StatusDot, { visualStatus } from "./StatusDot";
 import ChatPanel from "./ChatPanel";
+import { DemoCostLine } from "./DemoBar";
+import { DEMO_CLI, demoRes } from "../hooks/demo";
 import ResumeBanner, { useResume } from "./ResumeBanner";
 import { budgetRes, liveRes, type BudgetStatus } from "../hooks/live";
 import { conflictsRes, type ConflictReport, type PairKind } from "../hooks/conflicts";
@@ -255,6 +258,8 @@ function ActivityGraph({ project, agentsVersion, onOpenSettings, onOpenTerminal 
   const usageFailed = usageState.data === undefined && !usageState.loading && usageState.error !== "";
   const projectUsage = usageState.data === undefined ? undefined : sumTotals(usageState.data);
   const budget = budgetRes.use(projectId).data;
+  const demoStatus = demoRes.use("all").data;
+  const inDemo = demoStatus?.active === true && demoStatus.projectId === projectId;
   const liveList = liveRes.use("all").data;
   const liveByAgent = useMemo(() => new Map((liveList ?? []).map((l) => [l.agentId, l.costUsd])), [liveList]);
   const isolated = stationRes.use(projectId).data?.isolation === true;
@@ -299,6 +304,9 @@ function ActivityGraph({ project, agentsVersion, onOpenSettings, onOpenTerminal 
   }, [projectId]);
 
   const resume = useResume(projectId, agents);
+  // Palette de commandes et mission control.
+  useIntent("resumeAll", projectId, () => void resume.all());
+  useIntent("diff", projectId, (i) => setSelected(i.agentId));
   const anyRunning = agents.some((a) => visualStatus(a.id, sessions) === "running");
 
   // Toutes les 5 s tant qu'une session d'agent tourne.
@@ -422,7 +430,8 @@ function ActivityGraph({ project, agentsVersion, onOpenSettings, onOpenTerminal 
     const chief = n.level === "orchestrator";
     const waiting = a.reviewState === "waiting";
     const cancelled = a.reviewState === "cancelled";
-    const cliName = a.cliId === null ? t("activity.shell") : (cliNames[a.cliId] ?? a.cliId);
+    const cliName =
+      a.cliId === null ? t("activity.shell") : a.cliId === DEMO_CLI ? t("demo.cliName") : (cliNames[a.cliId] ?? a.cliId);
     const authorName = a.reviewOf === null ? "" : nameOf(a.reviewOf);
     const classes = ["node", "node--agent", `node--${status}`];
     if (chief) classes.push("node--chief");
@@ -506,13 +515,19 @@ function ActivityGraph({ project, agentsVersion, onOpenSettings, onOpenTerminal 
                     </>
                   )}
                 </div>
-                <div className="node-usage mono small">
-                  <UsageLine
-                    totals={usageState.data === undefined ? undefined : (usageByAgent.get(a.id) ?? sumTotals([]))}
-                    failed={usageFailed}
-                  />
-                </div>
-                <BudgetLine agentId={a.id} budget={budget} liveCost={liveByAgent.get(a.id)} sessions={sessions} />
+                {inDemo ? (
+                  <DemoCostLine cost={demoStatus?.agents.find((c) => c.agentId === a.id)} />
+                ) : (
+                  <>
+                    <div className="node-usage mono small">
+                      <UsageLine
+                        totals={usageState.data === undefined ? undefined : (usageByAgent.get(a.id) ?? sumTotals([]))}
+                        failed={usageFailed}
+                      />
+                    </div>
+                    <BudgetLine agentId={a.id} budget={budget} liveCost={liveByAgent.get(a.id)} sessions={sessions} />
+                  </>
+                )}
               </>
             )}
           </button>
@@ -669,9 +684,20 @@ function ActivityGraph({ project, agentsVersion, onOpenSettings, onOpenTerminal 
                     <GitBranch size={11} aria-hidden="true" /> {base}
                   </div>
                 )}
-                <div className="node-usage mono small" title={t("usage.projectTotal")}>
-                  <UsageLine totals={projectUsage} failed={usageFailed} />
-                </div>
+                {inDemo ? (
+                  <DemoCostLine
+                    cost={{
+                      agentId: 0,
+                      model: "",
+                      tokens: (demoStatus?.agents ?? []).reduce((n, c) => n + c.tokens, 0),
+                      costUsd: (demoStatus?.agents ?? []).reduce((n, c) => n + c.costUsd, 0),
+                    }}
+                  />
+                ) : (
+                  <div className="node-usage mono small" title={t("usage.projectTotal")}>
+                    <UsageLine totals={projectUsage} failed={usageFailed} />
+                  </div>
+                )}
               </div>
             </div>
           </div>

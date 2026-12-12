@@ -20,6 +20,7 @@ import {
 } from "lucide-react";
 import { errMsg } from "../hooks/resource";
 import { useToast } from "../hooks/useToast";
+import { useIntent } from "../hooks/intents";
 import { taskGraphRes, type LaunchReport, type TaskGraph, type TaskItem, type TaskStatus } from "../hooks/taskgraph";
 import TierBadge from "./TierBadge";
 
@@ -148,6 +149,9 @@ function TaskGraphPanel({ projectId }: Props) {
       if (r.limitReached) toast.info(t("tasks.limit"));
       r.errors.forEach((m) => toast.error(m));
     }, t("tasks.launchFailed"));
+
+  useIntent("importTasks", projectId, () => void importFile());
+  useIntent("launchReady", projectId, () => void launch());
 
   const setAuto = (on: boolean) =>
     guard(async () => {

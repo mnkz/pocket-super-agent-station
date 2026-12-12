@@ -1,7 +1,7 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { useTranslation } from "react-i18next";
-import { FlaskConical, GitFork, LayoutDashboard, Settings as SettingsIcon } from "lucide-react";
+import { FlaskConical, GitFork, LayoutDashboard, LayoutGrid, Settings as SettingsIcon } from "lucide-react";
 import { LANG_STORAGE_KEY, resolveLanguage } from "./i18n";
 import Projects, { type Project } from "./components/Projects";
 import StatusBar from "./components/StatusBar";
@@ -13,13 +13,19 @@ import ActivityGraph from "./components/ActivityGraph";
 import TerminalPanel from "./components/TerminalPanel";
 import { useSessions } from "./hooks/useSessions";
 import { errMsg } from "./hooks/resource";
-import { settingsRes } from "./hooks/data";
+import { projectsRes, settingsRes } from "./hooks/data";
+import MissionControl from "./components/MissionControl";
+import CommandPalette, { type PaletteNav } from "./components/CommandPalette";
 import { listenUsage } from "./hooks/usage";
 import { listenLive } from "./hooks/live";
 import { listenPreviews } from "./hooks/preview";
 import { listenAlerts } from "./hooks/alerts";
 import { listenBench } from "./hooks/bench";
 import AlertsBell from "./components/AlertsBell";
+import Onboarding from "./components/Onboarding";
+import { DemoBar } from "./components/DemoBar";
+import { demoRes, listenDemo } from "./hooks/demo";
+import { listen } from "@tauri-apps/api/event";
 import { useToast } from "./hooks/useToast";
 
 function App() {
@@ -35,8 +41,21 @@ function App() {
   const [showSettings, setShowSettings] = useState<boolean>(false);
   const [showBench, setShowBench] = useState<boolean>(false);
   const [showClis, setShowClis] = useState<boolean>(false);
+  const [showMission, setShowMission] = useState<boolean>(false);
   const [settingsSection, setSettingsSection] = useState<string | null>(null);
-  const language = settingsRes.use("all").data?.language;
+  const [onboardingOpen, setOnboardingOpen] = useState<boolean>(false);
+  const settingsData = settingsRes.use("all").data;
+  const language = settingsData?.language;
+  const projectsData = projectsRes.use("all").data;
+  const demoActive = demoRes.use("all").data?.active === true;
+  // Premier lancement : aucun projet et prise en main ni faite ni passée.
+  const firstRun =
+    settingsData !== undefined &&
+    !settingsData.onboardingDone &&
+    projectsData !== undefined &&
+    projectsData.length === 0 &&
+    !demoActive;
+  const showOnboarding = !showSettings && (onboardingOpen || firstRun);
 
   // Rust fait foi : la langue du réglage est appliquée dès qu'il est connu ou modifié.
   useEffect(() => {
@@ -50,6 +69,7 @@ function App() {
     listenLive();
     listenPreviews();
     listenBench();
+    listenDemo();
   }, []);
 
   useEffect(() => {
@@ -75,6 +95,51 @@ function App() {
       );
   };
 
+  // Navigation pour la palette de commandes et le mission control.
+  const nav = useMemo<PaletteNav>(() => {
+    const reset = () => {
+      setShowSettings(false);
+      setShowBench(false);
+      setShowClis(false);
+      setShowMission(false);
+    };
+    return {
+      home: () => {
+        reset();
+        setHome(true);
+      },
+      mission: () => {
+        reset();
+        setShowMission(true);
+      },
+      bench: () => {
+        reset();
+        setShowBench(true);
+      },
+      settings: () => {
+        reset();
+        setSettingsSection(null);
+        setShowSettings(true);
+      },
+      project: (id: number) => {
+        const p = projectsRes.peek("all").data?.find((x) => x.id === id);
+        if (p === undefined) return;
+        reset();
+        setProject(p);
+        setHome(false);
+      },
+    };
+  }, []);
+
+  // Clic sur une notification Windows (bouton « Ouvrir » ou corps) : la demande de l'agent.
+  useEffect(() => {
+    const un = listen<{ projectId: number }>("open-ask", (e) => {
+      setOnboardingOpen(false);
+      nav.project(e.payload.projectId);
+    });
+    return () => void un.then((fn) => fn());
+  }, [nav]);
+
   const onAgentsChanged = useCallback(() => setAgentsVersion((n) => n + 1), []);
 
   const currentId = sessions.some((s) => s.sessionId === activeId)
@@ -96,12 +161,13 @@ function App() {
           <button
             type="button"
             className="nav-btn nav-btn--top"
-            aria-pressed={home && !showSettings && !showBench && !showClis}
+            aria-pressed={home && !showSettings && !showBench && !showClis && !showMission}
             onClick={() => {
               setHome(true);
               setShowSettings(false);
               setShowBench(false);
               setShowClis(false);
+              setShowMission(false);
             }}
           >
             <LayoutDashboard size={14} aria-hidden="true" /> {t("nav.home")}
@@ -114,9 +180,20 @@ function App() {
               setShowBench(true);
               setShowSettings(false);
               setShowClis(false);
+              setShowMission(false);
             }}
           >
             <FlaskConical size={14} aria-hidden="true" /> {t("nav.bench")}
+          </button>
+          <button
+            type="button"
+            className="nav-btn nav-btn--top"
+            aria-pressed={showMission && !showSettings}
+            aria-keyshortcuts="Control+M"
+            data-testid="nav-mission"
+            onClick={nav.mission}
+          >
+            <LayoutGrid size={14} aria-hidden="true" /> {t("nav.mission")}
           </button>
           <Projects
             sessions={sessions}
@@ -127,6 +204,7 @@ function App() {
               setShowSettings(false);
               setShowBench(false);
               setShowClis(false);
+              setShowMission(false);
             }}
             active={!home}
             onActivate={setActiveId}
@@ -143,6 +221,7 @@ function App() {
               setShowSettings((v) => !v);
               setShowBench(false);
               setShowClis(false);
+              setShowMission(false);
             }}
           >
             <SettingsIcon size={14} aria-hidden="true" /> {t("settings.open")}
@@ -150,9 +229,43 @@ function App() {
         </footer>
       </aside>
       <main className="main">
+        <DemoBar
+          onQuit={() => {
+            setProject(null);
+            setHome(true);
+          }}
+        />
         <div className="main-top">
-          {showSettings ? (
-            <SettingsView onClose={() => setShowSettings(false)} section={settingsSection} />
+          {showOnboarding ? (
+            <Onboarding
+              onClose={() => setOnboardingOpen(false)}
+              onOpenProject={(p) => {
+                setProject(p);
+                setHome(false);
+              }}
+              onOpenTerminal={setActiveId}
+              onDemoStarted={(id) => nav.project(id)}
+            />
+          ) : showSettings ? (
+            <SettingsView
+              onClose={() => setShowSettings(false)}
+              section={settingsSection}
+              onOnboarding={() => {
+                setShowSettings(false);
+                setOnboardingOpen(true);
+              }}
+              onDemoChanged={(id) => {
+                if (id === null) {
+                  setProject(null);
+                  setHome(true);
+                } else {
+                  setShowSettings(false);
+                  nav.project(id);
+                }
+              }}
+            />
+          ) : showMission ? (
+            <MissionControl onOpenTerminal={setActiveId} onOpenProject={nav.project} />
           ) : showBench ? (
             <Bench />
           ) : home && showClis ? (
@@ -177,6 +290,7 @@ function App() {
         </div>
         <TerminalPanel sessions={sessions} activeId={currentId} onSelect={setActiveId} onClose={closeSession} closing={closing} />
       </main>
+      <CommandPalette project={project} nav={nav} onOpenTerminal={setActiveId} />
       <StatusBar
         sessions={sessions}
         onOpenCliSettings={() => {

@@ -12,6 +12,9 @@ import {
   Info,
   Network,
   Loader2,
+  LogOut,
+  Play,
+  Rocket,
   Settings as SettingsIcon,
   UserCog,
   SlidersHorizontal,
@@ -20,6 +23,7 @@ import {
 import {
   clisRes,
   launchable,
+  projectsRes,
   settingsRes,
   updateSettings,
   type Budget,
@@ -36,6 +40,7 @@ import DiskPanel from "./DiskPanel";
 import ProfilesPanel from "./ProfilesPanel";
 import RoutingPanel from "./RoutingPanel";
 import StatusDot from "./StatusDot";
+import { demoRes, startDemo, stopDemo } from "../hooks/demo";
 
 const LANGUAGES: readonly LanguageSetting[] = ["system", "fr", "en"];
 
@@ -193,7 +198,22 @@ function NotificationFields({ value }: { value: Notifications }) {
             </label>
           </li>
         ))}
+        <li className="notif-row">
+          <span>{t("settings.notifications.toastActions")}</span>
+          <label className="switch">
+            <input
+              type="checkbox"
+              role="switch"
+              checked={value.toastActions}
+              aria-label={t("settings.notifications.toastActions")}
+              data-testid="toast-actions-switch"
+              onChange={(e) => void save({ toastActions: e.target.checked })}
+            />
+            <span className="switch-track" aria-hidden="true" />
+          </label>
+        </li>
       </ul>
+      <p className="muted small">{t("settings.notifications.toastActionsHint")}</p>
       {num("waitingSeconds", t("settings.notifications.waitingSeconds"))}
       {num("driftTokensPer10Min", t("settings.notifications.driftTokens"))}
     </>
@@ -342,9 +362,58 @@ interface Props {
   onClose: () => void;
   /** Identifiant de la section à faire défiler à l'ouverture. */
   section?: string | null;
+  /** Relance le parcours de prise en main. */
+  onOnboarding?: () => void;
+  /** La démo vient de démarrer (identifiant de son projet) ou d'être quittée (`null`). */
+  onDemoChanged?: (projectId: number | null) => void;
 }
 
-function SettingsView({ onClose, section = null }: Props) {
+/** Prise en main et mode démo. */
+function GuidePanel({ onOnboarding, onDemoChanged }: Pick<Props, "onOnboarding" | "onDemoChanged">) {
+  const { t } = useTranslation();
+  const toast = useToast();
+  const demo = demoRes.use("all").data;
+  const [busy, setBusy] = useState<boolean>(false);
+  const active = demo?.active === true;
+
+  const toggle = async () => {
+    setBusy(true);
+    try {
+      const s = active ? await stopDemo() : await startDemo();
+      await projectsRes.reload("all");
+      await demoRes.reload("all");
+      onDemoChanged?.(s.active ? s.projectId : null);
+    } catch (e) {
+      toast.error(`${t(active ? "demo.stopFailed" : "demo.startFailed")} : ${errMsg(e)}`);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <>
+      <p className="muted small">{t("settings.guide.hint")}</p>
+      <div className="guide-actions">
+        <button type="button" className="btn btn--soft" onClick={onOnboarding} data-testid="onboarding-relaunch">
+          <Rocket size={14} aria-hidden="true" /> {t("settings.guide.relaunch")}
+        </button>
+        <button type="button" className="btn btn--soft" disabled={busy} onClick={() => void toggle()} data-testid="demo-toggle">
+          {busy ? (
+            <Loader2 size={14} className="spin" aria-hidden="true" />
+          ) : active ? (
+            <LogOut size={14} aria-hidden="true" />
+          ) : (
+            <Play size={14} aria-hidden="true" />
+          )}{" "}
+          {t(active ? "demo.quit" : "settings.guide.demo")}
+        </button>
+      </div>
+      <p className="muted small">{t("demo.hint")}</p>
+    </>
+  );
+}
+
+function SettingsView({ onClose, section = null, onOnboarding, onDemoChanged }: Props) {
   const { t } = useTranslation();
   const mcp = useMcpInfo();
   const toast = useToast();
@@ -529,6 +598,14 @@ function SettingsView({ onClose, section = null }: Props) {
             </h3>
             <p className="muted small">{t("disk.hint")}</p>
             <DiskPanel projectId={null} />
+          </div>
+
+          <div className="settings-block" aria-labelledby="set-guide">
+            <h3 id="set-guide" className="settings-h with-icon">
+              <Rocket size={14} aria-hidden="true" />
+              {t("settings.guide.title")}
+            </h3>
+            <GuidePanel onOnboarding={onOnboarding} onDemoChanged={onDemoChanged} />
           </div>
 
           <div className="settings-block" aria-labelledby="set-advanced">

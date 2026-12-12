@@ -15,6 +15,13 @@ pub fn enabled() -> bool {
     cfg!(debug_assertions)
 }
 
+/// La démo (`demo.rs`) réutilise cette CLI factice (solutions de tâches, tokens
+/// synthétiques, prix) y compris en release. Le banc, lui, ne l'expose qu'en
+/// debug (`enabled`) : la démo n'écrit jamais dans ses résultats.
+pub fn enabled_for_demo() -> bool {
+    true
+}
+
 /// Durée simulée d'une exécution, réglable par `PSAS_BENCH_FAKE_DELAY_MS`.
 pub fn default_delay() -> Duration {
     let ms = std::env::var("PSAS_BENCH_FAKE_DELAY_MS")

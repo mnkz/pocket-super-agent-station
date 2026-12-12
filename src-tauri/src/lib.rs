@@ -7,11 +7,14 @@ mod budget;
 mod chat;
 mod clis;
 mod conflicts;
+mod demo;
 mod diff_comments;
 mod disk;
 mod git;
 mod lessons;
 mod mcp;
+mod mission;
+mod onboarding;
 mod otel;
 mod preview;
 mod profiles;
@@ -24,6 +27,7 @@ mod skills;
 mod station;
 mod taskgraph;
 mod terminal;
+mod toast;
 mod usage;
 
 use std::sync::Mutex;
@@ -86,6 +90,18 @@ fn open_db(path: &std::path::Path) -> Result<rusqlite::Connection, String> {
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
+    let mut context = tauri::generate_context!();
+    // Debug seulement : `PSAS_INSTANCE=nom` donne à l'app un autre identifiant,
+    // donc un autre dossier de données (base, worktrees) : tester sans toucher
+    // à la base réelle. Ignoré dans un build release.
+    if cfg!(debug_assertions)
+        && let Some(name) = std::env::var("PSAS_INSTANCE")
+            .ok()
+            .filter(|n| !n.is_empty() && n.chars().all(|c| c.is_ascii_alphanumeric()))
+    {
+        let id = format!("{}.{name}", context.config().identifier);
+        context.config_mut().identifier = id;
+    }
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_notification::init())
@@ -104,6 +120,7 @@ pub fn run() {
             bestof::init(&conn)?;
             taskgraph::init(&conn)?;
             settings::init(&conn)?;
+            demo::init(&conn)?;
             let default_cli = settings::load(&conn)?
                 .default_cli_id
                 .unwrap_or_else(|| "claude".to_string());
@@ -120,6 +137,9 @@ pub fn run() {
             usage::start(app.handle().clone(), dir.join("psas.db"));
             alerts::start(app.handle().clone());
             app.manage(projects::Db(Mutex::new(conn)));
+            app.manage(demo::DemoRuntime::default());
+            // Une démo laissée par une session précédente est effacée avant toute reprise.
+            demo::purge_leftover(app.handle());
             app.manage(terminal::Terminals::default());
             app.manage(clis::CliCache::default());
             app.manage(disk::DiskState::default());
@@ -170,6 +190,12 @@ pub fn run() {
             chat::send_chat,
             chat::clear_chat,
             chat::chat_status,
+            chat::answer_ask,
+            toast::debug_toast_click,
+            demo::demo_status,
+            demo::demo_start,
+            demo::demo_stop,
+            onboarding::onboarding_first_task,
             bench::bench_list_tasks,
             bench::bench_estimate,
             bench::bench_start,
@@ -222,6 +248,7 @@ pub fn run() {
             agent_models::agent_models,
             budget::budget_status,
             budget::set_tz_offset,
+            mission::mission_overview,
             terminal::spawn_terminal,
             terminal::write_terminal,
             terminal::resize_terminal,
@@ -230,7 +257,7 @@ pub fn run() {
             terminal::list_sessions,
             terminal::close_terminal
         ])
-        .build(tauri::generate_context!())
+        .build(context)
         .expect("error while building tauri application")
         .run(|app, event| {
             if let tauri::RunEvent::Exit = event {

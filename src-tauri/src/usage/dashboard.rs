@@ -254,13 +254,15 @@ struct Inputs {
 }
 
 fn load_inputs(conn: &Connection, since: i64, tz_ms: i64, now: i64) -> Result<Inputs, String> {
-    let projects = crate::projects::list(conn)?
+    let projects = crate::demo::real_projects(conn)?
         .into_iter()
         .map(|p| (p.id, p.name, PathBuf::from(p.path)))
         .collect();
     let agents_total: i64 = conn
         .query_row("SELECT COUNT(*) FROM agents", [], |r| r.get(0))
         .map_err(|e| format!("Base de données : {e}"))?;
+    // Les agents simulés de la démo ne comptent pas.
+    let agents_total = agents_total - crate::demo::agent_count(conn);
     let settings = crate::settings::load(conn)?;
     Ok(Inputs {
         projects,

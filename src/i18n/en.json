@@ -120,7 +120,10 @@
       "reviewCancelledStopped": "Review cancelled: {{author}} was stopped",
       "reviewCancelledNoChanges": "Review cancelled: {{author}} changed nothing",
       "reviewCancelledError": "Review cancelled: could not start ({{detail}})"
-    }
+    },
+    "answerPlaceholder": "Reply to the agent…",
+    "answerSend": "Reply",
+    "answerFailed": "Reply not sent"
   },
   "terminal": {
     "tabs": "Terminals",
@@ -209,7 +212,8 @@
     "label": "Views",
     "projects": "Projects",
     "activity": "Activity",
-    "bench": "Bench"
+    "bench": "Bench",
+    "mission": "Mission control"
   },
   "activity": {
     "title": "Activity",
@@ -359,7 +363,15 @@
       "drift": "Usage drift and quotas (75%, 90%)",
       "waitingSeconds": "Silence before \"may be waiting\" (seconds)",
       "driftTokens": "Drift threshold (non-cache tokens per 10 min)",
-      "invalid": "Invalid value: positive integer expected"
+      "invalid": "Invalid value: positive integer expected",
+      "toastActions": "Reply buttons in the Windows notification",
+      "toastActionsHint": "An agent request (ask_user) shows its short answers as buttons, or an \"Open\" button for a free question. While the window is in the foreground the alert stays in the app. A click only works while the app is running."
+    },
+    "guide": {
+      "title": "Getting started and demo",
+      "hint": "Go through the getting-started tour again, or try the app with simulated agents, no CLI or account needed.",
+      "relaunch": "Restart getting started",
+      "demo": "Try the demo"
     }
   },
   "bestof": {
@@ -916,5 +928,143 @@
     "resumedCount_one": "{{count}} agent resumed",
     "resumedCount_other": "{{count}} agents resumed",
     "failed": "Could not resume"
+  },
+  "palette": {
+    "title": "Command palette",
+    "placeholder": "Search a command, project or agent…",
+    "results": "Results",
+    "empty": "No results",
+    "count_one": "{{count}} result",
+    "count_other": "{{count}} results",
+    "navigate": "navigate",
+    "run": "run",
+    "close": "close",
+    "section": {
+      "recent": "Recent",
+      "go": "Go to",
+      "project": "Current project",
+      "agents": "Agents",
+      "language": "Language"
+    },
+    "home": "Home",
+    "mission": "Mission control",
+    "bench": "Bench",
+    "settings": "Settings",
+    "openProject": "Project: {{name}}",
+    "newAgent": "New agent",
+    "bestOf": "Start a best-of-N",
+    "importTasks": "Import tasks",
+    "launchReady": "Launch ready tasks",
+    "resumeAll": "Resume all",
+    "agentTerminal": "Open {{name}}'s terminal",
+    "agentStop": "Stop {{name}}",
+    "agentDiff": "View {{name}}'s diff",
+    "language": "Language: {{name}}"
+  },
+  "mission": {
+    "title": "Mission control",
+    "counters": "Global counters",
+    "active": "active agents",
+    "today": "cost today",
+    "asks": "pending requests",
+    "filters": "Filters",
+    "filterState": "State",
+    "filterProject": "Project",
+    "filterCli": "CLI",
+    "all": "All",
+    "sort": "Sort by",
+    "sortBy": {
+      "state": "State",
+      "cost": "Cost",
+      "duration": "Duration"
+    },
+    "shown": "{{shown}} / {{total}} agents",
+    "state": {
+      "running": "Running",
+      "waiting": "Waiting for a reply",
+      "interrupted": "Interrupted",
+      "done": "Done",
+      "failed": "Failed",
+      "stopped": "Stopped",
+      "queued": "Queued",
+      "idle": "Not started"
+    },
+    "duration": "Duration",
+    "tokens": "Tokens",
+    "cost": "Cost",
+    "noOutput": "No output",
+    "wasteHint": "Token waste detected on this agent",
+    "budgetWarn": "Budget at {{pct}}%",
+    "budgetLimit": "Budget reached",
+    "budgetHint": "{{spent}} spent of {{limit}}",
+    "open": "Terminal",
+    "diff": "Diff",
+    "stop": "Stop",
+    "resume": "Resume",
+    "send": "Send",
+    "replyPlaceholder": "Your reply",
+    "replyLabel": "Reply to {{name}}",
+    "replied": "Reply sent to {{name}}",
+    "replyFailed": "Could not reply",
+    "stopped": "{{name}} stopped",
+    "stopFailed": "Could not stop",
+    "loading": "Loading agents",
+    "loadFailed": "Could not load",
+    "empty": "No agents",
+    "emptyHint": "Create an agent in a project: it shows up here with its state and cost.",
+    "noMatch": "No agent matches",
+    "noMatchHint": "Change the filters to see the other agents."
+  },
+  "demo": {
+    "title": "Demo mode",
+    "hint": "Simulated agents, fictional costs: nothing is counted in your statistics and your projects are untouched.",
+    "quit": "Quit the demo",
+    "stopped": "Demo closed, everything was deleted",
+    "startFailed": "Could not start the demo",
+    "stopFailed": "Could not quit the demo",
+    "tag": "demo",
+    "costHint": "Fictional demo cost, never counted in the statistics",
+    "noCost": "No consumption yet",
+    "cliName": "Simulated agent"
+  },
+  "onboarding": {
+    "title": "Get started in 60 seconds",
+    "subtitle": "Three steps to run your first task. You can skip at any time.",
+    "skip": "Skip",
+    "stepsLabel": "Steps",
+    "next": "Next",
+    "back": "Back",
+    "tryDemo": "Try the demo (10 s)",
+    "demoLead": "No CLI or account? The demo simulates agents.",
+    "launchFailed": "Task not started",
+    "exampleTask": "Read the repository and propose three small improvements on one page. Do not modify any file.",
+    "step1": {
+      "name": "CLIs",
+      "title": "Your agent CLIs",
+      "hint": "Detected on this PC. Sign-in is guessed from the presence of the credentials file, without reading it.",
+      "refresh": "Detect again",
+      "absent": "missing",
+      "none": "No CLI is ready: install one (Claude Code, Codex…) and sign in, or try the demo.",
+      "auth": {
+        "connected": "signed in",
+        "disconnected": "not signed in",
+        "unknown": "sign-in unknown"
+      }
+    },
+    "step2": {
+      "name": "Project",
+      "title": "Your first project",
+      "hint": "Pick a git repository: agents work in isolated copies (worktrees), your folder is not modified.",
+      "pick": "Choose a folder"
+    },
+    "step3": {
+      "name": "Task",
+      "title": "Your first task",
+      "hint": "An agent will work on \"{{project}}\" in a separate branch. Edit the example if you like.",
+      "cli": "CLI",
+      "task": "Task",
+      "launch": "Run the task",
+      "quota": "This task uses your CLI quota."
+    }
   }
 }

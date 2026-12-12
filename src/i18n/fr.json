@@ -120,7 +120,10 @@
       "reviewCancelledStopped": "Relecture annulée : {{author}} a été arrêté",
       "reviewCancelledNoChanges": "Relecture annulée : {{author}} n'a rien changé",
       "reviewCancelledError": "Relecture annulée : lancement impossible ({{detail}})"
-    }
+    },
+    "answerPlaceholder": "Répondre à l'agent…",
+    "answerSend": "Répondre",
+    "answerFailed": "Réponse non envoyée"
   },
   "terminal": {
     "tabs": "Terminaux",
@@ -209,7 +212,8 @@
     "label": "Vues",
     "projects": "Projets",
     "activity": "Activité",
-    "bench": "Banc"
+    "bench": "Banc",
+    "mission": "Mission control"
   },
   "activity": {
     "title": "Activité",
@@ -359,7 +363,15 @@
       "drift": "Dérive de consommation et quotas (75 %, 90 %)",
       "waitingSeconds": "Silence avant « attend peut-être » (secondes)",
       "driftTokens": "Seuil de dérive (tokens hors cache sur 10 min)",
-      "invalid": "Valeur invalide : entier positif attendu"
+      "invalid": "Valeur invalide : entier positif attendu",
+      "toastActions": "Boutons de réponse dans la notification Windows",
+      "toastActionsHint": "Une demande d'agent (ask_user) s'affiche avec ses réponses courtes en boutons, ou un bouton « Ouvrir » pour une question libre. Fenêtre au premier plan : l'alerte reste dans l'app. Un clic n'a d'effet que tant que l'app tourne."
+    },
+    "guide": {
+      "title": "Prise en main et démo",
+      "hint": "Refais le parcours de prise en main, ou essaie l'app avec des agents simulés, sans CLI ni compte.",
+      "relaunch": "Relancer la prise en main",
+      "demo": "Essayer la démo"
     }
   },
   "bestof": {
@@ -916,5 +928,143 @@
     "resumedCount_one": "{{count}} agent repris",
     "resumedCount_other": "{{count}} agents repris",
     "failed": "Reprise impossible"
+  },
+  "palette": {
+    "title": "Palette de commandes",
+    "placeholder": "Rechercher une commande, un projet, un agent…",
+    "results": "Résultats",
+    "empty": "Aucun résultat",
+    "count_one": "{{count}} résultat",
+    "count_other": "{{count}} résultats",
+    "navigate": "naviguer",
+    "run": "exécuter",
+    "close": "fermer",
+    "section": {
+      "recent": "Récents",
+      "go": "Aller à",
+      "project": "Projet courant",
+      "agents": "Agents",
+      "language": "Langue"
+    },
+    "home": "Accueil",
+    "mission": "Mission control",
+    "bench": "Banc",
+    "settings": "Paramètres",
+    "openProject": "Projet : {{name}}",
+    "newAgent": "Nouvel agent",
+    "bestOf": "Lancer un best-of-N",
+    "importTasks": "Importer des tâches",
+    "launchReady": "Lancer les tâches prêtes",
+    "resumeAll": "Tout reprendre",
+    "agentTerminal": "Ouvrir le terminal de {{name}}",
+    "agentStop": "Arrêter {{name}}",
+    "agentDiff": "Voir le diff de {{name}}",
+    "language": "Langue : {{name}}"
+  },
+  "mission": {
+    "title": "Mission control",
+    "counters": "Compteurs globaux",
+    "active": "agents actifs",
+    "today": "coût du jour",
+    "asks": "demandes en attente",
+    "filters": "Filtres",
+    "filterState": "État",
+    "filterProject": "Projet",
+    "filterCli": "CLI",
+    "all": "Tous",
+    "sort": "Trier par",
+    "sortBy": {
+      "state": "État",
+      "cost": "Coût",
+      "duration": "Durée"
+    },
+    "shown": "{{shown}} / {{total}} agents",
+    "state": {
+      "running": "En cours",
+      "waiting": "Attend une réponse",
+      "interrupted": "Interrompu",
+      "done": "Fini",
+      "failed": "Échec",
+      "stopped": "Arrêté",
+      "queued": "En file",
+      "idle": "Pas lancé"
+    },
+    "duration": "Durée",
+    "tokens": "Tokens",
+    "cost": "Coût",
+    "noOutput": "Aucune sortie",
+    "wasteHint": "Gaspillage de tokens détecté sur cet agent",
+    "budgetWarn": "Budget à {{pct}} %",
+    "budgetLimit": "Budget atteint",
+    "budgetHint": "{{spent}} dépensés sur {{limit}}",
+    "open": "Terminal",
+    "diff": "Diff",
+    "stop": "Arrêter",
+    "resume": "Reprendre",
+    "send": "Envoyer",
+    "replyPlaceholder": "Votre réponse",
+    "replyLabel": "Répondre à {{name}}",
+    "replied": "Réponse envoyée à {{name}}",
+    "replyFailed": "Réponse impossible",
+    "stopped": "{{name}} arrêté",
+    "stopFailed": "Arrêt impossible",
+    "loading": "Chargement des agents",
+    "loadFailed": "Chargement impossible",
+    "empty": "Aucun agent",
+    "emptyHint": "Créez un agent dans un projet : il apparaît ici avec son état et son coût.",
+    "noMatch": "Aucun agent ne correspond",
+    "noMatchHint": "Changez les filtres pour voir les autres agents."
+  },
+  "demo": {
+    "title": "Mode démo",
+    "hint": "Agents simulés, coûts fictifs : rien n'est compté dans tes statistiques et tes projets ne sont pas touchés.",
+    "quit": "Quitter la démo",
+    "stopped": "Démo quittée, tout a été supprimé",
+    "startFailed": "Démo impossible à lancer",
+    "stopFailed": "Démo impossible à quitter",
+    "tag": "démo",
+    "costHint": "Coût fictif de la démo, jamais compté dans les statistiques",
+    "noCost": "Pas encore de consommation",
+    "cliName": "Agent simulé"
+  },
+  "onboarding": {
+    "title": "Prise en main en 60 secondes",
+    "subtitle": "Trois étapes pour lancer ta première tâche. Tu peux passer à tout moment.",
+    "skip": "Passer",
+    "stepsLabel": "Étapes",
+    "next": "Suivant",
+    "back": "Retour",
+    "tryDemo": "Essayer la démo (10 s)",
+    "demoLead": "Pas de CLI ni de compte ? La démo simule des agents.",
+    "launchFailed": "Tâche non lancée",
+    "exampleTask": "Lis le dépôt et propose en une page trois petites améliorations. Ne modifie aucun fichier.",
+    "step1": {
+      "name": "CLI",
+      "title": "Tes CLI d'agents",
+      "hint": "Détectées sur ce PC. La connexion est devinée par la présence du fichier d'identifiants, sans le lire.",
+      "refresh": "Détecter à nouveau",
+      "absent": "absente",
+      "none": "Aucune CLI prête : installe-en une (Claude Code, Codex…) et connecte-toi, ou essaie la démo.",
+      "auth": {
+        "connected": "connectée",
+        "disconnected": "non connectée",
+        "unknown": "connexion inconnue"
+      }
+    },
+    "step2": {
+      "name": "Projet",
+      "title": "Ton premier projet",
+      "hint": "Choisis un dépôt git : les agents travaillent dans des copies isolées (worktrees), ton dossier n'est pas modifié.",
+      "pick": "Choisir un dossier"
+    },
+    "step3": {
+      "name": "Tâche",
+      "title": "Ta première tâche",
+      "hint": "Un agent va travailler sur « {{project}} » dans une branche à part. Modifie l'exemple si tu veux.",
+      "cli": "CLI",
+      "task": "Tâche",
+      "launch": "Lancer la tâche",
+      "quota": "Cette tâche utilise le quota de ta CLI."
+    }
   }
 }

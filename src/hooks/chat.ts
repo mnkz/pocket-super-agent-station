@@ -21,6 +21,8 @@ export interface ChatMeta {
   spentUsd?: number;
   limitUsd?: number;
   scope?: "agent" | "day";
+  /** Demande d'un agent : réponses courtes proposées. */
+  options?: string[];
   diff?: { filesChanged: number; insertions: number; deletions: number } | null;
 }
 

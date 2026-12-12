@@ -73,6 +73,8 @@ export interface Notifications {
   drift: boolean;
   waitingSeconds: number;
   driftTokensPer10Min: number;
+  /** Notification Windows à boutons pour répondre à une demande d'agent. */
+  toastActions: boolean;
 }
 
 export interface Settings {
@@ -87,6 +89,8 @@ export interface Settings {
   telemetry: { injectOtel: boolean };
   /** Reprend seuls les agents interrompus au démarrage. */
   autoResume: boolean;
+  /** La prise en main a été faite ou passée. */
+  onboardingDone: boolean;
 }
 
 export interface SettingsPatch {
@@ -99,6 +103,7 @@ export interface SettingsPatch {
   routing?: Record<string, Partial<Record<"light" | "standard" | "heavy", string>>>;
   telemetry?: { injectOtel?: boolean };
   autoResume?: boolean;
+  onboardingDone?: boolean;
 }
 
 export interface SessionInfo {

@@ -40,7 +40,7 @@ pub trait Host: Send + Sync {
     /// Un message vient d'être ajouté au chat du projet (événement `chat-changed`).
     fn chat_changed(&self, project_id: i64);
     /// L'orchestrateur pose une question : alerte « attend ta réponse ».
-    fn ask_alert(&self, agent_id: i64, question: &str);
+    fn ask_alert(&self, msg: &chat::ChatMessage);
     /// Les commentaires de diff d'un agent ont changé (événement `diff-comments-changed`).
     fn comments_changed(&self, agent_id: i64);
 }
@@ -216,7 +216,8 @@ fn tool_defs() -> Value {
             "name": "ask_user",
             "description": "Pose une question à l'utilisateur : message mis en évidence dans le chat et alerte « attend ta réponse ». La réponse arrive comme un nouveau message dans ton terminal.",
             "inputSchema": {"type": "object", "properties": {
-                "question": {"type": "string", "description": "Question précise, idéalement avec des choix"}
+                "question": {"type": "string", "description": "Question précise, idéalement avec des choix"},
+                "options": {"type": "array", "maxItems": 3, "items": {"type": "string"}, "description": "Réponses courtes proposées (3 au plus, 24 caractères) : l'utilisateur peut répondre d'un clic, même depuis la notification Windows (optionnel)"}
             }, "required": ["question"]}
         },
         {
@@ -636,6 +637,7 @@ fn chat_post(
     grant: Grant,
     text: &str,
     kind: &str,
+    meta: Option<&Value>,
 ) -> Result<chat::ChatMessage, String> {
     let text = chat::clean_text(text)?;
     let msg = chat::add(
@@ -645,14 +647,14 @@ fn chat_post(
         &text,
         Some(grant.agent_id),
         kind,
-        None,
+        meta,
     )?;
     host.chat_changed(grant.project_id);
     Ok(msg)
 }
 
 fn post_message(host: &dyn Host, grant: Grant, args: &Value) -> ToolResult {
-    let msg = chat_post(host, grant, str_arg(args, "text")?, "")?;
+    let msg = chat_post(host, grant, str_arg(args, "text")?, "", None)?;
     Ok(json!({"posted": true, "messageId": msg.id}))
 }
 
@@ -674,8 +676,28 @@ fn propose_lesson(host: &dyn Host, grant: Grant, args: &Value) -> ToolResult {
 }
 
 fn ask_user(host: &dyn Host, grant: Grant, args: &Value) -> ToolResult {
-    let msg = chat_post(host, grant, str_arg(args, "question")?, chat::KIND_ASK)?;
-    host.ask_alert(grant.agent_id, &msg.text);
+    // Réponses courtes proposées (3 au plus) : boutons de la notification.
+    let options: Vec<String> = args
+        .get("options")
+        .and_then(Value::as_array)
+        .map(|a| {
+            a.iter()
+                .filter_map(|v| v.as_str())
+                .map(|s| s.trim().to_string())
+                .filter(|s| !s.is_empty())
+                .take(crate::toast::MAX_BUTTONS + 1)
+                .collect()
+        })
+        .unwrap_or_default();
+    let meta = (!options.is_empty()).then(|| json!({ "options": options }));
+    let msg = chat_post(
+        host,
+        grant,
+        str_arg(args, "question")?,
+        chat::KIND_ASK,
+        meta.as_ref(),
+    )?;
+    host.ask_alert(&msg);
     Ok(json!({
         "asked": true, "messageId": msg.id,
         "note": "La réponse de l'utilisateur arrivera comme un nouveau message dans ton terminal."
@@ -788,8 +810,11 @@ mod tests {
             self.changed.lock().unwrap().push(project_id);
         }
         fn comments_changed(&self, _agent_id: i64) {}
-        fn ask_alert(&self, agent_id: i64, question: &str) {
-            self.asks.lock().unwrap().push((agent_id, question.into()));
+        fn ask_alert(&self, msg: &chat::ChatMessage) {
+            self.asks
+                .lock()
+                .unwrap()
+                .push((msg.agent_id.unwrap_or(0), msg.text.clone()));
         }
         fn db(&self) -> &Mutex<Connection> {
             &self.db

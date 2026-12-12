@@ -6,14 +6,14 @@
 //! Un vrai run consomme le quota des CLI : il ne démarre que sur demande
 //! explicite. Les tests et l'E2E utilisent la CLI factice (`fake`, debug).
 
-mod fake;
-mod fixture;
+pub(crate) mod fake;
+pub(crate) mod fixture;
 mod fixture_files;
 mod parse;
 mod process;
 pub mod stats;
 mod store;
-mod tasks;
+pub(crate) mod tasks;
 mod variants;
 
 use crate::projects::Db;
@@ -399,7 +399,7 @@ fn blended_price(cli: &str) -> f64 {
     match cli {
         "claude" => 2.0,
         "codex" => 1.5,
-        "gemini" | "agy" => 1.0,
+        "agy" => 1.0,
         "grok" => 2.0,
         _ => 0.0,
     }

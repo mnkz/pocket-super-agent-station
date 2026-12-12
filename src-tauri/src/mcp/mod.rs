@@ -192,7 +192,7 @@ pub struct Injection {
 ///   écrit sous `agent_dir`) ;
 /// - codex : `-c mcp_servers.psas.url=…` et `bearer_token_env_var` (le jeton
 ///   passe par l'environnement, pas par la ligne de commande) ;
-/// - grok, gemini : pas de drapeau de config MCP en ligne, rien n'est injecté ;
+/// - grok : pas de drapeau de config MCP en ligne, rien n'est injecté ;
 /// - agy (Antigravity) : rien non plus. `--settings` est « un objet de clés de
 ///   `settings.json` » et aucune clé de serveurs MCP n'est documentée (ni dans
 ///   `agy --help`, ni dans le changelog) ; les serveurs vivent dans
@@ -237,7 +237,7 @@ pub fn build_injection(
 /// - claude : `[prompt]` positionnel, placé en tête car `--mcp-config` est
 ///   variadique et avalerait un argument qui le suivrait ;
 /// - codex, grok : `[PROMPT]` positionnel, en dernier ;
-/// - gemini, agy : `-i <prompt>` (`--prompt-interactive`, lu dans `agy --help`).
+/// - agy : `-i <prompt>` (`--prompt-interactive`, lu dans `agy --help`).
 pub fn compose_args(
     cli_id: Option<&str>,
     base: Vec<String>,
@@ -258,7 +258,7 @@ pub fn compose_args(
             out.extend(base);
             out.extend(mcp);
         }
-        (Some("gemini" | "agy"), Some(p)) => {
+        (Some("agy"), Some(p)) => {
             out.extend(base);
             out.extend(mcp);
             out.extend(["-i".to_string(), p]);
@@ -336,8 +336,8 @@ impl Host for AppHost {
     fn comments_changed(&self, agent_id: i64) {
         let _ = self.0.emit("diff-comments-changed", agent_id);
     }
-    fn ask_alert(&self, agent_id: i64, question: &str) {
-        crate::alerts::ask_user(&self.0, agent_id, question);
+    fn ask_alert(&self, msg: &crate::chat::ChatMessage) {
+        crate::alerts::ask_user(&self.0, msg);
     }
     fn waiting_ms(&self) -> i64 {
         self.db()
@@ -555,7 +555,7 @@ mod tests {
             v(&["-m", "x", " -t"])
         );
         assert_eq!(
-            compose_args(Some("gemini"), vec![], vec![], Some("t")),
+            compose_args(Some("agy"), vec![], vec![], Some("t")),
             v(&["-i", "t"])
         );
         assert_eq!(
