@@ -755,5 +755,18 @@
     "badgeDivergeHint": "Fichiers aussi modifiés sur {{base}} depuis la création de l'agent : {{files}}",
     "reviewTag": "relecteur",
     "edges": "Conflits et revues entre agents"
+  },
+  "preview": {
+    "button": "Aperçu",
+    "buttonHint": "Ouvrir l'aperçu de {{name}} (serveur sur le port {{port}})",
+    "compare": "Comparer",
+    "compareHint": "Afficher côte à côte les aperçus de deux agents",
+    "panel": "Aperçu",
+    "reload": "Recharger",
+    "external": "Ouvrir dans le navigateur",
+    "close": "Fermer l'aperçu",
+    "stopped": "Le serveur ne répond plus. Relance-le dans le terminal de l'agent.",
+    "frame": "Aperçu de {{name}}",
+    "openFailed": "Ouverture impossible"
   }
 }

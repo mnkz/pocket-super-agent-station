@@ -96,11 +96,37 @@ fn handle_one(host: &dyn Host, grant: Grant, msg: &Value) -> Option<Value> {
             )
         }
         "ping" => rpc_result(&id, json!({})),
-        "tools/list" => rpc_result(&id, json!({"tools": tool_defs()})),
+        "tools/list" => {
+            let role = grant_role(host, grant);
+            let all = tool_defs();
+            let tools: Vec<Value> = all
+                .as_array()
+                .into_iter()
+                .flatten()
+                .filter(|t| {
+                    t.get("name")
+                        .and_then(Value::as_str)
+                        .is_some_and(|n| role_allows(role, n))
+                })
+                .cloned()
+                .collect();
+            rpc_result(&id, json!({"tools": tools}))
+        }
         "tools/call" => {
             let Some(name) = params.get("name").and_then(Value::as_str) else {
                 return Some(rpc_error(&id, -32602, "Paramètre `name` manquant"));
             };
+            let role = grant_role(host, grant);
+            if is_known_tool(name) && !role_allows(role, name) {
+                return Some(rpc_error(
+                    &id,
+                    -32601,
+                    &format!(
+                        "Outil `{name}` refusé : le rôle {} n'y a pas droit",
+                        role_str(role)
+                    ),
+                ));
+            }
             let args = params
                 .get("arguments")
                 .cloned()
@@ -226,6 +252,54 @@ fn call_tool(host: &dyn Host, grant: Grant, name: &str, args: &Value) -> Option<
         "submit_review" => submit_review(host, grant, args),
         _ => return None,
     })
+}
+
+const ALL_TOOLS: [&str; 11] = [
+    "list_profiles",
+    "spawn_agent",
+    "list_agents",
+    "get_status",
+    "read_result",
+    "send_input",
+    "stop_agent",
+    "post_message",
+    "ask_user",
+    "propose_lesson",
+    "submit_review",
+];
+
+fn is_known_tool(name: &str) -> bool {
+    ALL_TOOLS.contains(&name)
+}
+
+/// Liste blanche d'outils par rôle : l'orchestrateur a tout, le relecteur et
+/// le testeur lisent et rendent compte, dev et custom parlent seulement.
+fn role_allows(role: Role, tool: &str) -> bool {
+    match role {
+        Role::Orchestrator => is_known_tool(tool),
+        Role::Reviewer | Role::Tester => matches!(
+            tool,
+            "submit_review"
+                | "post_message"
+                | "ask_user"
+                | "propose_lesson"
+                | "get_status"
+                | "read_result"
+        ),
+        Role::Dev | Role::Custom => matches!(tool, "post_message" | "ask_user" | "propose_lesson"),
+    }
+}
+
+/// Rôle de l'agent qui porte le jeton ; sans profil lisible : le plus restreint (dev).
+fn grant_role(host: &dyn Host, grant: Grant) -> Role {
+    let Ok(conn) = lock(host) else {
+        return Role::Dev;
+    };
+    agents::get(&conn, grant.agent_id)
+        .ok()
+        .and_then(|a| a.profile_id)
+        .and_then(|pid| profiles::get(&conn, pid).ok().flatten())
+        .map_or(Role::Dev, |p| p.role)
 }
 
 fn lock(host: &dyn Host) -> Result<std::sync::MutexGuard<'_, Connection>, String> {
@@ -846,6 +920,100 @@ mod tests {
         (is_err, parsed)
     }
 
+    fn raw_call(f: &Fixture, tok: &str, name: &str, args: Value) -> Value {
+        let r = post(
+            f,
+            Some(&format!("Bearer {tok}")),
+            json!({"jsonrpc": "2.0", "id": 1, "method": "tools/call",
+                "params": {"name": name, "arguments": args}}),
+        );
+        serde_json::from_str(&r.body.unwrap()).unwrap()
+    }
+
+    fn listed(f: &Fixture, tok: &str) -> Vec<String> {
+        let r = post(
+            f,
+            Some(&format!("Bearer {tok}")),
+            json!({"jsonrpc": "2.0", "id": 2, "method": "tools/list"}),
+        );
+        let v: Value = serde_json::from_str(&r.body.unwrap()).unwrap();
+        v["result"]["tools"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|t| t["name"].as_str().unwrap().to_string())
+            .collect()
+    }
+
+    #[test]
+    fn les_outils_dependent_du_role() {
+        let f = fixture("roles", false);
+        let root = f.host.root.clone();
+        let mk = |role: Role, name: &str| {
+            let p = profiles::list(&f.host.db.lock().unwrap())
+                .unwrap()
+                .into_iter()
+                .find(|p| p.role == role)
+                .unwrap();
+            let a = agents::create(
+                &f.host.db,
+                &root,
+                f.a.project_id,
+                name,
+                Some("claude"),
+                Some(p.id),
+            )
+            .unwrap();
+            f.state.token_for_agent(f.a.project_id, a.id)
+        };
+        assert_eq!(listed(&f, &f.tok_a).len(), 11);
+        let reviewer = mk(Role::Reviewer, "rel");
+        assert_eq!(
+            listed(&f, &reviewer),
+            [
+                "get_status",
+                "read_result",
+                "post_message",
+                "propose_lesson",
+                "ask_user",
+                "submit_review"
+            ]
+        );
+        let dev = mk(Role::Dev, "dev");
+        assert_eq!(
+            listed(&f, &dev),
+            ["post_message", "propose_lesson", "ask_user"]
+        );
+        // Appel hors liste : erreur JSON-RPC claire, rien d'exécuté.
+        for (tok, tool) in [
+            (&reviewer, "spawn_agent"),
+            (&reviewer, "stop_agent"),
+            (&reviewer, "send_input"),
+            (&dev, "spawn_agent"),
+            (&dev, "read_result"),
+            (&dev, "submit_review"),
+        ] {
+            let v = raw_call(&f, tok, tool, json!({"agentId": 1}));
+            assert_eq!(v["error"]["code"], -32601, "{tool}");
+            assert!(
+                v["error"]["message"].as_str().unwrap().contains("refusé"),
+                "{tool}"
+            );
+        }
+        assert_eq!(
+            agents::list(&f.host.db.lock().unwrap(), f.a.project_id)
+                .unwrap()
+                .len(),
+            3
+        );
+        // Un outil autorisé passe ; un outil inconnu reste « inconnu ».
+        assert!(!call(&f, &reviewer, "post_message", json!({"text": "ok"})).0);
+        assert_eq!(
+            raw_call(&f, &reviewer, "nope", json!({}))["error"]["code"],
+            -32602
+        );
+    }
+
     #[test]
     fn auth_refuse_sans_jeton_valide() {
         let f = fixture("auth", false);
@@ -1192,7 +1360,7 @@ mod tests {
         let own = f.state.token_for_agent(f.a.project_id, author.id);
         let ok = json!({"agentId": author.id, "comments": [{"file": "a", "line": 1, "text": "x"}]});
         assert!(call(&f, &f.tok_a, "submit_review", ok.clone()).0);
-        assert!(call(&f, &own, "submit_review", ok.clone()).0);
+        assert!(raw_call(&f, &own, "submit_review", ok.clone())["error"].is_object());
         // Un agent d'un autre projet reste introuvable.
         assert!(call(&f, &f.tok_b, "submit_review", ok).0);
         assert_eq!(

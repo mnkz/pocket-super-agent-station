@@ -755,5 +755,18 @@
     "badgeDivergeHint": "Files also changed on {{base}} since the agent was created: {{files}}",
     "reviewTag": "reviewer",
     "edges": "Conflicts and reviews between agents"
+  },
+  "preview": {
+    "button": "Preview",
+    "buttonHint": "Open the preview of {{name}} (server on port {{port}})",
+    "compare": "Compare",
+    "compareHint": "Show the previews of two agents side by side",
+    "panel": "Preview",
+    "reload": "Reload",
+    "external": "Open in browser",
+    "close": "Close preview",
+    "stopped": "The server no longer responds. Restart it in the agent's terminal.",
+    "frame": "Preview of {{name}}",
+    "openFailed": "Could not open"
   }
 }

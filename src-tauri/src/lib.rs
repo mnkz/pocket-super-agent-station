@@ -11,6 +11,7 @@ mod git;
 mod lessons;
 mod mcp;
 mod otel;
+mod preview;
 mod profiles;
 mod projects;
 mod routing;
@@ -84,6 +85,7 @@ pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_notification::init())
+        .plugin(tauri_plugin_opener::init())
         .setup(|app| {
             let dir = app.path().app_data_dir()?;
             std::fs::create_dir_all(&dir)?;
@@ -106,6 +108,7 @@ pub fn run() {
             app.manage(budget::BudgetState::new(dir.join("psas.db")));
             app.manage(otel::OtelState::default());
             app.manage(conflicts::ConflictsState::default());
+            app.manage(preview::PreviewState::default());
             usage::start(app.handle().clone(), dir.join("psas.db"));
             alerts::start(app.handle().clone());
             app.manage(projects::Db(Mutex::new(conn)));
@@ -116,6 +119,7 @@ pub fn run() {
             app.manage(bench::BenchState::default());
             mcp::start(app.handle().clone());
             conflicts::start(app.handle().clone());
+            preview::start(app.handle().clone());
             // Détection des CLI en arrière-plan : l'interface ne l'attend jamais.
             let handle = app.handle().clone();
             tauri::async_runtime::spawn_blocking(move || {
@@ -170,6 +174,7 @@ pub fn run() {
             agents::agent_diff_stats,
             agents::agent_diff,
             conflicts::conflicts,
+            preview::list_previews,
             diff_comments::list_diff_comments,
             diff_comments::add_diff_comment,
             diff_comments::delete_diff_comment,

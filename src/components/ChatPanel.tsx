@@ -24,6 +24,7 @@ import { errMsg } from "../hooks/resource";
 import { useToast } from "../hooks/useToast";
 import { RoleIcon } from "./RoleBadge";
 import { formatUsd } from "../format";
+import { clisRes } from "../hooks/data";
 
 const COLLAPSED_KEY = "chat.collapsed";
 const EXAMPLES = ["tests", "review", "bug"] as const;
@@ -61,6 +62,7 @@ function initialCollapsed(): boolean {
 
 function EventLine({ m, onSelectAgent }: { m: ChatMessage; onSelectAgent: (id: number) => void }) {
   const { t, i18n } = useTranslation();
+  const clis = clisRes.use("all").data;
   const name = m.meta?.name ?? m.text;
   const Icon = EVENT_ICONS[m.kind] ?? Play;
   let label: string;
@@ -79,7 +81,7 @@ function EventLine({ m, onSelectAgent }: { m: ChatMessage; onSelectAgent: (id: n
     const count = m.meta?.count ?? 0;
     label =
       m.meta?.direction === "received"
-        ? t("chat.event.reviewReceived", { reviewer: m.meta.reviewer ?? "", name, count })
+        ? t("chat.event.reviewReceived", { reviewer: clis?.find((c) => c.id === m.meta?.reviewer)?.name ?? m.meta.reviewer ?? "", name, count })
         : t("chat.event.reviewSent", { name, count });
   } else if (m.kind === "stopped") {
     label = t("chat.event.stopped", { name });

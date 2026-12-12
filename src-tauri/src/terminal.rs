@@ -46,11 +46,13 @@ struct Session {
     buffer: String,
     subscriber: Option<OnOutput>,
     silence: crate::alerts::Silence,
+    urls: crate::preview::UrlScanner,
 }
 
 impl Session {
     fn push(&mut self, text: &str) {
         self.silence.output(crate::usage::ingest::now_ms());
+        self.urls.feed(text);
         self.buffer.push_str(text);
         if self.buffer.len() > BUFFER_CAP {
             let mut cut = self.buffer.len() - BUFFER_CAP;
@@ -239,6 +241,7 @@ impl Terminals {
                     buffer: String::new(),
                     subscriber: None,
                     silence: crate::alerts::Silence::default(),
+                    urls: crate::preview::UrlScanner::default(),
                 },
             );
             id
@@ -317,6 +320,19 @@ impl Terminals {
             .find(|s| s.status == Status::Running)
             .or_else(|| list.iter().rev().find(of_agent))
             .cloned()
+    }
+
+    /// Ports d'URLs locales vues dans la sortie du terminal en cours de l'agent.
+    pub fn detected_ports(&self, agent_id: i64) -> Vec<u16> {
+        self.sessions
+            .lock()
+            .ok()
+            .and_then(|m| {
+                m.values()
+                    .find(|s| s.info.agent_id == Some(agent_id) && s.info.status == Status::Running)
+                    .map(|s| s.urls.ports())
+            })
+            .unwrap_or_default()
     }
 
     /// Copie du tampon de sortie (brut, avec codes ANSI).

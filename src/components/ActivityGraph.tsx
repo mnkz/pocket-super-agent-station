@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { useTranslation } from "react-i18next";
-import { Activity, AlertTriangle, FolderGit2, GitBranch, GitMerge, ScanSearch } from "lucide-react";
+import { Activity, AlertTriangle, Columns2, FolderGit2, GitBranch, GitMerge, Globe, ScanSearch } from "lucide-react";
 import { agentsRes, clisRes, type Agent } from "../hooks/data";
 import { byAgentRes, sumTotals, totalTokens, type Totals } from "../hooks/usage";
 import { formatTokens, formatUsd } from "../format";
@@ -13,6 +13,8 @@ import StationPanel from "./StationPanel";
 import { stationRes } from "../hooks/station";
 import { useSessions } from "../hooks/useSessions";
 import DiffView from "./DiffView";
+import PreviewPanel, { type PreviewTarget } from "./PreviewPanel";
+import { firstByAgent, previewsRes } from "../hooks/preview";
 import { profilesRes } from "../hooks/profiles";
 import RoleBadge from "./RoleBadge";
 import TierBadge from "./TierBadge";
@@ -239,6 +241,9 @@ function ActivityGraph({ project, agentsVersion, onOpenSettings, onOpenTerminal 
   const [stats, setStats] = useState<Record<number, DiffStats>>({});
   const [selected, setSelected] = useState<number | null>(null);
   const [tick, setTick] = useState<number>(0);
+  const [previewIds, setPreviewIds] = useState<number[]>([]);
+  const previewList = previewsRes.use("all").data;
+  const previews = useMemo(() => firstByAgent(previewList ?? []), [previewList]);
   const pending = useRef<Set<number>>(new Set());
 
   // La liste des agents a changé ailleurs : on la recharge (les données déjà connues restent affichées).
@@ -300,6 +305,14 @@ function ActivityGraph({ project, agentsVersion, onOpenSettings, onOpenTerminal 
 
   const base = agents[0]?.baseBranch ?? "";
   const selectedAgent = agents.find((a) => a.id === selected) ?? null;
+  const previewTargets: PreviewTarget[] = previewIds.flatMap((id) => {
+    const a = agents.find((x) => x.id === id);
+    return a === undefined ? [] : [{ agentId: id, name: a.name, url: previews.get(id)?.url ?? null }];
+  });
+  const projectPreviews = agents.filter((a) => previews.has(a.id));
+  const togglePreview = (id: number) =>
+    setPreviewIds((cur) => (cur.includes(id) ? cur.filter((x) => x !== id) : [id]));
+  const comparePreviews = () => setPreviewIds(projectPreviews.slice(0, 2).map((a) => a.id));
   const runningCount = agents.filter((a) => visualStatus(a.id, sessions) === "running").length;
 
   if (project === null) {
@@ -366,6 +379,17 @@ function ActivityGraph({ project, agentsVersion, onOpenSettings, onOpenTerminal 
           <h1 className="activity-title">{project.name}</h1>
           <p className="mono muted small">{project.path}</p>
         </div>
+        {projectPreviews.length >= 2 && (
+          <button
+            type="button"
+            className="btn btn--sm"
+            title={t("preview.compareHint")}
+            data-testid="preview-compare"
+            onClick={comparePreviews}
+          >
+            <Columns2 size={14} aria-hidden="true" /> {t("preview.compare")}
+          </button>
+        )}
         <div className="legend" aria-label={t("activity.legend")}>
           {(["running", "ok", "failed", "none"] as const).map((s) => (
             <span key={s} className="legend-item" title={t(`agents.status.${s}`)}>
@@ -480,6 +504,7 @@ function ActivityGraph({ project, agentsVersion, onOpenSettings, onOpenTerminal 
                 const label = t(`agents.status.${status}`);
                 return (
                   <li key={a.id} style={{ height: ROW, paddingLeft: depth * INDENT }}>
+                    <div className="node-wrap">
                     <button
                       type="button"
                       className={`node node--agent node--${status}`}
@@ -535,6 +560,21 @@ function ActivityGraph({ project, agentsVersion, onOpenSettings, onOpenTerminal 
                       </div>
                       <BudgetLine agentId={a.id} budget={budget} liveCost={liveByAgent.get(a.id)} sessions={sessions} />
                     </button>
+                    {previews.has(a.id) && (
+                      <button
+                        type="button"
+                        className="btn btn--sm node-preview"
+                        aria-pressed={previewIds.includes(a.id)}
+                        title={t("preview.buttonHint", { name: a.name, port: previews.get(a.id)?.port ?? 0 })}
+                        data-testid="preview-open"
+                        data-agent={a.id}
+                        onClick={() => togglePreview(a.id)}
+                      >
+                        <Globe size={13} aria-hidden="true" /> {t("preview.button")}
+                        <span className="mono"> :{previews.get(a.id)?.port}</span>
+                      </button>
+                    )}
+                    </div>
                   </li>
                 );
               })}
@@ -545,6 +585,13 @@ function ActivityGraph({ project, agentsVersion, onOpenSettings, onOpenTerminal 
       <StationPanel projectId={project.id} />
       <RulesPanel projectId={project.id} />
       <UsagePanel projectId={project.id} projectName={project.name} onOpenSettings={onOpenSettings} />
+      {previewTargets.length > 0 && (
+        <PreviewPanel
+          targets={previewTargets}
+          withDiff={selectedAgent !== null}
+          onRemove={(id) => setPreviewIds((cur) => cur.filter((x) => x !== id))}
+        />
+      )}
       {selectedAgent !== null && (
         <DiffView
           key={selectedAgent.id}

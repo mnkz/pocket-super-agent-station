@@ -8,7 +8,7 @@
 //! Sécurité : chaque agent orchestrateur reçoit un jeton aléatoire, gardé en
 //! mémoire et lié à son projet ; sans jeton valide, 401.
 
-mod tools;
+pub(crate) mod tools;
 
 pub use tools::Host;
 
