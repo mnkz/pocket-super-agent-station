@@ -551,6 +551,22 @@
     "partial": "Certains éléments n'ont pas pu être supprimés",
     "cleanFailed": "Nettoyage impossible"
   },
+  "dedup": {
+    "title": "Doublons des caches",
+    "hint": "Remplace les fichiers identiques (caches de stations, partagé, node_modules et .venv des worktrees d'agents) par des liens physiques. Tes projets ne sont pas touchés ; les fichiers liés passent en lecture seule.",
+    "scan": "Analyser les doublons",
+    "apply": "Dédupliquer",
+    "undo": "Annuler la déduplication",
+    "none": "Aucun doublon parmi {{count}} fichiers.",
+    "gain": "Gain possible : {{size}} ({{groups}} groupes)",
+    "confirmTitle": "Dédupliquer les caches",
+    "confirm": "Remplacer les doublons par des liens et libérer environ {{size}} ?",
+    "journal": "{{count}} liens actifs ({{size}} économisés)",
+    "done": "{{size}} libérés ({{count}} liens)",
+    "undone": "{{count}} fichiers recopiés ({{size}})",
+    "partial": "Certains fichiers ont été ignorés",
+    "failed": "Déduplication impossible"
+  },
   "usage": {
     "tokens_one": "{{value}} token",
     "tokens_other": "{{value}} tokens",
@@ -637,7 +653,8 @@
       "ask": "Question",
       "budget": "Budget",
       "pace": "Rythme",
-      "conflict": "Conflit"
+      "conflict": "Conflit",
+      "night": "Nuit"
     }
   },
   "statusbar": {
@@ -927,6 +944,78 @@
     "frame": "Aperçu de {{name}}",
     "openFailed": "Ouverture impossible"
   },
+  "night": {
+    "title": "Mode nuit",
+    "toggle": "Afficher ou masquer le mode nuit",
+    "intro": "Une file de tâches du graphe est lancée au prochain reset de quota de la CLI choisie (ou à une heure fixe), dans la limite d'un budget et d'une heure de fin, puis un rapport t'attend au réveil. L'app doit rester ouverte : la mise en veille est empêchée tant qu'une nuit est programmée.",
+    "noTasks": "Aucune tâche à faire : importe un graphe de tâches d'abord.",
+    "pickTasks": "Tâches de la nuit",
+    "cli": "CLI cible",
+    "budgetUsd": "Budget max (USD)",
+    "budgetTokens": "Budget max (tokens)",
+    "endTime": "S'arrêter avant",
+    "fixedTime": "Heure de lancement si le reset est inconnu",
+    "resetKnown": "Reset de quota connu : {{time}}",
+    "resetUnknown": "Reset inconnu : le lancement aura lieu à l'heure fixe.",
+    "schedule": "Programmer la nuit",
+    "cancel": "Annuler la nuit",
+    "scheduled": "Nuit programmée à {{time}}",
+    "runningSince": "Nuit en cours depuis {{time}}, fin à {{end}}",
+    "source": {
+      "quota": "au reset de quota",
+      "fixed": "à l'heure fixe"
+    },
+    "ends": "fin avant {{time}}",
+    "budgetLine": "Budget : {{value}}",
+    "tasksCount_one": "{{count}} tâche",
+    "tasksCount_other": "{{count}} tâches",
+    "awake": "La veille du PC est empêchée jusqu'à la fin de la nuit.",
+    "scheduledToast": "Nuit programmée.",
+    "cancelledToast": "Nuit annulée.",
+    "scheduleFailed": "Programmation impossible",
+    "cancelFailed": "Annulation impossible",
+    "confirmCancel": "Annuler la nuit en cours ? Les agents lancés seront arrêtés et un rapport sera produit.",
+    "badge": "Nuit {{time}}",
+    "badgeRunning": "Nuit en cours",
+    "needBudget": "Définis un budget en USD ou en tokens.",
+    "needTasks": "Choisis au moins une tâche.",
+    "needTime": "Indique une heure de lancement (reset inconnu).",
+    "status": {
+      "todo": "à faire",
+      "blocked": "bloquée"
+    },
+    "report": {
+      "title": "Rapport de nuit",
+      "dismiss": "Marquer comme lu",
+      "export": "Copier en Markdown",
+      "exported": "Rapport copié (Markdown).",
+      "exportFailed": "Export impossible",
+      "summary": "{{done}} finie(s), {{failed}} échouée(s), {{notStarted}} non lancée(s)",
+      "cost": "{{usd}} · {{tokens}} tokens · {{duration}}",
+      "stop": {
+        "done": "File terminée",
+        "budget": "Budget atteint",
+        "end_time": "Heure de fin atteinte",
+        "cancelled": "Annulée",
+        "missed": "Déclencheur manqué"
+      },
+      "outcome": {
+        "done": "finie",
+        "failed": "échouée",
+        "stopped": "arrêtée",
+        "not_started": "non lancée"
+      },
+      "diff": "{{files}} fichier(s) +{{ins}} −{{del}}",
+      "alert": {
+        "secrets": "Secrets détectés ({{subject}}) : {{value}}",
+        "waste": "Gaspillage ({{subject}}) : ~{{value}} tokens",
+        "budget": "Budget atteint : {{value}} tâche(s) non lancée(s)",
+        "end_time": "Heure de fin atteinte : {{value}} tâche(s) non lancée(s)",
+        "unlaunched": "{{value}} tâche(s) non lancée(s) (bloquées)"
+      },
+      "loadFailed": "Rapports de nuit indisponibles"
+    }
+  },
   "tasks": {
     "title": "Tâches",
     "toggle": "Afficher ou masquer les tâches",
@@ -1005,6 +1094,7 @@
     "bestOf": "Lancer un best-of-N",
     "importTasks": "Importer des tâches",
     "launchReady": "Lancer les tâches prêtes",
+    "night": "Programmer le mode nuit",
     "resumeAll": "Tout reprendre",
     "agentTerminal": "Ouvrir le terminal de {{name}}",
     "agentStop": "Arrêter {{name}}",

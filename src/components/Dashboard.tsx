@@ -21,6 +21,7 @@ import { clisRes, projectsRes, type Project } from "../hooks/data";
 import { diskRes } from "../hooks/disk";
 import { errMsg } from "../hooks/resource";
 import { useToast } from "../hooks/useToast";
+import NightReports from "./NightReports";
 import QuotaGauges, { quotaEntries } from "./QuotaGauges";
 
 interface Props {
@@ -296,6 +297,7 @@ function Dashboard({ onOpenProject, onOpenClis }: Props) {
     <section className="dash" aria-label={t("dashboard.title")}>
       {head}
       <div className="dash-body">
+        <NightReports />
         <div className="dash-tiles">
           <Tile icon={FolderGit2} label={t("dashboard.tiles.projects")} value={formatTokens(data.projects, lng)} />
           <Tile

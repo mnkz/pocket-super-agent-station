@@ -41,6 +41,8 @@ pub enum AlertKind {
     Pace,
     /// Deux agents ont des changements qui ne fusionnent pas.
     Conflict,
+    /// Rapport de nuit prêt (mode nuit).
+    Night,
 }
 
 #[derive(Debug, Clone, Serialize)]

@@ -1,6 +1,7 @@
 import { useTranslation } from "react-i18next";
-import { Loader2, RefreshCw, Trash2 } from "lucide-react";
-import { diskKey, diskRes, useCleanup } from "../hooks/disk";
+import { useState } from "react";
+import { Link2, Loader2, RefreshCw, Trash2, Undo2 } from "lucide-react";
+import { diskKey, diskRes, useCleanup, useDedup } from "../hooks/disk";
 import { formatBytes } from "../format";
 
 interface Props {
@@ -13,10 +14,85 @@ function DiskPanel({ projectId }: Props) {
   const { t, i18n } = useTranslation();
   const disk = diskRes.use(diskKey(projectId));
   const cleanup = useCleanup(projectId);
+  const dedup = useDedup();
+  const [confirming, setConfirming] = useState<boolean>(false);
   const lng = i18n.language;
   const fmt = (n: number) => formatBytes(n, lng);
   const d = disk.data;
   const rows = d?.projects ?? [];
+  const report = dedup.report;
+  const spin = <Loader2 size={14} className="spin" aria-hidden="true" />;
+  const afterDedup = async (fn: () => Promise<void>) => {
+    setConfirming(false);
+    await fn();
+    await disk.reload();
+  };
+
+  const dedupBlock = (
+    <section className="dedup" aria-label={t("dedup.title")} data-testid="dedup">
+      <h4>{t("dedup.title")}</h4>
+      <p className="muted small">{t("dedup.hint")}</p>
+      <div className="disk-actions">
+        <button
+          type="button"
+          className="btn btn--soft"
+          disabled={dedup.busy}
+          aria-busy={dedup.busy}
+          onClick={() => {
+            setConfirming(false);
+            void dedup.scan();
+          }}
+        >
+          {dedup.busy ? spin : <Link2 size={14} aria-hidden="true" />} {t("dedup.scan")}
+        </button>
+        {dedup.journal.links > 0 && (
+          <button type="button" className="btn btn--soft" disabled={dedup.busy} onClick={() => void afterDedup(dedup.undo)}>
+            <Undo2 size={14} aria-hidden="true" /> {t("dedup.undo")}
+          </button>
+        )}
+      </div>
+      {dedup.journal.links > 0 && (
+        <p className="muted small" data-testid="dedup-journal">
+          {t("dedup.journal", { count: dedup.journal.links, size: fmt(dedup.journal.bytes) })}
+        </p>
+      )}
+      {report !== null && (
+        <div data-testid="dedup-report" role="status">
+          {report.groupCount === 0 ? (
+            <p className="small">{t("dedup.none", { count: report.filesScanned })}</p>
+          ) : (
+            <>
+              <p className="small">
+                {t("dedup.gain", { size: fmt(report.reclaimableBytes), groups: report.groupCount })}
+              </p>
+              <ul className="dedup-top mono small">
+                {report.top.map((g) => (
+                  <li key={g.hash}>
+                    {fmt(g.reclaimable)} · {g.paths.length} × {fmt(g.size)} · {g.paths[0]}
+                  </li>
+                ))}
+              </ul>
+              {confirming ? (
+                <div className="disk-actions" role="alertdialog" aria-label={t("dedup.confirmTitle")}>
+                  <span className="small">{t("dedup.confirm", { size: fmt(report.reclaimableBytes) })}</span>
+                  <button type="button" className="btn" disabled={dedup.busy} onClick={() => void afterDedup(dedup.apply)}>
+                    {t("dedup.apply")}
+                  </button>
+                  <button type="button" className="btn btn--soft" onClick={() => setConfirming(false)}>
+                    {t("disk.cancel")}
+                  </button>
+                </div>
+              ) : (
+                <button type="button" className="btn" disabled={dedup.busy} onClick={() => setConfirming(true)}>
+                  {t("dedup.apply")}
+                </button>
+              )}
+            </>
+          )}
+        </div>
+      )}
+    </section>
+  );
 
   const actions = (
     <div className="disk-actions">
@@ -115,6 +191,7 @@ function DiskPanel({ projectId }: Props) {
         </>
       )}
       {actions}
+      {dedupBlock}
     </div>
   );
 }

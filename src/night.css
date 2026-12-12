@@ -1,0 +1,68 @@
+.night-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 1px 8px;
+  border-radius: 999px;
+  border: 1px solid var(--border, currentColor);
+  color: var(--accent, inherit);
+}
+.night-form,
+.night-plan {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.night-tasks {
+  border: 0;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.night-task {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.night-fields {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+.night-fields .field {
+  min-width: 140px;
+}
+.night-report {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 12px;
+  border: 1px solid var(--border, currentColor);
+  border-radius: 8px;
+}
+.night-report-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.night-report-tasks {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.night-report-tasks li {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  align-items: baseline;
+}
+.night-report-alerts {
+  margin: 0;
+  padding-left: 18px;
+}

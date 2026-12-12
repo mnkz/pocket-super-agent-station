@@ -551,6 +551,22 @@
     "partial": "Some items could not be deleted",
     "cleanFailed": "Cleanup failed"
   },
+  "dedup": {
+    "title": "Cache duplicates",
+    "hint": "Replaces identical files (station caches, shared, node_modules and .venv of agent worktrees) with hard links. Your projects are not touched; linked files become read-only.",
+    "scan": "Scan duplicates",
+    "apply": "Deduplicate",
+    "undo": "Undo deduplication",
+    "none": "No duplicates among {{count}} files.",
+    "gain": "Possible gain: {{size}} ({{groups}} groups)",
+    "confirmTitle": "Deduplicate caches",
+    "confirm": "Replace duplicates with links and free about {{size}}?",
+    "journal": "{{count}} active links ({{size}} saved)",
+    "done": "{{size}} freed ({{count}} links)",
+    "undone": "{{count}} files copied back ({{size}})",
+    "partial": "Some files were skipped",
+    "failed": "Deduplication failed"
+  },
   "usage": {
     "tokens_one": "{{value}} token",
     "tokens_other": "{{value}} tokens",
@@ -637,7 +653,8 @@
       "ask": "Question",
       "budget": "Budget",
       "pace": "Pace",
-      "conflict": "Conflict"
+      "conflict": "Conflict",
+      "night": "Night"
     }
   },
   "statusbar": {
@@ -927,6 +944,78 @@
     "frame": "Preview of {{name}}",
     "openFailed": "Could not open"
   },
+  "night": {
+    "title": "Night mode",
+    "toggle": "Show or hide night mode",
+    "intro": "A queue of task-graph tasks starts at the next quota reset of the chosen CLI (or at a fixed time), within a budget and an end time, and a report waits for you in the morning. The app must stay open: sleep is prevented while a night is scheduled.",
+    "noTasks": "No task to do: import a task graph first.",
+    "pickTasks": "Night tasks",
+    "cli": "Target CLI",
+    "budgetUsd": "Max budget (USD)",
+    "budgetTokens": "Max budget (tokens)",
+    "endTime": "Stop before",
+    "fixedTime": "Start time if the reset is unknown",
+    "resetKnown": "Known quota reset: {{time}}",
+    "resetUnknown": "Reset unknown: the start will use the fixed time.",
+    "schedule": "Schedule the night",
+    "cancel": "Cancel the night",
+    "scheduled": "Night scheduled at {{time}}",
+    "runningSince": "Night running since {{time}}, ends at {{end}}",
+    "source": {
+      "quota": "at quota reset",
+      "fixed": "at the fixed time"
+    },
+    "ends": "ends before {{time}}",
+    "budgetLine": "Budget: {{value}}",
+    "tasksCount_one": "{{count}} task",
+    "tasksCount_other": "{{count}} tasks",
+    "awake": "PC sleep is prevented until the night ends.",
+    "scheduledToast": "Night scheduled.",
+    "cancelledToast": "Night cancelled.",
+    "scheduleFailed": "Could not schedule",
+    "cancelFailed": "Could not cancel",
+    "confirmCancel": "Cancel the running night? Started agents will be stopped and a report produced.",
+    "badge": "Night {{time}}",
+    "badgeRunning": "Night running",
+    "needBudget": "Set a budget in USD or tokens.",
+    "needTasks": "Pick at least one task.",
+    "needTime": "Enter a start time (reset unknown).",
+    "status": {
+      "todo": "to do",
+      "blocked": "blocked"
+    },
+    "report": {
+      "title": "Night report",
+      "dismiss": "Mark as read",
+      "export": "Copy as Markdown",
+      "exported": "Report copied (Markdown).",
+      "exportFailed": "Export failed",
+      "summary": "{{done}} done, {{failed}} failed, {{notStarted}} not started",
+      "cost": "{{usd}} · {{tokens}} tokens · {{duration}}",
+      "stop": {
+        "done": "Queue finished",
+        "budget": "Budget reached",
+        "end_time": "End time reached",
+        "cancelled": "Cancelled",
+        "missed": "Trigger missed"
+      },
+      "outcome": {
+        "done": "done",
+        "failed": "failed",
+        "stopped": "stopped",
+        "not_started": "not started"
+      },
+      "diff": "{{files}} file(s) +{{ins}} −{{del}}",
+      "alert": {
+        "secrets": "Secrets detected ({{subject}}): {{value}}",
+        "waste": "Waste ({{subject}}): ~{{value}} tokens",
+        "budget": "Budget reached: {{value}} task(s) not started",
+        "end_time": "End time reached: {{value}} task(s) not started",
+        "unlaunched": "{{value}} task(s) not started (blocked)"
+      },
+      "loadFailed": "Night reports unavailable"
+    }
+  },
   "tasks": {
     "title": "Tasks",
     "toggle": "Show or hide tasks",
@@ -1005,6 +1094,7 @@
     "bestOf": "Start a best-of-N",
     "importTasks": "Import tasks",
     "launchReady": "Launch ready tasks",
+    "night": "Schedule night mode",
     "resumeAll": "Resume all",
     "agentTerminal": "Open {{name}}'s terminal",
     "agentStop": "Stop {{name}}",

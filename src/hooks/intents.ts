@@ -11,6 +11,7 @@ export type Intent =
   | { kind: "importTasks"; projectId: number }
   | { kind: "launchReady"; projectId: number }
   | { kind: "resumeAll"; projectId: number }
+  | { kind: "night"; projectId: number }
   | { kind: "diff"; projectId: number; agentId: number };
 
 export type IntentKind = Intent["kind"];

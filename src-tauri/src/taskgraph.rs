@@ -779,6 +779,17 @@ fn set_status(
 
 /// Lance les tâches prêtes, dans la limite de `maxAgents`.
 pub fn launch_ready(app: &tauri::AppHandle, project_id: i64) -> Result<LaunchReport, String> {
+    launch_filtered(app, project_id, None, None)
+}
+
+/// Comme `launch_ready`. `only` : seules ces tâches (file de nuit, CLI imposée
+/// par `cli`) ; sans `only`, les tâches réservées par une nuit programmée sont écartées.
+pub fn launch_filtered(
+    app: &tauri::AppHandle,
+    project_id: i64,
+    only: Option<&HashSet<i64>>,
+    cli: Option<&str>,
+) -> Result<LaunchReport, String> {
     let _guard = LAUNCH.lock().map_err(|e| e.to_string())?;
     let db = app.state::<Db>();
     let root = app
@@ -800,9 +811,22 @@ pub fn launch_ready(app: &tauri::AppHandle, project_id: i64) -> Result<LaunchRep
             })
             .cloned()
             .ok_or("Aucun profil d'agent disponible")?;
+        let mut profile = profile;
+        if let Some(c) = cli {
+            profile.cli_id = c.to_string();
+        }
         (list(&conn, project_id)?, profile)
     };
+    let reserved = if only.is_none() {
+        let conn = db.0.lock().map_err(|e| e.to_string())?;
+        crate::night::reserved_ids(&conn, project_id)
+    } else {
+        HashSet::new()
+    };
     for id in ready_ids(&tasks) {
+        if only.is_some_and(|o| !o.contains(&id)) || reserved.contains(&id) {
+            continue;
+        }
         let Some(task) = tasks.iter().find(|t| t.id == id) else {
             continue;
         };

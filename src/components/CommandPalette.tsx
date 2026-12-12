@@ -19,6 +19,7 @@ import {
   Swords,
   FileInput,
   History,
+  Moon,
   type LucideIcon,
 } from "lucide-react";
 import "../palette.css";
@@ -169,7 +170,7 @@ function PaletteDialog({ project, nav, onOpenTerminal, recent, remember, onClose
     }
     if (project !== null) {
       const pid = project.id;
-      const via = (kind: "newAgent" | "bestOf" | "importTasks" | "launchReady" | "resumeAll") => () => {
+      const via = (kind: "newAgent" | "bestOf" | "importTasks" | "launchReady" | "resumeAll" | "night") => () => {
         nav.project(pid);
         emitIntent({ kind, projectId: pid });
       };
@@ -178,6 +179,7 @@ function PaletteDialog({ project, nav, onOpenTerminal, recent, remember, onClose
       add({ id: "proj:bestOf", section: "project", label: t("palette.bestOf"), hint, icon: Swords, keywords: "best of n comparer", run: via("bestOf") });
       add({ id: "proj:importTasks", section: "project", label: t("palette.importTasks"), hint, icon: FileInput, keywords: "prd graphe taches", run: via("importTasks") });
       add({ id: "proj:launchReady", section: "project", label: t("palette.launchReady"), hint, icon: Play, keywords: "lancer taches pretes", run: via("launchReady") });
+      add({ id: "proj:night", section: "project", label: t("palette.night"), hint, icon: Moon, keywords: "nuit programmer file quota reset", run: via("night") });
       add({ id: "proj:resumeAll", section: "project", label: t("palette.resumeAll"), hint, icon: RotateCcw, keywords: "reprendre interrompus", run: via("resumeAll") });
     }
     const agentItems = (a: MissionAgent) => {

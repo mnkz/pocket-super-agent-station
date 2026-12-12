@@ -4066,3 +4066,17 @@ button.dl-gutter:hover {
   font-size: 12px;
   overflow-wrap: anywhere;
 }
+
+.dedup {
+  margin-top: 12px;
+  display: grid;
+  gap: 6px;
+}
+.dedup h4 {
+  margin: 0;
+}
+.dedup-top {
+  margin: 0;
+  padding-left: 16px;
+  overflow-wrap: anywhere;
+}

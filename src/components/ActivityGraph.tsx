@@ -14,6 +14,7 @@ import StationPanel from "./StationPanel";
 import AuditPanel from "./AuditPanel";
 import AutonomyBar, { AutonomyBadge } from "./AutonomyBar";
 import BestOfPanel from "./BestOfPanel";
+import NightPanel from "./NightPanel";
 import TaskGraphPanel from "./TaskGraphPanel";
 import { stationRes } from "../hooks/station";
 import { useSessions } from "../hooks/useSessions";
@@ -728,6 +729,7 @@ function ActivityGraph({ project, agentsVersion, onOpenSettings, onOpenTerminal 
       <RulesPanel projectId={project.id} />
       <AuditPanel projectId={project.id} />
       <TaskGraphPanel projectId={project.id} />
+      <NightPanel projectId={project.id} />
       <UsagePanel projectId={project.id} projectName={project.name} onOpenSettings={onOpenSettings} />
       {previewTargets.length > 0 && (
         <PreviewPanel

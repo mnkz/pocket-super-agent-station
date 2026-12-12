@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { ask } from "@tauri-apps/plugin-dialog";
 import { useTranslation } from "react-i18next";
@@ -78,4 +78,102 @@ export function useCleanup(projectId: number | null): { busy: boolean; run: () =
   };
 
   return { busy, run };
+}
+
+export interface DedupGroup {
+  size: number;
+  hash: string;
+  paths: string[];
+  reclaimable: number;
+}
+
+export interface DedupReport {
+  minBytes: number;
+  filesScanned: number;
+  groupCount: number;
+  reclaimableBytes: number;
+  top: DedupGroup[];
+}
+
+interface DedupApply {
+  linked: number;
+  freedBytes: number;
+  skipped: number;
+  errors: string[];
+}
+
+interface DedupUndo {
+  restored: number;
+  copiedBytes: number;
+  errors: string[];
+}
+
+interface DedupJournal {
+  links: number;
+  bytes: number;
+}
+
+export interface DedupApi {
+  busy: boolean;
+  report: DedupReport | null;
+  journal: DedupJournal;
+  scan: () => Promise<void>;
+  apply: () => Promise<void>;
+  undo: () => Promise<void>;
+}
+
+/** Déduplication des caches de l'app par liens physiques (M13.1) : analyse, application, annulation. */
+export function useDedup(): DedupApi {
+  const { t, i18n } = useTranslation();
+  const toast = useToast();
+  const [busy, setBusy] = useState<boolean>(false);
+  const [report, setReport] = useState<DedupReport | null>(null);
+  const [journal, setJournal] = useState<DedupJournal>({ links: 0, bytes: 0 });
+  const fmt = (n: number) => formatBytes(n, i18n.language);
+
+  useEffect(() => {
+    invoke<DedupJournal>("dedup_journal")
+      .then(setJournal)
+      .catch(() => undefined);
+  }, []);
+
+  const wrap = async (fn: () => Promise<void>): Promise<void> => {
+    setBusy(true);
+    try {
+      await fn();
+    } catch (e) {
+      toast.error(`${t("dedup.failed")} : ${errMsg(e)}`);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const refreshJournal = async () => setJournal(await invoke<DedupJournal>("dedup_journal"));
+
+  const scan = () =>
+    wrap(async () => {
+      setReport(await invoke<DedupReport>("dedup_scan", { minBytes: null }));
+    });
+
+  const apply = () =>
+    wrap(async () => {
+      const res = await invoke<DedupApply>("dedup_apply", { minBytes: null });
+      toast.success(t("dedup.done", { size: fmt(res.freedBytes), count: res.linked }));
+      if (res.errors.length > 0) toast.error(`${t("dedup.partial")} : ${res.errors.join(" ; ")}`);
+      setReport(null);
+      await refreshJournal();
+      await diskRes.reload("all");
+    });
+
+  const undo = () =>
+    wrap(async () => {
+      const res = await invoke<DedupUndo>("dedup_undo");
+      toast.success(t("dedup.undone", { size: fmt(res.copiedBytes), count: res.restored }));
+      if (res.errors.length > 0) toast.error(`${t("dedup.partial")} : ${res.errors.join(" ; ")}`);
+      setReport(null);
+      await refreshJournal();
+      await diskRes.reload("all");
+    });
+
+  return { busy, report, journal, scan, apply, undo };
 }

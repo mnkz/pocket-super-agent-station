@@ -9,6 +9,7 @@ mod budget;
 mod chat;
 mod clis;
 mod conflicts;
+mod dedup;
 mod demo;
 mod diff_comments;
 mod disk;
@@ -16,6 +17,7 @@ mod git;
 mod lessons;
 mod mcp;
 mod mission;
+mod night;
 mod onboarding;
 mod otel;
 mod preview;
@@ -129,6 +131,7 @@ pub fn run() {
             diff_comments::init(&conn)?;
             bestof::init(&conn)?;
             taskgraph::init(&conn)?;
+            night::init(&conn)?;
             settings::init(&conn)?;
             secrets::init(&conn)?;
             project_types::init(&conn)?;
@@ -157,6 +160,8 @@ pub fn run() {
             app.manage(disk::DiskState::default());
             app.manage(mcp::McpState::default());
             app.manage(bench::BenchState::default());
+            app.manage(night::NightState::new(dir.join("psas.db")));
+            night::start(app.handle().clone());
             mcp::start(app.handle().clone());
             conflicts::start(app.handle().clone());
             preview::start(app.handle().clone());
@@ -195,6 +200,10 @@ pub fn run() {
             disk::disk_usage,
             disk::cleanup_plan,
             disk::cleanup_run,
+            dedup::dedup_scan,
+            dedup::dedup_apply,
+            dedup::dedup_undo,
+            dedup::dedup_journal,
             profiles::list_profiles,
             profiles::save_profile,
             profiles::delete_profile,
@@ -266,6 +275,14 @@ pub fn run() {
             taskgraph::taskgraph_set_auto,
             taskgraph::taskgraph_retry,
             taskgraph::taskgraph_clear,
+            night::night_info,
+            night::night_schedule,
+            night::night_cancel,
+            night::night_active,
+            night::night_reports,
+            night::night_report_dismiss,
+            night::night_report_export,
+            night::night_debug_clock,
             resume::resume_agent_cmd,
             resume::resume_all_cmd,
             clis::detect_clis,
