@@ -14,6 +14,7 @@ mod demo;
 mod diff_comments;
 mod disk;
 mod git;
+mod lean;
 mod lessons;
 mod mcp;
 mod mission;
@@ -148,6 +149,7 @@ pub fn run() {
                 .default_cli_id
                 .unwrap_or_else(|| "claude".to_string());
             profiles::init(&conn, &default_cli)?;
+            lean::init(&conn)?;
             usage::store::init(&conn)?;
             // Agents dont l'app s'est arrêtée en cours de session : interrompus.
             resume::mark_interrupted(&conn, std::process::id(), &resume::pid_alive)?;
@@ -212,6 +214,8 @@ pub fn run() {
             dedup::dedup_apply,
             dedup::dedup_undo,
             dedup::dedup_journal,
+            lean::profile_context_list,
+            lean::profile_context_set,
             profiles::list_profiles,
             profiles::save_profile,
             profiles::delete_profile,

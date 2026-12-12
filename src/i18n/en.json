@@ -675,6 +675,19 @@
     "custom": "Custom"
   },
   "profiles": {
+    "context": {
+      "label": "Agent context",
+      "off": "Full",
+      "lean": "Minimal",
+      "bare": "Bare",
+      "hint": {
+        "off": "The CLI's usual behaviour: all your MCP servers, plugins and skills are loaded.",
+        "lean": "Only the station's MCP is kept; skills, commands and extra tools are cut. Claude Code only.",
+        "bare": "Minimal, without hooks or plugins; the project's CLAUDE.md is passed back in. Needs ANTHROPIC_API_KEY (otherwise falls back to Minimal)."
+      },
+      "effort": "Effort by tier",
+      "effortHint": "Light: low effort; standard: medium; heavy: the CLI's own. Claude Code only."
+    },
     "title": "Profiles",
     "hint": "A profile sets an agent's CLI, model, permissions, instructions and skills. It is applied when the terminal starts.",
     "loading": "Loading profiles…",
@@ -731,13 +744,23 @@
       "baseline": "Baseline",
       "optimized": "Optimized",
       "routed": "Routed",
+      "lean": "Minimal context",
+      "bare": "Bare (no hooks or plugins)",
+      "lean-effort": "Minimal + effort by tier",
+      "lean-effort-routed": "Minimal + effort + routing",
+      "short-prompt": "Minimal + short prompt",
       "fixed": "{{tier}} model"
     },
     "lever": {
       "concise": "concise instructions",
       "projectMap": "project map",
       "maxTurns": "turn limit",
-      "routing": "light model for mechanical tasks"
+      "routing": "light model for mechanical tasks",
+      "lean": "no MCP, skills or extra tools",
+      "bare": "bare mode (API key required)",
+      "effort": "effort by tier",
+      "shortPrompt": "short system prompt",
+      "sharedCache": "shared cache"
     },
     "estimate": "Estimate: {{runs}} runs, about {{tokens}} tokens, {{cost}} (rough).",
     "estimateNone": "Pick at least one task, one CLI and one variant.",
@@ -760,6 +783,8 @@
       "success": "Success",
       "variation": "Token change",
       "tokens": "{{variant}} tokens",
+      "cost": "{{variant}} cost",
+      "costVariation": "Cost change",
       "model": "Model"
     },
     "export": "Copy as Markdown",
@@ -771,15 +796,17 @@
     "exportFailed": "Export failed",
     "someErrors": "Some runs failed",
     "noResults": "No results yet.",
-    "footnote_one": "{{count}} run · tokens = input + output + cache · mean ± std dev when repeated.",
-    "footnote_other": "{{count}} runs · tokens = input + output + cache · mean ± std dev when repeated.",
+    "footnote_one": "{{count}} run · cost is the main indicator; tokens = new (uncached input + output) + cache read + cache write · mean ± std dev when repeated.",
+    "footnote_other": "{{count}} runs · cost is the main indicator; tokens = new (uncached input + output) + cache read + cache write · mean ± std dev when repeated.",
+    "split": "new {{fresh}} · read {{read}} · written {{write}}",
+    "splitHint": "New tokens (uncached input + output) · cache read · cache write",
     "partial": "Partial results, running…",
     "suiteMini": "mini",
     "model": "Model",
     "variation": "Token change",
     "variationHint": "Compared with the baseline: less = fewer tokens (green), more = more tokens (red).",
-    "summaryLine": "{{variant}}: {{tokens}} tokens{{cost}}, success {{from}} → {{to}}",
-    "summaryCost": ", cost {{cost}}",
+    "summaryLine": "{{variant}}: {{cost}}{{tokens}} tokens, success {{from}} → {{to}}",
+    "summaryCost": "{{cost}} cost ({{from}} → {{to}}), ",
     "estimateByVariant": "Estimated cost: {{list}}.",
     "fixedHint": "Model forced with --model, same settings as the baseline",
     "matrixPreset": "Model matrix",

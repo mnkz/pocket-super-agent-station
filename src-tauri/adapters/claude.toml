@@ -45,3 +45,33 @@ args = ["--mcp-config", "{file}"]
 [mcp.file]
 name = "mcp.json"
 content = '''{"mcpServers":{"psas":{"type":"http","url":"{url}","headers":{"Authorization":"Bearer {token}"}}}}'''
+
+# Contexte allégé : L1 (sans MCP/skills/outils superflus), L2 (`--bare`), L5
+# (cache partagé), L4 (invite système courte). `--tools` prend une seule valeur
+# séparée par des virgules (le drapeau est variadique). `--bare` ignore OAuth :
+# il exige ANTHROPIC_API_KEY ; il saute CLAUDE.md, qu'on repasse par
+# `--append-system-prompt-file`. `--settings` et `--mcp-config` restent honorés.
+[lean]
+args = ["--strict-mcp-config", "--disable-slash-commands", "--tools", "Read,Edit,Write,Bash,Grep,Glob"]
+bare_args = ["--bare"]
+cache_args = ["--exclude-dynamic-system-prompt-sections"]
+prompt_args = ["--system-prompt-file", "{file}"]
+project_file_args = ["--append-system-prompt-file", "{file}"]
+bare_requires_env = "ANTHROPIC_API_KEY"
+
+[lean.prompt_file]
+name = ".psas-system-prompt.md"
+content = '''You are a coding agent working in the current repository.
+Tools: Read, Edit, Write, Bash, Grep, Glob. Use Grep/Glob to locate code, then Read only the lines you need. Do not list or read the whole tree.
+Work: do exactly what the task asks, nothing more. Make the smallest correct change and keep the existing style. Do not refactor unrelated code or add files that were not requested.
+Verify: run the project's test or build command when one exists (short output) and fix failures until it passes. Never claim success without running it.
+Style: be concise. No preamble, no recap of what you did beyond a few lines: files changed, command run and its result, blockers.
+Safety: stay inside the repository, never commit or push unless asked, never run destructive commands, ask before anything irreversible.
+'''
+
+# Effort de raisonnement par niveau d'agent (`--effort`) : vide = défaut de la CLI.
+[effort]
+flag = "--effort"
+light = "low"
+standard = "medium"
+heavy = ""

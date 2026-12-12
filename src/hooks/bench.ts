@@ -55,6 +55,10 @@ export interface BenchStats {
   n: number;
   tokensMean: number;
   tokensStd: number;
+  /** Tokens neufs (entrée non cachée + sortie), cache lu, cache écrit (moyennes). */
+  freshMean: number;
+  cacheReadMean: number;
+  cacheWriteMean: number;
   durationMeanMs: number;
   successes: number;
   successRate: number;
@@ -68,11 +72,19 @@ export interface BenchGroup {
   variants: Record<string, BenchStats | undefined>;
   /** Variation signée des tokens par rapport à la baseline, en % (moins = moins de tokens). */
   variations: Record<string, number | undefined>;
+  /** Variation signée du coût par rapport à la baseline, en %. */
+  costVariations: Record<string, number | undefined>;
 }
 
 export interface BenchVariantSummary {
   tokens: number;
   baselineTokens: number;
+  fresh: number;
+  baselineFresh: number;
+  cacheRead: number;
+  baselineCacheRead: number;
+  cacheWrite: number;
+  baselineCacheWrite: number;
   variationPct: number | null;
   cost: number | null;
   baselineCost: number | null;

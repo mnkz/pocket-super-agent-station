@@ -675,6 +675,19 @@
     "custom": "Perso"
   },
   "profiles": {
+    "context": {
+      "label": "Contexte de l'agent",
+      "off": "Complet",
+      "lean": "Minimal",
+      "bare": "Bare",
+      "hint": {
+        "off": "Comportement habituel de la CLI : tous tes MCP, plugins et skills sont chargés.",
+        "lean": "Seul le MCP de la station est gardé ; skills, commandes et outils superflus coupés. Claude Code seulement.",
+        "bare": "Minimal, sans hooks ni plugins ; le CLAUDE.md du projet est repassé. Exige ANTHROPIC_API_KEY (sinon retombe sur Minimal)."
+      },
+      "effort": "Effort selon le niveau",
+      "effortHint": "Léger : effort faible ; standard : moyen ; lourd : celui de la CLI. Claude Code seulement."
+    },
     "title": "Profils",
     "hint": "Un profil fixe la CLI, le modèle, les permissions, les consignes et les skills d'un agent. Il est appliqué au lancement du terminal.",
     "loading": "Chargement des profils…",
@@ -731,13 +744,23 @@
       "baseline": "Baseline",
       "optimized": "Optimisé",
       "routed": "Routé",
+      "lean": "Contexte minimal",
+      "bare": "Bare (sans hooks ni plugins)",
+      "lean-effort": "Minimal + effort par niveau",
+      "lean-effort-routed": "Minimal + effort + routage",
+      "short-prompt": "Minimal + invite courte",
       "fixed": "Modèle {{tier}}"
     },
     "lever": {
       "concise": "consignes concises",
       "projectMap": "carte du projet",
       "maxTurns": "tours limités",
-      "routing": "modèle léger pour le mécanique"
+      "routing": "modèle léger pour le mécanique",
+      "lean": "sans MCP, skills ni outils superflus",
+      "bare": "mode bare (clé API requise)",
+      "effort": "effort selon le niveau",
+      "shortPrompt": "invite système courte",
+      "sharedCache": "cache partagé"
     },
     "estimate": "Estimation : {{runs}} exécutions, environ {{tokens}} tokens, {{cost}} (grossier).",
     "estimateNone": "Choisis au moins une tâche, une CLI et une variante.",
@@ -760,6 +783,8 @@
       "success": "Réussite",
       "variation": "Variation des tokens",
       "tokens": "Tokens {{variant}}",
+      "cost": "Coût {{variant}}",
+      "costVariation": "Variation du coût",
       "model": "Modèle"
     },
     "export": "Copier en Markdown",
@@ -771,15 +796,17 @@
     "exportFailed": "Export impossible",
     "someErrors": "Certaines exécutions ont échoué",
     "noResults": "Aucun résultat pour l'instant.",
-    "footnote_one": "{{count}} exécution · tokens = entrée + sortie + cache · moyenne ± écart type si plusieurs répétitions.",
-    "footnote_other": "{{count}} exécutions · tokens = entrée + sortie + cache · moyenne ± écart type si plusieurs répétitions.",
+    "footnote_one": "{{count}} exécution · le coût est l'indicateur principal ; tokens = neufs (entrée non cachée + sortie) + cache lu + cache écrit · moyenne ± écart type si plusieurs répétitions.",
+    "footnote_other": "{{count}} exécutions · le coût est l'indicateur principal ; tokens = neufs (entrée non cachée + sortie) + cache lu + cache écrit · moyenne ± écart type si plusieurs répétitions.",
+    "split": "neufs {{fresh}} · lu {{read}} · écrit {{write}}",
+    "splitHint": "Tokens neufs (entrée non cachée + sortie) · cache lu · cache écrit",
     "partial": "Résultats partiels, en cours…",
     "suiteMini": "mini",
     "model": "Modèle",
     "variation": "Variation des tokens",
     "variationHint": "Par rapport à la baseline : moins = moins de tokens (vert), plus = plus de tokens (rouge).",
-    "summaryLine": "{{variant}} : {{tokens}} de tokens{{cost}}, réussite {{from}} → {{to}}",
-    "summaryCost": ", coût {{cost}}",
+    "summaryLine": "{{variant}} : {{cost}}{{tokens}} de tokens, réussite {{from}} → {{to}}",
+    "summaryCost": "{{cost}} de coût ({{from}} → {{to}}), ",
     "estimateByVariant": "Coût estimé : {{list}}.",
     "fixedHint": "Modèle forcé par --model, mêmes réglages que la baseline",
     "matrixPreset": "Matrice de modèles",

@@ -37,28 +37,71 @@ pub struct Ctx<'a> {
 pub struct Lever {
     pub id: &'static str,
     pub apply: fn(&Ctx, &mut RunPlan),
+    /// Levier « consignes » : inclus dans `optimized` et `routed`. Les leviers
+    /// de contexte (`lean`, `bare`, …) n'entrent que dans leurs variantes.
+    pub core: bool,
 }
 
-/// Leviers de la station. Ajouter une ligne ici suffit à l'inclure dans la
-/// variante `routed` (tous les leviers) et, sauf `routing`, dans `optimized`.
+/// Leviers de la station. Un levier `core` entre dans la variante `routed`
+/// et, sauf `routing`, dans `optimized`.
 pub const LEVERS: &[Lever] = &[
     Lever {
         id: "concise",
         apply: concise,
+        core: true,
     },
     Lever {
         id: "projectMap",
         apply: project_map,
+        core: true,
     },
     Lever {
         id: "maxTurns",
         apply: max_turns,
+        core: true,
     },
     Lever {
         id: ROUTING,
         apply: routing,
+        core: true,
+    },
+    // L1 : sans MCP, skills ni outils superflus.
+    Lever {
+        id: LEAN,
+        apply: lean,
+        core: false,
+    },
+    // L2 : `--bare` en plus de L1.
+    Lever {
+        id: BARE,
+        apply: bare,
+        core: false,
+    },
+    // L3 : effort de raisonnement selon le niveau de la tâche.
+    Lever {
+        id: EFFORT,
+        apply: effort,
+        core: false,
+    },
+    // L4 : invite système courte.
+    Lever {
+        id: SHORT_PROMPT,
+        apply: short_prompt,
+        core: false,
+    },
+    // L5 : sections dynamiques hors de l'invite système (cache partagé).
+    Lever {
+        id: SHARED_CACHE,
+        apply: shared_cache,
+        core: false,
     },
 ];
+
+pub const LEAN: &str = "lean";
+pub const BARE: &str = "bare";
+pub const EFFORT: &str = "effort";
+pub const SHORT_PROMPT: &str = "shortPrompt";
+pub const SHARED_CACHE: &str = "sharedCache";
 
 /// Levier du routage de modèle : réservé à la variante `routed`.
 pub const ROUTING: &str = "routing";
@@ -92,14 +135,39 @@ pub fn variants() -> Vec<VariantDef> {
             id: "optimized",
             levers: LEVERS
                 .iter()
+                .filter(|l| l.core && l.id != ROUTING)
                 .map(|l| l.id)
-                .filter(|id| *id != ROUTING)
                 .collect(),
             tier: None,
         },
         VariantDef {
             id: "routed",
-            levers: LEVERS.iter().map(|l| l.id).collect(),
+            levers: LEVERS.iter().filter(|l| l.core).map(|l| l.id).collect(),
+            tier: None,
+        },
+        VariantDef {
+            id: "lean",
+            levers: vec![LEAN, SHARED_CACHE],
+            tier: None,
+        },
+        VariantDef {
+            id: "bare",
+            levers: vec![LEAN, BARE, SHARED_CACHE],
+            tier: None,
+        },
+        VariantDef {
+            id: "lean-effort",
+            levers: vec![LEAN, EFFORT, SHARED_CACHE],
+            tier: None,
+        },
+        VariantDef {
+            id: "lean-effort-routed",
+            levers: vec![LEAN, EFFORT, SHARED_CACHE, ROUTING],
+            tier: None,
+        },
+        VariantDef {
+            id: "short-prompt",
+            levers: vec![LEAN, SHORT_PROMPT, SHARED_CACHE],
             tier: None,
         },
     ];
@@ -226,6 +294,65 @@ pub fn light_model(cli: &str, task: &Task, routing: &Routing) -> Option<String> 
     }
     let cli = if cli == "fake" { "claude" } else { cli };
     routing.model(cli, Tier::Light)
+}
+
+fn lean_of(cli: &str) -> Option<&'static crate::adapters::Lean> {
+    adapter_of(cli).map(|a| &a.lean)
+}
+
+fn lean(ctx: &Ctx, plan: &mut RunPlan) {
+    if let Some(l) = lean_of(ctx.cli) {
+        plan.args.extend(l.args.iter().cloned());
+    }
+}
+
+fn bare(ctx: &Ctx, plan: &mut RunPlan) {
+    if let Some(l) = lean_of(ctx.cli) {
+        plan.args.extend(l.bare_args.iter().cloned());
+    }
+}
+
+fn shared_cache(ctx: &Ctx, plan: &mut RunPlan) {
+    if let Some(l) = lean_of(ctx.cli) {
+        plan.args.extend(l.cache_args.iter().cloned());
+    }
+}
+
+/// Niveau de la tâche d'après le classifieur du routage (comme pour un agent).
+pub fn task_tier(task: &Task) -> Tier {
+    crate::routing::classify(&task.prompt)
+}
+
+fn effort(ctx: &Ctx, plan: &mut RunPlan) {
+    if let Some(a) = adapter_of(ctx.cli) {
+        plan.args
+            .extend(a.effort.args(task_tier(ctx.task).as_str()));
+    }
+}
+
+/// Invite système courte : le fichier est posé dans le dépôt de test et passé
+/// par son nom relatif (la CLI tourne dans ce dossier).
+fn short_prompt(ctx: &Ctx, plan: &mut RunPlan) {
+    let Some(l) = lean_of(ctx.cli) else { return };
+    let Some(f) = &l.prompt_file else { return };
+    plan.files.push(FileSpec {
+        path: f.name.clone(),
+        content: f.content.clone(),
+    });
+    plan.args
+        .extend(l.prompt_args.iter().map(|a| a.replace("{file}", &f.name)));
+}
+
+/// Variable d'environnement qu'une variante exige pour cette CLI (`bare` :
+/// `ANTHROPIC_API_KEY`, car `--bare` ignore OAuth), `None` sinon.
+pub fn required_env(variant: &str, cli: &str) -> Option<&'static str> {
+    let uses_bare = variants()
+        .iter()
+        .any(|d| d.id == variant && d.levers.contains(&BARE));
+    if !uses_bare || cli == "fake" {
+        return None;
+    }
+    adapter_of(cli)?.lean.bare_requires_env.as_deref()
 }
 
 /// Modèle imposé par une variante (`None` : celui par défaut de la CLI).
@@ -399,11 +526,12 @@ mod tests {
             .find(|v| v.id == "optimized")
             .unwrap()
             .levers;
-        // `optimized` = tous les leviers sauf le routage ; `routed` = tous.
-        assert_eq!(ids.len(), LEVERS.len() - 1);
+        // `optimized` = leviers « consignes » sauf le routage ; `routed` = tous les `core`.
+        let core = LEVERS.iter().filter(|l| l.core).count();
+        assert_eq!(ids.len(), core - 1);
         assert!(!ids.contains(&ROUTING));
         let routed = variants().into_iter().find(|v| v.id == "routed").unwrap();
-        assert_eq!(routed.levers.len(), LEVERS.len());
+        assert_eq!(routed.levers.len(), core);
         assert!(routed.levers.contains(&ROUTING));
     }
 
@@ -507,5 +635,132 @@ mod tests {
             Some("haiku")
         );
         assert_eq!(variant_model("optimized", "claude", &rename, &r), None);
+    }
+
+    fn args_after_prompt(variant: &str, t: &Task) -> Vec<String> {
+        let p = plan(variant, "claude", t, &Routing::default()).unwrap();
+        let base = base_args("claude", &t.prompt).unwrap().len();
+        p.args[base..].to_vec()
+    }
+
+    const LEAN_ARGS: [&str; 4] = [
+        "--strict-mcp-config",
+        "--disable-slash-commands",
+        "--tools",
+        "Read,Edit,Write,Bash,Grep,Glob",
+    ];
+    const CACHE: &str = "--exclude-dynamic-system-prompt-sections";
+
+    #[test]
+    fn variantes_de_contexte_garde_les_anciennes() {
+        let ids: Vec<&str> = variants().iter().map(|v| v.id).collect();
+        for id in [
+            "baseline",
+            "optimized",
+            "routed",
+            "model-light",
+            "model-standard",
+            "model-heavy",
+            "lean",
+            "bare",
+            "lean-effort",
+            "lean-effort-routed",
+            "short-prompt",
+        ] {
+            assert!(ids.contains(&id), "{id}");
+        }
+        let get = |id: &str| variants().into_iter().find(|v| v.id == id).unwrap().levers;
+        // Les leviers de contexte n'entrent ni dans optimized ni dans routed.
+        assert_eq!(get("optimized"), ["concise", "projectMap", "maxTurns"]);
+        assert_eq!(
+            get("routed"),
+            ["concise", "projectMap", "maxTurns", "routing"]
+        );
+    }
+
+    #[test]
+    fn lean_et_bare_ordre_des_drapeaux() {
+        let t = task();
+        let mut want: Vec<String> = LEAN_ARGS.iter().map(|s| s.to_string()).collect();
+        want.push(CACHE.into());
+        assert_eq!(args_after_prompt("lean", &t), want);
+        let mut bare: Vec<String> = LEAN_ARGS.iter().map(|s| s.to_string()).collect();
+        bare.push("--bare".into());
+        bare.push(CACHE.into());
+        assert_eq!(args_after_prompt("bare", &t), bare);
+        // Le prompt reste en tête (`--tools` est variadique).
+        let p = plan("lean", "claude", &t, &Routing::default()).unwrap();
+        assert_eq!(p.args[0], t.prompt);
+        assert!(p.files.is_empty());
+    }
+
+    #[test]
+    fn effort_suit_le_niveau_de_la_tache() {
+        let mut t = task();
+        t.prompt = "Rename the function foo to bar everywhere".into();
+        let light = args_after_prompt("lean-effort", &t);
+        assert_eq!(light[LEAN_ARGS.len()..], ["--effort", "low", CACHE]);
+        t.prompt =
+            "Investigate why the checkout totals are wrong and fix the pricing bug across modules"
+                .into();
+        let tier = task_tier(&t);
+        let a = args_after_prompt("lean-effort", &t);
+        match tier {
+            Tier::Heavy => assert_eq!(a[LEAN_ARGS.len()..], [CACHE]),
+            Tier::Standard => assert_eq!(a[LEAN_ARGS.len()..], ["--effort", "medium", CACHE]),
+            Tier::Light => assert_eq!(a[LEAN_ARGS.len()..], ["--effort", "low", CACHE]),
+        }
+    }
+
+    #[test]
+    fn lean_effort_routed_ajoute_le_modele_leger() {
+        let mut t = task();
+        t.kind = "mechanical".into();
+        let a = args_after_prompt("lean-effort-routed", &t);
+        let model = a.iter().position(|x| x == "--model").unwrap();
+        assert_eq!(a[model + 1], "haiku");
+        assert!(a.contains(&"--effort".to_string()));
+        assert_eq!(
+            variant_model("lean-effort-routed", "claude", &t, &Routing::default()).as_deref(),
+            Some("haiku")
+        );
+        t.kind = "reasoning".into();
+        assert!(!args_after_prompt("lean-effort-routed", &t).contains(&"--model".to_string()));
+    }
+
+    #[test]
+    fn short_prompt_pose_le_fichier_et_le_nomme() {
+        let t = task();
+        let p = plan("short-prompt", "claude", &t, &Routing::default()).unwrap();
+        let f = p
+            .files
+            .iter()
+            .find(|f| f.path == ".psas-system-prompt.md")
+            .expect("fichier d'invite");
+        // Court : 400 tokens au plus (≈ 4 caractères par token).
+        assert!(f.content.len() / 4 <= 400, "{}", f.content.len());
+        let i = p
+            .args
+            .iter()
+            .position(|a| a == "--system-prompt-file")
+            .unwrap();
+        assert_eq!(p.args[i + 1], f.path);
+        // Les autres CLI ne reçoivent aucun levier de contexte.
+        let c = plan("short-prompt", "codex", &t, &Routing::default()).unwrap();
+        assert!(c.files.is_empty());
+        assert_eq!(
+            c.args,
+            plan("baseline", "codex", &t, &Routing::default())
+                .unwrap()
+                .args
+        );
+    }
+
+    #[test]
+    fn bare_exige_la_cle_api_hors_cli_factice() {
+        assert_eq!(required_env("bare", "claude"), Some("ANTHROPIC_API_KEY"));
+        assert_eq!(required_env("bare", "fake"), None);
+        assert_eq!(required_env("lean", "claude"), None);
+        assert_eq!(required_env("baseline", "claude"), None);
     }
 }

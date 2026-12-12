@@ -558,6 +558,27 @@ fn check_inputs(clis: &[String], variants: &[String], reps: u32) -> Result<(), S
     Ok(())
 }
 
+/// Refuse un lancement dont une variante exige une variable d'environnement
+/// absente (`bare` sans ANTHROPIC_API_KEY : OAuth est ignoré, tout échouerait).
+fn check_env(
+    clis: &[String],
+    variants: &[String],
+    get: impl Fn(&str) -> Option<String>,
+) -> Result<(), String> {
+    for c in clis {
+        for v in variants {
+            if let Some(var) = variants::required_env(v, c)
+                && get(var).is_none_or(|x| x.trim().is_empty())
+            {
+                return Err(format!(
+                    "La variante « {v} » exige {var} (le mode bare ignore la connexion OAuth)"
+                ));
+            }
+        }
+    }
+    Ok(())
+}
+
 #[tauri::command]
 pub fn bench_estimate(
     app: tauri::AppHandle,
@@ -596,6 +617,7 @@ fn start(
     task_ids: Option<Vec<String>>,
 ) -> Result<i64, String> {
     check_inputs(&clis, &variants, reps)?;
+    check_env(&clis, &variants, |n| std::env::var(n).ok())?;
     let state = app.state::<BenchState>();
     let mut running = state.running.lock().map_err(|e| e.to_string())?;
     if running.is_some() {
@@ -1242,5 +1264,37 @@ mod tests {
         assert!(check_inputs(&names(&["claude"]), &names(&["baseline"]), 0).is_err());
         assert!(check_inputs(&names(&["claude"]), &names(&["baseline"]), 11).is_err());
         assert!(check_inputs(&names(&["claude"]), &names(&["baseline"]), 3).is_ok());
+    }
+
+    #[test]
+    fn check_env_refuse_bare_sans_cle() {
+        let c = vec!["claude".to_string()];
+        let none = |_: &str| None;
+        assert!(check_env(&c, &["bare".into()], none).is_err());
+        assert!(check_env(&c, &["lean".into()], none).is_ok());
+        assert!(check_env(&c, &["bare".into()], |_| Some("k".into())).is_ok());
+        assert!(check_env(&["fake".to_string()], &["bare".into()], none).is_ok());
+    }
+
+    #[test]
+    fn estimation_des_variantes_de_contexte() {
+        let all = tasks::load_all().unwrap();
+        let refs: Vec<&Task> = all.iter().collect();
+        let vs: Vec<String> = [
+            "baseline",
+            "lean",
+            "bare",
+            "lean-effort",
+            "lean-effort-routed",
+            "short-prompt",
+        ]
+        .iter()
+        .map(|s| s.to_string())
+        .collect();
+        let e = estimate(&refs, &["claude".to_string()], &vs, 1, &Routing::default());
+        assert_eq!(e.runs, refs.len() * vs.len());
+        // Même modèle que la baseline : même coût estimé, sauf le routage.
+        assert_eq!(e.per_variant["lean"], e.per_variant["baseline"]);
+        assert!(e.per_variant["lean-effort-routed"] <= e.per_variant["lean-effort"]);
     }
 }

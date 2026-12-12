@@ -649,7 +649,17 @@ fn agent_launch(
             .autonomy
             .effective(p.permission_mode, station.isolation);
         p.instructions = crate::rules::with_rules(&p.instructions, &rules);
-        crate::profiles::build_launch_routed(cli, &p, tier, routing)
+        let mut launch = crate::profiles::build_launch_routed(cli, &p, tier, routing);
+        // Contexte minimal et effort par niveau (réglages du profil, off par défaut).
+        if let Ok(ctx) = crate::lean::get(conn, pid) {
+            let file =
+                crate::lean::project_context_file(std::path::Path::new(&agent.worktree_path));
+            let has_env = |n: &str| std::env::var(n).is_ok_and(|v| !v.trim().is_empty());
+            launch
+                .args
+                .extend(crate::lean::launch_args(cli, &ctx, tier, &has_env, file.as_deref()).0);
+        }
+        launch
     }))
 }
 

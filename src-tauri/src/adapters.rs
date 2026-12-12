@@ -138,6 +138,57 @@ pub struct Mcp {
     pub file: Option<McpFile>,
 }
 
+/// Fichier posé avec le lancement (invite système courte du levier L4).
+#[derive(Debug, Clone, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct LeanFile {
+    pub name: String,
+    pub content: String,
+}
+
+/// Leviers de contexte allégé, déclarés par la CLI (vide = non gérés) :
+/// L1 `args` (MCP, skills et outils réduits), L2 `bare_args`, L5 `cache_args`,
+/// L4 `prompt_args` + `prompt_file` (invite système courte). `project_file_args`
+/// (`{file}`) repasse le CLAUDE.md du projet quand `--bare` ne le charge plus.
+/// `bare_requires_env` : variable que le mode bare exige (il ignore OAuth).
+#[derive(Debug, Clone, Default, Deserialize)]
+#[serde(deny_unknown_fields, default)]
+pub struct Lean {
+    pub args: Vec<String>,
+    pub bare_args: Vec<String>,
+    pub cache_args: Vec<String>,
+    pub prompt_args: Vec<String>,
+    pub prompt_file: Option<LeanFile>,
+    pub project_file_args: Vec<String>,
+    pub bare_requires_env: Option<String>,
+}
+
+/// Effort de raisonnement par niveau (`light`, `standard`, `heavy`) ; une
+/// valeur vide = pas de drapeau pour ce niveau.
+#[derive(Debug, Clone, Default, Deserialize)]
+#[serde(deny_unknown_fields, default)]
+pub struct Effort {
+    pub flag: Option<String>,
+    pub light: String,
+    pub standard: String,
+    pub heavy: String,
+}
+
+impl Effort {
+    /// Arguments d'effort d'un niveau (vide si la CLI n'en déclare pas).
+    pub fn args(&self, tier: &str) -> Vec<String> {
+        let v = match tier {
+            "light" => &self.light,
+            "heavy" => &self.heavy,
+            _ => &self.standard,
+        };
+        match &self.flag {
+            Some(f) if !v.trim().is_empty() => vec![f.clone(), v.trim().to_string()],
+            _ => Vec::new(),
+        }
+    }
+}
+
 #[derive(Debug, Clone, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Adapter {
@@ -164,6 +215,10 @@ pub struct Adapter {
     pub headless: Option<Headless>,
     #[serde(default)]
     pub mcp: Mcp,
+    #[serde(default)]
+    pub lean: Lean,
+    #[serde(default)]
+    pub effort: Effort,
 }
 
 fn default_version_args() -> Vec<String> {
@@ -295,6 +350,11 @@ pub fn validate(a: &Adapter) -> Vec<(String, String)> {
         ("mcp.args", &a.mcp.args),
         ("version_args", &a.version_args),
     ];
+    guarded.push(("lean.args", &a.lean.args));
+    guarded.push(("lean.bare_args", &a.lean.bare_args));
+    guarded.push(("lean.cache_args", &a.lean.cache_args));
+    guarded.push(("lean.prompt_args", &a.lean.prompt_args));
+    guarded.push(("lean.project_file_args", &a.lean.project_file_args));
     if let Some(r) = &a.resume {
         guarded.push(("resume.args", &r.args));
     }
@@ -312,6 +372,7 @@ pub fn validate(a: &Adapter) -> Vec<(String, String)> {
     for (field, v) in [
         ("model.flag", a.model.flag.as_deref()),
         ("model.effort_flag", a.model.effort_flag.as_deref()),
+        ("effort.flag", a.effort.flag.as_deref()),
         (
             "prompt.flag",
             a.prompt.as_ref().and_then(|p| p.flag.as_deref()),
@@ -329,6 +390,29 @@ pub fn validate(a: &Adapter) -> Vec<(String, String)> {
                 format!("« {bad} » contourne les permissions : réservé à permissions.full_auto"),
             );
         }
+    }
+    if let Some(f) = &a.lean.prompt_file {
+        if !valid_file_name(&f.name) {
+            err(
+                "lean.prompt_file.name",
+                "nom de fichier seul attendu".into(),
+            );
+        }
+        if !a.lean.prompt_args.iter().any(|x| x.contains("{file}")) {
+            err(
+                "lean.prompt_args",
+                "{file} absent alors qu'un fichier est déclaré".into(),
+            );
+        }
+    }
+    if !a.lean.project_file_args.is_empty()
+        && !a
+            .lean
+            .project_file_args
+            .iter()
+            .any(|x| x.contains("{file}"))
+    {
+        err("lean.project_file_args", "doit contenir {file}".into());
     }
     let ins = &a.instructions;
     if ins.file.is_some() && !ins.args.is_empty() {

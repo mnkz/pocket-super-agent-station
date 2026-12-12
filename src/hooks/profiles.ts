@@ -36,6 +36,25 @@ export const skillsRes = createResource<number, Skill[]>((projectId) =>
   invoke<Skill[]>("list_skills", { projectId: projectId === 0 ? null : projectId }),
 );
 
+/** Contexte minimal d'un agent réel (désactivé par défaut) : `lean` coupe MCP, skills et outils superflus, `bare` saute en plus hooks et plugins. */
+export type ContextMode = "off" | "lean" | "bare";
+export const CONTEXT_MODES: readonly ContextMode[] = ["off", "lean", "bare"];
+
+export interface ProfileContext {
+  profileId: number;
+  context: ContextMode;
+  effortByTier: boolean;
+}
+
+export const profileContextRes = createResource<"all", ProfileContext[]>(() =>
+  invoke<ProfileContext[]>("profile_context_list"),
+);
+
+export async function saveProfileContext(profileId: number, context: ContextMode, effortByTier: boolean): Promise<void> {
+  await invoke<void>("profile_context_set", { profileId, context, effortByTier });
+  await profileContextRes.reload("all");
+}
+
 export async function saveProfile(input: ProfileInput): Promise<Profile> {
   const saved = await invoke<Profile>("save_profile", { profile: input });
   await profilesRes.reload("all");

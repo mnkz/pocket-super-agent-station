@@ -10,10 +10,15 @@ pub const OPTIMIZED: &str = "optimized";
 pub const ROUTED: &str = "routed";
 
 /// Ordre d'affichage des variantes ; les inconnues suivent par ordre alphabétique.
-const ORDER: [&str; 6] = [
+const ORDER: [&str; 11] = [
     BASELINE,
     OPTIMIZED,
     ROUTED,
+    "lean",
+    "bare",
+    "lean-effort",
+    "lean-effort-routed",
+    "short-prompt",
     "model-light",
     "model-standard",
     "model-heavy",
@@ -26,6 +31,11 @@ pub struct Stats {
     pub tokens_mean: f64,
     /// Écart type d'échantillon (0 pour une seule mesure).
     pub tokens_std: f64,
+    /// Décomposition des tokens (moyennes) : neufs = entrée non cachée + sortie,
+    /// cache lu, cache écrit. Leur somme est `tokens_mean`.
+    pub fresh_mean: f64,
+    pub cache_read_mean: f64,
+    pub cache_write_mean: f64,
     pub duration_mean_ms: f64,
     pub successes: usize,
     /// Entre 0 et 1.
@@ -45,6 +55,8 @@ pub struct Group {
     /// Variation des tokens de chaque variante par rapport à la baseline, en %
     /// et signée : moins = moins de tokens. Absente sans baseline.
     pub variations: BTreeMap<String, f64>,
+    /// Idem pour le coût (indicateur principal), quand les deux coûts sont connus.
+    pub cost_variations: BTreeMap<String, f64>,
 }
 
 /// Une variante comparée à la baseline, sur les groupes qui ont les deux.
@@ -53,6 +65,14 @@ pub struct Group {
 pub struct VariantSummary {
     pub tokens: f64,
     pub baseline_tokens: f64,
+    /// Décomposition des tokens de la variante et de la baseline : neufs
+    /// (entrée non cachée + sortie), cache lu, cache écrit.
+    pub fresh: f64,
+    pub baseline_fresh: f64,
+    pub cache_read: f64,
+    pub baseline_cache_read: f64,
+    pub cache_write: f64,
+    pub baseline_cache_write: f64,
     /// (variante − baseline) / baseline, en %, signée (moins = moins de tokens).
     pub variation_pct: Option<f64>,
     pub cost: Option<f64>,
@@ -112,6 +132,19 @@ fn stats_of(rows: &[&BenchResult]) -> Stats {
         n: rows.len(),
         tokens_mean: mean(&tokens),
         tokens_std: std_dev(&tokens),
+        fresh_mean: mean(
+            &rows
+                .iter()
+                .map(|r| (r.input + r.output) as f64)
+                .collect::<Vec<_>>(),
+        ),
+        cache_read_mean: mean(&rows.iter().map(|r| r.cache_read as f64).collect::<Vec<_>>()),
+        cache_write_mean: mean(
+            &rows
+                .iter()
+                .map(|r| r.cache_write as f64)
+                .collect::<Vec<_>>(),
+        ),
         duration_mean_ms: mean(&durations),
         successes,
         success_rate: if rows.is_empty() {
@@ -159,12 +192,19 @@ pub fn aggregate(rows: &[BenchResult]) -> Aggregate {
             variants.insert(v, stats_of(&of));
         }
         let mut variations = BTreeMap::new();
+        let mut cost_variations = BTreeMap::new();
         if let Some(b) = variants.get(BASELINE) {
             for (v, s) in &variants {
-                if v != BASELINE
-                    && let Some(p) = variation_pct(b.tokens_mean, s.tokens_mean)
-                {
+                if v == BASELINE {
+                    continue;
+                }
+                if let Some(p) = variation_pct(b.tokens_mean, s.tokens_mean) {
                     variations.insert(v.clone(), p);
+                }
+                if let (Some(bc), Some(sc)) = (b.cost_mean, s.cost_mean)
+                    && let Some(p) = variation_pct(bc, sc)
+                {
+                    cost_variations.insert(v.clone(), p);
                 }
             }
         }
@@ -173,6 +213,7 @@ pub fn aggregate(rows: &[BenchResult]) -> Aggregate {
             cli_id,
             variants,
             variations,
+            cost_variations,
         });
     }
     let of = |v: &str| rows.iter().filter(|r| r.variant == v).collect::<Vec<_>>();
@@ -186,11 +227,18 @@ pub fn aggregate(rows: &[BenchResult]) -> Aggregate {
     let mut by_variant = BTreeMap::new();
     for v in names.iter().filter(|v| *v != BASELINE) {
         let (mut tv, mut tb, mut dv, mut db) = (0.0, 0.0, 0.0, 0.0);
+        let (mut fv, mut fb, mut rv, mut rb, mut wv, mut wb) = (0.0, 0.0, 0.0, 0.0, 0.0, 0.0);
         let (mut cv, mut cb, mut all_cost) = (0.0, 0.0, true);
         for g in &groups {
             if let (Some(b), Some(s)) = (g.variants.get(BASELINE), g.variants.get(v)) {
                 tv += s.tokens_mean;
                 tb += b.tokens_mean;
+                fv += s.fresh_mean;
+                fb += b.fresh_mean;
+                rv += s.cache_read_mean;
+                rb += b.cache_read_mean;
+                wv += s.cache_write_mean;
+                wb += b.cache_write_mean;
                 dv += s.duration_mean_ms;
                 db += b.duration_mean_ms;
                 match (b.cost_mean, s.cost_mean) {
@@ -208,6 +256,12 @@ pub fn aggregate(rows: &[BenchResult]) -> Aggregate {
             VariantSummary {
                 tokens: tv,
                 baseline_tokens: tb,
+                fresh: fv,
+                baseline_fresh: fb,
+                cache_read: rv,
+                baseline_cache_read: rb,
+                cache_write: wv,
+                baseline_cache_write: wb,
                 variation_pct: variation_pct(tb, tv),
                 cost: (paired && all_cost).then_some(cv),
                 baseline_cost: (paired && all_cost).then_some(cb),
@@ -277,9 +331,28 @@ pub fn markdown(agg: &Aggregate, lang: &str, title: &dyn Fn(&str) -> String) -> 
         .iter()
         .filter(|v| *v != BASELINE)
         .collect();
+    let has_cost = agg
+        .groups
+        .iter()
+        .any(|g| g.variants.values().any(|s| s.cost_mean.is_some()));
     let mut h: Vec<String> = vec![if fr { "Tâche" } else { "Task" }.into(), "CLI".into()];
+    if has_cost {
+        for v in &agg.variant_order {
+            h.push(format!("{} {v}", if fr { "Coût" } else { "Cost" }));
+        }
+    }
     for v in &agg.variant_order {
         h.push(format!("Tokens {v}"));
+    }
+    if has_cost {
+        h.push(
+            if fr {
+                "Variation du coût"
+            } else {
+                "Cost change"
+            }
+            .into(),
+        );
     }
     h.push(
         if fr {
@@ -303,21 +376,23 @@ pub fn markdown(agg: &Aggregate, lang: &str, title: &dyn Fn(&str) -> String) -> 
             continue;
         };
         let Some(p) = vs.variation_pct else { continue };
-        let mut line = format!(
+        // Le coût est l'indicateur principal, les tokens bruts viennent après.
+        let mut line = String::new();
+        if let Some(c) = vs.cost_variation_pct {
+            line.push_str(&format!(
+                "{} {}, ",
+                variation_label(Some(c)),
+                if fr { "de coût" } else { "cost" },
+            ));
+        }
+        line.push_str(&format!(
             "{} {}, {} {} → {}",
             variation_label(Some(p)),
             if fr { "de tokens" } else { "tokens" },
             if fr { "réussite" } else { "success" },
             pct(s.success_baseline),
             pct(vs.success_rate)
-        );
-        if let Some(c) = vs.cost_variation_pct {
-            line.push_str(&format!(
-                ", {} {}",
-                if fr { "coût" } else { "cost" },
-                variation_label(Some(c))
-            ));
-        }
+        ));
         lines.push(if others.len() > 1 {
             format!("{v} : {line}")
         } else {
@@ -337,14 +412,21 @@ pub fn markdown(agg: &Aggregate, lang: &str, title: &dyn Fn(&str) -> String) -> 
     out.push_str(&format!("**{headline}**\n\n"));
     out.push_str(&format!("| {} |\n", h.join(" | ")));
     out.push_str(&format!(
-        "|---|---{}|--:|--:|--:|\n",
-        "|--:".repeat(agg.variant_order.len())
+        "|---|---{}|--:|--:|--:|{}\n",
+        "|--:".repeat(agg.variant_order.len() * if has_cost { 2 } else { 1 }),
+        if has_cost { "--:|" } else { "" }
     ));
     for g in &agg.groups {
         let cell = |v: &String| {
             g.variants.get(v).map_or_else(
                 || "—".to_string(),
                 |s| {
+                    let split = format!(
+                        " [{} / {} / {}]",
+                        tokens_label(s.fresh_mean),
+                        tokens_label(s.cache_read_mean),
+                        tokens_label(s.cache_write_mean)
+                    );
                     let t = if s.n > 1 {
                         format!(
                             "{} ± {}",
@@ -354,6 +436,7 @@ pub fn markdown(agg: &Aggregate, lang: &str, title: &dyn Fn(&str) -> String) -> 
                     } else {
                         tokens_label(s.tokens_mean)
                     };
+                    let t = format!("{t}{split}");
                     if s.models.is_empty() {
                         t
                     } else {
@@ -388,10 +471,36 @@ pub fn markdown(agg: &Aggregate, lang: &str, title: &dyn Fn(&str) -> String) -> 
             .map(|v| pct(g.variants.get(v).map(|s| s.success_rate)))
             .collect();
         let cells: Vec<String> = agg.variant_order.iter().map(cell).collect();
+        let mut head = format!("| {} | {} |", title(&g.task_id), g.cli_id);
+        if has_cost {
+            for v in &agg.variant_order {
+                head.push_str(&format!(
+                    " {} |",
+                    g.variants
+                        .get(v)
+                        .and_then(|s| s.cost_mean)
+                        .map_or("—".to_string(), |c| format!("{c:.3} $"))
+                ));
+            }
+        }
+        let cost_var = if has_cost {
+            let l: Vec<String> = others
+                .iter()
+                .map(|v| {
+                    let l = variation_label(g.cost_variations.get(*v).copied());
+                    if others.len() > 1 {
+                        format!("{v} {l}")
+                    } else {
+                        l
+                    }
+                })
+                .collect();
+            format!(" {} |", l.join(" ; "))
+        } else {
+            String::new()
+        };
         out.push_str(&format!(
-            "| {} | {} | {} | {} | {} | {} |\n",
-            title(&g.task_id),
-            g.cli_id,
+            "{head} {} |{cost_var} {} | {} | {} |\n",
             cells.join(" | "),
             var.join(" ; "),
             dur.join(" → "),
@@ -511,7 +620,41 @@ mod tests {
             md.contains("(claude-haiku)") && md.contains("routed −"),
             "{md}"
         );
-        assert!(md.contains("coût −90 %"));
+        // Le coût passe avant les tokens dans l'en-tête et le tableau.
+        assert!(md.contains("−90 % de coût, "), "{md}");
+        assert!(md.contains("Coût baseline") && md.contains("Variation du coût"));
+        assert!(
+            md.contains("0.100 $") && md.contains("[110 / 0 / 0]"),
+            "{md}"
+        );
+    }
+
+    #[test]
+    fn decomposition_des_tokens() {
+        let mut rows = vec![row("a", BASELINE, 0, 1, true), row("a", "lean", 0, 1, true)];
+        rows[0].input = 100;
+        rows[0].output = 50;
+        rows[0].cache_read = 1000;
+        rows[0].cache_write = 200;
+        rows[0].tokens = 1350;
+        rows[1].input = 10;
+        rows[1].output = 40;
+        rows[1].cache_read = 300;
+        rows[1].cache_write = 100;
+        rows[1].tokens = 450;
+        let agg = aggregate(&rows);
+        let b = &agg.groups[0].variants[BASELINE];
+        assert_eq!(
+            (b.fresh_mean, b.cache_read_mean, b.cache_write_mean),
+            (150.0, 1000.0, 200.0)
+        );
+        let l = &agg.summary.by_variant["lean"];
+        assert_eq!((l.fresh, l.cache_read, l.cache_write), (50.0, 300.0, 100.0));
+        assert_eq!(
+            l.baseline_fresh + l.baseline_cache_read + l.baseline_cache_write,
+            1350.0
+        );
+        assert_eq!(agg.variant_order, [BASELINE, "lean"]);
     }
 
     #[test]

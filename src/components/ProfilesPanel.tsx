@@ -6,10 +6,14 @@ import { clisRes } from "../hooks/data";
 import {
   PERMISSION_MODES,
   deleteProfile,
+  CONTEXT_MODES,
+  profileContextRes,
   profilesRes,
   resetBuiltinProfiles,
+  saveProfileContext,
   saveProfile,
   skillsRes,
+  type ContextMode,
   type PermissionMode,
   type Profile,
 } from "../hooks/profiles";
@@ -42,6 +46,9 @@ function ProfileEditor({ profile, onDone }: { profile: Profile; onDone: () => vo
   const skills = skillsRes.use(0);
   const [draft, setDraft] = useState<Draft>(toDraft(profile));
   const [busy, setBusy] = useState<boolean>(false);
+  const stored = profileContextRes.use("all").data?.find((c) => c.profileId === profile.id);
+  const [ctxEdit, setCtxEdit] = useState<{ context: ContextMode; effortByTier: boolean } | null>(null);
+  const ctx = ctxEdit ?? { context: stored?.context ?? "off", effortByTier: stored?.effortByTier ?? false };
   const set = <K extends keyof Draft>(k: K, v: Draft[K]) => setDraft((d) => ({ ...d, [k]: v }));
   const installed = skills.data ?? [];
   // Les skills choisies mais introuvables restent visibles pour pouvoir les retirer.
@@ -67,6 +74,7 @@ function ProfileEditor({ profile, onDone }: { profile: Profile; onDone: () => vo
         instructions: draft.instructions,
         skills: draft.skills,
       });
+      if (ctxEdit !== null) await saveProfileContext(profile.id, ctxEdit.context, ctxEdit.effortByTier);
       toast.success(t("profiles.saved", { name: draft.name.trim() }));
       onDone();
     } catch (e) {
@@ -125,6 +133,35 @@ function ProfileEditor({ profile, onDone }: { profile: Profile; onDone: () => vo
           ))}
         </div>
         <span className="muted small">{t(`profiles.modeHint.${draft.permissionMode}`)}</span>
+      </div>
+      <div className="field" data-testid="profile-context">
+        <span id={`ctx-${profile.id}`}>{t("profiles.context.label")}</span>
+        <div className="seg seg--wide" role="group" aria-labelledby={`ctx-${profile.id}`}>
+          {CONTEXT_MODES.map((m) => (
+            <button
+              key={m}
+              type="button"
+              disabled={busy}
+              aria-pressed={ctx.context === m}
+              onClick={() => setCtxEdit({ ...ctx, context: m })}
+            >
+              {t(`profiles.context.${m}`)}
+            </button>
+          ))}
+        </div>
+        <span className="muted small">{t(`profiles.context.hint.${ctx.context}`)}</span>
+        <label className="skill-row">
+          <input
+            type="checkbox"
+            checked={ctx.effortByTier}
+            disabled={busy}
+            onChange={(e) => setCtxEdit({ ...ctx, effortByTier: e.target.checked })}
+          />
+          <span className="skill-text">
+            <span className="skill-name">{t("profiles.context.effort")}</span>
+            <span className="muted small">{t("profiles.context.effortHint")}</span>
+          </span>
+        </label>
       </div>
       <label className="field">
         <span>{t("profiles.instructions")}</span>
