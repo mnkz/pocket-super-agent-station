@@ -68,3 +68,28 @@
 - L'indicateur à suivre est le coût, pas le nombre de tokens : un modèle léger lit plus mais coûte beaucoup moins.
 - La question sur le code (`shop-lookup`) n'a pas été classée « légère ». C'est la prochaine candidate pour le routage vers Haiku, à mesurer avant de l'annoncer.
 - 1 répétition : la baisse sur les tâches routées est nette (−95 %), le reste demande 3 répétitions pour conclure.
+
+# Run 3 : quel modèle pour quelle classe d'agent (suite « shop », 7 tâches)
+
+- Date : 2026-12-12, approuvé par l'utilisateur
+- CLI : Claude Code ; modèle forcé par `--model` (haiku, sonnet, opus), aucun autre levier
+- Plan : 7 tâches × 3 modèles × 1 répétition = 21 exécutions (estimation 6,51 $, coût réel 2,73 $)
+- Nouvelles classes : relecture (`shop-review`, un bug planté à signaler) et tests (`shop-tests`, des tests qui doivent échouer sur deux mutations)
+
+| Classe (tâche) | Haiku 5.5 | Sonnet 5.5 | Opus 5.5 |
+|---|--:|--:|--:|
+| Mécanique (renommer) | ✓ 0,012 $ · 439 k · 46 s | ✓ 0,173 $ · 256 k · 33 s | ✓ 0,256 $ · 272 k · 34 s |
+| Mécanique (docs) | ✓ 0,006 $ · 118 k · 13 s | ✓ 0,102 $ · 115 k · 12 s | ✓ 0,214 $ · 153 k · 19 s |
+| Dev (bug) | ✓ 0,014 $ · 613 k · 45 s | ✓ 0,183 $ · 376 k · 36 s | ✓ 0,293 $ · 319 k · 38 s |
+| Dev (fonction) | ✓ 0,009 $ · 248 k · 27 s | ✓ 0,131 $ · 200 k · 22 s | ✓ 0,302 $ · 360 k · 39 s |
+| Question | ✓ 0,006 $ · 117 k · 11 s | ✓ 0,102 $ · 78 k · 9 s | ✓ 0,189 $ · 76 k · 12 s |
+| Relecture | ✓ 0,007 $ · 196 k · 16 s | ✓ 0,114 $ · 154 k · 16 s | ✓ 0,199 $ · 114 k · 16 s |
+| Tests | ✓ 0,010 $ · 327 k · 28 s | ✓ 0,147 $ · 278 k · 28 s | ✓ 0,267 $ · 274 k · 31 s |
+| **Total** | **0,064 $** | **0,952 $** | **1,720 $** |
+
+## Lecture
+
+- Les trois modèles réussissent les 7 tâches. Haiku coûte environ 15 fois moins que Sonnet et 27 fois moins qu'Opus.
+- Haiku lit plus (jusqu'à 2 fois plus de tokens sur le bug) et prend un peu plus de temps, mais son prix par token écrase l'écart.
+- Sonnet coûte environ 45 % de moins qu'Opus, à durée égale ou plus courte.
+- Limites : tâches petites, sur un dépôt de 46 fichiers, critères de réussite binaires, 1 répétition. Le banc ne mesure ni la qualité fine du code ni les tâches longues : c'est là qu'un modèle plus fort peut se justifier.
