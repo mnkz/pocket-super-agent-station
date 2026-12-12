@@ -251,6 +251,12 @@ pub fn init(conn: &Connection, default_cli: &str) -> Result<(), String> {
     migrate_dev_auto(conn)?;
     migrate_lesson_line(conn)?;
     migrate_review_line(conn)?;
+    // La CLI Gemini a été remplacée par Antigravity (`agy`).
+    conn.execute(
+        "UPDATE profiles SET cli_id = 'agy' WHERE cli_id = 'gemini'",
+        [],
+    )
+    .map_err(db_err)?;
     Ok(())
 }
 
@@ -699,8 +705,6 @@ fn s(v: &str) -> String {
 ///   le remplacerait en entier) ;
 /// - grok : `-m`, `--permission-mode default|acceptEdits|bypassPermissions`,
 ///   `--rules <texte>` ;
-/// - gemini (non installé ici, drapeaux non vérifiés) : `-m`, `--approval-mode
-///   default|auto_edit|yolo`, consignes dans `GEMINI.md` ;
 /// - agy (Antigravity, `agy --help` 1.5.x) : `--model`, `--mode plan|accept-edits|auto`,
 ///   consignes dans `GEMINI.md` (`--settings` n'a pas de clé de consignes
 ///   documentée). `ask` = `plan` : `--mode` n'a pas de valeur « demander » et le
@@ -765,24 +769,6 @@ pub fn build_launch(cli_id: &str, p: &Profile) -> Launch {
             args.extend(p.extra_args.iter().cloned());
             if !text.is_empty() {
                 args.extend([s("--rules"), text]);
-            }
-        }
-        "gemini" => {
-            if let Some(m) = model {
-                args.extend([s("-m"), s(m.trim())]);
-            }
-            let am = match mode {
-                PermissionMode::Ask => "default",
-                PermissionMode::AutoEdit => "auto_edit",
-                PermissionMode::FullAuto => "yolo",
-            };
-            args.extend([s("--approval-mode"), s(am)]);
-            args.extend(p.extra_args.iter().cloned());
-            if !text.is_empty() {
-                file = Some(InstructionsFile {
-                    name: s("GEMINI.md"),
-                    content: format!("{MARKER}\n{text}\n"),
-                });
             }
         }
         "agy" => {
@@ -1303,7 +1289,7 @@ mod tests {
     }
 
     #[test]
-    fn ligne_grok_et_gemini() {
+    fn ligne_grok() {
         let g = build_launch("grok", &profile("grok", PermissionMode::FullAuto));
         assert_eq!(
             g.args,
@@ -1318,11 +1304,8 @@ mod tests {
             ]
         );
         assert!(g.file.is_none());
-        let mut p = profile("gemini", PermissionMode::AutoEdit);
+        let mut p = profile("agy", PermissionMode::AutoEdit);
         p.model = None;
-        let m = build_launch("gemini", &p);
-        assert_eq!(m.args, ["--approval-mode", "auto_edit", "--x"]);
-        assert_eq!(m.file.unwrap().name, "GEMINI.md");
         assert_eq!(build_launch("inconnue", &p).args, ["--x".to_string()]);
     }
 

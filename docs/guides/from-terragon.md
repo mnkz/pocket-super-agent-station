@@ -11,7 +11,7 @@ Our notes only record the closure. How Terragon worked (cloud or local, which ag
 | Terragon | Pocket Super Agent Station |
 |---|---|
 | Background agent per task (to verify) | Agent running in its own git worktree, on your machine |
-| Agent used (to verify) | Claude Code, Codex, Gemini CLI or Grok CLI, chosen per role profile |
+| Agent used (to verify) | Claude Code, Codex, Antigravity (agy) or Grok CLI, chosen per role profile |
 | Task status (to verify) | Activity graph with live status, and system notifications when an agent finishes, waits or consumes abnormally |
 | Result review (to verify) | Diff of each worktree against its merge-base |
 | Pull request output (to verify) | Not yet: you merge or push the `psas/...` branch with git |

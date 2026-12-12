@@ -35,13 +35,6 @@ const KNOWN: &[KnownCli] = &[
         cred_file: ".codex/auth.json",
         env_var: "OPENAI_API_KEY",
     },
-    KnownCli {
-        id: "gemini",
-        name: "Gemini CLI",
-        exe: "gemini",
-        cred_file: ".gemini/oauth_creds.json",
-        env_var: "GEMINI_API_KEY",
-    },
     // Antigravity CLI (`agy`) : Gemini. Il partage `~/.gemini/oauth_creds.json`
     // (présence seulement, jamais lu) et accepte `GEMINI_API_KEY`.
     KnownCli {
@@ -340,7 +333,7 @@ mod tests {
     fn antigravity_est_connue_et_cherche_agy() {
         let c = KNOWN.iter().find(|c| c.id == "agy").unwrap();
         assert_eq!((c.exe, c.name), ("agy", "Antigravity (Gemini)"));
-        assert!(known_ids().contains(&"agy") && known_ids().contains(&"gemini"));
+        assert!(known_ids().contains(&"agy") && !known_ids().contains(&"gemini"));
         // Présence du fichier d'identifiants seulement (contenu non lu).
         let home = tmp("agy");
         std::fs::create_dir_all(home.join(".gemini")).unwrap();

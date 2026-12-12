@@ -38,7 +38,7 @@ pub struct QuotaWindow {
 pub struct QuotaStatus {
     pub cli_id: String,
     pub source: Source,
-    /// Faux pour les CLI dont les journaux ne sont pas lus (Gemini, Grok).
+    /// Faux pour les CLI dont les journaux ne sont pas lus (Grok).
     pub supported: bool,
     /// Vrai si une fenêtre du CLI est déjà remise à zéro depuis la dernière mesure.
     pub stale: bool,

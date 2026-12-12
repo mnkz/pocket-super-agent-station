@@ -1,8 +1,8 @@
 //! Consommation de tokens et quotas, lus dans les journaux locaux des CLI.
 //! Lecture seule : rien ne quitte le PC.
 //!
-//! CLI suivies : Claude Code, Codex, Grok Build (`usage.json` par session) et
-//! Gemini CLI (`chats/session-*.jsonl`). OpenCode n'est pas suivi : ses sessions
+//! CLI suivies : Claude Code, Codex, Grok Build (`usage.json` par session).
+//! OpenCode n'est pas suivi : ses sessions
 //! sont dans une base SQLite (`~/.local/share/opencode/opencode.db`) dont le
 //! schéma change d'une version à l'autre (`session` puis `session_v2`) et qui
 //! n'a pas pu être vérifiée sans la CLI installée ; aucun format n'est deviné.
@@ -16,7 +16,6 @@ pub mod by_cli;
 pub mod claude;
 pub mod codex;
 pub mod dashboard;
-pub mod gemini;
 pub mod grok;
 pub mod ingest;
 pub mod pace;
@@ -31,7 +30,7 @@ pub mod waste;
 use serde::{Deserialize, Serialize};
 
 /// CLI dont les journaux sont lus.
-pub const SUPPORTED: [&str; 4] = ["claude", "codex", "grok", "gemini"];
+pub const SUPPORTED: [&str; 3] = ["claude", "codex", "grok"];
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct UsageEvent {

@@ -7,8 +7,6 @@
 //! - codex : `exec --json --skip-git-repo-check -s workspace-write <prompt>` ;
 //! - grok : `-p <prompt> --output-format json --permission-mode acceptEdits`,
 //!   `--max-turns N` disponible ;
-//! - gemini (absent ici, non vérifié) : `-p <prompt> --output-format json
-//!   --approval-mode auto_edit` ;
 //! - agy (Antigravity, `agy --help`) : `-p <prompt> --output-format json
 //!   --mode accept-edits`. Le levier de routage ajoute `--model` et, pour une
 //!   tâche mécanique, `--effort` (ligne `agy:effort` du niveau `light`).
@@ -99,7 +97,7 @@ fn base_args(cli: &str, prompt: &str) -> Result<Vec<String>, String> {
     let mut args = match cli {
         "claude" | "fake" => vec![prompt.to_string()],
         "codex" => v(&["exec"]),
-        "grok" | "gemini" | "agy" => v(&["-p"]),
+        "grok" | "agy" => v(&["-p"]),
         other => return Err(format!("CLI non gérée par le banc : {other}")),
     };
     match cli {
@@ -197,7 +195,7 @@ fn concise(ctx: &Ctx, plan: &mut RunPlan) {
 }
 
 /// Carte du projet : arborescence et commande de test, dans `AGENTS.md`.
-/// Claude et Gemini lisent leur propre fichier, qui importe `AGENTS.md`.
+/// Claude et Antigravity lisent leur propre fichier, qui importe `AGENTS.md`.
 fn project_map(ctx: &Ctx, plan: &mut RunPlan) {
     plan.files.push(FileSpec {
         path: "AGENTS.md".into(),
@@ -205,7 +203,7 @@ fn project_map(ctx: &Ctx, plan: &mut RunPlan) {
     });
     let own = match ctx.cli {
         "claude" | "fake" => Some("CLAUDE.md"),
-        "gemini" | "agy" => Some("GEMINI.md"),
+        "agy" => Some("GEMINI.md"),
         _ => None,
     };
     if let Some(name) = own

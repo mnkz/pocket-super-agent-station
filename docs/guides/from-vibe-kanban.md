@@ -13,7 +13,7 @@ Bloop, the company behind Vibe Kanban, shut down on 2026-04-10. The Vibe Kanban 
 | Dev server per workspace | Station ports: each agent gets `PORT` and `PSAS_PORTS` in its terminal. You start the dev server yourself. |
 | Kanban board | Activity graph (agents and their status) and chat with an orchestrator agent |
 | Diff review | Diff of each worktree against its merge-base |
-| Coding agent choice | Role profiles (CLI, model, permissions, instructions) for Claude Code, Codex, Gemini CLI or Grok CLI. Other agents supported by Vibe Kanban: to verify. |
+| Coding agent choice | Role profiles (CLI, model, permissions, instructions) for Claude Code, Codex, Antigravity (agy) or Grok CLI. Other agents supported by Vibe Kanban: to verify. |
 
 ## What we do not have yet
 

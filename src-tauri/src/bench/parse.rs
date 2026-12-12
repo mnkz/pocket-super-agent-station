@@ -151,7 +151,7 @@ fn codex(stdout: &str) -> Parsed {
     }
 }
 
-/// Cherche un objet de compteurs de tokens, où qu'il soit (grok, gemini).
+/// Cherche un objet de compteurs de tokens, où qu'il soit (grok, agy).
 fn find_usage(v: &Value) -> Option<Tokens> {
     match v {
         Value::Object(m) => {
@@ -270,7 +270,7 @@ mod tests {
         let none = r#"{"type":"result","result":"ok","usage":{"input_tokens":1}}"#;
         assert_eq!(parse("claude", none).model, None);
         let g = r#"{"response":"yo","stats":{"models":{"m":{"tokens":{"prompt":1}}}},"model":"gemini-x"}"#;
-        assert_eq!(parse("gemini", g).model.as_deref(), Some("gemini-x"));
+        assert_eq!(parse("agy", g).model.as_deref(), Some("gemini-x"));
     }
 
     #[test]
@@ -295,7 +295,7 @@ mod tests {
     fn generique_trouve_les_compteurs_imbriques() {
         let g =
             r#"{"response":"yo","stats":{"models":{"m":{"tokens":{"prompt":12,"candidates":3}}}}}"#;
-        let p = parse("gemini", g);
+        let p = parse("agy", g);
         let t = p.tokens.unwrap();
         assert_eq!((t.input, t.output), (12, 3));
         assert_eq!(p.text, "yo");

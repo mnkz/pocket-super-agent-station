@@ -8,13 +8,13 @@ Jules, Google's cloud coding agent, closes on 2026-12-31.
 
 | Jules | Pocket Super Agent Station |
 |---|---|
-| Cloud agent | Agent CLIs on your machine (Claude Code, Codex, Gemini CLI, Grok CLI), each in its own git worktree |
+| Cloud agent | Agent CLIs on your machine (Claude Code, Codex, Antigravity (agy), Grok CLI), each in its own git worktree |
 | CLI `--parallel` | Several agents per project (1 to 4), each with its own worktree, terminal and ports |
 | Critic | Built-in "reviewer" role profile, run as a separate agent. Automatic cross-review between CLIs is planned (milestone M7). |
 | Memory (to verify how it works) | The instruction files the CLIs already read (`AGENTS.md`, `CLAUDE.md`, `GEMINI.md`). Profiles add instructions through native flags. |
 | Task tracking | Activity graph, chat with an orchestrator agent, system notifications |
 
-If you want to stay with Google models, Gemini CLI is detected and can be launched. Its flags are not verified yet, and its token usage is not read yet.
+If you want to stay with Google models, Antigravity (`agy`, which replaced Gemini CLI) is detected and can be launched. Its token usage is not read yet.
 
 ## What we do not have yet
 

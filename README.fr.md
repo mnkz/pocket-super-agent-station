@@ -13,7 +13,7 @@
 
 > Nom provisoire. Pré-alpha : pas encore de binaire publié. Compilation depuis les sources.
 
-Une app desktop légère (Tauri 2, cœur en Rust, interface React). Elle pilote Claude Code, Codex, Gemini CLI et Grok CLI. Chaque agent travaille dans son propre worktree git, à l'intérieur d'une « station » de projet qui a ses caches, son dossier temporaire et ses ports.
+Une app desktop légère (Tauri 2, cœur en Rust, interface React). Elle pilote Claude Code, Codex, Antigravity (`agy`) et Grok CLI. Chaque agent travaille dans son propre worktree git, à l'intérieur d'une « station » de projet qui a ses caches, son dossier temporaire et ses ports.
 
 ## Pourquoi
 
@@ -29,11 +29,11 @@ Tout ce qui suit est implémenté et testé de bout en bout sous Windows. Les ma
 | Brique | Ce qu'elle fait |
 |---|---|
 | Projets | Ajouter un dossier ou un repo. Réglages par projet, dont le nombre maximal d'agents (1 à 4). Données dans un fichier SQLite local. |
-| Détection des CLI | Trouve `claude`, `codex`, `gemini` et `grok` dans le PATH, avec la version et l'état de connexion. Barre de statut en bas de la fenêtre. |
+| Détection des CLI | Trouve `claude`, `codex`, `agy` (Antigravity) et `grok` dans le PATH, avec la version et l'état de connexion. Barre de statut en bas de la fenêtre. |
 | Agents et worktrees | Chaque agent reçoit un worktree git et une branche `psas/<nom>-<id>`. Son terminal s'ouvre dans ce worktree. |
 | Terminaux | Plusieurs terminaux intégrés (PTY + xterm.js). La sortie est gardée en tampon et rejouée quand on change d'onglet. |
 | Graphe d'activité et diffs | Vue en direct de qui travaille sur quoi. Diff de chaque worktree par rapport à sa merge-base, fichiers non suivis compris. |
-| Tokens, coût et quotas | Lit les journaux locaux de Claude Code et de Codex : tokens et coût par tâche, agent et projet, plus des jauges de quota. Les journaux de Gemini CLI et de Grok CLI ne sont pas encore lus. |
+| Tokens, coût et quotas | Lit les journaux locaux de Claude Code et de Codex : tokens et coût par tâche, agent et projet, plus des jauges de quota. Les journaux d'Antigravity et de Grok CLI ne sont pas encore lus. |
 | Notifications | Notification système quand un agent finit, semble attendre une réponse ou consomme anormalement. |
 | Stations isolées | Chaque terminal reçoit son `TEMP`, ses caches npm/pnpm/yarn, pip/uv, Hugging Face, Torch et XDG (isolés ou partagés, par famille) et un bloc de ports (`PORT`, `PSAS_PORTS`). |
 | Disque et nettoyage | Espace disque par projet. Plan de nettoyage avec confirmation, limité aux dossiers de l'app, worktrees et stations orphelins compris. |
@@ -61,7 +61,7 @@ Les faits viennent de notre veille du 2026-12-11 ([docs/IDEES-TOP1.md](docs/IDEE
 
 | Outil | Forme | Windows | CLI d'agents | Coût en $ | Isolation de l'environnement | Où il est en avance sur nous |
 |---|---|---|---|---|---|---|
-| **Ce projet** | Desktop (Tauri), pré-alpha | Oui (seule plateforme testée) | Claude Code, Codex, Gemini CLI, Grok CLI | Claude Code et Codex, depuis les journaux locaux | Caches, temp, ports, variables par station. Pas de sandbox de processus. | — |
+| **Ce projet** | Desktop (Tauri), pré-alpha | Oui (seule plateforme testée) | Claude Code, Codex, Antigravity (agy), Grok CLI | Claude Code et Codex, depuis les journaux locaux | Caches, temp, ports, variables par station. Pas de sandbox de processus. | — |
 | **Orca** | Desktop + mobile, Electron, MIT | Oui (aussi macOS, Linux) | 10+ | Non (suit les quotas et l'heure de reset) | Non | Plus de CLI, SSH, navigateur intégré, app mobile, bots Slack/Linear/GitHub |
 | **Conductor** | Desktop, code fermé | Non (macOS seul) | À vérifier | Non | Ports seulement (`CONDUCTOR_PORT`) | Script de setup par workspace, commentaires sur le diff |
 | **Claude Squad** | Interface terminal, AGPL | Exige tmux | Claude, Codex, Gemini, Aider, Amp | Non | À vérifier | Très léger, prise en charge d'Aider et d'Amp |
@@ -77,7 +77,7 @@ Prérequis :
 - Rust stable, 1.85 ou plus récent (le crate utilise l'édition 2024) ;
 - Node.js et pnpm 9 (`corepack enable` prend la version épinglée) ;
 - Git dans le PATH (les worktrees passent par la CLI git) ;
-- au moins une CLI d'agent installée et connectée : Claude Code, Codex, Gemini CLI ou Grok CLI.
+- au moins une CLI d'agent installée et connectée : Claude Code, Codex, Antigravity (agy) ou Grok CLI.
 
 ```sh
 git clone <url-du-repo>

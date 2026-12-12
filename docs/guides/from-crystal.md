@@ -11,7 +11,7 @@ Our notes do not describe Crystal's features in detail. The rows below are marke
 | Crystal | Pocket Super Agent Station |
 |---|---|
 | Session per task (to verify) | Agent: one git worktree and one `psas/<name>-<id>` branch |
-| Agent CLI in each session (to verify which ones) | Claude Code, Codex, Gemini CLI or Grok CLI, chosen per role profile |
+| Agent CLI in each session (to verify which ones) | Claude Code, Codex, Antigravity (agy) or Grok CLI, chosen per role profile |
 | Session output (to verify) | Integrated terminal, buffered and replayed when you switch tabs |
 | Diff view (to verify) | Diff of each worktree against its merge-base, untracked files included |
 | Cost display: to verify | Tokens and cost per task, agent and project, read from the Claude Code and Codex logs |
@@ -22,7 +22,7 @@ What we add on top of worktrees: per-project caches, temp folder and ports, a di
 
 - No mobile app (Nimbalyst has one).
 - No OpenCode support (Nimbalyst lists Claude, Codex and OpenCode).
-- Token and cost tracking for Gemini CLI and Grok CLI.
+- Token and cost tracking for Antigravity and Grok CLI.
 - Windows is the only platform tested so far.
 
 ## Steps

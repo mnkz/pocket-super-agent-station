@@ -13,7 +13,7 @@
 
 > Provisional name. Pre-alpha: no release binaries yet. Build from source.
 
-A light desktop app (Tauri 2, Rust core, React UI). It drives Claude Code, Codex, Gemini CLI and Grok CLI. Each agent works in its own git worktree, inside a project "station" with its own caches, temp folder and ports.
+A light desktop app (Tauri 2, Rust core, React UI). It drives Claude Code, Codex, Antigravity (`agy`) and Grok CLI. Each agent works in its own git worktree, inside a project "station" with its own caches, temp folder and ports.
 
 ## Why
 
@@ -29,11 +29,11 @@ Everything below is implemented and tested end to end on Windows. Known gaps are
 | Area | What it does |
 |---|---|
 | Projects | Add a folder or repo. Settings per project, including the maximum number of agents (1 to 4). Data in a local SQLite file. |
-| CLI detection | Finds `claude`, `codex`, `gemini` and `grok` on the PATH, with version and login status. Status bar at the bottom of the window. |
+| CLI detection | Finds `claude`, `codex`, `agy` (Antigravity) and `grok` on the PATH, with version and login status. Status bar at the bottom of the window. |
 | Agents and worktrees | Each agent gets a git worktree and a `psas/<name>-<id>` branch. Its terminal opens in that worktree. |
 | Terminals | Several integrated terminals (PTY + xterm.js). Output is buffered and replayed when you switch tabs. |
 | Activity graph and diffs | Live view of who works on what. Diff of each worktree against its merge-base, untracked files included. |
-| Tokens, cost and quotas | Reads the local logs of Claude Code and Codex: tokens and cost per task, agent and project, plus quota gauges. Gemini CLI and Grok CLI logs are not read yet. |
+| Tokens, cost and quotas | Reads the local logs of Claude Code and Codex: tokens and cost per task, agent and project, plus quota gauges. Antigravity and Grok CLI logs are not read yet. |
 | Notifications | System notification when an agent finishes, seems to wait for input, or consumes abnormally. |
 | Isolated stations | Each terminal gets its own `TEMP`, npm/pnpm/yarn, pip/uv, Hugging Face, Torch and XDG caches (isolated or shared, per family), and a block of ports (`PORT`, `PSAS_PORTS`). |
 | Disk and cleanup | Disk usage per project. Cleanup plan with confirmation, limited to the app's own folders, including orphaned worktrees and stations. |
@@ -61,7 +61,7 @@ Facts come from our market notes of 2026-12-11 ([docs/IDEES-TOP1.md](docs/IDEES-
 
 | Tool | Form | Windows | Agent CLIs | Cost in $ | Environment isolation | Where it is ahead of us |
 |---|---|---|---|---|---|---|
-| **This project** | Desktop (Tauri), pre-alpha | Yes (only platform tested) | Claude Code, Codex, Gemini CLI, Grok CLI | Claude Code and Codex, from local logs | Caches, temp, ports, env vars per station. No process sandbox. | — |
+| **This project** | Desktop (Tauri), pre-alpha | Yes (only platform tested) | Claude Code, Codex, Antigravity (agy), Grok CLI | Claude Code and Codex, from local logs | Caches, temp, ports, env vars per station. No process sandbox. | — |
 | **Orca** | Desktop + mobile, Electron, MIT | Yes (also macOS, Linux) | 10+ | No (tracks quotas and reset time) | No | More CLIs, SSH, built-in browser, mobile app, Slack/Linear/GitHub bots |
 | **Conductor** | Desktop, closed source | No (macOS only) | To verify | No | Ports only (`CONDUCTOR_PORT`) | Setup script per workspace, comments on the diff |
 | **Claude Squad** | Terminal UI, AGPL | Requires tmux | Claude, Codex, Gemini, Aider, Amp | No | To verify | Very light, Aider and Amp support |
@@ -77,7 +77,7 @@ Prerequisites:
 - Rust stable, 1.85 or newer (the crate uses edition 2024).
 - Node.js and pnpm 9 (`corepack enable` picks the pinned version).
 - Git, on the PATH (worktrees use the git CLI).
-- At least one agent CLI installed and logged in: Claude Code, Codex, Gemini CLI or Grok CLI.
+- At least one agent CLI installed and logged in: Claude Code, Codex, Antigravity (agy) or Grok CLI.
 
 ```sh
 git clone <this-repo-url>

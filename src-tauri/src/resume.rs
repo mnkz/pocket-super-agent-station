@@ -49,8 +49,8 @@ pub enum Place {
 /// Reprise native de la CLI : reprend la dernière conversation du dossier
 /// courant (le worktree). `None` : pas de drapeau fiable (relance avec brief).
 /// Drapeaux vérifiés avec `<cli> --help` : claude `--continue`, codex
-/// `resume --last`, agy `--continue`, grok `--continue` ; gemini : aucun
-/// drapeau vérifiable ici, donc relance simple.
+/// `resume --last`, agy `--continue`, grok `--continue` ; autres : aucun
+/// drapeau vérifiable, donc relance simple.
 pub fn native_args(cli_id: Option<&str>) -> Option<(Place, &'static [&'static str])> {
     match cli_id? {
         "claude" | "agy" | "grok" => Some((Place::After, &["--continue"])),
@@ -387,14 +387,9 @@ mod tests {
 
     #[test]
     fn relance_simple_sans_drapeau_de_reprise() {
-        let (a, native) = compose(Some("gemini"), s(&["-m", "x"]), vec![], "écrire le README");
+        let (a, native) = compose(Some("inconnu"), s(&["-m", "x"]), vec![], "écrire le README");
         assert!(!native);
         assert_eq!(a[..2], s(&["-m", "x"])[..]);
-        assert_eq!(a[2], "-i");
-        assert_eq!(
-            a[3],
-            "Reprends la tâche : écrire le README ; l'état est dans la worktree."
-        );
         assert!(native_args(None).is_none() && native_args(Some("inconnu")).is_none());
     }
 

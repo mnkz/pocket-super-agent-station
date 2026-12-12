@@ -189,7 +189,7 @@ mod tests {
             g("claude", "a", "claude-sonnet-4-5", 100, 10, 300),
             g("claude", "b", "claude-sonnet-4-5", 100, 10, 100),
             g("grok", "x", "grok-4.7-build", 1_000_000, 0, 0),
-            g("gemini", "y", "modele-sans-prix", 10, 10, 0),
+            g("grok", "y", "modele-sans-prix", 10, 10, 0),
         ];
         let month = week.clone();
         let quotas = vec![quota::QuotaStatus {
@@ -206,7 +206,7 @@ mod tests {
                 month: &month,
                 quotas: &quotas,
             },
-            &["claude", "codex", "gemini", "grok", "agy", "opencode"],
+            &["claude", "codex", "grok", "agy", "opencode"],
             "7d",
         );
         let by = |id: &str| rows.iter().find(|r| r.cli_id == id).unwrap();
@@ -221,7 +221,7 @@ mod tests {
         // Grok suivi : 1 M tokens d'entrée à 2 $.
         assert!((by("grok").week.totals.cost_usd - 2.0).abs() < 1e-9);
         // Modèle sans prix : coût partiel (« non estimé »), tokens comptés.
-        assert!(by("gemini").week.totals.cost_partial);
+        assert!(by("grok").week.totals.cost_partial);
         // Codex suivi sans données ; son quota périmé est relayé.
         assert!(by("codex").tracked && by("codex").avg_cost_usd.is_none());
         assert!(by("codex").quota_stale);

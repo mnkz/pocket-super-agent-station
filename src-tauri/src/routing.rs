@@ -75,7 +75,7 @@ pub struct Routing(pub BTreeMap<String, BTreeMap<String, String>>);
 impl Default for Routing {
     fn default() -> Self {
         let mut r = Routing(BTreeMap::new());
-        r.normalize(&["claude", "codex", "gemini", "agy", "grok"]);
+        r.normalize(&["claude", "codex", "agy", "grok"]);
         r
     }
 }
@@ -355,7 +355,7 @@ pub fn routing_info() -> RoutingInfo {
     RoutingInfo {
         light: LIGHT_KEYWORDS.to_vec(),
         heavy: HEAVY_KEYWORDS.to_vec(),
-        suggestions: ["claude", "codex", "gemini", "agy", AGY_EFFORT_ROW, "grok"]
+        suggestions: ["claude", "codex", "agy", AGY_EFFORT_ROW, "grok"]
             .iter()
             .map(|c| ((*c).to_string(), suggestions(c).to_vec()))
             .collect(),
@@ -443,7 +443,7 @@ mod tests {
         assert_eq!(r.model("claude", Tier::Light).as_deref(), Some("haiku"));
         assert_eq!(r.model("claude", Tier::Standard).as_deref(), Some("sonnet"));
         assert_eq!(r.model("claude", Tier::Heavy).as_deref(), Some("opus"));
-        for cli in ["codex", "grok", "gemini"] {
+        for cli in ["codex", "grok"] {
             assert!(
                 Tier::ALL.iter().all(|t| r.model(cli, *t).is_none()),
                 "{cli}"

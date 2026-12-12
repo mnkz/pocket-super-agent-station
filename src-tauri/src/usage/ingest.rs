@@ -2,7 +2,7 @@
 //! lignes complètes sont consommées.
 
 use super::store::{self, FileState};
-use super::{RateSnapshot, claude, codex, gemini, grok};
+use super::{RateSnapshot, claude, codex, grok};
 use rusqlite::Connection;
 use std::collections::HashSet;
 use std::io::{BufRead, BufReader, Seek, SeekFrom};
@@ -19,7 +19,6 @@ pub struct Roots {
     pub claude: PathBuf,
     pub codex: PathBuf,
     pub grok: PathBuf,
-    pub gemini: PathBuf,
 }
 
 impl Roots {
@@ -28,12 +27,11 @@ impl Roots {
             claude: home.join(".claude").join("projects"),
             codex: home.join(".codex").join("sessions"),
             grok: home.join(".grok").join("sessions"),
-            gemini: home.join(".gemini").join("tmp"),
         }
     }
 
-    pub fn all(&self) -> [&PathBuf; 4] {
-        [&self.claude, &self.codex, &self.grok, &self.gemini]
+    pub fn all(&self) -> [&PathBuf; 3] {
+        [&self.claude, &self.codex, &self.grok]
     }
 
     /// CLI propriétaire d'un fichier de journal, `None` pour tout autre fichier.
@@ -47,12 +45,6 @@ impl Roots {
             path.file_name()
                 .is_some_and(|n| n == "usage.json")
                 .then_some("grok")
-        } else if path.starts_with(&self.gemini) {
-            let in_chats = path
-                .ancestors()
-                .skip(1)
-                .any(|a| a.file_name().is_some_and(|n| n == "chats"));
-            (in_chats && (ext == "jsonl" || ext == "json")).then_some("gemini")
         } else {
             None
         }
@@ -104,7 +96,6 @@ pub fn collect_files(roots: &Roots, min_mtime: i64) -> Vec<PathBuf> {
     walk(&roots.claude, 4, min_mtime, &keep, &mut v);
     walk(&roots.codex, 5, min_mtime, &keep, &mut v);
     walk(&roots.grok, 3, min_mtime, &keep, &mut v);
-    walk(&roots.gemini, 4, min_mtime, &keep, &mut v);
     v
 }
 
@@ -117,8 +108,7 @@ pub fn ingest_file(conn: &mut Connection, cli: &str, path: &Path) -> Result<usiz
     if matches!(&prev, Some(p) if p.size == size && p.mtime == mtime) {
         return Ok(0);
     }
-    let whole = cli == "grok" || (cli == "gemini" && path.extension().is_some_and(|x| x == "json"));
-    if whole {
+    if cli == "grok" {
         return ingest_whole(conn, cli, path, &key, (size, mtime));
     }
     let mut offset = match &prev {
@@ -133,14 +123,11 @@ pub fn ingest_file(conn: &mut Connection, cli: &str, path: &Path) -> Result<usiz
             .unwrap_or_default(),
         _ => codex::Ctx::default(),
     };
-    if (cli == "codex" || cli == "gemini") && ctx.sid.is_empty() {
+    if cli == "codex" && ctx.sid.is_empty() {
         ctx.sid = path
             .file_stem()
             .map(|s| s.to_string_lossy().into_owned())
             .unwrap_or_default();
-    }
-    if cli == "gemini" && ctx.cwd.is_empty() {
-        ctx.cwd = gemini::project_root(path).unwrap_or_default();
     }
 
     let mut file = std::fs::File::open(path).map_err(|e| e.to_string())?;
@@ -179,18 +166,13 @@ pub fn ingest_file(conn: &mut Connection, cli: &str, path: &Path) -> Result<usiz
                     rate = Some(r);
                 }
             }
-            "gemini" => {
-                if let Some(e) = gemini::parse_line(line, &mut ctx) {
-                    changed += store::upsert_event(&tx, &e)?;
-                }
-            }
             _ => {}
         }
     }
     if let Some(r) = rate {
         store::save_rate(&tx, cli, &r)?;
     }
-    let ctx_json = (cli == "codex" || cli == "gemini")
+    let ctx_json = (cli == "codex")
         .then(|| serde_json::to_string(&ctx).ok())
         .flatten();
     store::save_file_state(
@@ -208,8 +190,7 @@ pub fn ingest_file(conn: &mut Connection, cli: &str, path: &Path) -> Result<usiz
     Ok(changed)
 }
 
-/// Fichiers réécrits en entier (Grok `usage.json`, ancien `session-*.json` de
-/// Gemini) : relus complètement, la déduplication évite les doublons.
+/// Fichiers réécrits en entier (Grok `usage.json`) : relus complètement, la déduplication évite les doublons.
 fn ingest_whole(
     conn: &mut Connection,
     cli: &str,
@@ -218,20 +199,8 @@ fn ingest_whole(
     (size, mtime): (i64, i64),
 ) -> Result<usize, String> {
     let text = std::fs::read_to_string(path).map_err(|e| e.to_string())?;
-    let events = if cli == "grok" {
-        let (sid, cwd) = grok::location(path);
-        grok::parse_usage(&text, &sid, &cwd)
-    } else {
-        let mut ctx = codex::Ctx {
-            sid: path
-                .file_stem()
-                .map(|s| s.to_string_lossy().into_owned())
-                .unwrap_or_default(),
-            cwd: gemini::project_root(path).unwrap_or_default(),
-            ..codex::Ctx::default()
-        };
-        gemini::parse_conversation(&text, &mut ctx)
-    };
+    let (sid, cwd) = grok::location(path);
+    let events = grok::parse_usage(&text, &sid, &cwd);
     let tx = conn.transaction().map_err(store::db_err)?;
     let mut changed = 0;
     for e in &events {
@@ -453,48 +422,6 @@ mod tests {
             )
             .unwrap();
         assert_eq!((n, out, cwd.as_str()), (2, 15, r"D:\p\app"));
-        let _ = std::fs::remove_dir_all(&d);
-    }
-
-    #[test]
-    fn gemini_jsonl_incremental_et_cwd() {
-        let d = dir("gem");
-        let roots = Roots::from_home(&d);
-        let proj = roots.gemini.join("monprojet");
-        let chats = proj.join("chats");
-        std::fs::create_dir_all(&chats).unwrap();
-        std::fs::write(proj.join(".project_root"), "D:\\p\\app").unwrap();
-        let f = chats.join("session-2026-12-01T10-00-abcd.jsonl");
-        assert_eq!(roots.cli_for(&f), Some("gemini"));
-        assert_eq!(roots.cli_for(&proj.join("logs.json")), None);
-        let reply = |id: &str, out: i64| {
-            format!(
-                r#"{{"id":"{id}","timestamp":"2026-12-01T10:00:05.000Z","type":"gemini","content":"x","model":"gemini-3.6-flash","tokens":{{"input":100,"output":{out},"cached":0,"thoughts":0,"tool":0,"total":0}}}}"#
-            )
-        };
-        let mut conn = Connection::open_in_memory().unwrap();
-        store::init(&conn).unwrap();
-        let mut w = std::fs::File::create(&f).unwrap();
-        writeln!(w, r#"{{"sessionId":"sg","projectHash":"h","kind":"main"}}"#).unwrap();
-        writeln!(w, "{}", reply("m1", 7)).unwrap();
-        w.flush().unwrap();
-        ingest_file(&mut conn, "gemini", &f).unwrap();
-        // Le message est réécrit à l'identique, puis un deuxième arrive.
-        writeln!(w, "{}", reply("m1", 7)).unwrap();
-        writeln!(w, "{}", reply("m2", 3)).unwrap();
-        w.flush().unwrap();
-        ingest_file(&mut conn, "gemini", &f).unwrap();
-        let (n, out, sid, cwd): (i64, i64, String, String) = conn
-            .query_row(
-                "SELECT COUNT(*), SUM(output), MIN(cli_session_id), MIN(cwd) FROM usage_events WHERE cli_id = 'gemini'",
-                [],
-                |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)),
-            )
-            .unwrap();
-        assert_eq!(
-            (n, out, sid.as_str(), cwd.as_str()),
-            (2, 10, "sg", r"D:\p\app")
-        );
         let _ = std::fs::remove_dir_all(&d);
     }
 }
