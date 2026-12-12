@@ -166,6 +166,7 @@ pub fn run() {
             usage::query::usage_by_agent,
             usage::query::usage_sessions,
             usage::query::quota_status,
+            usage::by_cli::usage_by_cli,
             usage::dashboard::dashboard_summary,
             alerts::list_alerts,
             usage::pace::usage_pace,

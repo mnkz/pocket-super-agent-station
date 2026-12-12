@@ -5,6 +5,7 @@ import { useTranslation } from "react-i18next";
 import {
   Bot,
   Coins,
+  Columns3,
   FolderGit2,
   FolderPlus,
   GitCommitHorizontal,
@@ -24,6 +25,7 @@ import QuotaGauges, { quotaEntries } from "./QuotaGauges";
 
 interface Props {
   onOpenProject: (project: Project) => void;
+  onOpenClis: () => void;
 }
 
 const RANGES: readonly DashboardRange[] = ["7d", "30d"];
@@ -190,7 +192,7 @@ function Skeleton() {
   );
 }
 
-function Dashboard({ onOpenProject }: Props) {
+function Dashboard({ onOpenProject, onOpenClis }: Props) {
   const { t, i18n } = useTranslation();
   const lng = i18n.language;
   const toast = useToast();
@@ -232,12 +234,18 @@ function Dashboard({ onOpenProject }: Props) {
         {t("dashboard.title")}
         {state.loading && data !== undefined && <Loader2 size={14} className="spin head-spin" aria-hidden="true" />}
       </h2>
-      <div className="seg" role="group" aria-label={t("dashboard.range")}>
-        {RANGES.map((r) => (
-          <button key={r} type="button" aria-pressed={range === r} onClick={() => setRange(r)}>
-            {t(r === "7d" ? "dashboard.range7d" : "dashboard.range30d")}
-          </button>
-        ))}
+      <div className="dash-actions">
+        <button type="button" className="btn btn--soft" onClick={onOpenClis}>
+          <Columns3 size={14} aria-hidden="true" />
+          {t("usage.cli.link")}
+        </button>
+        <div className="seg" role="group" aria-label={t("dashboard.range")}>
+          {RANGES.map((r) => (
+            <button key={r} type="button" aria-pressed={range === r} onClick={() => setRange(r)}>
+              {t(r === "7d" ? "dashboard.range7d" : "dashboard.range30d")}
+            </button>
+          ))}
+        </div>
       </div>
     </header>
   );

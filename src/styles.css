@@ -2698,3 +2698,62 @@ input::placeholder {
 .bench-actions .btn {
   white-space: nowrap;
 }
+.cli-compare {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.cli-compare-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.cli-compare-head p {
+  margin: 0;
+}
+.cli-table-wrap {
+  overflow-x: auto;
+}
+.cli-table td,
+.cli-table th {
+  vertical-align: top;
+}
+.cli-table .cli-name {
+  font-weight: 500;
+  color: var(--text);
+}
+.cli-sub {
+  display: block;
+}
+.cli-quota {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.cli-quota--warn {
+  color: var(--accent);
+}
+.cli-quota--high {
+  color: var(--st-failed);
+}
+.cli-row--off td,
+.cli-row--off th {
+  color: var(--text-faint);
+}
+.cli-info {
+  vertical-align: -1px;
+  color: var(--text-faint);
+}
+.tag--muted {
+  background: var(--surface-3);
+  color: var(--text-dim);
+}
+.dash-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}

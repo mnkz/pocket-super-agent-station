@@ -4,6 +4,7 @@ import { ChevronDown, ChevronRight, Gauge } from "lucide-react";
 import { agentsRes, clisRes } from "../hooks/data";
 import PaceLines from "./PaceLines";
 import { paceRes, type CliPace } from "../hooks/live";
+import CliCompare from "./CliCompare";
 import QuotaGauges, { quotaEntries } from "./QuotaGauges";
 import {
   periodKey,
@@ -11,6 +12,7 @@ import {
   summaryRes,
   totalTokens,
   usageSessionsRes,
+  type CliRange,
   type Period,
   type SessionUsage,
   type Totals,
@@ -19,6 +21,7 @@ import { formatDateTime, formatDuration, formatInt, formatTokens, formatUsd } fr
 
 const PERIODS: readonly Period[] = ["today", "week", "month"];
 const MAX_SESSIONS = 30;
+const CLI_RANGE: Record<Period, CliRange> = { today: "today", week: "7d", month: "30d" };
 
 interface Props {
   onOpenSettings: () => void;
@@ -181,6 +184,8 @@ function UsagePanel({ projectId, projectName, onOpenSettings }: Props) {
       {open && (
         <div id="usage-body" className="usage-body">
           <QuotaSection onOpenSettings={onOpenSettings} />
+          <h3 className="usage-h">{t("usage.cli.title")}</h3>
+          <CliCompare range={CLI_RANGE[period]} />
           {loading && (
             <div className="skeleton-list" role="status" aria-label={t("usage.loading")}>
               <span className="skeleton skeleton-line" />

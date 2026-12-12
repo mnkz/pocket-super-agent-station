@@ -1,7 +1,8 @@
 //! Prix publics par million de tokens, en USD.
 //!
 //! Source : prix officiels Anthropic (skill claude-api, cache du 2026-11-03) ;
-//! entrées OpenAI conservées. Les modèles absents de la table (dont
+//! entrées OpenAI conservées ; Grok et Gemini relevés le 2026-12-12 (détail
+//! en commentaire de chaque bloc). Les modèles absents de la table (dont
 //! `gpt-6-luna`) donnent un coût `None` : on ne devine pas de prix. Les
 //! premières entrées gagnent (les plus précises d'abord).
 
@@ -45,6 +46,42 @@ const TABLE: &[(&str, Price)] = &[
     ("gpt-5-mini", p(0.25, 2.0, 0.025, 0.0)),
     ("gpt-5-nano", p(0.05, 0.4, 0.005, 0.0)),
     ("gpt-5", p(1.25, 10.0, 0.125, 0.0)),
+    // Grok (xAI / SpaceXSI), relevé le 2026-12-12.
+    // Sources : https://docs.grok.com/build/agents-window/models-and-pricing
+    // (modèles « Grok Build », dont `-build` et `-build-fast`, ce dernier étant
+    // la variante « Fast ») et https://docs.x.ai/developers/models (API).
+    // Tarif de base, sous 200k tokens de prompt : au-delà, l'API facture le
+    // double pour toute la requête, ce qui n'est pas modélisé (le coût
+    // affiché peut être sous-estimé sur de longs contextes). Pas de tarif
+    // d'écriture de cache publié : 0.
+    ("grok-4.7-build-fast", p(4.0, 12.0, 1.0, 0.0)),
+    ("grok-4.7-fast", p(4.0, 12.0, 1.0, 0.0)),
+    ("grok-4.7", p(2.0, 6.0, 0.5, 0.0)),
+    ("grok-4.6-build-fast", p(4.0, 12.0, 1.0, 0.0)),
+    ("grok-4.6-fast", p(4.0, 12.0, 1.0, 0.0)),
+    ("grok-4.6", p(2.0, 6.0, 0.5, 0.0)),
+    ("grok-4.5-build-fast", p(4.0, 18.0, 1.0, 0.0)),
+    ("grok-4.5-fast", p(4.0, 18.0, 1.0, 0.0)),
+    ("grok-4.5", p(2.0, 6.0, 0.5, 0.0)), // API : lecture de cache à 0,30
+    ("grok-4.3", p(1.25, 2.5, 0.2, 0.0)),
+    ("grok-4.20", p(1.25, 2.5, 0.2, 0.0)),
+    // Gemini (API payante, palier standard), relevé le 2026-12-12 sur
+    // https://ai.google.dev/gemini-api/docs/pricing (cache : « context caching
+    // price », implicite seulement donc écriture 0). Gemini 3.8 et 3.6 Flash :
+    // tarif valable jusqu'au 2026-12-31, puis 1,50 / 7,50 / 0,15. Gemini 3.1 Pro :
+    // tarif des prompts <= 200k tokens (4 / 18 / 0,40 au-delà, non modélisé).
+    // Gemini 2.5 Pro et Flash, 3 Pro : absents de la page, donc `None`.
+    ("gemini-4-carbon", p(4.0, 20.0, 0.20, 0.0)),
+    ("gemini-4-argon", p(4.0, 20.0, 0.20, 0.0)),
+    ("gemini-4-neon", p(3.0, 15.0, 0.15, 0.0)),
+    ("gemini-4-hydrogen", p(1.5, 7.5, 0.075, 0.0)),
+    ("gemini-3.8-flash", p(0.75, 3.75, 0.075, 0.0)),
+    ("gemini-3.6-flash", p(0.75, 3.75, 0.075, 0.0)),
+    ("gemini-3.5-flash-lite", p(0.30, 2.5, 0.03, 0.0)),
+    ("gemini-3.1-flash-lite", p(0.25, 1.5, 0.025, 0.0)),
+    ("gemini-3.1-pro", p(2.0, 12.0, 0.20, 0.0)),
+    ("gemini-3-flash", p(0.50, 3.0, 0.05, 0.0)),
+    ("gemini-2.5-flash-lite", p(0.10, 0.40, 0.01, 0.0)),
 ];
 
 /// Nom complet probable d'un alias de modèle de CLI (`haiku`, `sonnet`, `opus`,
@@ -113,6 +150,22 @@ mod tests {
         assert_eq!(price_for(&resolve_alias(" Sonnet ")).unwrap().input, 2.0);
         assert_eq!(price_for(&resolve_alias("opus")).unwrap().input, 4.0);
         assert_eq!(resolve_alias("gpt-6-luna"), "gpt-6-luna");
+    }
+
+    #[test]
+    fn grok_et_gemini() {
+        // Les variantes « Fast » passent avant le modèle de base.
+        assert_eq!(price_for("grok-4.7-build").unwrap().output, 6.0);
+        assert_eq!(price_for("grok-4.7-build-fast").unwrap().output, 12.0);
+        assert_eq!(price_for("grok-4.5-build-fast").unwrap().output, 18.0);
+        assert_eq!(price_for("grok-4.20-0309-reasoning").unwrap().input, 1.25);
+        assert_eq!(price_for("gemini-3.5-flash-lite").unwrap().input, 0.30);
+        assert_eq!(price_for("gemini-3.6-flash").unwrap().cache_read, 0.075);
+        let c = cost("grok-4.7-build", 1_000_000, 1_000_000, 1_000_000, 0).unwrap();
+        assert!((c - 8.5).abs() < 1e-9);
+        // Absents de la page de prix : coût non estimé.
+        assert_eq!(cost("gemini-2.5-pro", 10, 10, 0, 0), None);
+        assert_eq!(cost("grok-5", 10, 10, 0, 0), None);
     }
 
     #[test]

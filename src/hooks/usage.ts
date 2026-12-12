@@ -60,6 +60,30 @@ export interface QuotaStatus {
 
 export type Period = "today" | "week" | "month";
 
+/** Une période d'une CLI : totaux (tokens, coût estimé) et nombre de sessions. */
+export interface CliPeriod extends Totals {
+  sessions: number;
+}
+
+/** Ligne de la vue « Toutes les CLI » (`usage_by_cli`). */
+export interface CliRow {
+  cliId: string;
+  /** Faux : aucune lecture des journaux de cette CLI. */
+  tracked: boolean;
+  /** Code de la raison quand la CLI n'est pas suivie. */
+  reason: string | null;
+  today: CliPeriod;
+  week: CliPeriod;
+  month: CliPeriod;
+  avgCostUsd: number | null;
+  cacheShare: number | null;
+  quota: QuotaWindow[];
+  quotaStale: boolean;
+}
+
+/** Base du coût moyen par session et de la part du cache. */
+export type CliRange = "today" | "7d" | "30d";
+
 export const totalTokens = (t: Totals): number => t.input + t.output + t.cacheRead + t.cacheWrite;
 
 export function sumTotals(items: readonly Totals[]): Totals {
@@ -131,3 +155,8 @@ export function listenUsage(): void {
     for (const t of tracked) for (const k of t.keys) void t.reload(k as never);
   });
 }
+
+/** Toutes les CLI côte à côte, rechargé à chaque `usage-changed`. */
+export const cliCompareRes = trackedResource<CliRange, CliRow[]>((range) =>
+  invoke<CliRow[]>("usage_by_cli", { range, tzOffsetMinutes: -new Date().getTimezoneOffset() }),
+);

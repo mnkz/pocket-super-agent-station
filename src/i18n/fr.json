@@ -418,7 +418,31 @@
     },
     "sessionsMore_one": "… et {{count}} autre session",
     "sessionsMore_other": "… et {{count}} autres sessions",
-    "empty": "Aucune consommation sur cette période"
+    "empty": "Aucune consommation sur cette période",
+    "cli": {
+      "hint": "Toutes les CLI sur ce PC, tous projets confondus. Le coût est estimé d'après les prix publics.",
+      "range": "Base du coût par session et du cache",
+      "loadFailed": "Impossible de charger la comparaison des CLI",
+      "notTracked": "non suivie",
+      "reasons": {
+        "sqlite": "OpenCode garde ses sessions dans une base SQLite dont le schéma change d'une version à l'autre ; la CLI n'est pas installée ici pour le vérifier, donc ses tokens ne sont pas lus.",
+        "other": "Aucun adaptateur de journaux pour cette CLI : ses tokens ne sont pas lus."
+      },
+      "cols": {
+        "cli": "CLI",
+        "quota": "Quota",
+        "avg": "Coût / session",
+        "cache": "Cache"
+      },
+      "noQuota": "Aucun quota connu. Définis un budget dans Paramètres > CLI.",
+      "quotaOf": "Quota de {{name}}",
+      "avgHint": "Coût estimé divisé par le nombre de sessions de la période choisie.",
+      "cacheHint": "Part de l'entrée servie par le cache : cache lu / (entrée + cache lu + cache écrit), sur la période choisie.",
+      "sessions_one": "{{count}} session",
+      "sessions_other": "{{count}} sessions",
+      "title": "Toutes les CLI",
+      "link": "Comparer les CLI"
+    }
   },
   "alerts": {
     "bell": "Alertes",

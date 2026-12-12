@@ -36,14 +36,17 @@ function windowLabel(w: QuotaWindow, t: (k: "clis.quota.window.5h" | "clis.quota
   return null;
 }
 
+/** Libellé court d'une fenêtre : `5 h`, `7 j`, ou sa durée en jours ou heures. */
+export function quotaWindowLabel(w: QuotaWindow, t: (k: "clis.quota.window.5h" | "clis.quota.window.week") => string): string {
+  return windowLabel(w, t) ?? (w.windowMinutes >= 1440 ? `${Math.round(w.windowMinutes / 1440)} j` : `${Math.round(w.windowMinutes / 60)} h`);
+}
+
 function QuotaGauges({ cliName, quota }: Props) {
   const { t, i18n } = useTranslation();
   return (
     <ul className="gauges">
       {quota.windows.map((w) => {
-        const label =
-          windowLabel(w, t) ??
-          (w.windowMinutes >= 1440 ? `${Math.round(w.windowMinutes / 1440)} j` : `${Math.round(w.windowMinutes / 60)} h`);
+        const label = quotaWindowLabel(w, t);
         const pct = Math.max(0, Math.min(100, w.usedPercent));
         const reset = w.resetsAt === null ? "" : t("clis.quota.resets", { when: formatReset(w.resetsAt, i18n.language) });
         const pctText = new Intl.NumberFormat(i18n.language, { style: "percent", maximumFractionDigits: 0 }).format(pct / 100);
