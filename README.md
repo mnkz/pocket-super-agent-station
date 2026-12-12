@@ -108,7 +108,7 @@ Some tools in this category have shut down or stopped. If you used one, these on
 
 ## Privacy
 
-- Everything runs on your machine. The app itself makes no outbound network calls and has no telemetry; its only listener is the local MCP server on 127.0.0.1. Only the agent CLIs talk to their providers, as they do without us.
+- Everything runs on your machine. The app has no telemetry. Its only network feature is the skills library, opt-in and off by default: it sends requests to GitHub only (api.github.com and raw.githubusercontent.com), with no account and no personal data. Its only listener is the local MCP server on 127.0.0.1. Only the agent CLIs talk to their providers, as they do without us.
 - The logs of Claude Code and Codex are read only to count tokens and compute cost. They are never modified or sent anywhere.
 - The MCP server listens on 127.0.0.1 only, requires a token, and rejects non-local origins.
 - Data (projects, agents, usage, chat, benchmark results) lives in a SQLite file in the app data folder.

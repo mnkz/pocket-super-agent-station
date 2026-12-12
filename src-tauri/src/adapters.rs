@@ -1,0 +1,867 @@
+//! Adaptateurs de CLI déclaratifs (M11.1) : tout ce qui se déclare d'une CLI
+//! d'agent (commande, détection, modèle, permissions, consignes, reprise, banc,
+//! MCP) vit dans un fichier TOML. Les quatre CLI intégrées sont des TOML
+//! embarqués (`src-tauri/adapters/`) ; l'utilisateur en ajoute dans
+//! `<app_data>/adapters/*.toml` sans recompiler. Seuls les parseurs de journaux
+//! d'usage restent en Rust (champ `usage`).
+//!
+//! Sécurité : aucun drapeau de contournement des permissions hors de
+//! `permissions.full_auto` (voir `is_bypass`) ; un adaptateur utilisateur ne
+//! remplace jamais un identifiant intégré.
+
+use crate::profiles::PermissionMode;
+use serde::{Deserialize, Serialize};
+use std::collections::BTreeMap;
+use std::path::{Path, PathBuf};
+use std::sync::{Mutex, OnceLock, RwLock};
+
+// ---------------------------------------------------------------------------
+// Format
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Usage {
+    Claude,
+    Codex,
+    Grok,
+    None,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum PromptPos {
+    /// Positionnel, avant les autres arguments.
+    First,
+    /// Positionnel, après les autres arguments.
+    Last,
+    /// Derrière un drapeau (`prompt.flag`).
+    Flag,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum ResumePos {
+    /// Sous-commande : avant les arguments du profil.
+    Before,
+    /// Drapeau : après les arguments du profil.
+    After,
+}
+
+/// Format de sortie du mode non interactif, parmi ceux que le banc sait lire.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Output {
+    Claude,
+    Codex,
+    #[default]
+    Generic,
+}
+
+#[derive(Debug, Clone, Default, Deserialize)]
+#[serde(deny_unknown_fields, default)]
+pub struct Auth {
+    /// Fichiers relatifs au dossier home (existence seulement).
+    pub files: Vec<String>,
+    /// Variables d'environnement (non vides).
+    pub env: Vec<String>,
+}
+
+#[derive(Debug, Clone, Default, Deserialize)]
+#[serde(deny_unknown_fields, default)]
+pub struct Model {
+    pub flag: Option<String>,
+    /// Drapeau d'effort de raisonnement réglé par niveau (ligne `<id>:effort`).
+    pub effort_flag: Option<String>,
+    pub light: String,
+    pub standard: String,
+    pub heavy: String,
+    pub suggestions: Vec<String>,
+}
+
+#[derive(Debug, Clone, Default, Deserialize)]
+#[serde(deny_unknown_fields, default)]
+pub struct Permissions {
+    pub ask: Vec<String>,
+    pub auto_edit: Vec<String>,
+    pub full_auto: Vec<String>,
+}
+
+#[derive(Debug, Clone, Default, Deserialize)]
+#[serde(deny_unknown_fields, default)]
+pub struct Instructions {
+    /// Arguments avec `{text}` (texte brut) ou `{toml}` (chaîne TOML).
+    pub args: Vec<String>,
+    /// Ou un fichier de consignes posé dans le worktree (`GEMINI.md`).
+    pub file: Option<String>,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Prompt {
+    pub position: PromptPos,
+    pub flag: Option<String>,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Resume {
+    pub args: Vec<String>,
+    pub position: ResumePos,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Headless {
+    /// Arguments complets du mode non interactif, avec `{prompt}`.
+    pub args: Vec<String>,
+    #[serde(default)]
+    pub output: Output,
+    pub max_turns_flag: Option<String>,
+    /// Fichier propre à la CLI qui importe `AGENTS.md` (`CLAUDE.md`).
+    pub project_file: Option<String>,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct McpFile {
+    pub name: String,
+    pub content: String,
+}
+
+/// Injection MCP : gabarit d'arguments (`{url}`, `{token}`, `{file}`), variables
+/// d'environnement et fichier de config éventuel. Vide = aucune injection.
+#[derive(Debug, Clone, Default, Deserialize)]
+#[serde(deny_unknown_fields, default)]
+pub struct Mcp {
+    pub args: Vec<String>,
+    pub env: BTreeMap<String, String>,
+    pub file: Option<McpFile>,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Adapter {
+    pub id: String,
+    pub name: String,
+    pub command: String,
+    #[serde(default = "default_version_args")]
+    pub version_args: Vec<String>,
+    #[serde(default = "default_usage")]
+    pub usage: Usage,
+    /// Prix moyen grossier en $ par million de tokens (estimation du banc).
+    #[serde(default)]
+    pub blended_price: f64,
+    #[serde(default)]
+    pub auth: Auth,
+    #[serde(default)]
+    pub model: Model,
+    #[serde(default)]
+    pub permissions: Permissions,
+    #[serde(default)]
+    pub instructions: Instructions,
+    pub prompt: Option<Prompt>,
+    pub resume: Option<Resume>,
+    pub headless: Option<Headless>,
+    #[serde(default)]
+    pub mcp: Mcp,
+}
+
+fn default_version_args() -> Vec<String> {
+    vec!["--version".into()]
+}
+
+fn default_usage() -> Usage {
+    Usage::None
+}
+
+impl Permissions {
+    pub fn for_mode(&self, mode: PermissionMode) -> &[String] {
+        match mode {
+            PermissionMode::Ask => &self.ask,
+            PermissionMode::AutoEdit => &self.auto_edit,
+            PermissionMode::FullAuto => &self.full_auto,
+        }
+    }
+}
+
+impl Model {
+    /// Modèle par défaut d'un niveau (`light`, `standard`, `heavy`) ; vide = celui de la CLI.
+    pub fn tier(&self, tier: &str) -> &str {
+        match tier {
+            "light" => &self.light,
+            "heavy" => &self.heavy,
+            _ => &self.standard,
+        }
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Validation
+
+/// Erreur de chargement d'un fichier d'adaptateur, affichée dans les réglages.
+#[derive(Debug, Clone, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct AdapterError {
+    pub file: String,
+    pub line: Option<usize>,
+    pub field: Option<String>,
+    pub message: String,
+}
+
+/// Drapeau ou valeur qui contourne les permissions : réservé à `full_auto`.
+pub fn is_bypass(arg: &str) -> bool {
+    let a = arg.to_lowercase();
+    a == "never"
+        || [
+            "dangerously",
+            "bypass",
+            "yolo",
+            "skip-permission",
+            "no-sandbox",
+            "danger-full-access",
+            "full-auto",
+            "auto-approve",
+        ]
+        .iter()
+        .any(|k| a.contains(k))
+}
+
+fn valid_id(id: &str) -> bool {
+    let mut c = id.chars();
+    c.next().is_some_and(|f| f.is_ascii_lowercase())
+        && id.len() <= 32
+        && c.all(|x| x.is_ascii_lowercase() || x.is_ascii_digit() || x == '-' || x == '_')
+}
+
+fn valid_file_name(n: &str) -> bool {
+    !n.is_empty() && !n.contains(['/', '\\', ':']) && n != "." && n != ".."
+}
+
+fn valid_home_path(p: &str) -> bool {
+    !p.is_empty()
+        && !p.starts_with(['/', '\\'])
+        && !p.contains(':')
+        && !p.split(['/', '\\']).any(|s| s == "..")
+}
+
+/// Contrôles de cohérence d'un adaptateur : (champ, message).
+pub fn validate(a: &Adapter) -> Vec<(String, String)> {
+    let mut e: Vec<(String, String)> = Vec::new();
+    let mut err = |f: &str, m: String| e.push((f.to_string(), m));
+    if !valid_id(&a.id) {
+        err(
+            "id",
+            "identifiant invalide : minuscules, chiffres, - et _ (32 caractères max, commence par une lettre)".into(),
+        );
+    }
+    if a.name.trim().is_empty() {
+        err("name", "nom vide".into());
+    }
+    if a.command.trim().is_empty() || a.command.contains(['/', '\\']) || a.command.contains(' ') {
+        err(
+            "command",
+            "nom d'exécutable seul attendu (cherché dans le PATH, sans chemin ni espace ; un chemin se règle dans la CLI)".into(),
+        );
+    }
+    for f in &a.auth.files {
+        if !valid_home_path(f) {
+            err(
+                "auth.files",
+                format!("« {f} » : chemin relatif au dossier home attendu (sans .. ni lecteur)"),
+            );
+        }
+    }
+    for v in &a.auth.env {
+        if v.is_empty() || !v.chars().all(|c| c.is_ascii_alphanumeric() || c == '_') {
+            err("auth.env", format!("« {v} » : nom de variable invalide"));
+        }
+    }
+    if a.model.flag.as_deref().is_some_and(str::is_empty) {
+        err("model.flag", "drapeau vide".into());
+    }
+    if (!a.model.light.is_empty() || !a.model.standard.is_empty() || !a.model.heavy.is_empty())
+        && a.model.flag.is_none()
+    {
+        err(
+            "model.flag",
+            "modèles par niveau sans drapeau modèle".into(),
+        );
+    }
+    // Aucun contournement hors full-auto, dans aucune liste d'arguments.
+    let mut guarded: Vec<(&str, &[String])> = vec![
+        ("permissions.ask", &a.permissions.ask),
+        ("permissions.auto_edit", &a.permissions.auto_edit),
+        ("instructions.args", &a.instructions.args),
+        ("mcp.args", &a.mcp.args),
+        ("version_args", &a.version_args),
+    ];
+    if let Some(r) = &a.resume {
+        guarded.push(("resume.args", &r.args));
+    }
+    if let Some(h) = &a.headless {
+        guarded.push(("headless.args", &h.args));
+    }
+    for (field, list) in guarded {
+        if let Some(bad) = list.iter().find(|x| is_bypass(x)) {
+            err(
+                field,
+                format!("« {bad} » contourne les permissions : réservé à permissions.full_auto"),
+            );
+        }
+    }
+    for (field, v) in [
+        ("model.flag", a.model.flag.as_deref()),
+        ("model.effort_flag", a.model.effort_flag.as_deref()),
+        (
+            "prompt.flag",
+            a.prompt.as_ref().and_then(|p| p.flag.as_deref()),
+        ),
+        (
+            "headless.max_turns_flag",
+            a.headless
+                .as_ref()
+                .and_then(|h| h.max_turns_flag.as_deref()),
+        ),
+    ] {
+        if let Some(bad) = v.filter(|x| is_bypass(x)) {
+            err(
+                field,
+                format!("« {bad} » contourne les permissions : réservé à permissions.full_auto"),
+            );
+        }
+    }
+    let ins = &a.instructions;
+    if ins.file.is_some() && !ins.args.is_empty() {
+        err(
+            "instructions",
+            "`file` et `args` sont exclusifs : un seul des deux".into(),
+        );
+    }
+    if !ins.args.is_empty()
+        && !ins
+            .args
+            .iter()
+            .any(|x| x.contains("{text}") || x.contains("{toml}"))
+    {
+        err("instructions.args", "doit contenir {text} ou {toml}".into());
+    }
+    if let Some(f) = &ins.file
+        && !valid_file_name(f)
+    {
+        err(
+            "instructions.file",
+            "nom de fichier seul attendu (posé à la racine du worktree)".into(),
+        );
+    }
+    if let Some(p) = &a.prompt {
+        match (p.position, p.flag.as_deref()) {
+            (PromptPos::Flag, None | Some("")) => {
+                err("prompt.flag", "requis quand position = \"flag\"".into())
+            }
+            (PromptPos::First | PromptPos::Last, Some(_)) => {
+                err("prompt.flag", "inutile hors position = \"flag\"".into())
+            }
+            _ => {}
+        }
+    }
+    if let Some(r) = &a.resume
+        && r.args.is_empty()
+    {
+        err("resume.args", "liste vide".into());
+    }
+    if let Some(h) = &a.headless {
+        let n = h.args.iter().filter(|x| x.contains("{prompt}")).count();
+        if n != 1 {
+            err(
+                "headless.args",
+                format!("{{prompt}} doit apparaître une fois (trouvé {n})"),
+            );
+        }
+        if let Some(f) = &h.project_file
+            && !valid_file_name(f)
+        {
+            err(
+                "headless.project_file",
+                "nom de fichier seul attendu".into(),
+            );
+        }
+    }
+    if let Some(f) = &a.mcp.file {
+        if !valid_file_name(&f.name) {
+            err("mcp.file.name", "nom de fichier seul attendu".into());
+        }
+        if !a.mcp.args.iter().any(|x| x.contains("{file}")) {
+            err(
+                "mcp.args",
+                "{file} absent alors qu'un fichier est déclaré".into(),
+            );
+        }
+    } else if a.mcp.args.iter().any(|x| x.contains("{file}")) {
+        err("mcp.file", "{file} utilisé sans [mcp.file]".into());
+    }
+    e
+}
+
+/// Numéro de ligne (à partir de 1) du premier `clé =` ou `[clé]` du texte.
+fn line_of(text: &str, field: &str) -> Option<usize> {
+    let key = field.rsplit('.').next().unwrap_or(field);
+    text.lines()
+        .position(|l| {
+            let t = l.trim_start();
+            t.strip_prefix(key)
+                .is_some_and(|r| r.trim_start().starts_with('='))
+                || t.strip_prefix('[')
+                    .is_some_and(|r| r.trim_start_matches('[').trim_start().starts_with(key))
+        })
+        .map(|i| i + 1)
+}
+
+/// Texte entièrement commenté ou vide : un modèle non rempli, pas une erreur.
+fn is_blank_template(text: &str) -> bool {
+    text.lines()
+        .all(|l| l.trim().is_empty() || l.trim_start().starts_with('#'))
+}
+
+fn parse_text(text: &str, file: &str) -> Result<Adapter, Vec<AdapterError>> {
+    let a: Adapter = toml::from_str(text).map_err(|e| {
+        let line = e
+            .span()
+            .map(|s| text[..s.start.min(text.len())].matches('\n').count() + 1);
+        let msg = e.message().to_string();
+        let field = msg.split('`').nth(1).map(str::to_string);
+        vec![AdapterError {
+            file: file.to_string(),
+            line,
+            field,
+            message: msg,
+        }]
+    })?;
+    let errs = validate(&a);
+    if errs.is_empty() {
+        Ok(a)
+    } else {
+        Err(errs
+            .into_iter()
+            .map(|(field, message)| AdapterError {
+                file: file.to_string(),
+                line: line_of(text, &field),
+                field: Some(field),
+                message,
+            })
+            .collect())
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Registre
+
+const BUILTIN_SRC: [(&str, &str); 4] = [
+    ("claude.toml", include_str!("../adapters/claude.toml")),
+    ("codex.toml", include_str!("../adapters/codex.toml")),
+    ("agy.toml", include_str!("../adapters/agy.toml")),
+    ("grok.toml", include_str!("../adapters/grok.toml")),
+];
+
+/// Les adaptateurs vivent aussi longtemps que le processus (fuite volontaire,
+/// bornée : un même texte n'est alloué qu'une fois, voir `intern`).
+type Leaked = &'static Adapter;
+
+fn builtins() -> &'static Vec<Leaked> {
+    static B: OnceLock<Vec<Leaked>> = OnceLock::new();
+    B.get_or_init(|| {
+        BUILTIN_SRC
+            .iter()
+            .map(|(file, src)| {
+                let a = parse_text(src, file).unwrap_or_else(|e| {
+                    panic!("adaptateur intégré {file} invalide : {e:?}");
+                });
+                &*Box::leak(Box::new(a))
+            })
+            .collect()
+    })
+}
+
+fn user() -> &'static RwLock<Vec<Leaked>> {
+    static U: OnceLock<RwLock<Vec<Leaked>>> = OnceLock::new();
+    U.get_or_init(|| RwLock::new(Vec::new()))
+}
+
+fn errors_store() -> &'static RwLock<Vec<AdapterError>> {
+    static E: OnceLock<RwLock<Vec<AdapterError>>> = OnceLock::new();
+    E.get_or_init(|| RwLock::new(Vec::new()))
+}
+
+fn intern(src: &str, a: Adapter) -> Leaked {
+    static CACHE: OnceLock<Mutex<BTreeMap<String, Leaked>>> = OnceLock::new();
+    let mut m = CACHE
+        .get_or_init(|| Mutex::new(BTreeMap::new()))
+        .lock()
+        .unwrap_or_else(|p| p.into_inner());
+    m.entry(src.to_string())
+        .or_insert_with(|| Box::leak(Box::new(a)))
+}
+
+/// Tous les adaptateurs : intégrés d'abord (ordre fixe), puis ceux de l'utilisateur.
+pub fn all() -> Vec<&'static Adapter> {
+    let mut v: Vec<Leaked> = builtins().clone();
+    v.extend(user().read().map(|u| u.clone()).unwrap_or_default());
+    v
+}
+
+pub fn get(id: &str) -> Option<&'static Adapter> {
+    all().into_iter().find(|a| a.id == id)
+}
+
+pub fn is_builtin(id: &str) -> bool {
+    builtins().iter().any(|a| a.id == id)
+}
+
+pub fn errors() -> Vec<AdapterError> {
+    errors_store().read().map(|e| e.clone()).unwrap_or_default()
+}
+
+/// Charge les `*.toml` du dossier (absent = aucun). Remplace les adaptateurs
+/// utilisateur et la liste d'erreurs ; retourne les erreurs.
+pub fn load_dir(dir: &Path) -> Vec<AdapterError> {
+    let mut files: Vec<PathBuf> = std::fs::read_dir(dir)
+        .map(|rd| {
+            rd.filter_map(Result::ok)
+                .map(|e| e.path())
+                .filter(|p| {
+                    p.is_file()
+                        && p.extension()
+                            .is_some_and(|x| x.eq_ignore_ascii_case("toml"))
+                })
+                .collect()
+        })
+        .unwrap_or_default();
+    files.sort();
+    let mut loaded: Vec<(String, Leaked)> = Vec::new();
+    let mut errs: Vec<AdapterError> = Vec::new();
+    for p in files {
+        let file = p
+            .file_name()
+            .map(|n| n.to_string_lossy().into_owned())
+            .unwrap_or_default();
+        let text = match std::fs::read_to_string(&p) {
+            Ok(t) => t,
+            Err(e) => {
+                errs.push(AdapterError {
+                    file,
+                    line: None,
+                    field: None,
+                    message: format!("lecture impossible : {e}"),
+                });
+                continue;
+            }
+        };
+        if is_blank_template(&text) {
+            continue;
+        }
+        match parse_text(&text, &file) {
+            Ok(a) => {
+                if is_builtin(&a.id) {
+                    errs.push(AdapterError {
+                        line: line_of(&text, "id"),
+                        file,
+                        field: Some("id".into()),
+                        message: format!(
+                            "l'identifiant « {} » est celui d'une CLI intégrée : choisir un autre",
+                            a.id
+                        ),
+                    });
+                } else if let Some((other, _)) = loaded.iter().find(|(_, x)| x.id == a.id) {
+                    errs.push(AdapterError {
+                        line: line_of(&text, "id"),
+                        file,
+                        field: Some("id".into()),
+                        message: format!("l'identifiant « {} » est déjà pris par {other}", a.id),
+                    });
+                } else {
+                    loaded.push((file, intern(&text, a)));
+                }
+            }
+            Err(mut e) => errs.append(&mut e),
+        }
+    }
+    if let Ok(mut u) = user().write() {
+        *u = loaded.into_iter().map(|(_, a)| a).collect();
+    }
+    if let Ok(mut e) = errors_store().write() {
+        *e = errs.clone();
+    }
+    errs
+}
+
+// ---------------------------------------------------------------------------
+// Modèle de nouvel adaptateur
+
+pub const TEMPLATE: &str = r##"# Nouvel adaptateur de CLI d'agent. Décommentez et adaptez ; le guide complet
+# est dans docs/ADAPTERS.md. Rechargez ensuite depuis Paramètres > CLI d'agents.
+# Les identifiants des CLI intégrées (claude, codex, agy, grok) sont réservés.
+#
+# id = "macli"                    # minuscules, chiffres, - et _
+# name = "Ma CLI"
+# command = "macli"               # exécutable cherché dans le PATH
+# version_args = ["--version"]
+# usage = "none"                  # claude | codex | grok | none (parseur de journaux d'usage)
+#
+# [auth]                          # détection : existence seulement, jamais lu
+# files = [".macli/auth.json"]    # relatifs au dossier home
+# env = ["MACLI_API_KEY"]
+#
+# [model]
+# flag = "--model"
+# light = ""                      # modèle par niveau de tâche (vide = défaut de la CLI)
+# standard = ""
+# heavy = ""
+# suggestions = ["petit", "grand"]
+#
+# [permissions]                   # le contournement n'est permis que dans full_auto
+# ask = ["--approval", "ask"]
+# auto_edit = ["--approval", "edits"]
+# full_auto = ["--approval", "all"]
+#
+# [instructions]                  # soit args ({text} ou {toml}), soit file
+# args = ["--system", "{text}"]
+# # file = "AGENTS.md"
+#
+# [prompt]                        # message initial en mode interactif
+# position = "last"               # first | last | flag
+# # flag = "-i"
+#
+# [resume]
+# args = ["--continue"]
+# position = "after"              # before | after
+#
+# [headless]                      # mode non interactif du banc
+# args = ["run", "{prompt}", "--json"]
+# output = "generic"              # claude | codex | generic
+#
+# [mcp]                           # {url}, {token} ; vide = aucune injection
+# args = []
+"##;
+
+/// Crée un modèle commenté dans le dossier et retourne son chemin.
+pub fn create_template(dir: &Path) -> Result<PathBuf, String> {
+    std::fs::create_dir_all(dir).map_err(|e| format!("Dossier des adaptateurs : {e}"))?;
+    let mut n = 1;
+    let path = loop {
+        let name = if n == 1 {
+            "nouvel-adaptateur.toml".to_string()
+        } else {
+            format!("nouvel-adaptateur-{n}.toml")
+        };
+        let p = dir.join(name);
+        if !p.exists() {
+            break p;
+        }
+        n += 1;
+    };
+    std::fs::write(&path, TEMPLATE).map_err(|e| format!("Modèle d'adaptateur : {e}"))?;
+    Ok(path)
+}
+
+// ---------------------------------------------------------------------------
+// Commandes Tauri
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AdaptersState {
+    pub dir: String,
+    pub errors: Vec<AdapterError>,
+    /// Identifiants des adaptateurs chargés depuis le dossier utilisateur.
+    pub user_ids: Vec<String>,
+}
+
+fn dir_of(app: &tauri::AppHandle) -> Result<PathBuf, String> {
+    use tauri::Manager;
+    app.path()
+        .app_data_dir()
+        .map(|p| p.join("adapters"))
+        .map_err(|e| e.to_string())
+}
+
+fn state_for(dir: &Path) -> AdaptersState {
+    AdaptersState {
+        dir: dir.to_string_lossy().into_owned(),
+        errors: errors(),
+        user_ids: all()
+            .into_iter()
+            .filter(|a| !is_builtin(&a.id))
+            .map(|a| a.id.clone())
+            .collect(),
+    }
+}
+
+#[tauri::command]
+pub fn adapters_state(app: tauri::AppHandle) -> Result<AdaptersState, String> {
+    Ok(state_for(&dir_of(&app)?))
+}
+
+/// Recharge le dossier utilisateur et relance la détection des CLI.
+#[tauri::command]
+pub async fn reload_adapters(app: tauri::AppHandle) -> Result<AdaptersState, String> {
+    crate::blocking(move || {
+        let dir = dir_of(&app)?;
+        load_dir(&dir);
+        crate::clis::invalidate(&app);
+        Ok(state_for(&dir))
+    })
+    .await
+}
+
+/// Crée un modèle commenté puis ouvre le dossier des adaptateurs.
+#[tauri::command]
+pub fn new_adapter(app: tauri::AppHandle) -> Result<String, String> {
+    let dir = dir_of(&app)?;
+    let path = create_template(&dir)?;
+    let opener = if cfg!(windows) {
+        "explorer"
+    } else if cfg!(target_os = "macos") {
+        "open"
+    } else {
+        "xdg-open"
+    };
+    std::process::Command::new(opener)
+        .arg(&dir)
+        .spawn()
+        .map_err(|e| e.to_string())?;
+    Ok(path.to_string_lossy().into_owned())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn tmp(name: &str) -> PathBuf {
+        let d = std::env::temp_dir().join(format!("psas-adapters-{name}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
+        std::fs::create_dir_all(&d).unwrap();
+        d
+    }
+
+    const OK: &str = r#"
+id = "opencode"
+name = "OpenCode"
+command = "opencode"
+
+[auth]
+env = ["OPENCODE_API_KEY"]
+
+[permissions]
+ask = ["--mode", "ask"]
+full_auto = ["--yolo"]
+"#;
+
+    #[test]
+    fn les_quatre_integrees_sont_valides() {
+        let ids: Vec<&str> = builtins().iter().map(|a| a.id.as_str()).collect();
+        assert_eq!(ids, ["claude", "codex", "agy", "grok"]);
+    }
+
+    #[test]
+    fn agy_n_emet_jamais_le_contournement() {
+        let a = get("agy").unwrap();
+        for m in [
+            PermissionMode::Ask,
+            PermissionMode::AutoEdit,
+            PermissionMode::FullAuto,
+        ] {
+            assert!(
+                !a.permissions
+                    .for_mode(m)
+                    .iter()
+                    .any(|x| x.contains("dangerously-skip-permissions"))
+            );
+        }
+        assert_eq!(a.permissions.full_auto, ["--mode", "auto"]);
+    }
+
+    #[test]
+    fn contournement_refuse_hors_full_auto() {
+        for (field, body) in [
+            (
+                "permissions.ask",
+                "[permissions]\nask = [\"--dangerously-skip-permissions\"]",
+            ),
+            (
+                "permissions.auto_edit",
+                "[permissions]\nauto_edit = [\"--permission-mode\", \"bypassPermissions\"]",
+            ),
+            (
+                "instructions.args",
+                "[instructions]\nargs = [\"--yolo\", \"{text}\"]",
+            ),
+            (
+                "headless.args",
+                "[headless]\nargs = [\"{prompt}\", \"--yolo\"]",
+            ),
+            ("mcp.args", "[mcp]\nargs = [\"-a\", \"never\"]"),
+        ] {
+            let src = format!("id = \"x\"\nname = \"X\"\ncommand = \"x\"\n{body}\n");
+            let e = parse_text(&src, "x.toml").unwrap_err();
+            assert!(
+                e.iter().any(|e| e.field.as_deref() == Some(field)),
+                "{field}: {e:?}"
+            );
+        }
+        // En full_auto, c'est permis.
+        assert!(parse_text(OK, "ok.toml").is_ok());
+    }
+
+    #[test]
+    fn erreurs_avec_fichier_ligne_et_champ() {
+        // Champ inconnu : ligne et champ tirés de l'erreur TOML.
+        let src = "id = \"x\"\nname = \"X\"\ncommand = \"x\"\nbogus = 1\n";
+        let e = parse_text(src, "a.toml").unwrap_err();
+        assert_eq!(e[0].file, "a.toml");
+        assert_eq!(e[0].line, Some(4));
+        assert_eq!(e[0].field.as_deref(), Some("bogus"));
+        // Champ requis manquant.
+        let e = parse_text("id = \"x\"\nname = \"X\"\n", "b.toml").unwrap_err();
+        assert_eq!(e[0].field.as_deref(), Some("command"));
+        // Erreur sémantique : ligne du champ fautif.
+        let src = "id = \"X Y\"\nname = \"X\"\ncommand = \"x\"\n";
+        let e = parse_text(src, "c.toml").unwrap_err();
+        assert_eq!((e[0].line, e[0].field.as_deref()), (Some(1), Some("id")));
+        let src = "id = \"x\"\nname = \"X\"\ncommand = \"x\"\n[headless]\nargs = [\"run\"]\n";
+        let e = parse_text(src, "d.toml").unwrap_err();
+        assert_eq!(e[0].field.as_deref(), Some("headless.args"));
+        assert_eq!(e[0].line, Some(5));
+    }
+
+    #[test]
+    fn le_dossier_utilisateur_ne_remplace_pas_un_integre() {
+        let d = tmp("dir");
+        std::fs::write(d.join("ok.toml"), OK).unwrap();
+        std::fs::write(
+            d.join("vole.toml"),
+            "id = \"claude\"\nname = \"Faux\"\ncommand = \"faux\"\n",
+        )
+        .unwrap();
+        std::fs::write(d.join("doublon.toml"), OK).unwrap();
+        std::fs::write(d.join("modele.toml"), TEMPLATE).unwrap();
+        std::fs::write(d.join("casse.toml"), "id = ").unwrap();
+        std::fs::write(d.join("note.txt"), "x").unwrap();
+        let errs = load_dir(&d);
+        assert_eq!(get("opencode").unwrap().name, "OpenCode");
+        assert_eq!(get("claude").unwrap().name, "Claude Code");
+        let files: Vec<&str> = errs.iter().map(|e| e.file.as_str()).collect();
+        assert!(files.contains(&"vole.toml") && files.contains(&"casse.toml"));
+        assert!(files.contains(&"ok.toml") || files.contains(&"doublon.toml"));
+        assert!(!files.contains(&"modele.toml") && !files.contains(&"note.txt"));
+        // Recharger après correction : les erreurs disparaissent.
+        std::fs::remove_file(d.join("vole.toml")).unwrap();
+        std::fs::remove_file(d.join("casse.toml")).unwrap();
+        std::fs::remove_file(d.join("doublon.toml")).unwrap();
+        assert!(load_dir(&d).is_empty());
+        std::fs::remove_file(d.join("ok.toml")).unwrap();
+        load_dir(&d);
+        assert!(get("opencode").is_none());
+        let t = create_template(&d).unwrap();
+        assert!(t.is_file());
+        assert!(load_dir(&d).is_empty());
+        let _ = std::fs::remove_dir_all(&d);
+    }
+}

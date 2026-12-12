@@ -96,16 +96,16 @@ fn eol_of(text: &str) -> &'static str {
 }
 
 /// Position du bloc existant : (début du marqueur de début, fin du marqueur de fin).
-fn find_block(text: &str) -> Result<Option<(usize, usize)>, String> {
-    let Some(s) = text.find(START) else {
-        return if text.contains(END) {
+fn find_block(text: &str, start: &str, end: &str) -> Result<Option<(usize, usize)>, String> {
+    let Some(s) = text.find(start) else {
+        return if text.contains(end) {
             Err("Bloc incomplet : marqueur de fin sans marqueur de début".into())
         } else {
             Ok(None)
         };
     };
-    match text[s + START.len()..].find(END) {
-        Some(e) => Ok(Some((s, s + START.len() + e + END.len()))),
+    match text[s + start.len()..].find(end) {
+        Some(e) => Ok(Some((s, s + start.len() + e + end.len()))),
         None => Err("Bloc incomplet : marqueur de début sans marqueur de fin".into()),
     }
 }
@@ -113,8 +113,19 @@ fn find_block(text: &str) -> Result<Option<(usize, usize)>, String> {
 /// Texte du fichier une fois le bloc posé (vide : bloc supprimé). Le contenu
 /// hors du bloc est conservé octet pour octet ; le bloc prend les fins de ligne
 /// du fichier (LF pour un fichier neuf).
+#[cfg_attr(not(test), allow(dead_code))]
 pub fn apply_block(existing: &str, rules: &str) -> Result<String, String> {
-    let found = find_block(existing)?;
+    apply_block_with(existing, START, END, rules)
+}
+
+/// Comme `apply_block`, avec d'autres marqueurs (blocs `psas:type`, `psas:skills`).
+pub fn apply_block_with(
+    existing: &str,
+    start: &str,
+    end: &str,
+    rules: &str,
+) -> Result<String, String> {
+    let found = find_block(existing, start, end)?;
     let rules = rules.trim();
     if rules.is_empty() {
         let Some((s, e)) = found else {
@@ -138,7 +149,7 @@ pub fn apply_block(existing: &str, rules: &str) -> Result<String, String> {
     }
     let eol = eol_of(existing);
     let body: Vec<&str> = rules.lines().map(|l| l.trim_end_matches('\r')).collect();
-    let block = format!("{START}{eol}{}{eol}{END}", body.join(eol));
+    let block = format!("{start}{eol}{}{eol}{end}", body.join(eol));
     Ok(match found {
         Some((s, e)) => format!("{}{block}{}", &existing[..s], &existing[e..]),
         None if existing.is_empty() => format!("{block}{eol}"),
@@ -209,6 +220,16 @@ fn check_targets(files: &[String]) -> Result<(), String> {
 
 /// Aperçu de la synchronisation, sans rien écrire.
 pub fn preview(project_dir: &Path, rules: &str, files: &[String]) -> Result<Vec<FileDiff>, String> {
+    preview_with(project_dir, START, END, rules, files)
+}
+
+pub fn preview_with(
+    project_dir: &Path,
+    start: &str,
+    end: &str,
+    rules: &str,
+    files: &[String],
+) -> Result<Vec<FileDiff>, String> {
     check_targets(files)?;
     files
         .iter()
@@ -220,7 +241,8 @@ pub fn preview(project_dir: &Path, rules: &str, files: &[String]) -> Result<Vec<
             } else {
                 std::fs::read_to_string(&path).map_err(|e| format!("Lecture de {f} : {e}"))?
             };
-            let after = apply_block(&before, rules).map_err(|e| format!("{f} : {e}"))?;
+            let after =
+                apply_block_with(&before, start, end, rules).map_err(|e| format!("{f} : {e}"))?;
             // Règles vides et fichier absent : rien à créer.
             let created = created && !after.is_empty();
             Ok(diff_lines(f, created, &before, &after))
@@ -230,6 +252,16 @@ pub fn preview(project_dir: &Path, rules: &str, files: &[String]) -> Result<Vec<
 
 /// Écrit les fichiers dont le contenu change. Renvoie les fichiers modifiés ou créés.
 pub fn sync(project_dir: &Path, rules: &str, files: &[String]) -> Result<Vec<String>, String> {
+    sync_with(project_dir, START, END, rules, files)
+}
+
+pub fn sync_with(
+    project_dir: &Path,
+    start: &str,
+    end: &str,
+    rules: &str,
+    files: &[String],
+) -> Result<Vec<String>, String> {
     check_targets(files)?;
     // Tout est calculé avant la première écriture : une erreur n'en laisse aucune à moitié faite.
     let mut plan = Vec::new();
@@ -240,7 +272,8 @@ pub fn sync(project_dir: &Path, rules: &str, files: &[String]) -> Result<Vec<Str
         } else {
             String::new()
         };
-        let after = apply_block(&before, rules).map_err(|e| format!("{f} : {e}"))?;
+        let after =
+            apply_block_with(&before, start, end, rules).map_err(|e| format!("{f} : {e}"))?;
         if after != before && !(after.is_empty() && !path.exists()) {
             plan.push((f.clone(), path, after));
         }

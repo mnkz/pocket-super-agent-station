@@ -3,6 +3,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { useTranslation } from "react-i18next";
 import {
   FlaskConical,
+  Library,
   FolderGit2,
   GitCompare,
   Globe,
@@ -31,6 +32,7 @@ export interface PaletteNav {
   home: () => void;
   mission: () => void;
   bench: () => void;
+  skills: () => void;
   settings: () => void;
   project: (id: number) => void;
 }
@@ -160,6 +162,7 @@ function PaletteDialog({ project, nav, onOpenTerminal, recent, remember, onClose
     add({ id: "go:home", section: "go", label: t("palette.home"), icon: LayoutDashboard, run: nav.home });
     add({ id: "go:mission", section: "go", label: t("palette.mission"), hint: "Ctrl+M", icon: LayoutGrid, keywords: "mission control agents", run: nav.mission });
     add({ id: "go:bench", section: "go", label: t("palette.bench"), icon: FlaskConical, run: nav.bench });
+    add({ id: "go:skills", section: "go", label: t("palette.skills"), icon: Library, keywords: "skills bibliotheque library github", run: nav.skills });
     add({ id: "go:settings", section: "go", label: t("palette.settings"), icon: SettingsIcon, keywords: "reglages options", run: nav.settings });
     for (const p of projects ?? []) {
       add({ id: `go:project:${p.id}`, section: "go", label: t("palette.openProject", { name: p.name }), hint: shortPath(p.path), icon: FolderGit2, keywords: p.name, run: () => nav.project(p.id) });

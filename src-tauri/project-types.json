@@ -1,0 +1,128 @@
+{
+  "types": [
+    {
+      "id": "web-3d-game",
+      "name": { "fr": "Jeu 3D web", "en": "Web 3D game" },
+      "description": {
+        "fr": "Jeu 3D dans le navigateur (Three.js ou Babylon.js), boucle de rendu, assets, performances.",
+        "en": "3D game in the browser (Three.js or Babylon.js): render loop, assets, performance."
+      },
+      "skills": [
+        { "query": "threejs", "label": { "fr": "Three.js", "en": "Three.js" } },
+        { "query": "game", "label": { "fr": "Développement de jeux", "en": "Game development" } }
+      ],
+      "profiles": [
+        { "role": "dev", "tier": "standard" },
+        { "role": "tester", "tier": "light" }
+      ],
+      "instructions": {
+        "fr": "Projet : jeu 3D web.\n- Garde la boucle de rendu légère : pas d'allocation par image, réutilise vecteurs et matériaux.\n- Charge les assets en asynchrone ; libère géométries, textures et matériaux (`dispose`).\n- Sépare la logique de jeu (sans rendu) du rendu pour la tester.\n- Vérifie les images par seconde avant d'ajouter un effet coûteux.",
+        "en": "Project: web 3D game.\n- Keep the render loop light: no per-frame allocation, reuse vectors and materials.\n- Load assets asynchronously; free geometries, textures and materials (`dispose`).\n- Keep game logic separate from rendering so it can be tested.\n- Check frames per second before adding an expensive effect."
+      }
+    },
+    {
+      "id": "web-app",
+      "name": { "fr": "App web", "en": "Web app" },
+      "description": {
+        "fr": "Application web (front et API) : composants, tests, accessibilité.",
+        "en": "Web application (front end and API): components, tests, accessibility."
+      },
+      "skills": [
+        { "query": "frontend", "label": { "fr": "Interface web", "en": "Front end" } },
+        { "query": "react", "label": { "fr": "React", "en": "React" } }
+      ],
+      "profiles": [
+        { "role": "dev", "tier": "standard" },
+        { "role": "reviewer", "tier": "standard" },
+        { "role": "tester", "tier": "light" }
+      ],
+      "instructions": {
+        "fr": "Projet : application web.\n- Petits composants, un rôle chacun ; l'état partagé reste minimal.\n- Un test pour chaque comportement visible ou chaque route d'API modifiée.\n- Accessibilité : libellés, focus clavier, contrastes.\n- Lance lint et build avant de rendre la main.",
+        "en": "Project: web application.\n- Small single-purpose components; keep shared state minimal.\n- One test per visible behaviour or changed API route.\n- Accessibility: labels, keyboard focus, contrast.\n- Run lint and build before handing back."
+      }
+    },
+    {
+      "id": "rust-cli",
+      "name": { "fr": "CLI Rust", "en": "Rust CLI" },
+      "description": {
+        "fr": "Outil en ligne de commande en Rust : arguments, erreurs claires, tests d'intégration.",
+        "en": "Rust command-line tool: arguments, clear errors, integration tests."
+      },
+      "skills": [
+        { "query": "rust", "label": { "fr": "Rust", "en": "Rust" } },
+        { "query": "cli", "label": { "fr": "Outils en ligne de commande", "en": "Command-line tools" } }
+      ],
+      "profiles": [
+        { "role": "dev", "tier": "standard" },
+        { "role": "reviewer", "tier": "standard" }
+      ],
+      "instructions": {
+        "fr": "Projet : CLI en Rust.\n- `cargo fmt` et `cargo clippy -- -D warnings` avant chaque commit.\n- Erreurs : type dédié, message lisible, code de sortie non nul ; pas de `unwrap` hors tests.\n- Arguments par `clap` ; sortie lisible par un humain, option `--json` pour les scripts.\n- Tests d'intégration dans `tests/` (binaire lancé, sortie vérifiée).",
+        "en": "Project: Rust CLI.\n- `cargo fmt` and `cargo clippy -- -D warnings` before every commit.\n- Errors: dedicated type, readable message, non-zero exit code; no `unwrap` outside tests.\n- Arguments with `clap`; human-readable output, `--json` option for scripts.\n- Integration tests in `tests/` (run the binary, check the output)."
+      }
+    },
+    {
+      "id": "python-lib",
+      "name": { "fr": "Lib Python", "en": "Python library" },
+      "description": {
+        "fr": "Bibliothèque Python publiable : typage, tests pytest, packaging.",
+        "en": "Publishable Python library: typing, pytest tests, packaging."
+      },
+      "skills": [
+        { "query": "python", "label": { "fr": "Python", "en": "Python" } },
+        { "query": "pytest", "label": { "fr": "Tests pytest", "en": "pytest testing" } }
+      ],
+      "profiles": [
+        { "role": "dev", "tier": "standard" },
+        { "role": "tester", "tier": "light" }
+      ],
+      "instructions": {
+        "fr": "Projet : bibliothèque Python.\n- Annotations de type partout, `mypy` ou `pyright` sans erreur.\n- Tests avec `pytest` ; une API publique = un test et une docstring.\n- Configuration dans `pyproject.toml` ; pas de dépendance ajoutée sans raison.\n- Ne casse pas l'API publique sans le noter dans le changelog.",
+        "en": "Project: Python library.\n- Type annotations everywhere, `mypy` or `pyright` clean.\n- Tests with `pytest`; each public API gets a test and a docstring.\n- Configuration in `pyproject.toml`; no dependency added without a reason.\n- Do not break the public API without a changelog note."
+      }
+    },
+    {
+      "id": "spec-kit",
+      "name": { "fr": "Spec-kit", "en": "Spec-kit" },
+      "description": {
+        "fr": "Développement piloté par la spécification : constitution, spec, plan, tâches.",
+        "en": "Spec-driven development: constitution, spec, plan, tasks."
+      },
+      "skills": [
+        { "query": "spec-kit", "label": { "fr": "Spec-kit", "en": "Spec-kit" } },
+        { "query": "specification", "label": { "fr": "Spécifications", "en": "Specifications" } }
+      ],
+      "profiles": [
+        { "role": "orchestrator", "tier": "heavy" },
+        { "role": "dev", "tier": "standard" },
+        { "role": "reviewer", "tier": "standard" }
+      ],
+      "instructions": {
+        "fr": "Projet : méthode spec-kit.\n- Ordre : constitution, spécification, plan, tâches (`tasks.md`), puis code.\n- Ne code que ce qu'une tâche de `tasks.md` demande ; coche-la une fois terminée.\n- Un désaccord avec la spécification se corrige dans la spécification, pas dans le code seul.\n- Importe `tasks.md` dans le graphe de tâches de la station pour lancer les agents.",
+        "en": "Project: spec-kit method.\n- Order: constitution, specification, plan, tasks (`tasks.md`), then code.\n- Only code what a `tasks.md` task asks for; tick it when done.\n- A disagreement with the spec is fixed in the spec, not only in code.\n- Import `tasks.md` into the station's task graph to launch the agents."
+      }
+    },
+    {
+      "id": "bmad",
+      "name": { "fr": "BMAD", "en": "BMAD" },
+      "description": {
+        "fr": "Méthode BMAD : agents par rôle (analyste, architecte, développeur, QA) et documents de référence.",
+        "en": "BMAD method: role-based agents (analyst, architect, developer, QA) and reference documents."
+      },
+      "skills": [
+        { "query": "bmad", "label": { "fr": "BMAD", "en": "BMAD" } },
+        { "query": "agile", "label": { "fr": "Méthode agile", "en": "Agile method" } }
+      ],
+      "profiles": [
+        { "role": "orchestrator", "tier": "heavy" },
+        { "role": "dev", "tier": "standard" },
+        { "role": "reviewer", "tier": "standard" },
+        { "role": "tester", "tier": "light" }
+      ],
+      "instructions": {
+        "fr": "Projet : méthode BMAD.\n- Documents de référence : PRD, architecture, stories ; lis-les avant de coder.\n- Une story à la fois ; critères d'acceptation vérifiés avant de la clore.\n- Reste dans ton rôle (analyse, architecture, développement, QA) et passe la main par écrit.\n- Les décisions d'architecture vont dans le document d'architecture.",
+        "en": "Project: BMAD method.\n- Reference documents: PRD, architecture, stories; read them before coding.\n- One story at a time; check acceptance criteria before closing it.\n- Stay in your role (analysis, architecture, development, QA) and hand over in writing.\n- Architecture decisions go in the architecture document."
+      }
+    }
+  ]
+}

@@ -810,7 +810,12 @@ fn launch_with(
         mcp_args = inj.args;
         env.extend(inj.env);
     }
-    if let (Some(aid), Some("claude")) = (agent_id, cli_id.as_deref()) {
+    // Télémétrie OTLP : CLI dont le journal d'usage est celui de claude.
+    let claude_like = cli_id
+        .as_deref()
+        .and_then(crate::adapters::get)
+        .is_some_and(|a| a.usage == crate::adapters::Usage::Claude);
+    if let (Some(aid), true) = (agent_id, claude_like) {
         env.extend(crate::otel::env_for(app, aid));
     }
     let args = match resume_task {

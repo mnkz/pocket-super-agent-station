@@ -31,6 +31,8 @@ tiny_http = "0.12.0"
 getrandom = "0.4.4"
 tauri-plugin-opener = "2"
 regex = "1"
+toml = "0.8"
+ureq = { version = "3", default-features = false, features = ["rustls", "gzip"] }
 
 # Toasts WinRT à boutons (déjà dans l'arbre via notify-rust).
 [target.'cfg(windows)'.dependencies]

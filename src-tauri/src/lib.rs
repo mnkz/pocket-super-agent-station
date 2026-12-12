@@ -1,3 +1,4 @@
+mod adapters;
 mod agent_models;
 mod agents;
 mod alerts;
@@ -19,6 +20,7 @@ mod onboarding;
 mod otel;
 mod preview;
 mod profiles;
+mod project_types;
 mod projects;
 mod resume;
 mod routing;
@@ -27,6 +29,7 @@ mod secrets;
 mod secretscan;
 mod settings;
 mod skills;
+mod skills_lib;
 mod station;
 mod taskgraph;
 mod terminal;
@@ -112,6 +115,8 @@ pub fn run() {
         .setup(|app| {
             let dir = app.path().app_data_dir()?;
             std::fs::create_dir_all(&dir)?;
+            // Adaptateurs de CLI de l'utilisateur, avant tout chargement des réglages.
+            adapters::load_dir(&dir.join("adapters"));
             let conn = open_db(&dir.join("psas.db"))?;
             projects::init(&conn)?;
             agents::init(&conn)?;
@@ -124,6 +129,7 @@ pub fn run() {
             taskgraph::init(&conn)?;
             settings::init(&conn)?;
             secrets::init(&conn)?;
+            project_types::init(&conn)?;
             demo::init(&conn)?;
             let default_cli = settings::load(&conn)?
                 .default_cli_id
@@ -172,6 +178,9 @@ pub fn run() {
             settings::get_settings,
             settings::update_settings,
             clis::test_cli,
+            adapters::adapters_state,
+            adapters::reload_adapters,
+            adapters::new_adapter,
             projects::list_projects,
             projects::add_project,
             projects::remove_project,
@@ -186,6 +195,23 @@ pub fn run() {
             profiles::delete_profile,
             profiles::reset_builtin_profiles,
             skills::list_skills,
+            skills_lib::skills_lib_config,
+            skills_lib::skills_lib_set_config,
+            skills_lib::skills_lib_set_token,
+            skills_lib::skills_lib_search,
+            skills_lib::skills_lib_detail,
+            skills_lib::skills_lib_skill_doc,
+            skills_lib::skills_lib_install,
+            skills_lib::skills_lib_installed,
+            skills_lib::skills_lib_audit,
+            skills_lib::skills_lib_activate,
+            skills_lib::skills_lib_deactivate,
+            skills_lib::skills_lib_remove,
+            project_types::project_types_list,
+            project_types::project_type_get,
+            project_types::project_type_preview,
+            project_types::project_type_apply,
+            project_types::project_type_clear,
             audit::audit_all,
             audit::audit_folder,
             routing::routing_info,

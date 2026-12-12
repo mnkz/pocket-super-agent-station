@@ -22,8 +22,8 @@ use std::sync::Mutex;
 use tauri::{Emitter, Manager};
 
 /// Variable d'environnement qui porte le jeton (codex lit le jeton dedans).
+#[cfg(test)]
 pub const ENV_TOKEN: &str = "PSAS_MCP_TOKEN";
-const SERVER_NAME: &str = "psas";
 const MAX_BODY: u64 = 1 << 20;
 
 /// Droits d'un jeton : un projet et l'orchestrateur qui le porte.
@@ -204,32 +204,29 @@ pub fn build_injection(
     token: &str,
     agent_dir: &Path,
 ) -> Result<Option<Injection>, String> {
-    match cli_id {
-        "claude" => {
-            std::fs::create_dir_all(agent_dir).map_err(|e| format!("Config MCP : {e}"))?;
-            let file = agent_dir.join("mcp.json");
-            let json = serde_json::json!({"mcpServers": {SERVER_NAME: {
-                "type": "http",
-                "url": url,
-                "headers": {"Authorization": format!("Bearer {token}")}
-            }}});
-            std::fs::write(&file, json.to_string()).map_err(|e| format!("Config MCP : {e}"))?;
-            Ok(Some(Injection {
-                args: vec!["--mcp-config".into(), file.to_string_lossy().into_owned()],
-                env: vec![],
-            }))
-        }
-        "codex" => Ok(Some(Injection {
-            args: vec![
-                "-c".into(),
-                format!("mcp_servers.{SERVER_NAME}.url=\"{url}\""),
-                "-c".into(),
-                format!("mcp_servers.{SERVER_NAME}.bearer_token_env_var=\"{ENV_TOKEN}\""),
-            ],
-            env: vec![(ENV_TOKEN.into(), token.into())],
-        })),
-        _ => Ok(None),
+    let Some(a) = crate::adapters::get(cli_id) else {
+        return Ok(None);
+    };
+    let m = &a.mcp;
+    if m.args.is_empty() && m.env.is_empty() && m.file.is_none() {
+        return Ok(None);
     }
+    let fill = |t: &str| t.replace("{url}", url).replace("{token}", token);
+    let mut file_path = String::new();
+    if let Some(f) = &m.file {
+        std::fs::create_dir_all(agent_dir).map_err(|e| format!("Config MCP : {e}"))?;
+        let file = agent_dir.join(&f.name);
+        std::fs::write(&file, fill(&f.content)).map_err(|e| format!("Config MCP : {e}"))?;
+        file_path = file.to_string_lossy().into_owned();
+    }
+    Ok(Some(Injection {
+        args: m
+            .args
+            .iter()
+            .map(|t| fill(t).replace("{file}", &file_path))
+            .collect(),
+        env: m.env.iter().map(|(k, v)| (k.clone(), fill(v))).collect(),
+    }))
 }
 
 /// Assemble la ligne finale : profil, config MCP, puis message initial sous la
@@ -251,19 +248,24 @@ pub fn compose_args(
             p.to_string()
         }
     });
+    use crate::adapters::PromptPos;
+    let spec = cli_id
+        .and_then(crate::adapters::get)
+        .and_then(|a| a.prompt.as_ref());
     let mut out = Vec::new();
-    match (cli_id, prompt) {
-        (Some("claude"), p) => {
+    match (spec, prompt) {
+        (Some(sp), p) if sp.position == PromptPos::First => {
             out.extend(p);
             out.extend(base);
             out.extend(mcp);
         }
-        (Some("agy"), Some(p)) => {
+        (Some(sp), Some(p)) if sp.position == PromptPos::Flag => {
             out.extend(base);
             out.extend(mcp);
-            out.extend(["-i".to_string(), p]);
+            out.extend(sp.flag.clone());
+            out.push(p);
         }
-        (Some("codex" | "grok"), Some(p)) => {
+        (Some(sp), Some(p)) if sp.position == PromptPos::Last => {
             out.extend(base);
             out.extend(mcp);
             out.push(p);

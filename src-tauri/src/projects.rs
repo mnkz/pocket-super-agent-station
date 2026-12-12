@@ -81,6 +81,11 @@ pub fn list(conn: &Connection) -> Result<Vec<Project>, String> {
 }
 
 pub fn remove(conn: &Connection, id: i64) -> Result<(), String> {
+    // Type de projet mémorisé (M11.2) : table absente dans certains tests.
+    let _ = conn.execute(
+        "DELETE FROM project_types WHERE project_id = ?1",
+        params![id],
+    );
     conn.execute("DELETE FROM projects WHERE id = ?1", params![id])
         .map(|_| ())
         .map_err(|e| format!("Base de données : {e}"))
@@ -129,6 +134,8 @@ pub async fn remove_project(app: tauri::AppHandle, id: i64) -> Result<(), String
         }
         crate::agents::purge_project(&db.0, &worktrees, id)?;
         let conn = db.0.lock().map_err(|e| e.to_string())?;
+        // Les secrets du projet partent du coffre avec lui.
+        crate::secrets::purge_project(&conn, &crate::secrets::default_store(), id)?;
         remove(&conn, id)
     })
     .await

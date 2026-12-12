@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { useTranslation } from "react-i18next";
-import { FlaskConical, GitFork, LayoutDashboard, LayoutGrid, Settings as SettingsIcon } from "lucide-react";
+import { FlaskConical, GitFork, LayoutDashboard, LayoutGrid, Library, Settings as SettingsIcon } from "lucide-react";
 import { LANG_STORAGE_KEY, resolveLanguage } from "./i18n";
 import Projects, { type Project } from "./components/Projects";
 import StatusBar from "./components/StatusBar";
@@ -9,6 +9,8 @@ import SettingsView from "./components/Settings";
 import Dashboard from "./components/Dashboard";
 import Bench from "./components/Bench";
 import CliView from "./components/CliView";
+import Skills from "./components/Skills";
+import { registerSkillsNav } from "./hooks/skills";
 import ActivityGraph from "./components/ActivityGraph";
 import TerminalPanel from "./components/TerminalPanel";
 import { useSessions } from "./hooks/useSessions";
@@ -42,6 +44,7 @@ function App() {
   const [showBench, setShowBench] = useState<boolean>(false);
   const [showClis, setShowClis] = useState<boolean>(false);
   const [showMission, setShowMission] = useState<boolean>(false);
+  const [showSkills, setShowSkills] = useState<boolean>(false);
   const [settingsSection, setSettingsSection] = useState<string | null>(null);
   const [onboardingOpen, setOnboardingOpen] = useState<boolean>(false);
   const settingsData = settingsRes.use("all").data;
@@ -102,6 +105,7 @@ function App() {
       setShowBench(false);
       setShowClis(false);
       setShowMission(false);
+      setShowSkills(false);
     };
     return {
       home: () => {
@@ -115,6 +119,10 @@ function App() {
       bench: () => {
         reset();
         setShowBench(true);
+      },
+      skills: () => {
+        reset();
+        setShowSkills(true);
       },
       settings: () => {
         reset();
@@ -140,6 +148,8 @@ function App() {
     return () => void un.then((fn) => fn());
   }, [nav]);
 
+  useEffect(() => registerSkillsNav(nav.skills), [nav]);
+
   const onAgentsChanged = useCallback(() => setAgentsVersion((n) => n + 1), []);
 
   const currentId = sessions.some((s) => s.sessionId === activeId)
@@ -161,13 +171,14 @@ function App() {
           <button
             type="button"
             className="nav-btn nav-btn--top"
-            aria-pressed={home && !showSettings && !showBench && !showClis && !showMission}
+            aria-pressed={home && !showSettings && !showBench && !showClis && !showMission && !showSkills}
             onClick={() => {
               setHome(true);
               setShowSettings(false);
               setShowBench(false);
               setShowClis(false);
               setShowMission(false);
+              setShowSkills(false);
             }}
           >
             <LayoutDashboard size={14} aria-hidden="true" /> {t("nav.home")}
@@ -181,6 +192,7 @@ function App() {
               setShowSettings(false);
               setShowClis(false);
               setShowMission(false);
+              setShowSkills(false);
             }}
           >
             <FlaskConical size={14} aria-hidden="true" /> {t("nav.bench")}
@@ -195,6 +207,15 @@ function App() {
           >
             <LayoutGrid size={14} aria-hidden="true" /> {t("nav.mission")}
           </button>
+          <button
+            type="button"
+            className="nav-btn nav-btn--top"
+            aria-pressed={showSkills && !showSettings}
+            data-testid="nav-skills"
+            onClick={nav.skills}
+          >
+            <Library size={14} aria-hidden="true" /> {t("nav.skills")}
+          </button>
           <Projects
             sessions={sessions}
             selectedId={project?.id ?? null}
@@ -205,6 +226,7 @@ function App() {
               setShowBench(false);
               setShowClis(false);
               setShowMission(false);
+              setShowSkills(false);
             }}
             active={!home}
             onActivate={setActiveId}
@@ -222,6 +244,7 @@ function App() {
               setShowBench(false);
               setShowClis(false);
               setShowMission(false);
+              setShowSkills(false);
             }}
           >
             <SettingsIcon size={14} aria-hidden="true" /> {t("settings.open")}
@@ -266,6 +289,8 @@ function App() {
             />
           ) : showMission ? (
             <MissionControl onOpenTerminal={setActiveId} onOpenProject={nav.project} />
+          ) : showSkills ? (
+            <Skills />
           ) : showBench ? (
             <Bench />
           ) : home && showClis ? (

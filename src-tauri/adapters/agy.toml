@@ -1,0 +1,46 @@
+# Adaptateur intégré : Antigravity (`agy`), Gemini. Il partage
+# `~/.gemini/oauth_creds.json` (présence seulement, jamais lu) et accepte
+# `GEMINI_API_KEY`.
+id = "agy"
+name = "Antigravity (Gemini)"
+command = "agy"
+version_args = ["--version"]
+usage = "none"
+blended_price = 1.0
+
+[auth]
+files = [".gemini/oauth_creds.json"]
+env = ["GEMINI_API_KEY"]
+
+# Pas de modèle par niveau : le niveau règle l'effort (`--effort`).
+[model]
+flag = "--model"
+effort_flag = "--effort"
+suggestions = ["gemini-4-hydrogen-low", "gemini-4-carbon-medium", "gemini-4-neon-high"]
+
+# `ask` = `plan` (lecture seule, le plus prudent) ; `full-auto` = `auto`, jamais
+# `--dangerously-skip-permissions`.
+[permissions]
+ask = ["--mode", "plan"]
+auto_edit = ["--mode", "accept-edits"]
+full_auto = ["--mode", "auto"]
+
+# Consignes dans `GEMINI.md` (en-tête de la station, jamais écrasé).
+[instructions]
+file = "GEMINI.md"
+
+[prompt]
+position = "flag"
+flag = "-i"
+
+[resume]
+args = ["--continue"]
+position = "after"
+
+[headless]
+args = ["-p", "{prompt}", "--output-format", "json", "--mode", "accept-edits"]
+output = "generic"
+project_file = "GEMINI.md"
+
+# Aucune clé MCP en ligne documentée : rien n'est injecté.
+[mcp]

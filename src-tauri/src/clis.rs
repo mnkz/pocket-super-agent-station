@@ -1,3 +1,4 @@
+use crate::adapters::{self, Adapter};
 use crate::settings::CliSetting;
 use serde::Serialize;
 use std::collections::BTreeMap;
@@ -10,48 +11,6 @@ use std::time::{Duration, Instant};
 use tauri::Manager;
 
 const VERSION_TIMEOUT: Duration = Duration::from_secs(5);
-
-struct KnownCli {
-    id: &'static str,
-    name: &'static str,
-    exe: &'static str,
-    /// Fichier d'identifiants relatif au dossier home.
-    cred_file: &'static str,
-    env_var: &'static str,
-}
-
-const KNOWN: &[KnownCli] = &[
-    KnownCli {
-        id: "claude",
-        name: "Claude Code",
-        exe: "claude",
-        cred_file: ".claude/.credentials.json",
-        env_var: "ANTHROPIC_API_KEY",
-    },
-    KnownCli {
-        id: "codex",
-        name: "Codex",
-        exe: "codex",
-        cred_file: ".codex/auth.json",
-        env_var: "OPENAI_API_KEY",
-    },
-    // Antigravity CLI (`agy`) : Gemini. Il partage `~/.gemini/oauth_creds.json`
-    // (présence seulement, jamais lu) et accepte `GEMINI_API_KEY`.
-    KnownCli {
-        id: "agy",
-        name: "Antigravity (Gemini)",
-        exe: "agy",
-        cred_file: ".gemini/oauth_creds.json",
-        env_var: "GEMINI_API_KEY",
-    },
-    KnownCli {
-        id: "grok",
-        name: "Grok CLI",
-        exe: "grok",
-        cred_file: ".grok/user-settings.json",
-        env_var: "GROK_API_KEY",
-    },
-];
 
 #[derive(Debug, Clone, Copy, Serialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
@@ -78,34 +37,44 @@ pub struct CliInfo {
 
 /// Nom affichable d'une CLI connue (l'identifiant sinon).
 pub fn display_name(id: &str) -> String {
-    KNOWN
-        .iter()
-        .find(|c| c.id == id)
-        .map_or_else(|| id.to_string(), |c| c.name.to_string())
+    adapters::get(id).map_or_else(|| id.to_string(), |c| c.name.clone())
 }
 
-/// Identifiants des CLI connues.
+/// Identifiants des CLI connues (intégrées puis adaptateurs utilisateur).
 pub fn known_ids() -> Vec<&'static str> {
-    KNOWN.iter().map(|c| c.id).collect()
+    adapters::all().into_iter().map(|c| c.id.as_str()).collect()
 }
 
-/// Heuristique de connexion : existence du fichier d'identifiants ou de la
-/// variable d'environnement (contenu jamais lu). Sans home connu et sans
-/// variable, l'état est inconnu.
+/// Heuristique de connexion : existence d'un fichier d'identifiants ou d'une
+/// variable d'environnement non vide (contenu jamais lu). Sans home connu et
+/// sans variable, l'état est inconnu.
+fn auth_state_of(
+    home: Option<&Path>,
+    files: &[String],
+    vars: &[String],
+    env: &dyn Fn(&str) -> Option<String>,
+) -> AuthState {
+    if vars
+        .iter()
+        .any(|v| env(v).is_some_and(|x| !x.trim().is_empty()))
+    {
+        return AuthState::Connected;
+    }
+    match home {
+        None => AuthState::Unknown,
+        Some(h) if files.iter().any(|f| h.join(f).is_file()) => AuthState::Connected,
+        Some(_) => AuthState::Disconnected,
+    }
+}
+
+#[cfg(test)]
 fn auth_state(
     home: Option<&Path>,
     cred_file: &str,
     env_var: &str,
     env: &dyn Fn(&str) -> Option<String>,
 ) -> AuthState {
-    if env(env_var).is_some_and(|v| !v.trim().is_empty()) {
-        return AuthState::Connected;
-    }
-    match home {
-        None => AuthState::Unknown,
-        Some(h) if h.join(cred_file).is_file() => AuthState::Connected,
-        Some(_) => AuthState::Disconnected,
-    }
+    auth_state_of(home, &[cred_file.to_string()], &[env_var.to_string()], env)
 }
 
 pub(crate) fn home_dir() -> Option<PathBuf> {
@@ -122,9 +91,9 @@ fn first_line(s: &str) -> Option<String> {
         .map(str::to_string)
 }
 
-fn read_version(path: &Path) -> Option<String> {
+fn read_version(path: &Path, args: &[String]) -> Option<String> {
     let mut cmd = Command::new(path);
-    cmd.arg("--version")
+    cmd.args(args)
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
         .stderr(Stdio::null());
@@ -161,7 +130,7 @@ fn read_version(path: &Path) -> Option<String> {
 
 /// Exécutable d'une CLI : le chemin personnalisé, s'il est donné, remplace la
 /// recherche dans le PATH. Un chemin personnalisé inexistant donne une erreur.
-fn locate(cli: &KnownCli, setting: &CliSetting) -> (Option<PathBuf>, Option<&'static str>) {
+fn locate(cli: &Adapter, setting: &CliSetting) -> (Option<PathBuf>, Option<&'static str>) {
     let custom = setting
         .custom_path
         .as_deref()
@@ -176,14 +145,14 @@ fn locate(cli: &KnownCli, setting: &CliSetting) -> (Option<PathBuf>, Option<&'st
                 (None, Some("notFound"))
             }
         }
-        None => (which::which(cli.exe).ok(), None),
+        None => (which::which(cli.command.as_str()).ok(), None),
     }
 }
 
-fn base_info(cli: &KnownCli, setting: &CliSetting) -> CliInfo {
+fn base_info(cli: &Adapter, setting: &CliSetting) -> CliInfo {
     CliInfo {
-        id: cli.id.to_string(),
-        name: cli.name.to_string(),
+        id: cli.id.clone(),
+        name: cli.name.clone(),
         installed: false,
         path: None,
         version: None,
@@ -194,10 +163,14 @@ fn base_info(cli: &KnownCli, setting: &CliSetting) -> CliInfo {
     }
 }
 
-fn detect_one(cli: &KnownCli, home: Option<&Path>, setting: &CliSetting) -> CliInfo {
+fn detect_one(cli: &Adapter, home: Option<&Path>, setting: &CliSetting) -> CliInfo {
     let (found, path_error) = locate(cli, setting);
-    let version = found.as_deref().and_then(read_version);
-    let auth = auth_state(home, cli.cred_file, cli.env_var, &|k| std::env::var(k).ok());
+    let version = found
+        .as_deref()
+        .and_then(|p| read_version(p, &cli.version_args));
+    let auth = auth_state_of(home, &cli.auth.files, &cli.auth.env, &|k| {
+        std::env::var(k).ok()
+    });
     CliInfo {
         installed: found.is_some(),
         path: found.map(|p| p.to_string_lossy().into_owned()),
@@ -210,21 +183,22 @@ fn detect_one(cli: &KnownCli, home: Option<&Path>, setting: &CliSetting) -> CliI
 
 pub fn detect_all(settings: &BTreeMap<String, CliSetting>) -> Vec<CliInfo> {
     let home = home_dir();
+    let known = adapters::all();
     thread::scope(|s| {
-        let handles: Vec<_> = KNOWN
+        let handles: Vec<_> = known
             .iter()
             .map(|c| {
                 let home = home.as_deref();
-                let setting = settings.get(c.id).cloned().unwrap_or_default();
+                let setting = settings.get(&c.id).cloned().unwrap_or_default();
                 s.spawn(move || detect_one(c, home, &setting))
             })
             .collect();
         handles
             .into_iter()
-            .zip(KNOWN)
+            .zip(&known)
             .map(|(h, c)| {
                 h.join().unwrap_or_else(|_| {
-                    base_info(c, &settings.get(c.id).cloned().unwrap_or_default())
+                    base_info(c, &settings.get(&c.id).cloned().unwrap_or_default())
                 })
             })
             .collect()
@@ -233,7 +207,7 @@ pub fn detect_all(settings: &BTreeMap<String, CliSetting>) -> Vec<CliInfo> {
 
 /// Chemin de l'exécutable d'une CLI connue (chemin personnalisé compris).
 pub fn cli_path(id: &str, settings: &BTreeMap<String, CliSetting>) -> Option<PathBuf> {
-    let cli = KNOWN.iter().find(|c| c.id == id)?;
+    let cli = adapters::get(id)?;
     locate(cli, &settings.get(id).cloned().unwrap_or_default()).0
 }
 
@@ -273,10 +247,7 @@ pub async fn detect_clis(app: tauri::AppHandle, refresh: bool) -> Result<Vec<Cli
 #[tauri::command]
 pub async fn test_cli(app: tauri::AppHandle, id: String) -> Result<CliInfo, String> {
     crate::blocking(move || {
-        let cli = KNOWN
-            .iter()
-            .find(|c| c.id == id)
-            .ok_or_else(|| format!("CLI inconnue : {id}"))?;
+        let cli = adapters::get(&id).ok_or_else(|| format!("CLI inconnue : {id}"))?;
         let settings = load_settings(&app)?;
         let setting = settings.clis.get(&id).cloned().unwrap_or_default();
         let info = detect_one(cli, home_dir().as_deref(), &setting);
@@ -331,13 +302,16 @@ mod tests {
 
     #[test]
     fn antigravity_est_connue_et_cherche_agy() {
-        let c = KNOWN.iter().find(|c| c.id == "agy").unwrap();
-        assert_eq!((c.exe, c.name), ("agy", "Antigravity (Gemini)"));
+        let c = adapters::get("agy").unwrap();
+        assert_eq!(
+            (c.command.as_str(), c.name.as_str()),
+            ("agy", "Antigravity (Gemini)")
+        );
         assert!(known_ids().contains(&"agy") && !known_ids().contains(&"gemini"));
         // Présence du fichier d'identifiants seulement (contenu non lu).
         let home = tmp("agy");
         std::fs::create_dir_all(home.join(".gemini")).unwrap();
-        let ask = || auth_state(Some(&home), c.cred_file, c.env_var, &env_of(&[]));
+        let ask = || auth_state(Some(&home), &c.auth.files[0], &c.auth.env[0], &env_of(&[]));
         assert_eq!(ask(), AuthState::Disconnected);
         std::fs::write(home.join(".gemini/oauth_creds.json"), "").unwrap();
         assert_eq!(ask(), AuthState::Connected);

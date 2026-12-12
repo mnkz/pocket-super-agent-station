@@ -22,7 +22,7 @@ interface Props {
 /** Estimation grossière : caractères / 4 (même règle que le backend). */
 const estimateTokens = (text: string): number => Math.ceil([...text].length / 4);
 
-function DiffBlock({ d }: { d: FileDiff }) {
+export function DiffBlock({ d }: { d: FileDiff }) {
   const { t } = useTranslation();
   return (
     <div className="rules-diff" data-testid={`rules-diff-${d.file}`}>

@@ -4045,3 +4045,24 @@ button.dl-gutter:hover {
   text-decoration: underline;
   cursor: pointer;
 }
+
+.adapters {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-top: 12px;
+}
+.adapters-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.adapters-errors {
+  margin: 0;
+  padding: 8px 8px 8px 24px;
+  border: 1px solid var(--st-failed);
+  border-radius: 6px;
+  color: var(--st-failed);
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}

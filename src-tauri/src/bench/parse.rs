@@ -226,10 +226,15 @@ fn first_model(v: &Value) -> Option<String> {
 }
 
 pub fn parse(cli: &str, stdout: &str) -> Parsed {
-    match cli {
-        "claude" | "fake" => claude(stdout),
-        "codex" => codex(stdout),
-        _ => generic(stdout),
+    use crate::adapters::Output;
+    let id = if cli == "fake" { "claude" } else { cli };
+    let out = crate::adapters::get(id)
+        .and_then(|a| a.headless.as_ref())
+        .map_or(Output::Generic, |h| h.output);
+    match out {
+        Output::Claude => claude(stdout),
+        Output::Codex => codex(stdout),
+        Output::Generic => generic(stdout),
     }
 }
 

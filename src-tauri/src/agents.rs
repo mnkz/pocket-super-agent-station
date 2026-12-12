@@ -654,8 +654,21 @@ pub async fn agent_diff(
     agent_id: i64,
 ) -> Result<Vec<git::FileDiff>, String> {
     crate::blocking(move || {
-        let (wt, base) = agent_dir(&app.state::<Db>(), agent_id)?;
-        git::diff_files(Path::new(&wt), &base)
+        let db = app.state::<Db>();
+        let (wt, base) = agent_dir(&db, agent_id)?;
+        let mut files = git::diff_files(Path::new(&wt), &base)?;
+        // Le patch brut ne montre jamais une valeur du coffre.
+        let vault = {
+            let c = db.0.lock().map_err(|e| e.to_string())?;
+            let pid = get(&c, agent_id)?.project_id;
+            crate::secrets::resolve(&c, &crate::secrets::default_store(), pid)?
+        };
+        if !vault.is_empty() {
+            for f in &mut files {
+                f.patch = crate::secrets::mask_text(&f.patch, &vault);
+            }
+        }
+        Ok(files)
     })
     .await
 }

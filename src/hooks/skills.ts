@@ -1,0 +1,229 @@
+import { invoke } from "@tauri-apps/api/core";
+import { createResource, errMsg } from "./resource";
+import type { AuditItem } from "./audit";
+import type { FileDiff } from "./rules";
+
+export interface LibConfig {
+  enabled: boolean;
+  minStars: number;
+  hasToken: boolean;
+}
+
+export interface RepoInfo {
+  fullName: string;
+  owner: string;
+  name: string;
+  description: string;
+  stars: number;
+  /** Dernier push (ISO 8601). */
+  updatedAt: string;
+  htmlUrl: string;
+  topics: string[];
+}
+
+/** Valeur de GitHub ou du cache local. */
+export interface Cached<T> {
+  value: T;
+  /** Secondes epoch de la dernière récupération. */
+  fetchedAt: number;
+  fromCache: boolean;
+  /** Réseau en échec : ancienne valeur servie. */
+  stale: boolean;
+}
+
+export interface SearchResult {
+  repos: RepoInfo[];
+}
+
+export interface SkillRef {
+  dir: string;
+  folder: string;
+}
+
+export interface RepoDetail {
+  readme: string | null;
+  skills: SkillRef[];
+  truncated: boolean;
+}
+
+export interface SkillDoc {
+  name: string;
+  description: string;
+  markdown: string;
+}
+
+export interface InstalledSkill {
+  owner: string;
+  repo: string;
+  skill: string;
+  name: string;
+  description: string;
+  dir: string;
+  sourceDir: string;
+  installedAt: number;
+  activeGlobal: boolean;
+  activeProjects: number[];
+  skipped: number;
+}
+
+export interface InstallResult {
+  skill: InstalledSkill;
+  audit: AuditItem;
+}
+
+export interface ActivationResult {
+  path: string;
+  audit: AuditItem;
+  effective: string[];
+  pointer: boolean;
+}
+
+export type Scope = "global" | "project";
+
+export const libConfigRes = createResource<"all", LibConfig>(() => invoke<LibConfig>("skills_lib_config"));
+export const installedRes = createResource<"all", InstalledSkill[]>(() =>
+  invoke<InstalledSkill[]>("skills_lib_installed"),
+);
+
+export const setLibConfig = async (patch: { enabled?: boolean; minStars?: number }): Promise<LibConfig> => {
+  const c = await invoke<LibConfig>("skills_lib_set_config", {
+    enabled: patch.enabled ?? null,
+    minStars: patch.minStars ?? null,
+  });
+  libConfigRes.set("all", c);
+  return c;
+};
+
+export const setLibToken = async (token: string | null): Promise<LibConfig> => {
+  const c = await invoke<LibConfig>("skills_lib_set_token", { token });
+  libConfigRes.set("all", c);
+  return c;
+};
+
+export const searchRepos = (text: string, refresh: boolean): Promise<Cached<SearchResult>> =>
+  invoke<Cached<SearchResult>>("skills_lib_search", { text, refresh });
+
+export const repoDetail = (owner: string, repo: string, refresh: boolean): Promise<Cached<RepoDetail>> =>
+  invoke<Cached<RepoDetail>>("skills_lib_detail", { owner, repo, refresh });
+
+export const skillDoc = (owner: string, repo: string, dir: string): Promise<Cached<SkillDoc>> =>
+  invoke<Cached<SkillDoc>>("skills_lib_skill_doc", { owner, repo, dir });
+
+export const installSkill = async (owner: string, repo: string, dir: string): Promise<InstallResult> => {
+  const r = await invoke<InstallResult>("skills_lib_install", { owner, repo, dir });
+  await installedRes.reload("all");
+  return r;
+};
+
+export const auditInstalled = (owner: string, repo: string, skill: string): Promise<AuditItem> =>
+  invoke<AuditItem>("skills_lib_audit", { owner, repo, skill });
+
+export const activateSkill = async (args: {
+  owner: string;
+  repo: string;
+  skill: string;
+  scope: Scope;
+  projectId: number | null;
+  confirmHigh: boolean;
+  agentsPointer: boolean;
+}): Promise<ActivationResult> => {
+  const r = await invoke<ActivationResult>("skills_lib_activate", args);
+  await installedRes.reload("all");
+  return r;
+};
+
+export const deactivateSkill = async (
+  owner: string,
+  repo: string,
+  skill: string,
+  scope: Scope,
+  projectId: number | null,
+): Promise<boolean> => {
+  const r = await invoke<boolean>("skills_lib_deactivate", { owner, repo, skill, scope, projectId });
+  await installedRes.reload("all");
+  return r;
+};
+
+export const removeSkill = async (owner: string, repo: string, skill: string): Promise<void> => {
+  await invoke<void>("skills_lib_remove", { owner, repo, skill });
+  await installedRes.reload("all");
+};
+
+/** Code d'erreur Rust (`RATE_LIMIT:1800`, `DISABLED`…) et son argument éventuel. */
+export function libError(e: unknown): { code: string; arg: string; raw: string } {
+  const raw = errMsg(e);
+  const m = /^([A-Z_]+)(?::(.*))?$/s.exec(raw);
+  if (m === null) return { code: "", arg: "", raw };
+  return { code: m[1] ?? "", arg: m[2] ?? "", raw };
+}
+
+// ---- Aller à la vue Skills depuis une autre vue (type de projet)
+
+let skillsNav: (() => void) | null = null;
+let pendingQuery: string | null = null;
+
+export function registerSkillsNav(fn: () => void): void {
+  skillsNav = fn;
+}
+
+/** Ouvre la vue Skills ; `query` remplit la recherche. */
+export function openSkillsView(query: string | null): void {
+  pendingQuery = query;
+  skillsNav?.();
+}
+
+/** Recherche demandée par une autre vue (consommée une seule fois). */
+export function takePendingQuery(): string | null {
+  const q = pendingQuery;
+  pendingQuery = null;
+  return q;
+}
+
+// ---- Type de projet
+
+export interface ProjectTypeInfo {
+  id: string;
+  name: string;
+  description: string;
+  skills: { query: string; label: string }[];
+  profiles: { role: string; tier: string }[];
+  instructions: string;
+}
+
+export interface AppliedType {
+  typeId: string;
+  appliedAt: number;
+  files: string[];
+}
+
+export const projectTypesRes = createResource<string, ProjectTypeInfo[]>((lang) =>
+  invoke<ProjectTypeInfo[]>("project_types_list", { lang }),
+);
+
+export const appliedTypeRes = createResource<number, AppliedType | null>((projectId) =>
+  invoke<AppliedType | null>("project_type_get", { projectId }),
+);
+
+export const previewType = (
+  projectId: number,
+  typeId: string,
+  instructions: string,
+  files: string[],
+): Promise<FileDiff[]> => invoke<FileDiff[]>("project_type_preview", { projectId, typeId, instructions, files });
+
+export const applyType = async (
+  projectId: number,
+  typeId: string,
+  instructions: string,
+  files: string[],
+): Promise<string[]> => {
+  const r = await invoke<string[]>("project_type_apply", { projectId, typeId, instructions, files });
+  await appliedTypeRes.reload(projectId);
+  return r;
+};
+
+export const clearType = async (projectId: number): Promise<string[]> => {
+  const r = await invoke<string[]>("project_type_clear", { projectId });
+  await appliedTypeRes.reload(projectId);
+  return r;
+};

@@ -51,12 +51,13 @@ pub enum Place {
 /// Drapeaux vérifiés avec `<cli> --help` : claude `--continue`, codex
 /// `resume --last`, agy `--continue`, grok `--continue` ; autres : aucun
 /// drapeau vérifiable, donc relance simple.
-pub fn native_args(cli_id: Option<&str>) -> Option<(Place, &'static [&'static str])> {
-    match cli_id? {
-        "claude" | "agy" | "grok" => Some((Place::After, &["--continue"])),
-        "codex" => Some((Place::Before, &["resume", "--last"])),
-        _ => None,
-    }
+pub fn native_args(cli_id: Option<&str>) -> Option<(Place, Vec<&'static str>)> {
+    let r = crate::adapters::get(cli_id?)?.resume.as_ref()?;
+    let place = match r.position {
+        crate::adapters::ResumePos::Before => Place::Before,
+        crate::adapters::ResumePos::After => Place::After,
+    };
+    Some((place, r.args.iter().map(String::as_str).collect()))
 }
 
 /// Brief court de la relance simple (CLI sans reprise native).
@@ -77,7 +78,7 @@ pub fn compose(
 ) -> (Vec<String>, bool) {
     match native_args(cli_id) {
         Some((place, flags)) => {
-            let flags = flags.iter().map(|f| (*f).to_string());
+            let flags = flags.into_iter().map(str::to_string);
             let mut out = Vec::new();
             match place {
                 Place::Before => {

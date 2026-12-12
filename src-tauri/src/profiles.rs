@@ -731,10 +731,6 @@ fn toml_string(v: &str) -> String {
     o
 }
 
-fn s(v: &str) -> String {
-    v.to_string()
-}
-
 /// Ligne de commande d'un profil pour une CLI (sans le programme). Drapeaux
 /// vérifiés avec `--help` :
 /// - claude : `--model`, `--permission-mode manual|acceptEdits|bypassPermissions`,
@@ -760,75 +756,31 @@ pub fn build_launch(cli_id: &str, p: &Profile) -> Launch {
         .model
         .as_deref()
         .filter(|m| !m.trim().is_empty() && !crate::routing::is_auto(Some(m)));
-    let mode = p.permission_mode;
-    match cli_id {
-        "claude" => {
-            if let Some(m) = model {
-                args.extend([s("--model"), s(m.trim())]);
-            }
-            let pm = match mode {
-                PermissionMode::Ask => "manual",
-                PermissionMode::AutoEdit => "acceptEdits",
-                PermissionMode::FullAuto => "bypassPermissions",
-            };
-            args.extend([s("--permission-mode"), s(pm)]);
-            args.extend(p.extra_args.iter().cloned());
-            if !text.is_empty() {
-                args.extend([s("--append-system-prompt"), text]);
-            }
+    // Ordre : modèle, permissions du mode, arguments du profil, consignes.
+    let Some(a) = crate::adapters::get(cli_id) else {
+        args.extend(p.extra_args.iter().cloned());
+        return Launch { args, file };
+    };
+    if let (Some(flag), Some(m)) = (&a.model.flag, model) {
+        args.extend([flag.clone(), m.trim().to_string()]);
+    }
+    args.extend(a.permissions.for_mode(p.permission_mode).iter().cloned());
+    args.extend(p.extra_args.iter().cloned());
+    if !text.is_empty() {
+        if let Some(name) = &a.instructions.file {
+            file = Some(InstructionsFile {
+                name: name.clone(),
+                content: format!("{MARKER}\n{text}\n"),
+            });
+        } else {
+            let quoted = toml_string(&text);
+            args.extend(
+                a.instructions
+                    .args
+                    .iter()
+                    .map(|t| t.replace("{text}", &text).replace("{toml}", &quoted)),
+            );
         }
-        "codex" => {
-            if let Some(m) = model {
-                args.extend([s("-m"), s(m.trim())]);
-            }
-            let (sandbox, approval) = match mode {
-                PermissionMode::Ask => ("read-only", "on-request"),
-                PermissionMode::AutoEdit => ("workspace-write", "on-request"),
-                PermissionMode::FullAuto => ("workspace-write", "never"),
-            };
-            args.extend([s("-s"), s(sandbox), s("-a"), s(approval)]);
-            args.extend(p.extra_args.iter().cloned());
-            if !text.is_empty() {
-                args.extend([
-                    s("-c"),
-                    format!("developer_instructions={}", toml_string(&text)),
-                ]);
-            }
-        }
-        "grok" => {
-            if let Some(m) = model {
-                args.extend([s("-m"), s(m.trim())]);
-            }
-            let pm = match mode {
-                PermissionMode::Ask => "default",
-                PermissionMode::AutoEdit => "acceptEdits",
-                PermissionMode::FullAuto => "bypassPermissions",
-            };
-            args.extend([s("--permission-mode"), s(pm)]);
-            args.extend(p.extra_args.iter().cloned());
-            if !text.is_empty() {
-                args.extend([s("--rules"), text]);
-            }
-        }
-        "agy" => {
-            if let Some(m) = model {
-                args.extend([s("--model"), s(m.trim())]);
-            }
-            let am = match mode {
-                PermissionMode::Ask => "plan",
-                PermissionMode::AutoEdit => "accept-edits",
-                PermissionMode::FullAuto => "auto",
-            };
-            args.extend([s("--mode"), s(am)]);
-            args.extend(p.extra_args.iter().cloned());
-            if !text.is_empty() {
-                file = Some(InstructionsFile {
-                    name: s("GEMINI.md"),
-                    content: format!("{MARKER}\n{text}\n"),
-                });
-            }
-        }
-        _ => args.extend(p.extra_args.iter().cloned()),
     }
     Launch { args, file }
 }
@@ -844,11 +796,12 @@ pub fn build_launch_routed(
     let mut routed = p.clone();
     routed.model = crate::routing::effective_model(p.model.as_deref(), tier, cli_id, routing);
     let mut launch = build_launch(cli_id, &routed);
-    // agy : le niveau règle aussi l'effort de raisonnement (profil en `auto`).
+    // Le niveau règle aussi l'effort de raisonnement (CLI qui le déclare, profil en `auto`).
     if crate::routing::is_auto(p.model.as_deref())
+        && let Some(flag) = crate::adapters::get(cli_id).and_then(|a| a.model.effort_flag.clone())
         && let Some(e) = routing.effort(cli_id, tier.unwrap_or(crate::routing::Tier::Standard))
     {
-        launch.args.extend(["--effort".to_string(), e]);
+        launch.args.extend([flag, e]);
     }
     launch
 }

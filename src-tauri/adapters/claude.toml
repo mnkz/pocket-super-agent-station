@@ -1,0 +1,47 @@
+# Adaptateur intégré : Claude Code.
+id = "claude"
+name = "Claude Code"
+command = "claude"
+version_args = ["--version"]
+usage = "claude"
+blended_price = 2.0
+
+[auth]
+files = [".claude/.credentials.json"]
+env = ["ANTHROPIC_API_KEY"]
+
+[model]
+flag = "--model"
+light = "haiku"
+standard = "sonnet"
+heavy = "opus"
+suggestions = ["haiku", "sonnet", "opus", "fable"]
+
+[permissions]
+ask = ["--permission-mode", "manual"]
+auto_edit = ["--permission-mode", "acceptEdits"]
+full_auto = ["--permission-mode", "bypassPermissions"]
+
+[instructions]
+args = ["--append-system-prompt", "{text}"]
+
+# Le message initial est placé en tête : `--mcp-config` est variadique et
+# avalerait un argument qui le suivrait.
+[prompt]
+position = "first"
+
+[resume]
+args = ["--continue"]
+position = "after"
+
+[headless]
+args = ["{prompt}", "-p", "--output-format", "json", "--permission-mode", "acceptEdits"]
+output = "claude"
+project_file = "CLAUDE.md"
+
+[mcp]
+args = ["--mcp-config", "{file}"]
+
+[mcp.file]
+name = "mcp.json"
+content = '''{"mcpServers":{"psas":{"type":"http","url":"{url}","headers":{"Authorization":"Bearer {token}"}}}}'''

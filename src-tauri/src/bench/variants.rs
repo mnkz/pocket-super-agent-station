@@ -93,54 +93,18 @@ pub fn variants() -> Vec<VariantDef> {
 /// Arguments communs aux deux variantes : mode non interactif, sortie JSON,
 /// édition autorisée dans le dépôt de test.
 fn base_args(cli: &str, prompt: &str) -> Result<Vec<String>, String> {
-    let v = |a: &[&str]| a.iter().map(|s| s.to_string()).collect::<Vec<_>>();
-    let mut args = match cli {
-        "claude" | "fake" => vec![prompt.to_string()],
-        "codex" => v(&["exec"]),
-        "grok" | "agy" => v(&["-p"]),
-        other => return Err(format!("CLI non gérée par le banc : {other}")),
-    };
-    match cli {
-        "claude" | "fake" => args.extend(v(&[
-            "-p",
-            "--output-format",
-            "json",
-            "--permission-mode",
-            "acceptEdits",
-        ])),
-        "codex" => {
-            args.extend(v(&[
-                "--json",
-                "--skip-git-repo-check",
-                "-s",
-                "workspace-write",
-            ]));
-            args.push(prompt.to_string());
-        }
-        "grok" => {
-            args.push(prompt.to_string());
-            args.extend(v(&[
-                "--output-format",
-                "json",
-                "--permission-mode",
-                "acceptEdits",
-            ]));
-        }
-        "agy" => {
-            args.push(prompt.to_string());
-            args.extend(v(&["--output-format", "json", "--mode", "accept-edits"]));
-        }
-        _ => {
-            args.push(prompt.to_string());
-            args.extend(v(&[
-                "--output-format",
-                "json",
-                "--approval-mode",
-                "auto_edit",
-            ]));
-        }
-    }
-    Ok(args)
+    let h = adapter_of(cli)
+        .and_then(|a| a.headless.as_ref())
+        .ok_or_else(|| format!("CLI non gérée par le banc : {cli}"))?;
+    Ok(h.args
+        .iter()
+        .map(|a| a.replace("{prompt}", prompt))
+        .collect())
+}
+
+/// Adaptateur d'une CLI du banc ; la CLI factice suit celui de claude.
+fn adapter_of(cli: &str) -> Option<&'static crate::adapters::Adapter> {
+    crate::adapters::get(if cli == "fake" { "claude" } else { cli })
 }
 
 /// Plan d'exécution d'une variante pour une tâche et une CLI.
@@ -201,11 +165,9 @@ fn project_map(ctx: &Ctx, plan: &mut RunPlan) {
         path: "AGENTS.md".into(),
         content: agents_md(ctx.task),
     });
-    let own = match ctx.cli {
-        "claude" | "fake" => Some("CLAUDE.md"),
-        "agy" => Some("GEMINI.md"),
-        _ => None,
-    };
+    let own = adapter_of(ctx.cli)
+        .and_then(|a| a.headless.as_ref())
+        .and_then(|h| h.project_file.as_deref());
     if let Some(name) = own
         && !plan.files.iter().any(|f| f.path == name)
     {
@@ -239,18 +201,16 @@ pub fn variant_model(variant: &str, cli: &str, task: &Task, routing: &Routing) -
 }
 
 fn routing(ctx: &Ctx, plan: &mut RunPlan) {
-    if let Some(m) = light_model(ctx.cli, ctx.task, ctx.routing) {
-        let flag = if matches!(ctx.cli, "claude" | "fake" | "agy") {
-            "--model"
-        } else {
-            "-m"
-        };
-        plan.args.extend([flag.to_string(), m]);
+    if let Some(m) = light_model(ctx.cli, ctx.task, ctx.routing)
+        && let Some(flag) = adapter_of(ctx.cli).and_then(|a| a.model.flag.clone())
+    {
+        plan.args.extend([flag, m]);
     }
     if ctx.task.kind == "mechanical"
+        && let Some(flag) = adapter_of(ctx.cli).and_then(|a| a.model.effort_flag.clone())
         && let Some(e) = ctx.routing.effort(ctx.cli, Tier::Light)
     {
-        plan.args.extend(["--effort".into(), e]);
+        plan.args.extend([flag, e]);
     }
 }
 
@@ -262,9 +222,11 @@ pub fn model_in_args(args: &[String]) -> Option<&str> {
 }
 
 fn max_turns(ctx: &Ctx, plan: &mut RunPlan) {
-    if ctx.cli == "grok" {
-        plan.args
-            .extend(["--max-turns".into(), MAX_TURNS.to_string()]);
+    if let Some(flag) = adapter_of(ctx.cli)
+        .and_then(|a| a.headless.as_ref())
+        .and_then(|h| h.max_turns_flag.clone())
+    {
+        plan.args.extend([flag, MAX_TURNS.to_string()]);
     }
 }
 

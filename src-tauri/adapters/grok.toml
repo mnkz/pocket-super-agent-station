@@ -1,0 +1,38 @@
+# Adaptateur intégré : Grok CLI.
+id = "grok"
+name = "Grok CLI"
+command = "grok"
+version_args = ["--version"]
+usage = "grok"
+blended_price = 2.0
+
+[auth]
+files = [".grok/user-settings.json"]
+env = ["GROK_API_KEY"]
+
+[model]
+flag = "-m"
+suggestions = ["grok-4.7-build-fast", "grok-4.7", "grok-4.6", "grok-4.5"]
+
+[permissions]
+ask = ["--permission-mode", "default"]
+auto_edit = ["--permission-mode", "acceptEdits"]
+full_auto = ["--permission-mode", "bypassPermissions"]
+
+[instructions]
+args = ["--rules", "{text}"]
+
+[prompt]
+position = "last"
+
+[resume]
+args = ["--continue"]
+position = "after"
+
+[headless]
+args = ["-p", "{prompt}", "--output-format", "json", "--permission-mode", "acceptEdits"]
+output = "generic"
+max_turns_flag = "--max-turns"
+
+# Pas de drapeau de config MCP en ligne : rien n'est injecté.
+[mcp]

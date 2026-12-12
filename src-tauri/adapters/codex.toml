@@ -1,0 +1,42 @@
+# Adaptateur intégré : Codex.
+id = "codex"
+name = "Codex"
+command = "codex"
+version_args = ["--version"]
+usage = "codex"
+blended_price = 1.5
+
+[auth]
+files = [".codex/auth.json"]
+env = ["OPENAI_API_KEY"]
+
+[model]
+flag = "-m"
+suggestions = ["gpt-6-luna", "gpt-5.6-luna"]
+
+[permissions]
+ask = ["-s", "read-only", "-a", "on-request"]
+auto_edit = ["-s", "workspace-write", "-a", "on-request"]
+full_auto = ["-s", "workspace-write", "-a", "never"]
+
+# `{toml}` = le texte en chaîne TOML (guillemets et échappements).
+[instructions]
+args = ["-c", "developer_instructions={toml}"]
+
+[prompt]
+position = "last"
+
+[resume]
+args = ["resume", "--last"]
+position = "before"
+
+[headless]
+args = ["exec", "--json", "--skip-git-repo-check", "-s", "workspace-write", "{prompt}"]
+output = "codex"
+
+# Le jeton passe par l'environnement, jamais par la ligne de commande.
+[mcp]
+args = ["-c", 'mcp_servers.psas.url="{url}"', "-c", 'mcp_servers.psas.bearer_token_env_var="PSAS_MCP_TOKEN"']
+
+[mcp.env]
+PSAS_MCP_TOKEN = "{token}"

@@ -8,6 +8,7 @@ import { byAgentRes, sumTotals, totalTokens, type Totals } from "../hooks/usage"
 import { formatTokens, formatUsd } from "../format";
 import UsagePanel from "./UsagePanel";
 import RulesPanel from "./RulesPanel";
+import ProjectTypePanel from "./ProjectTypePanel";
 import WasteBadge from "./WasteBadge";
 import StationPanel from "./StationPanel";
 import AuditPanel from "./AuditPanel";
@@ -723,6 +724,7 @@ function ActivityGraph({ project, agentsVersion, onOpenSettings, onOpenTerminal 
       </div>
       <StationPanel projectId={project.id} />
       <BestOfPanel projectId={project.id} />
+      <ProjectTypePanel projectId={project.id} />
       <RulesPanel projectId={project.id} />
       <AuditPanel projectId={project.id} />
       <TaskGraphPanel projectId={project.id} />

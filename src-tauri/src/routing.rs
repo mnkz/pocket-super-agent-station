@@ -43,19 +43,25 @@ impl Tier {
     }
 }
 
-/// Modèle par défaut d'un (CLI, niveau) : alias de claude, rien ailleurs.
+/// Modèle par défaut d'un (CLI, niveau) : celui que déclare l'adaptateur.
 fn default_model(cli: &str, tier: Tier) -> &'static str {
-    match (cli, tier) {
-        ("claude", Tier::Light) => "haiku",
-        ("claude", Tier::Standard) => "sonnet",
-        ("claude", Tier::Heavy) => "opus",
-        _ => "",
-    }
+    crate::adapters::get(cli).map_or("", |a| a.model.tier(tier.as_str()))
 }
 
 /// Ligne de la table qui règle l'effort de raisonnement d'agy (`--effort`) par
 /// niveau, au lieu d'un modèle. Valeurs : `none|low|medium|high|xhigh|max`.
+#[cfg(test)]
 pub const AGY_EFFORT_ROW: &str = "agy:effort";
+
+/// Ligne d'effort d'une CLI (`<id>:effort`).
+fn effort_row(cli: &str) -> String {
+    format!("{cli}:effort")
+}
+
+/// La CLI déclare un drapeau d'effort réglé par niveau.
+fn has_effort(cli: &str) -> bool {
+    crate::adapters::get(cli).is_some_and(|a| a.model.effort_flag.is_some())
+}
 const EFFORTS: [&str; 6] = ["none", "low", "medium", "high", "xhigh", "max"];
 
 /// Effort par défaut d'un niveau pour agy : léger = `low`, lourd = `high`.
@@ -75,7 +81,7 @@ pub struct Routing(pub BTreeMap<String, BTreeMap<String, String>>);
 impl Default for Routing {
     fn default() -> Self {
         let mut r = Routing(BTreeMap::new());
-        r.normalize(&["claude", "codex", "agy", "grok"]);
+        r.normalize(&crate::clis::known_ids());
         r
     }
 }
@@ -84,11 +90,12 @@ impl Routing {
     /// Une entrée complète par CLI connue (valeurs manquantes = défaut), rien
     /// pour les CLI inconnues, valeurs nettoyées.
     pub fn normalize(&mut self, known: &[&str]) {
-        let with_effort = known.contains(&"agy");
+        let efforts: Vec<&str> = known.iter().copied().filter(|c| has_effort(c)).collect();
+        let rows: Vec<String> = efforts.iter().map(|c| effort_row(c)).collect();
         self.0
-            .retain(|k, _| known.contains(&k.as_str()) || (with_effort && k == AGY_EFFORT_ROW));
-        if with_effort {
-            let row = self.0.entry(AGY_EFFORT_ROW.to_string()).or_default();
+            .retain(|k, _| known.contains(&k.as_str()) || rows.contains(k));
+        for cli in &efforts {
+            let row = self.0.entry(effort_row(cli)).or_default();
             row.retain(|t, _| Tier::parse(t).is_some());
             for tier in Tier::ALL {
                 let slot = row
@@ -125,11 +132,11 @@ impl Routing {
 impl Routing {
     /// Effort `--effort` du niveau (agy seulement), `None` = effort par défaut.
     pub fn effort(&self, cli: &str, tier: Tier) -> Option<String> {
-        if cli != "agy" {
+        if !has_effort(cli) {
             return None;
         }
         self.0
-            .get(AGY_EFFORT_ROW)
+            .get(&effort_row(cli))
             .and_then(|r| r.get(tier.as_str()))
             .map(|m| m.trim().to_string())
             .filter(|m| !m.is_empty())
@@ -326,20 +333,13 @@ pub fn classify(task: &str) -> Tier {
 
 /// Modèles proposés en suggestion (jamais appliqués d'office) : alias claude,
 /// noms vus dans `grok models` et dans le cache de modèles de codex.
-pub fn suggestions(cli: &str) -> &'static [&'static str] {
-    match cli {
-        "claude" => &["haiku", "sonnet", "opus", "fable"],
-        "codex" => &["gpt-6-luna", "gpt-5.6-luna"],
-        "grok" => &["grok-4.7-build-fast", "grok-4.7", "grok-4.6", "grok-4.5"],
-        // Noms listés par `agy models` (2026-12-12), à titre indicatif.
-        "agy" => &[
-            "gemini-4-hydrogen-low",
-            "gemini-4-carbon-medium",
-            "gemini-4-neon-high",
-        ],
-        AGY_EFFORT_ROW => &EFFORTS,
-        _ => &[],
+pub fn suggestions(cli: &str) -> Vec<&'static str> {
+    if cli.ends_with(":effort") {
+        return EFFORTS.to_vec();
     }
+    crate::adapters::get(cli).map_or_else(Vec::new, |a| {
+        a.model.suggestions.iter().map(String::as_str).collect()
+    })
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -355,9 +355,16 @@ pub fn routing_info() -> RoutingInfo {
     RoutingInfo {
         light: LIGHT_KEYWORDS.to_vec(),
         heavy: HEAVY_KEYWORDS.to_vec(),
-        suggestions: ["claude", "codex", "agy", AGY_EFFORT_ROW, "grok"]
-            .iter()
-            .map(|c| ((*c).to_string(), suggestions(c).to_vec()))
+        suggestions: crate::clis::known_ids()
+            .into_iter()
+            .flat_map(|c| {
+                let mut rows = vec![c.to_string()];
+                if has_effort(c) {
+                    rows.push(effort_row(c));
+                }
+                rows
+            })
+            .map(|c| (c.clone(), suggestions(&c)))
             .collect(),
     }
 }

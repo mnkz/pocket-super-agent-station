@@ -108,7 +108,7 @@ Certains outils de la catégorie ont fermé ou sont arrêtés. Si tu en utilisai
 
 ## Vie privée
 
-- Tout tourne sur ta machine. L'app elle-même ne fait aucun appel réseau et n'a aucune télémétrie. Seules les CLI d'agents parlent à leurs fournisseurs, comme elles le font sans nous.
+- Tout tourne sur ta machine. L'app n'a aucune télémétrie. Sa seule fonction réseau est la bibliothèque de skills, optionnelle et désactivée par défaut : elle n'envoie de requêtes qu'à GitHub (api.github.com et raw.githubusercontent.com), sans compte ni donnée personnelle. L'app n'écoute que sur son serveur MCP local, en 127.0.0.1. Seules les CLI d'agents parlent à leurs fournisseurs, comme elles le font sans nous.
 - Les journaux de Claude Code et de Codex ne sont lus que pour compter les tokens et calculer le coût. Ils ne sont jamais modifiés ni envoyés.
 - Le serveur MCP n'écoute que sur 127.0.0.1, exige un jeton et refuse les origines non locales.
 - Les données (projets, agents, consommation, chat, résultats du banc) sont dans un fichier SQLite du dossier de données de l'app.

@@ -233,6 +233,45 @@ pub fn delete(
     .map_err(db_err)
 }
 
+/// Supprime tous les secrets d'un projet (coffre et noms en base), par exemple
+/// à sa suppression. Les secrets globaux (projet 0) ne sont pas touchés.
+pub fn purge_project(
+    conn: &Connection,
+    store: &dyn Store,
+    project_id: i64,
+) -> Result<usize, String> {
+    if project_id == 0 {
+        return Ok(0);
+    }
+    let mut stmt = conn
+        .prepare("SELECT name FROM secrets WHERE project_id = ?1")
+        .map_err(db_err)?;
+    let names: Vec<String> = stmt
+        .query_map(params![project_id], |r| r.get(0))
+        .map_err(db_err)?
+        .collect::<Result<_, _>>()
+        .map_err(db_err)?;
+    drop(stmt);
+    for name in &names {
+        store.delete(&store_key(project_id, name))?;
+    }
+    conn.execute(
+        "DELETE FROM secrets WHERE project_id = ?1",
+        params![project_id],
+    )
+    .map_err(db_err)?;
+    Ok(names.len())
+}
+
+/// Masque les valeurs de secret d'un texte complet (patch, diff) comme le fait
+/// le flux des terminaux.
+pub fn mask_text(text: &str, secrets: &[(String, String)]) -> String {
+    let mut m = Masker::new(secrets);
+    let mut out = m.feed(text);
+    out.push_str(&m.flush());
+    out
+}
+
 /// Secrets applicables à un projet : globaux, remplacés par ceux du projet de
 /// même nom. Les secrets dont la valeur manque au coffre sont ignorés.
 pub fn resolve(
@@ -446,6 +485,33 @@ mod tests {
         delete(&c, &st, 3, "TOK").unwrap();
         assert!(list(&c, &st, 3).unwrap().is_empty());
         assert!(st.get("3:TOK").unwrap().is_none());
+    }
+
+    #[test]
+    fn supprimer_un_projet_purge_ses_secrets() {
+        let c = conn();
+        let st = MemStore::default();
+        set(&c, &st, 0, "GLOBAL", "global-value-1").unwrap();
+        set(&c, &st, 3, "A", "project-value-a").unwrap();
+        set(&c, &st, 3, "B", "project-value-b").unwrap();
+        set(&c, &st, 4, "A", "other-value-aaa").unwrap();
+        assert_eq!(purge_project(&c, &st, 3).unwrap(), 2);
+        assert!(st.get("3:A").unwrap().is_none() && st.get("3:B").unwrap().is_none());
+        assert!(list(&c, &st, 3).unwrap().iter().all(|s| s.project_id == 0));
+        // Les autres projets et les globaux restent.
+        assert!(st.get("4:A").unwrap().is_some());
+        assert_eq!(purge_project(&c, &st, 0).unwrap(), 0);
+        assert!(st.get("0:GLOBAL").unwrap().is_some());
+    }
+
+    #[test]
+    fn le_patch_brut_est_masque() {
+        let v = vec![("TOKEN".to_string(), "s3cr3t-value".to_string())];
+        let patch = "diff --git a/x b/x\n+key=s3cr3t-value\n+fin s3cr3t-val";
+        let out = mask_text(patch, &v);
+        assert!(out.contains("+key=••••TOKEN\n"));
+        assert!(!out.contains("s3cr3t-value"));
+        assert!(out.ends_with("s3cr3t-val"));
     }
 
     #[test]

@@ -396,13 +396,7 @@ pub fn run_all(
 /// Prix moyen grossier en $ par million de tokens (cache compris), pour une
 /// CLI dont on ne connaît pas le modèle.
 fn blended_price(cli: &str) -> f64 {
-    match cli {
-        "claude" => 2.0,
-        "codex" => 1.5,
-        "agy" => 1.0,
-        "grok" => 2.0,
-        _ => 0.0,
-    }
+    crate::adapters::get(cli).map_or(0.0, |a| a.blended_price)
 }
 
 /// Répartition des tokens d'une exécution, calée sur les runs réels de claude
