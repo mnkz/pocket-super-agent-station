@@ -39,3 +39,32 @@
 - Une part importante des tokens est du cache lu (contexte système de la CLI) identique d'une variante à l'autre ; l'économie visée par les consignes ne porte que sur le reste.
 - Les tâches sont petites et fixes ; Claude Code seulement (codex, grok, gemini non mesurés).
 - Pour conclure, il faudrait au moins 3 à 5 répétitions par cellule, ce qui n'a pas été fait (budget autorisé : un run).
+
+# Run 2 : routage du modèle (suite « shop »)
+
+- Date : 2026-12-12, approuvé par l'utilisateur
+- CLI : Claude Code, seule CLI lancée ; modèle enregistré par exécution
+- Plan : 5 tâches de la suite « shop » (dépôt Python de 46 fichiers) × 2 variantes (baseline, routed) × 1 répétition = 10 exécutions (estimation : 2,73 $)
+- La variante routed envoie vers `haiku` les tâches classées « mécaniques ». Les autres gardent le modèle par défaut de la CLI (Opus 5.5 à cette date).
+
+| Tâche | Modèle routed | Tokens baseline → routed | Coût baseline → routed | Durée | Réussite |
+|---|---|--:|--:|--:|--:|
+| Renommer (shop-rename) | Haiku 5.5 | 312 959 → 595 224 | 0,271 $ → 0,015 $ | 33 s → 47 s | oui → oui |
+| Documenter (shop-docs) | Haiku 5.5 | 154 772 → 204 466 | 0,220 $ → 0,007 $ | 18 s → 17 s | oui → oui |
+| Corriger un bug (shop-bug) | Opus 5.5 | 405 715 → 276 981 | 0,347 $ → 0,259 $ | 45 s → 28 s | oui → oui |
+| Ajouter une fonction (shop-feature) | Opus 5.5 | 236 908 → 285 434 | 0,268 $ → 0,282 $ | 29 s → 31 s | oui → oui |
+| Question sur le code (shop-lookup) | Opus 5.5 | 75 853 → 116 101 | 0,190 $ → 0,201 $ | 13 s → 14 s | oui → oui |
+
+## Résumé
+
+- Coût réel (`costUsd` de la CLI) : **1,30 $ → 0,76 $, soit −41 %**. Total du run : 2,06 $.
+- Tokens : 1 186 207 → 1 478 206, soit +25 %. Haiku a consommé plus de tokens sur le renommage, mais à un prix par token environ 20 à 40 fois plus bas.
+- Sur les deux tâches routées vers Haiku, le coût baisse de 95 % et la tâche réussit quand même.
+- Sur les trois tâches restées sur Opus, les écarts (−25 %, +5 %, +6 %) relèvent de la variance d'une seule exécution.
+- Réussite : 5/5 des deux côtés.
+
+## Lecture
+
+- L'indicateur à suivre est le coût, pas le nombre de tokens : un modèle léger lit plus mais coûte beaucoup moins.
+- La question sur le code (`shop-lookup`) n'a pas été classée « légère ». C'est la prochaine candidate pour le routage vers Haiku, à mesurer avant de l'annoncer.
+- 1 répétition : la baisse sur les tâches routées est nette (−95 %), le reste demande 3 répétitions pour conclure.
