@@ -13,7 +13,9 @@ const DAY_MS: i64 = 86_400_000;
 
 /// CLI connues de l'utilisateur mais sans adaptateur : (id, raison).
 /// OpenCode : base SQLite au schéma mouvant, non vérifiable sans la CLI.
-const UNTRACKED: [(&str, &str); 1] = [("opencode", "sqlite")];
+/// Antigravity (`agy`) : conversations en SQLite dont les étapes et les
+/// métadonnées de génération sont des blobs protobuf non documentés.
+const UNTRACKED: [(&str, &str); 2] = [("opencode", "sqlite"), ("agy", "protobuf")];
 
 #[derive(Debug, Clone, Default, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -204,7 +206,7 @@ mod tests {
                 month: &month,
                 quotas: &quotas,
             },
-            &["claude", "codex", "gemini", "grok", "opencode"],
+            &["claude", "codex", "gemini", "grok", "agy", "opencode"],
             "7d",
         );
         let by = |id: &str| rows.iter().find(|r| r.cli_id == id).unwrap();
@@ -223,6 +225,8 @@ mod tests {
         // Codex suivi sans données ; son quota périmé est relayé.
         assert!(by("codex").tracked && by("codex").avg_cost_usd.is_none());
         assert!(by("codex").quota_stale);
+        let a = by("agy");
+        assert!(!a.tracked && a.reason.as_deref() == Some("protobuf"));
         let o = by("opencode");
         assert!(!o.tracked && o.reason.as_deref() == Some("sqlite"));
         assert_eq!(o.week.sessions, 0);

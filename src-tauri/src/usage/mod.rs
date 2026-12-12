@@ -6,6 +6,11 @@
 //! sont dans une base SQLite (`~/.local/share/opencode/opencode.db`) dont le
 //! schéma change d'une version à l'autre (`session` puis `session_v2`) et qui
 //! n'a pas pu être vérifiée sans la CLI installée ; aucun format n'est deviné.
+//! Antigravity (`agy`) n'est pas suivi non plus : ses conversations sont des
+//! bases SQLite par conversation (`~/.gemini/antigravity-cli/conversations/<id>.db`,
+//! tables `steps`, `gen_metadata`…) dont les colonnes utiles sont des blobs
+//! protobuf non documentés ; aucun compteur de tokens en JSON (relevé de la
+//! structure seule, contenu jamais lu). `agy usage` ne donne que le quota.
 
 pub mod by_cli;
 pub mod claude;

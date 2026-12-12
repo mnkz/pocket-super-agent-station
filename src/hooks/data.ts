@@ -26,6 +26,8 @@ export interface Agent {
   tier: "light" | "standard" | "heavy" | null;
   /** Agent dont celui-ci relit le travail (revue croisée), sinon `null`. */
   reviewOf: number | null;
+  /** Relecteur : `waiting` (attend la fin de l'auteur) ou `cancelled`, sinon `null`. */
+  reviewState: "waiting" | "cancelled" | null;
 }
 
 export type AuthState = "connected" | "disconnected" | "unknown";

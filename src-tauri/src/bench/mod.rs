@@ -399,7 +399,7 @@ fn blended_price(cli: &str) -> f64 {
     match cli {
         "claude" => 2.0,
         "codex" => 1.5,
-        "gemini" => 1.0,
+        "gemini" | "agy" => 1.0,
         "grok" => 2.0,
         _ => 0.0,
     }

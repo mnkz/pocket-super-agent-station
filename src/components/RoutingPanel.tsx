@@ -75,7 +75,9 @@ function RoutingPanel() {
   const info = routingInfoRes.use("all");
   const table = settings.data?.routing;
   const ids = Object.keys(table ?? {});
-  const name = (id: string): string => clis.data?.find((c) => c.id === id)?.name ?? id;
+  const baseName = (id: string): string => clis.data?.find((c) => c.id === id)?.name ?? id;
+  const name = (id: string): string =>
+    id.endsWith(":effort") ? t("routing.effortRow", { name: baseName(id.slice(0, -7)) }) : baseName(id);
 
   return (
     <div className="routing">
@@ -118,6 +120,7 @@ function RoutingPanel() {
         </div>
       )}
       <p className="muted small">{t("routing.noDefault")}</p>
+      {ids.some((id) => id.endsWith(":effort")) && <p className="muted small">{t("routing.effortHint")}</p>}
       {info.data !== undefined && (
         <div className="routing-words">
           <div>

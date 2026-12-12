@@ -53,6 +53,20 @@ fn default_model(cli: &str, tier: Tier) -> &'static str {
     }
 }
 
+/// Ligne de la table qui règle l'effort de raisonnement d'agy (`--effort`) par
+/// niveau, au lieu d'un modèle. Valeurs : `none|low|medium|high|xhigh|max`.
+pub const AGY_EFFORT_ROW: &str = "agy:effort";
+const EFFORTS: [&str; 6] = ["none", "low", "medium", "high", "xhigh", "max"];
+
+/// Effort par défaut d'un niveau pour agy : léger = `low`, lourd = `high`.
+fn default_effort(tier: Tier) -> &'static str {
+    match tier {
+        Tier::Light => "low",
+        Tier::Standard => "",
+        Tier::Heavy => "high",
+    }
+}
+
 /// Table CLI → niveau → modèle. Une chaîne vide = modèle par défaut de la CLI.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(transparent)]
@@ -61,7 +75,7 @@ pub struct Routing(pub BTreeMap<String, BTreeMap<String, String>>);
 impl Default for Routing {
     fn default() -> Self {
         let mut r = Routing(BTreeMap::new());
-        r.normalize(&["claude", "codex", "gemini", "grok"]);
+        r.normalize(&["claude", "codex", "gemini", "agy", "grok"]);
         r
     }
 }
@@ -70,7 +84,22 @@ impl Routing {
     /// Une entrée complète par CLI connue (valeurs manquantes = défaut), rien
     /// pour les CLI inconnues, valeurs nettoyées.
     pub fn normalize(&mut self, known: &[&str]) {
-        self.0.retain(|k, _| known.contains(&k.as_str()));
+        let with_effort = known.contains(&"agy");
+        self.0
+            .retain(|k, _| known.contains(&k.as_str()) || (with_effort && k == AGY_EFFORT_ROW));
+        if with_effort {
+            let row = self.0.entry(AGY_EFFORT_ROW.to_string()).or_default();
+            row.retain(|t, _| Tier::parse(t).is_some());
+            for tier in Tier::ALL {
+                let slot = row
+                    .entry(tier.as_str().to_string())
+                    .or_insert_with(|| default_effort(tier).to_string());
+                *slot = slot.trim().to_lowercase();
+                if !slot.is_empty() && !EFFORTS.contains(&slot.as_str()) {
+                    *slot = default_effort(tier).to_string();
+                }
+            }
+        }
         for cli in known {
             let row = self.0.entry((*cli).to_string()).or_default();
             row.retain(|t, _| Tier::parse(t).is_some());
@@ -87,6 +116,20 @@ impl Routing {
     pub fn model(&self, cli: &str, tier: Tier) -> Option<String> {
         self.0
             .get(cli)
+            .and_then(|r| r.get(tier.as_str()))
+            .map(|m| m.trim().to_string())
+            .filter(|m| !m.is_empty())
+    }
+}
+
+impl Routing {
+    /// Effort `--effort` du niveau (agy seulement), `None` = effort par défaut.
+    pub fn effort(&self, cli: &str, tier: Tier) -> Option<String> {
+        if cli != "agy" {
+            return None;
+        }
+        self.0
+            .get(AGY_EFFORT_ROW)
             .and_then(|r| r.get(tier.as_str()))
             .map(|m| m.trim().to_string())
             .filter(|m| !m.is_empty())
@@ -288,6 +331,13 @@ pub fn suggestions(cli: &str) -> &'static [&'static str] {
         "claude" => &["haiku", "sonnet", "opus", "fable"],
         "codex" => &["gpt-6-luna", "gpt-5.6-luna"],
         "grok" => &["grok-4.7-build-fast", "grok-4.7", "grok-4.6", "grok-4.5"],
+        // Noms listés par `agy models` (2026-12-12), à titre indicatif.
+        "agy" => &[
+            "gemini-4-hydrogen-low",
+            "gemini-4-carbon-medium",
+            "gemini-4-neon-high",
+        ],
+        AGY_EFFORT_ROW => &EFFORTS,
         _ => &[],
     }
 }
@@ -305,7 +355,7 @@ pub fn routing_info() -> RoutingInfo {
     RoutingInfo {
         light: LIGHT_KEYWORDS.to_vec(),
         heavy: HEAVY_KEYWORDS.to_vec(),
-        suggestions: ["claude", "codex", "gemini", "grok"]
+        suggestions: ["claude", "codex", "gemini", "agy", AGY_EFFORT_ROW, "grok"]
             .iter()
             .map(|c| ((*c).to_string(), suggestions(c).to_vec()))
             .collect(),
@@ -436,5 +486,31 @@ mod tests {
         );
         assert_eq!(e(None, Some(Tier::Light), "claude"), None);
         assert_eq!(e(Some("  "), None, "claude"), None);
+    }
+
+    #[test]
+    fn effort_agy_par_defaut_configurable_et_valide() {
+        let mut r = Routing::default();
+        assert_eq!(r.effort("agy", Tier::Light).as_deref(), Some("low"));
+        assert_eq!(r.effort("agy", Tier::Standard), None);
+        assert_eq!(r.effort("agy", Tier::Heavy).as_deref(), Some("high"));
+        assert_eq!(r.effort("claude", Tier::Light), None);
+        // Aucun modèle par défaut : niveaux vides, suggestions seulement.
+        assert_eq!(r.model("agy", Tier::Light), None);
+        assert!(
+            suggestions("agy")
+                .iter()
+                .all(|m| m.starts_with("gemini-4-"))
+        );
+        r.0.get_mut(AGY_EFFORT_ROW).unwrap().extend([
+            ("heavy".into(), " XHigh ".into()),
+            ("light".into(), "nimporte".into()),
+        ]);
+        r.normalize(&["agy", "claude"]);
+        assert_eq!(r.effort("agy", Tier::Heavy).as_deref(), Some("xhigh"));
+        assert_eq!(r.effort("agy", Tier::Light).as_deref(), Some("low"));
+        // Sans agy parmi les CLI connues, la ligne disparaît.
+        r.normalize(&["claude"]);
+        assert!(!r.0.contains_key(AGY_EFFORT_ROW));
     }
 }

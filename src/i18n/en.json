@@ -114,7 +114,11 @@
       "reviewSent_one": "Review feedback sent to {{name}} ({{count}})",
       "reviewSent_other": "Review feedback sent to {{name}} ({{count}})",
       "reviewReceived_one": "{{reviewer}} reviewed {{name}}: {{count}} comment",
-      "reviewReceived_other": "{{reviewer}} reviewed {{name}}: {{count}} comments"
+      "reviewReceived_other": "{{reviewer}} reviewed {{name}}: {{count}} comments",
+      "reviewCancelledFailed": "Review cancelled: {{author}} failed",
+      "reviewCancelledStopped": "Review cancelled: {{author}} was stopped",
+      "reviewCancelledNoChanges": "Review cancelled: {{author}} changed nothing",
+      "reviewCancelledError": "Review cancelled: could not start ({{detail}})"
     }
   },
   "terminal": {
@@ -467,6 +471,7 @@
       "notTracked": "not tracked",
       "reasons": {
         "sqlite": "OpenCode keeps its sessions in a SQLite database whose schema changes between versions; the CLI is not installed here to check it, so its tokens are not read.",
+        "protobuf": "Antigravity keeps its conversations in SQLite databases whose steps and counters are undocumented protobuf blobs (no token JSON): its tokens are not read. `agy usage` only gives the account quota.",
         "other": "No log adapter for this CLI: its tokens are not read."
       },
       "cols": {
@@ -643,6 +648,8 @@
     },
     "badgeHint": "Model tier: {{tier}}",
     "cliDefault": "CLI default",
+    "effortRow": "{{name}} (effort)",
+    "effortHint": "Antigravity effort row: --effort none|low|medium|high|xhigh|max, applied to profiles whose model is \"auto\" (empty = default effort).",
     "cellLabel": "{{cli}} model, {{tier}} tier",
     "noDefault": "Empty cell = the CLI's default model. Only claude has defaults (haiku, sonnet, opus aliases); fill the table for the other CLIs if you want routing.",
     "saveFailed": "Could not save",
@@ -754,7 +761,31 @@
     "badgeOverlapHint": "Touches files of another agent: {{files}}",
     "badgeDivergeHint": "Files also changed on {{base}} since the agent was created: {{files}}",
     "reviewTag": "reviewer",
-    "edges": "Conflicts and reviews between agents"
+    "edges": "Conflicts and reviews between agents",
+    "waitingTag": "waiting",
+    "waitingFor": "waiting for {{name}} to finish",
+    "waitingHint": "The reviewer starts as soon as {{name}} finishes successfully, on its up-to-date diff.",
+    "cancelledTag": "cancelled",
+    "cancelledHint": "{{name}} failed or was stopped: the review did not happen. Delete this reviewer or start a new review.",
+    "reviewArrow": "reviews",
+    "modelPlanned": "planned",
+    "modelPlannedHint": "Model requested by the profile or routing, not yet seen in usage"
+  },
+  "graph": {
+    "canvas": "Agent graph: drag to pan, scroll to zoom",
+    "zoomIn": "Zoom in",
+    "zoomOut": "Zoom out",
+    "fit": "Fit",
+    "fitHint": "Fit everything in the frame",
+    "reset": "100%",
+    "resetHint": "Back to 100%",
+    "level": "Zoom level",
+    "controls": "Graph controls",
+    "minimap": "Minimap: click to move",
+    "colProject": "Project",
+    "colOrchestrators": "Orchestrators",
+    "colAgents": "Agents",
+    "colReviewers": "Reviewers"
   },
   "preview": {
     "button": "Preview",

@@ -543,6 +543,9 @@ pub fn launch(
         let (cwd, cli_id, launch, profile) = match agent_id {
             Some(aid) => {
                 let agent = crate::agents::get(&conn, aid)?;
+                if agent.review_state.is_some() {
+                    return Err("Relecture en attente ou annulée : pas de terminal".into());
+                }
                 let cli_id = cli_id.or_else(|| agent.cli_id.clone());
                 let launch =
                     agent_launch(&conn, &root, &agent, cli_id.as_deref(), &settings.routing)?;

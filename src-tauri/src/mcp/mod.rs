@@ -192,7 +192,12 @@ pub struct Injection {
 ///   écrit sous `agent_dir`) ;
 /// - codex : `-c mcp_servers.psas.url=…` et `bearer_token_env_var` (le jeton
 ///   passe par l'environnement, pas par la ligne de commande) ;
-/// - grok, gemini : pas de drapeau de config MCP en ligne, rien n'est injecté.
+/// - grok, gemini : pas de drapeau de config MCP en ligne, rien n'est injecté ;
+/// - agy (Antigravity) : rien non plus. `--settings` est « un objet de clés de
+///   `settings.json` » et aucune clé de serveurs MCP n'est documentée (ni dans
+///   `agy --help`, ni dans le changelog) ; les serveurs vivent dans
+///   `~/.gemini/config/mcp_config.json` (global, modifié par `agy mcp add`,
+///   jamais utilisé ici) ou dans `agy acp` (hors périmètre).
 pub fn build_injection(
     cli_id: &str,
     url: &str,
@@ -232,7 +237,7 @@ pub fn build_injection(
 /// - claude : `[prompt]` positionnel, placé en tête car `--mcp-config` est
 ///   variadique et avalerait un argument qui le suivrait ;
 /// - codex, grok : `[PROMPT]` positionnel, en dernier ;
-/// - gemini : `-i <prompt>` (`--prompt-interactive`, non vérifié : CLI absente).
+/// - gemini, agy : `-i <prompt>` (`--prompt-interactive`, lu dans `agy --help`).
 pub fn compose_args(
     cli_id: Option<&str>,
     base: Vec<String>,
@@ -253,7 +258,7 @@ pub fn compose_args(
             out.extend(base);
             out.extend(mcp);
         }
-        (Some("gemini"), Some(p)) => {
+        (Some("gemini" | "agy"), Some(p)) => {
             out.extend(base);
             out.extend(mcp);
             out.extend(["-i".to_string(), p]);
@@ -513,6 +518,11 @@ mod tests {
         assert!(!inj.args.iter().any(|a| a.contains("tok\"")));
         assert_eq!(inj.env, [(ENV_TOKEN.to_string(), "tok".to_string())]);
         assert!(
+            build_injection("agy", "u", "t", Path::new("x"))
+                .unwrap()
+                .is_none()
+        );
+        assert!(
             build_injection("grok", "u", "t", Path::new("x"))
                 .unwrap()
                 .is_none()
@@ -547,6 +557,10 @@ mod tests {
         assert_eq!(
             compose_args(Some("gemini"), vec![], vec![], Some("t")),
             v(&["-i", "t"])
+        );
+        assert_eq!(
+            compose_args(Some("agy"), v(&["--mode", "plan"]), vec![], Some("tâche")),
+            v(&["--mode", "plan", "-i", "tâche"])
         );
         assert_eq!(compose_args(None, v(&["a"]), vec![], Some("t")), v(&["a"]));
         assert_eq!(

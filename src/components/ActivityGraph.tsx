@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { useTranslation } from "react-i18next";
-import { Activity, AlertTriangle, Columns2, FolderGit2, GitBranch, GitMerge, Globe, ScanSearch } from "lucide-react";
+import { Activity, AlertTriangle, Ban, Columns2, FolderGit2, GitBranch, GitMerge, Globe, Hourglass, ScanSearch } from "lucide-react";
 import { agentsRes, clisRes, type Agent } from "../hooks/data";
 import { byAgentRes, sumTotals, totalTokens, type Totals } from "../hooks/usage";
 import { formatTokens, formatUsd } from "../format";
@@ -16,7 +16,10 @@ import DiffView from "./DiffView";
 import PreviewPanel, { type PreviewTarget } from "./PreviewPanel";
 import { firstByAgent, previewsRes } from "../hooks/preview";
 import { profilesRes } from "../hooks/profiles";
-import RoleBadge from "./RoleBadge";
+import RoleBadge, { RoleIcon } from "./RoleBadge";
+import GraphCanvas, { type MiniRect } from "./GraphCanvas";
+import { ROW, layoutGraph, type LNode } from "./graphLayout";
+import { agentModelsRes, listenModels, type AgentModel } from "../hooks/models";
 import TierBadge from "./TierBadge";
 import StatusDot, { visualStatus } from "./StatusDot";
 import ChatPanel from "./ChatPanel";
@@ -39,20 +42,13 @@ interface DiffStats {
   deletions: number;
 }
 
-const ROW = 172;
 const NO_AGENTS: never[] = [];
 const NO_AGENTS_PROFILES: never[] = [];
 
-interface Row {
-  agent: Agent;
-  depth: number;
-  parentIndex: number | null;
-}
-
-const INDENT = 36;
-/** Largeur maximale d'un nœud d'agent (voir `.node--agent`). */
-const NODE_W = 288;
+/** Hauteur approximative d'une carte (mini-carte et recadrage). */
+const CARD_H = ROW - 28;
 const LANE = 12;
+const ROOT_H = 96;
 
 interface Relation {
   key: string;
@@ -127,21 +123,35 @@ function ConflictBadge({ flags, base }: { flags: AgentFlags | undefined; base: s
   return null;
 }
 
-/** Ordre d'affichage : les agents sans parent dans l'ordre d'origine, chacun suivi de ses descendants. */
-function orderTree(agents: Agent[]): Row[] {
-  const ids = new Set(agents.map((a) => a.id));
-  const out: Row[] = [];
-  const add = (a: Agent, depth: number, parentIndex: number | null) => {
-    const index = out.length;
-    out.push({ agent: a, depth, parentIndex });
-    for (const c of agents) {
-      if (c.parentAgentId === a.id && depth < 4) add(c, depth + 1, index);
-    }
-  };
-  for (const a of agents) {
-    if (a.parentAgentId === null || !ids.has(a.parentAgentId)) add(a, 0, null);
-  }
-  return out;
+/** Courbe horizontale propre d'un point à un autre (sortie à droite, entrée à gauche). */
+const curve = (x1: number, y1: number, x2: number, y2: number): string => {
+  const dx = Math.max(24, (x2 - x1) / 2);
+  return `M${x1} ${y1} C ${x1 + dx} ${y1}, ${x2 - dx} ${y2}, ${x2} ${y2}`;
+};
+
+/** Ligne « Claude Code · Sonnet 5.5 » : CLI, modèle réel ou, à défaut, modèle prévu. */
+function ModelLine({ cli, model }: { cli: string; model: AgentModel | undefined }) {
+  const { t } = useTranslation();
+  return (
+    <div className="node-model mono small" data-testid="node-model">
+      <span className="node-model-cli">{cli}</span>
+      {model?.label !== undefined && model.label !== null && (
+        <>
+          <span className="muted" aria-hidden="true">
+            {" · "}
+          </span>
+          <span className="node-model-name" title={model.model ?? undefined}>
+            {model.label}
+          </span>
+          {model.planned && (
+            <span className="tag tag--planned" title={t("conflicts.modelPlannedHint")}>
+              {t("conflicts.modelPlanned")}
+            </span>
+          )}
+        </>
+      )}
+    </div>
+  );
 }
 
 function UsageLine({ totals, failed }: { totals: Totals | undefined; failed: boolean }) {
@@ -219,9 +229,18 @@ function ActivityGraph({ project, agentsVersion, onOpenSettings, onOpenTerminal 
   const projectId = project?.id ?? null;
   const agentsState = agentsRes.use(projectId);
   const agents = agentsState.data ?? NO_AGENTS;
-  const profiles = profilesRes.use("all").data ?? NO_AGENTS_PROFILES;
-  // Chaque enfant suit son parent ; `depth` décale le nœud et l'arête se dessine du parent à l'enfant.
-  const rows = useMemo(() => orderTree(agents), [agents]);
+  const profilesState = profilesRes.use("all");
+  const profiles = profilesState.data ?? NO_AGENTS_PROFILES;
+  // Colonnes : projet, orchestrateurs, agents, relecteurs (voir `graphLayout.ts`).
+  const layout = useMemo(
+    () => layoutGraph(agents, (a) => profiles.find((p) => p.id === a.profileId)?.role === "orchestrator"),
+    [agents, profiles],
+  );
+  const modelState = agentModelsRes.use(projectId);
+  const modelByAgent = useMemo(() => new Map((modelState.data ?? []).map((m) => [m.agentId, m])), [modelState.data]);
+  useEffect(() => {
+    listenModels();
+  }, []);
   const agentsLoading = agentsState.data === undefined && agentsState.loading;
   const clis = clisRes.use("all").data;
   const cliNames = useMemo(() => Object.fromEntries((clis ?? []).map((c) => [c.id, c.name])), [clis]);
@@ -327,10 +346,8 @@ function ActivityGraph({ project, agentsVersion, onOpenSettings, onOpenTerminal 
     );
   }
 
-  const mid = (rows.length * ROW) / 2;
-  const maxDepth = rows.reduce((m, r) => Math.max(m, r.depth), 0);
-  const indexOf = new Map(rows.map((r, i) => [r.agent.id, i]));
   const nameOf = (id: number): string => agents.find((x) => x.id === id)?.name ?? `#${id}`;
+  const posOf = new Map(layout.nodes.map((n) => [n.agent.id, n]));
   const relations: Relation[] = [];
   for (const p of conflictState.data?.pairs ?? []) {
     const files = listFiles(p.kind === "conflict" ? p.conflicting : p.files);
@@ -343,32 +360,176 @@ function ActivityGraph({ project, agentsVersion, onOpenSettings, onOpenTerminal 
       tip: t(key, { a: nameOf(p.agentA), b: nameOf(p.agentB), files }),
     });
   }
+  // Auteur vers relecteur : la flèche « relit » part de l'auteur.
   for (const a of agents) {
     if (a.reviewOf === null) continue;
     relations.push({
       key: `review-${a.id}`,
       kind: "review",
-      from: a.id,
-      to: a.reviewOf,
+      from: a.reviewOf,
+      to: a.id,
       tip: t("conflicts.edgeReview", { reviewer: a.name, author: nameOf(a.reviewOf) }),
     });
   }
-  const crossEdges = relations
-    .map((r, lane) => {
-      const i = indexOf.get(r.from);
-      const j = indexOf.get(r.to);
-      if (i === undefined || j === undefined || i === j) return null;
-      const xa = (rows[i]?.depth ?? 0) * INDENT + NODE_W;
-      const xb = (rows[j]?.depth ?? 0) * INDENT + NODE_W;
-      const bx = Math.max(xa, xb) + 18 + (lane % 4) * LANE;
-      const ya = i * ROW + ROW / 2 + (r.kind === "review" ? 8 : -8);
-      const yb = j * ROW + ROW / 2 + (r.kind === "review" ? 8 : -8);
-      const dir = yb > ya ? 1 : -1;
-      const d = `M${xa} ${ya} H ${bx - 8} Q ${bx} ${ya} ${bx} ${ya + dir * 8} V ${yb - dir * 8} Q ${bx} ${yb} ${bx - 8} ${yb} H ${xb}`;
-      return { r, d, width: bx + 6 };
-    })
-    .filter((e): e is { r: Relation; d: string; width: number } => e !== null);
-  const crossWidth = crossEdges.reduce((m, e) => Math.max(m, e.width), 0);
+  interface DrawnEdge {
+    r: Relation;
+    d: string;
+    label: { x: number; y: number } | null;
+  }
+  const crossEdges: DrawnEdge[] = [];
+  relations.forEach((r, lane) => {
+    const A = posOf.get(r.from);
+    const B = posOf.get(r.to);
+    if (A === undefined || B === undefined || A === B) return;
+    if (r.kind === "review") {
+      const x1 = A.x + A.w;
+      const x2 = B.x - 3;
+      crossEdges.push({ r, d: curve(x1, A.y, x2, B.y), label: { x: (x1 + x2) / 2, y: (A.y + B.y) / 2 - 8 } });
+      return;
+    }
+    // Conflit ou chevauchement : boucle propre à droite des deux cartes.
+    const xa = A.x + A.w;
+    const xb = B.x + B.w;
+    const bx = Math.max(xa, xb) + 18 + (lane % 4) * LANE;
+    const ya = A.y - 10;
+    const yb = B.y - 10;
+    const dir = yb > ya ? 1 : -1;
+    const d = `M${xa} ${ya} H ${bx - 8} Q ${bx} ${ya} ${bx} ${ya + dir * 8} V ${yb - dir * 8} Q ${bx} ${yb} ${bx - 8} ${yb} H ${xb}`;
+    crossEdges.push({ r, d, label: null });
+  });
+  const colLabels: Record<string, string> = {
+    project: t("graph.colProject"),
+    orchestrator: t("graph.colOrchestrators"),
+    agent: t("graph.colAgents"),
+    reviewer: t("graph.colReviewers"),
+  };
+  const rects: MiniRect[] = [
+    { id: "root", x: layout.root.x, y: layout.root.y - ROOT_H / 2, w: layout.root.w, h: ROOT_H },
+    ...layout.nodes.map((n) => ({ id: n.agent.id, x: n.x, y: n.y - CARD_H / 2, w: n.w, h: CARD_H })),
+  ];
+  const profileOf = (a: Agent) => profiles.find((p) => p.id === a.profileId);
+
+  const renderCard = (n: LNode) => {
+    const a = n.agent;
+    const status = visualStatus(a.id, sessions);
+    const label = t(`agents.status.${status}`);
+    const s = stats[a.id];
+    const role = profileOf(a)?.role;
+    const chief = n.level === "orchestrator";
+    const waiting = a.reviewState === "waiting";
+    const cancelled = a.reviewState === "cancelled";
+    const cliName = a.cliId === null ? t("activity.shell") : (cliNames[a.cliId] ?? a.cliId);
+    const authorName = a.reviewOf === null ? "" : nameOf(a.reviewOf);
+    const classes = ["node", "node--agent", `node--${status}`];
+    if (chief) classes.push("node--chief");
+    if (waiting) classes.push("node--waiting");
+    if (cancelled) classes.push("node--cancelled");
+    return (
+      <div
+        key={a.id}
+        className={`gnode${chief ? " gnode--chief" : ""}`}
+        style={{ left: n.x, top: n.y - ROW / 2, width: n.w, height: ROW }}
+        data-level={n.level}
+        data-agent-id={a.id}
+        data-testid={`gnode-${a.id}`}
+      >
+        <div className="node-wrap">
+          <button
+            type="button"
+            className={classes.join(" ")}
+            aria-label={t("activity.openDiff", { name: a.name })}
+            aria-pressed={selected === a.id}
+            onClick={() => setSelected(selected === a.id ? null : a.id)}
+          >
+            <div className="node-top">
+              {chief && (
+                <span className="chief-icon" aria-hidden="true">
+                  <RoleIcon role="orchestrator" size={18} />
+                </span>
+              )}
+              {waiting ? (
+                <Hourglass size={14} className="node-state-icon" aria-label={t("conflicts.waitingTag")} />
+              ) : cancelled ? (
+                <Ban size={14} className="node-state-icon node-state-icon--cancelled" aria-label={t("conflicts.cancelledTag")} />
+              ) : (
+                <StatusDot status={status} label={label} />
+              )}
+              <strong className="node-name">{a.name}</strong>
+              {role !== undefined && !chief && <RoleBadge role={role} />}
+              {a.tier !== null && <TierBadge tier={a.tier} />}
+              {waiting && (
+                <span className="tag tag--waiting" data-testid="review-waiting">
+                  {t("conflicts.waitingTag")}
+                </span>
+              )}
+              {cancelled && (
+                <span className="tag tag--cancelled" data-testid="review-cancelled">
+                  {t("conflicts.cancelledTag")}
+                </span>
+              )}
+              {a.reviewOf !== null && !waiting && !cancelled && (
+                <span className="conflict-badge conflict-badge--review" title={t("conflicts.edgeReview", { reviewer: a.name, author: authorName })}>
+                  <ScanSearch size={11} aria-hidden="true" />
+                  {t("conflicts.reviewTag")}
+                </span>
+              )}
+              <ConflictBadge flags={flags.get(a.id)} base={a.baseBranch} />
+              <WasteBadge projectId={a.projectId} agentId={a.id} />
+              {a.parentAgentId !== null && (
+                <span className="tag" title={t("mcp.child", { name: nameOf(a.parentAgentId) })}>
+                  MCP
+                </span>
+              )}
+            </div>
+            <ModelLine cli={cliName} model={modelByAgent.get(a.id)} />
+            {waiting || cancelled ? (
+              <div className={`node-wait${cancelled ? " node-wait--cancelled" : ""}`} data-testid="review-state" title={waiting ? t("conflicts.waitingHint", { name: authorName }) : t("conflicts.cancelledHint", { name: authorName })}>
+                {waiting ? <Hourglass size={13} aria-hidden="true" /> : <Ban size={13} aria-hidden="true" />}
+                <span>{waiting ? t("conflicts.waitingFor", { name: authorName }) : t("conflicts.cancelledTag")}</span>
+              </div>
+            ) : (
+              <>
+                <div className="mono small muted node-branch">
+                  <GitBranch size={11} aria-hidden="true" /> {a.branch}
+                </div>
+                <div className="node-stats mono small">
+                  {s === undefined ? (
+                    <span className="skeleton skeleton-stat" role="status" aria-label={t("activity.statsLoading")} />
+                  ) : (
+                    <>
+                      <span className="add">+{s.insertions}</span> <span className="del">−{s.deletions}</span>{" "}
+                      <span className="muted">{t("activity.files", { count: s.filesChanged })}</span>
+                    </>
+                  )}
+                </div>
+                <div className="node-usage mono small">
+                  <UsageLine
+                    totals={usageState.data === undefined ? undefined : (usageByAgent.get(a.id) ?? sumTotals([]))}
+                    failed={usageFailed}
+                  />
+                </div>
+                <BudgetLine agentId={a.id} budget={budget} liveCost={liveByAgent.get(a.id)} sessions={sessions} />
+              </>
+            )}
+          </button>
+          {previews.has(a.id) && (
+            <button
+              type="button"
+              className="btn btn--sm node-preview"
+              aria-pressed={previewIds.includes(a.id)}
+              title={t("preview.buttonHint", { name: a.name, port: previews.get(a.id)?.port ?? 0 })}
+              data-testid="preview-open"
+              data-agent={a.id}
+              onClick={() => togglePreview(a.id)}
+            >
+              <Globe size={13} aria-hidden="true" /> {t("preview.button")}
+              <span className="mono"> :{previews.get(a.id)?.port}</span>
+            </button>
+          )}
+        </div>
+      </div>
+    );
+  };
 
   return (
     <div className="activity-layout">
@@ -402,185 +563,113 @@ function ActivityGraph({ project, agentsVersion, onOpenSettings, onOpenTerminal 
       {agentsState.data === undefined && !agentsState.loading && agentsState.error !== "" && (
         <p role="alert" className="alert">{`${t("agents.loadFailed")} : ${agentsState.error}`}</p>
       )}
-      <div className="graph" role="group" aria-label={t("activity.graph")}>
-        <div className="node node--root">
-          <FolderGit2 size={16} aria-hidden="true" />
-          <div>
-            <strong>{project.name}</strong>
-            {isolated && (
-              <span className="tag station-tag" title={t("station.badgeHint")}>
-                {t("station.badge")}
+      <div className="graph-wrap">
+        <GraphCanvas
+          storageKey={`psas.graph.${project.id}`}
+          width={layout.width}
+          height={layout.height}
+          ready={!agentsLoading && !profilesState.loading}
+          rects={rects}
+          label={t("graph.canvas")}
+        >
+          {agents.length > 0 &&
+            layout.cols.map((c) => (
+              <span key={c.key} className="gcol-label" style={{ left: c.x, width: c.w }}>
+                {colLabels[c.key]}
               </span>
-            )}
-            {base !== "" && (
-              <div className="mono small muted">
-                <GitBranch size={11} aria-hidden="true" /> {base}
+            ))}
+          <svg className="gedges" width={layout.width} height={layout.height} aria-hidden="true" data-testid="tree-edges">
+            {layout.tree.map((e) => {
+              const parent = e.from === null ? null : posOf.get(e.from);
+              const child = posOf.get(e.to);
+              if (child === undefined || parent === undefined) return null;
+              const x1 = parent === null ? layout.root.x + layout.root.w : parent.x + parent.w;
+              const y1 = parent === null ? layout.root.y : parent.y;
+              return (
+                <path
+                  key={e.to}
+                  className={`edge edge--${visualStatus(e.to, sessions)}`}
+                  data-parent={e.from ?? "root"}
+                  data-child={e.to}
+                  d={curve(x1, y1, child.x, child.y)}
+                />
+              );
+            })}
+          </svg>
+          {crossEdges.length > 0 && (
+            <svg
+              className="gedges gedges--cross"
+              width={layout.width}
+              height={layout.height}
+              role="group"
+              aria-label={t("conflicts.edges")}
+              data-testid="cross-edges"
+            >
+              <defs>
+                <marker id="arrow-review" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto">
+                  <path d="M0 0 L8 4 L0 8 z" className="edge-arrow" />
+                </marker>
+              </defs>
+              {crossEdges.map(({ r, d, label }) => (
+                <g
+                  key={r.key}
+                  className={`xedge xedge--${r.kind}${r.kind === "review" && posOf.get(r.to)?.agent.reviewState !== null ? ` xedge--${posOf.get(r.to)?.agent.reviewState}` : ""}`}
+                  data-kind={r.kind}
+                  data-from={r.from}
+                  data-to={r.to}
+                >
+                  <path className="xedge-line" d={d} markerEnd={r.kind === "review" ? "url(#arrow-review)" : undefined} />
+                  <path className="xedge-hit" d={d}>
+                    <title>{r.tip}</title>
+                  </path>
+                  {label !== null && (
+                    <text className="xedge-label" x={label.x} y={label.y} textAnchor="middle" data-testid="review-label">
+                      {t("conflicts.reviewArrow")}
+                    </text>
+                  )}
+                </g>
+              ))}
+            </svg>
+          )}
+          <div
+            className="gnode"
+            style={{ left: layout.root.x, top: layout.root.y - ROOT_H / 2, width: layout.root.w, height: ROOT_H }}
+            data-testid="gnode-root"
+          >
+            <div className="node node--root">
+              <FolderGit2 size={16} aria-hidden="true" />
+              <div>
+                <strong>{project.name}</strong>
+                {isolated && (
+                  <span className="tag station-tag" title={t("station.badgeHint")}>
+                    {t("station.badge")}
+                  </span>
+                )}
+                {base !== "" && (
+                  <div className="mono small muted">
+                    <GitBranch size={11} aria-hidden="true" /> {base}
+                  </div>
+                )}
+                <div className="node-usage mono small" title={t("usage.projectTotal")}>
+                  <UsageLine totals={projectUsage} failed={usageFailed} />
+                </div>
               </div>
-            )}
-            <div className="node-usage mono small" title={t("usage.projectTotal")}>
-              <UsageLine totals={projectUsage} failed={usageFailed} />
             </div>
           </div>
-        </div>
+          {layout.nodes.map(renderCard)}
+        </GraphCanvas>
         {agentsLoading ? (
-          <div className="skeleton-list nodes-skeleton" role="status" aria-label={t("agents.loading")}>
+          <div className="graph-overlay skeleton-list nodes-skeleton" role="status" aria-label={t("agents.loading")}>
             <span className="skeleton skeleton-node" />
             <span className="skeleton skeleton-node" />
           </div>
         ) : agents.length === 0 ? (
-          <div className="empty empty--inline">
+          <div className="graph-overlay empty empty--inline">
             <GitBranch size={20} aria-hidden="true" />
             <strong>{t("activity.empty")}</strong>
             <p className="muted small">{t("activity.emptyHint")}</p>
           </div>
-        ) : (
-          <>
-            <svg width="56" height={rows.length * ROW} aria-hidden="true" className="edges">
-              {rows.map((r, i) => {
-                if (r.parentIndex !== null) return null;
-                const cy = i * ROW + ROW / 2;
-                return (
-                  <path
-                    key={r.agent.id}
-                    className={`edge edge--${visualStatus(r.agent.id, sessions)}`}
-                    d={`M0 ${mid} C 28 ${mid}, 28 ${cy}, 56 ${cy}`}
-                  />
-                );
-              })}
-            </svg>
-            <ul className="nodes">
-              {maxDepth > 0 && (
-                <svg
-                  className="edges edges--tree"
-                  width={(maxDepth + 1) * INDENT}
-                  height={rows.length * ROW}
-                  aria-hidden="true"
-                  data-testid="tree-edges"
-                >
-                  {rows.map((r, i) => {
-                    if (r.parentIndex === null) return null;
-                    const x0 = (r.depth - 1) * INDENT + 18;
-                    const y0 = r.parentIndex * ROW + ROW / 2;
-                    const y1 = i * ROW + ROW / 2;
-                    return (
-                      <path
-                        key={r.agent.id}
-                        className={`edge edge--${visualStatus(r.agent.id, sessions)}`}
-                        data-parent={rows[r.parentIndex]?.agent.id}
-                        data-child={r.agent.id}
-                        d={`M${x0} ${y0} V ${y1 - 10} Q ${x0} ${y1} ${x0 + 10} ${y1} H ${r.depth * INDENT}`}
-                      />
-                    );
-                  })}
-                </svg>
-              )}
-              {crossEdges.length > 0 && (
-                <svg
-                  className="edges edges--cross"
-                  width={crossWidth}
-                  height={rows.length * ROW}
-                  role="group"
-                  aria-label={t("conflicts.edges")}
-                  data-testid="cross-edges"
-                >
-                  <defs>
-                    <marker id="arrow-review" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto">
-                      <path d="M0 0 L8 4 L0 8 z" className="edge-arrow" />
-                    </marker>
-                  </defs>
-                  {crossEdges.map(({ r, d }) => (
-                    <g key={r.key} className={`xedge xedge--${r.kind}`} data-kind={r.kind} data-from={r.from} data-to={r.to}>
-                      <path className="xedge-line" d={d} markerEnd={r.kind === "review" ? "url(#arrow-review)" : undefined} />
-                      <path className="xedge-hit" d={d}>
-                        <title>{r.tip}</title>
-                      </path>
-                    </g>
-                  ))}
-                </svg>
-              )}
-              {rows.map(({ agent: a, depth }) => {
-                const status = visualStatus(a.id, sessions);
-                const s = stats[a.id];
-                const label = t(`agents.status.${status}`);
-                return (
-                  <li key={a.id} style={{ height: ROW, paddingLeft: depth * INDENT }}>
-                    <div className="node-wrap">
-                    <button
-                      type="button"
-                      className={`node node--agent node--${status}`}
-                      aria-label={t("activity.openDiff", { name: a.name })}
-                      aria-pressed={selected === a.id}
-                      onClick={() => setSelected(selected === a.id ? null : a.id)}
-                    >
-                      <div className="node-top">
-                        <StatusDot status={status} label={label} />
-                        <strong className="node-name">{a.name}</strong>
-                        {profiles.find((p) => p.id === a.profileId) !== undefined && (
-                          <RoleBadge role={profiles.find((p) => p.id === a.profileId)?.role ?? "custom"} />
-                        )}
-                        {a.tier !== null && <TierBadge tier={a.tier} />}
-                        {a.reviewOf !== null && (
-                          <span className="conflict-badge conflict-badge--review" title={t("conflicts.edgeReview", { reviewer: a.name, author: nameOf(a.reviewOf) })}>
-                            <ScanSearch size={11} aria-hidden="true" />
-                            {t("conflicts.reviewTag")}
-                          </span>
-                        )}
-                        <ConflictBadge flags={flags.get(a.id)} base={a.baseBranch} />
-                        <WasteBadge projectId={a.projectId} agentId={a.id} />
-                        <span className="badge">{a.cliId === null ? t("activity.shell") : (cliNames[a.cliId] ?? a.cliId)}</span>
-                        {a.parentAgentId !== null && (
-                          <span className="tag" title={t("mcp.child", { name: agents.find((p) => p.id === a.parentAgentId)?.name ?? "" })}>
-                            MCP
-                          </span>
-                        )}
-                      </div>
-                      <div className="mono small muted node-branch">
-                        <GitBranch size={11} aria-hidden="true" /> {a.branch}
-                      </div>
-                      <div className="node-stats mono small">
-                        {s === undefined ? (
-                          <span
-                            className="skeleton skeleton-stat"
-                            role="status"
-                            aria-label={t("activity.statsLoading")}
-                          />
-                        ) : (
-                          <>
-                            <span className="add">+{s.insertions}</span>{" "}
-                            <span className="del">−{s.deletions}</span>{" "}
-                            <span className="muted">{t("activity.files", { count: s.filesChanged })}</span>
-                          </>
-                        )}
-                      </div>
-                      <div className="node-usage mono small">
-                        <UsageLine
-                          totals={usageState.data === undefined ? undefined : (usageByAgent.get(a.id) ?? sumTotals([]))}
-                          failed={usageFailed}
-                        />
-                      </div>
-                      <BudgetLine agentId={a.id} budget={budget} liveCost={liveByAgent.get(a.id)} sessions={sessions} />
-                    </button>
-                    {previews.has(a.id) && (
-                      <button
-                        type="button"
-                        className="btn btn--sm node-preview"
-                        aria-pressed={previewIds.includes(a.id)}
-                        title={t("preview.buttonHint", { name: a.name, port: previews.get(a.id)?.port ?? 0 })}
-                        data-testid="preview-open"
-                        data-agent={a.id}
-                        onClick={() => togglePreview(a.id)}
-                      >
-                        <Globe size={13} aria-hidden="true" /> {t("preview.button")}
-                        <span className="mono"> :{previews.get(a.id)?.port}</span>
-                      </button>
-                    )}
-                    </div>
-                  </li>
-                );
-              })}
-            </ul>
-          </>
-        )}
+        ) : null}
       </div>
       <StationPanel projectId={project.id} />
       <RulesPanel projectId={project.id} />

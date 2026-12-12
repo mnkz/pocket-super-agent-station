@@ -700,7 +700,15 @@ fn s(v: &str) -> String {
 /// - grok : `-m`, `--permission-mode default|acceptEdits|bypassPermissions`,
 ///   `--rules <texte>` ;
 /// - gemini (non installé ici, drapeaux non vérifiés) : `-m`, `--approval-mode
-///   default|auto_edit|yolo`, consignes dans `GEMINI.md`.
+///   default|auto_edit|yolo`, consignes dans `GEMINI.md` ;
+/// - agy (Antigravity, `agy --help` 1.5.x) : `--model`, `--mode plan|accept-edits|auto`,
+///   consignes dans `GEMINI.md` (`--settings` n'a pas de clé de consignes
+///   documentée). `ask` = `plan` : `--mode` n'a pas de valeur « demander » et le
+///   mode par défaut de l'utilisateur peut être `auto` ; `plan` est le plus
+///   prudent et déterministe (lecture seule, l'utilisateur en sort avec
+///   Maj+Tab). `full-auto` = `auto`, jamais `--dangerously-skip-permissions`
+///   (qui ne servirait que si `auto` était indisponible, par exemple sans
+///   bac à sable de terminal).
 pub fn build_launch(cli_id: &str, p: &Profile) -> Launch {
     let text = compose_instructions(p);
     let mut args: Vec<String> = Vec::new();
@@ -777,6 +785,24 @@ pub fn build_launch(cli_id: &str, p: &Profile) -> Launch {
                 });
             }
         }
+        "agy" => {
+            if let Some(m) = model {
+                args.extend([s("--model"), s(m.trim())]);
+            }
+            let am = match mode {
+                PermissionMode::Ask => "plan",
+                PermissionMode::AutoEdit => "accept-edits",
+                PermissionMode::FullAuto => "auto",
+            };
+            args.extend([s("--mode"), s(am)]);
+            args.extend(p.extra_args.iter().cloned());
+            if !text.is_empty() {
+                file = Some(InstructionsFile {
+                    name: s("GEMINI.md"),
+                    content: format!("{MARKER}\n{text}\n"),
+                });
+            }
+        }
         _ => args.extend(p.extra_args.iter().cloned()),
     }
     Launch { args, file }
@@ -792,7 +818,14 @@ pub fn build_launch_routed(
 ) -> Launch {
     let mut routed = p.clone();
     routed.model = crate::routing::effective_model(p.model.as_deref(), tier, cli_id, routing);
-    build_launch(cli_id, &routed)
+    let mut launch = build_launch(cli_id, &routed);
+    // agy : le niveau règle aussi l'effort de raisonnement (profil en `auto`).
+    if crate::routing::is_auto(p.model.as_deref())
+        && let Some(e) = routing.effort(cli_id, tier.unwrap_or(crate::routing::Tier::Standard))
+    {
+        launch.args.extend(["--effort".to_string(), e]);
+    }
+    launch
 }
 
 /// Pose le fichier de consignes dans le worktree (`GEMINI.md`). Il n'est pas
@@ -1108,7 +1141,7 @@ mod tests {
             assert_eq!(l.args[..2], ["--model", want], "{tier:?}");
         }
         // CLI sans défaut : modèle par défaut de la CLI.
-        let x = build_launch_routed("codex", &p, Some(Tier::Light), &routing);
+        let x = build_launch_routed("codex", &p, Some(crate::routing::Tier::Light), &routing);
         assert!(!x.args.contains(&"-m".to_string()));
         // Table remplie par l'utilisateur.
         let mut custom = Routing::default();
@@ -1121,7 +1154,7 @@ mod tests {
         assert_eq!(x.args[..2], ["-m", "gpt-6-luna"]);
         // Modèle explicite : jamais remplacé.
         p.model = Some("m1".into());
-        let l = build_launch_routed("claude", &p, Some(Tier::Light), &routing);
+        let l = build_launch_routed("claude", &p, Some(crate::routing::Tier::Light), &routing);
         assert_eq!(l.args[..2], ["--model", "m1"]);
     }
 
@@ -1291,6 +1324,44 @@ mod tests {
         assert_eq!(m.args, ["--approval-mode", "auto_edit", "--x"]);
         assert_eq!(m.file.unwrap().name, "GEMINI.md");
         assert_eq!(build_launch("inconnue", &p).args, ["--x".to_string()]);
+    }
+
+    #[test]
+    fn ligne_agy_modes_modele_consignes_et_effort() {
+        let mut p = profile("agy", PermissionMode::AutoEdit);
+        let l = build_launch("agy", &p);
+        assert_eq!(l.args[..4], ["--model", "m1", "--mode", "accept-edits"]);
+        assert_eq!(l.file.as_ref().unwrap().name, "GEMINI.md");
+        assert!(l.file.unwrap().content.starts_with(MARKER));
+        let mode = |m| build_launch("agy", &profile("agy", m)).args[3].clone();
+        assert_eq!(mode(PermissionMode::Ask), "plan");
+        assert_eq!(mode(PermissionMode::FullAuto), "auto");
+        // Jamais le drapeau qui coupe toutes les protections.
+        for m in [
+            PermissionMode::Ask,
+            PermissionMode::AutoEdit,
+            PermissionMode::FullAuto,
+        ] {
+            let a = build_launch("agy", &profile("agy", m)).args;
+            assert!(!a.iter().any(|x| x == "--dangerously-skip-permissions"));
+        }
+        // Routage : `auto` met le niveau en effort, un modèle fixe ne le touche pas.
+        p.model = Some("auto".into());
+        let routing = crate::routing::Routing::default();
+        let light = build_launch_routed("agy", &p, Some(crate::routing::Tier::Light), &routing);
+        assert_eq!(
+            light.args[..4],
+            ["--mode", "accept-edits", "--x", "--effort"]
+        );
+        assert_eq!(light.args[4], "low");
+        let heavy = build_launch_routed("agy", &p, Some(crate::routing::Tier::Heavy), &routing);
+        assert_eq!(heavy.args.last().unwrap(), "high");
+        let std = build_launch_routed("agy", &p, None, &routing);
+        assert!(!std.args.iter().any(|x| x == "--effort"));
+        p.model = Some("gemini-4-neon-high".into());
+        let fixed = build_launch_routed("agy", &p, Some(crate::routing::Tier::Light), &routing);
+        assert!(!fixed.args.iter().any(|x| x == "--effort"));
+        assert_eq!(fixed.args[1], "gemini-4-neon-high");
     }
 
     #[test]

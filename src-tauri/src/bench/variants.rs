@@ -8,7 +8,10 @@
 //! - grok : `-p <prompt> --output-format json --permission-mode acceptEdits`,
 //!   `--max-turns N` disponible ;
 //! - gemini (absent ici, non vérifié) : `-p <prompt> --output-format json
-//!   --approval-mode auto_edit`.
+//!   --approval-mode auto_edit` ;
+//! - agy (Antigravity, `agy --help`) : `-p <prompt> --output-format json
+//!   --mode accept-edits`. Le levier de routage ajoute `--model` et, pour une
+//!   tâche mécanique, `--effort` (ligne `agy:effort` du niveau `light`).
 
 use super::tasks::{FileSpec, Task};
 use crate::profiles::{self, PermissionMode, Profile, Role};
@@ -96,7 +99,7 @@ fn base_args(cli: &str, prompt: &str) -> Result<Vec<String>, String> {
     let mut args = match cli {
         "claude" | "fake" => vec![prompt.to_string()],
         "codex" => v(&["exec"]),
-        "grok" | "gemini" => v(&["-p"]),
+        "grok" | "gemini" | "agy" => v(&["-p"]),
         other => return Err(format!("CLI non gérée par le banc : {other}")),
     };
     match cli {
@@ -124,6 +127,10 @@ fn base_args(cli: &str, prompt: &str) -> Result<Vec<String>, String> {
                 "--permission-mode",
                 "acceptEdits",
             ]));
+        }
+        "agy" => {
+            args.push(prompt.to_string());
+            args.extend(v(&["--output-format", "json", "--mode", "accept-edits"]));
         }
         _ => {
             args.push(prompt.to_string());
@@ -198,7 +205,7 @@ fn project_map(ctx: &Ctx, plan: &mut RunPlan) {
     });
     let own = match ctx.cli {
         "claude" | "fake" => Some("CLAUDE.md"),
-        "gemini" => Some("GEMINI.md"),
+        "gemini" | "agy" => Some("GEMINI.md"),
         _ => None,
     };
     if let Some(name) = own
@@ -235,12 +242,17 @@ pub fn variant_model(variant: &str, cli: &str, task: &Task, routing: &Routing) -
 
 fn routing(ctx: &Ctx, plan: &mut RunPlan) {
     if let Some(m) = light_model(ctx.cli, ctx.task, ctx.routing) {
-        let flag = if matches!(ctx.cli, "claude" | "fake") {
+        let flag = if matches!(ctx.cli, "claude" | "fake" | "agy") {
             "--model"
         } else {
             "-m"
         };
         plan.args.extend([flag.to_string(), m]);
+    }
+    if ctx.task.kind == "mechanical"
+        && let Some(e) = ctx.routing.effort(ctx.cli, Tier::Light)
+    {
+        plan.args.extend(["--effort".into(), e]);
     }
 }
 
@@ -295,6 +307,39 @@ mod tests {
                 || a == "--rules"));
             assert!(p.args.contains(&t.prompt));
         }
+    }
+
+    #[test]
+    fn agy_non_interactif_json_accept_edits() {
+        let t = task();
+        let b = plan("baseline", "agy", &t, &Routing::default()).unwrap();
+        assert_eq!(
+            b.args,
+            [
+                "-p",
+                t.prompt.as_str(),
+                "--output-format",
+                "json",
+                "--mode",
+                "accept-edits"
+            ]
+        );
+        let o = plan("optimized", "agy", &t, &Routing::default()).unwrap();
+        assert!(o.files.iter().any(|f| f.path == "GEMINI.md"));
+        let mut mech = task();
+        mech.kind = "mechanical".into();
+        let mut r = Routing::default();
+        r.0.get_mut("agy")
+            .unwrap()
+            .insert("light".into(), "gemini-4-hydrogen-low".into());
+        let x = plan("routed", "agy", &mech, &r).unwrap();
+        assert!(
+            x.args
+                .windows(2)
+                .any(|w| w == ["--model", "gemini-4-hydrogen-low"])
+        );
+        assert!(x.args.windows(2).any(|w| w == ["--effort", "low"]));
+        assert!(!x.args.iter().any(|a| a == "-m"));
     }
 
     #[test]

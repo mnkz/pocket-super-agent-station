@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Bot, RefreshCw, Wallet } from "lucide-react";
+import { Bot, RefreshCw, Rocket, Wallet } from "lucide-react";
 import { clisRes, type CliInfo } from "../hooks/data";
 import { useToast } from "../hooks/useToast";
 import { periodKey, quotaRes, summaryRes, type QuotaStatus } from "../hooks/usage";
@@ -90,7 +90,11 @@ function StatusBar({ sessions, onOpenCliSettings }: Props) {
                 aria-label={`${c.name} : ${label}`}
                 onClick={onOpenCliSettings}
               >
-                <Bot size={14} aria-hidden="true" />
+                {c.id === "agy" ? (
+                  <Rocket size={14} className="cli-icon cli-icon--agy" aria-hidden="true" />
+                ) : (
+                  <Bot size={14} aria-hidden="true" />
+                )}
                 <span>{shortName(c)}</span>
                 <StatusDot status={active ? c.auth : "none"} label={label} />
                 {active && gauge !== undefined && (

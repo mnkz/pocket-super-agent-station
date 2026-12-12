@@ -158,6 +158,8 @@ pub struct AgentLive {
     pub tokens: i64,
     /// Dernière réception, millisecondes depuis l'epoch.
     pub updated_at: i64,
+    /// Modèle réel vu dans l'attribut `model` des métriques, le plus récent.
+    pub model: Option<String>,
 }
 
 #[derive(Default)]
@@ -229,6 +231,14 @@ impl OtelState {
                 ..AgentLive::default()
             });
             entry.updated_at = now;
+            if let Some(m) = p
+                .attrs
+                .get("model")
+                .map(|m| m.trim())
+                .filter(|m| !m.is_empty())
+            {
+                entry.model = Some(m.to_string());
+            }
             if p.metric == METRIC_COST {
                 entry.cost_usd += delta;
                 *g.days.entry((agent, day)).or_default() += delta;

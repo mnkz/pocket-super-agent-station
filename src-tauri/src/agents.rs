@@ -26,9 +26,17 @@ pub struct Agent {
     pub tier: Option<String>,
     /// Agent dont cet agent relit le travail (revue croisée).
     pub review_of: Option<i64>,
+    /// Relecteur : `waiting` (attend la fin de l'auteur, ni worktree ni terminal)
+    /// ou `cancelled` (l'auteur a échoué ou a été arrêté) ; `None` sinon.
+    pub review_state: Option<String>,
 }
 
-const COLS: &str = "id, project_id, name, cli_id, branch, base_branch, worktree_path, created_at, profile_id, parent_agent_id, tier, review_of";
+/// Relecteur créé pendant que l'auteur tourne encore.
+pub const REVIEW_WAITING: &str = "waiting";
+/// Relecture annulée : l'auteur a échoué, a été arrêté ou n'a rien changé.
+pub const REVIEW_CANCELLED: &str = "cancelled";
+
+const COLS: &str = "id, project_id, name, cli_id, branch, base_branch, worktree_path, created_at, profile_id, parent_agent_id, tier, review_of, review_state";
 
 fn db_err(e: rusqlite::Error) -> String {
     format!("Base de données : {e}")
@@ -48,6 +56,7 @@ fn row(r: &rusqlite::Row) -> rusqlite::Result<Agent> {
         parent_agent_id: r.get(9)?,
         tier: r.get(10)?,
         review_of: r.get(11)?,
+        review_state: r.get(12)?,
     })
 }
 
@@ -103,6 +112,15 @@ pub fn init(conn: &Connection) -> Result<(), String> {
         .map_err(db_err)?;
     if !has_review {
         conn.execute("ALTER TABLE agents ADD COLUMN review_of INTEGER", [])
+            .map_err(db_err)?;
+    }
+    // Migration : état d'un relecteur en attente de son auteur.
+    let has_state = conn
+        .prepare("SELECT 1 FROM pragma_table_info('agents') WHERE name = 'review_state'")
+        .and_then(|mut s| s.exists([]))
+        .map_err(db_err)?;
+    if !has_state {
+        conn.execute("ALTER TABLE agents ADD COLUMN review_state TEXT", [])
             .map_err(db_err)?;
     }
     Ok(())
@@ -237,7 +255,140 @@ pub fn create_from(
         parent_agent_id: None,
         tier: None,
         review_of: None,
+        review_state: None,
     })
+}
+
+/// Crée un relecteur en attente : une ligne en base, sans worktree ni branche
+/// (rien à nettoyer s'il est annulé). Le worktree naît au lancement
+/// (`activate_waiting`), sur l'état de l'auteur à ce moment-là.
+pub fn create_waiting_review(
+    db: &Mutex<Connection>,
+    project_id: i64,
+    name: &str,
+    cli_id: Option<&str>,
+    profile_id: Option<i64>,
+    author: &Agent,
+) -> Result<Agent, String> {
+    let conn = db.lock().map_err(|e| e.to_string())?;
+    crate::station::check_agent_limit(&conn, project_id)?;
+    let created_at = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|d| d.as_secs() as i64)
+        .unwrap_or(0);
+    conn.execute(
+        "INSERT INTO agents (project_id, name, cli_id, branch, base_branch, worktree_path, created_at, profile_id, review_of, review_state)
+         VALUES (?1, ?2, ?3, '', ?4, '', ?5, ?6, ?7, ?8)",
+        params![
+            project_id,
+            name.trim(),
+            cli_id,
+            author.base_branch,
+            created_at,
+            profile_id,
+            author.id,
+            REVIEW_WAITING
+        ],
+    )
+    .map_err(db_err)?;
+    get(&conn, conn.last_insert_rowid())
+}
+
+/// Relecteurs en attente de cet auteur.
+pub fn waiting_reviewers(conn: &Connection, author_id: i64) -> Result<Vec<Agent>, String> {
+    let mut stmt = conn
+        .prepare(&format!(
+            "SELECT {COLS} FROM agents WHERE review_of = ?1 AND review_state = ?2 ORDER BY id"
+        ))
+        .map_err(db_err)?;
+    let rows = stmt
+        .query_map(params![author_id, REVIEW_WAITING], row)
+        .map_err(db_err)?;
+    rows.collect::<Result<Vec<_>, _>>().map_err(db_err)
+}
+
+/// Passe un relecteur en attente à `cancelled` (sans worktree à retirer).
+pub fn cancel_waiting(conn: &Connection, id: i64) -> Result<(), String> {
+    conn.execute(
+        "UPDATE agents SET review_state = ?1 WHERE id = ?2 AND review_state = ?3",
+        params![REVIEW_CANCELLED, id, REVIEW_WAITING],
+    )
+    .map(|_| ())
+    .map_err(db_err)
+}
+
+fn cancel_waiting_of(conn: &Connection, author_id: i64) -> Result<(), String> {
+    conn.execute(
+        "UPDATE agents SET review_state = ?1 WHERE review_of = ?2 AND review_state = ?3",
+        params![REVIEW_CANCELLED, author_id, REVIEW_WAITING],
+    )
+    .map(|_| ())
+    .map_err(db_err)
+}
+
+/// Que faire des relecteurs en attente quand une session de l'auteur se
+/// termine : lancer seulement après une sortie réussie non demandée.
+#[derive(Debug, PartialEq, Eq)]
+pub enum ReviewAction {
+    Launch,
+    Cancel,
+}
+
+pub fn review_action(exit_code: Option<u32>, stopped: bool) -> ReviewAction {
+    if exit_code == Some(0) && !stopped {
+        ReviewAction::Launch
+    } else {
+        ReviewAction::Cancel
+    }
+}
+
+/// Crée le worktree d'un relecteur en attente (point de départ `start`, base de
+/// l'auteur) et le fait sortir de l'attente.
+pub fn activate_waiting(
+    db: &Mutex<Connection>,
+    worktrees_root: &Path,
+    id: i64,
+    start: &str,
+) -> Result<Agent, String> {
+    let (agent, project_path) = {
+        let conn = db.lock().map_err(|e| e.to_string())?;
+        let agent = get(&conn, id)?;
+        let path = projects::list(&conn)?
+            .into_iter()
+            .find(|p| p.id == agent.project_id)
+            .ok_or("Projet introuvable")?
+            .path;
+        (agent, path)
+    };
+    if agent.review_state.as_deref() != Some(REVIEW_WAITING) {
+        return Err("Le relecteur n'est plus en attente".into());
+    }
+    let repo = Path::new(&project_path);
+    let s = slug(&agent.name);
+    let sid = short_id();
+    let branch = format!("psas/{s}-{sid}");
+    let wt = worktrees_root
+        .join(agent.project_id.to_string())
+        .join(format!("{s}-{sid}"));
+    if let Some(parent) = wt.parent() {
+        std::fs::create_dir_all(parent).map_err(|e| format!("Création du dossier : {e}"))?;
+    }
+    git::worktree_add(repo, &wt, &branch, start)?;
+    let wt_str = wt.to_string_lossy().into_owned();
+    let updated = {
+        let conn = db.lock().map_err(|e| e.to_string())?;
+        conn.execute(
+            "UPDATE agents SET branch = ?1, worktree_path = ?2, review_state = NULL WHERE id = ?3 AND review_state = ?4",
+            params![branch, wt_str, id, REVIEW_WAITING],
+        )
+    };
+    if let Err(e) = updated {
+        let _ = git::worktree_remove(repo, &wt, true);
+        let _ = git::branch_delete(repo, &branch);
+        return Err(db_err(e));
+    }
+    let conn = db.lock().map_err(|e| e.to_string())?;
+    get(&conn, id)
 }
 
 /// Rattache un agent à celui dont il relit le travail.
@@ -344,11 +495,14 @@ pub fn remove(db: &Mutex<Connection>, id: i64, delete_branch: bool) -> Result<()
             }
         }
         let _ = git::run(repo, &["worktree", "prune"]);
-        if delete_branch {
+        // Un relecteur en attente ou annulé n'a jamais eu de branche.
+        if delete_branch && !agent.branch.is_empty() {
             git::branch_delete(repo, &agent.branch)?;
         }
     }
     let conn = db.lock().map_err(|e| e.to_string())?;
+    // Les relecteurs qui attendaient cet agent n'auront plus de diff à relire.
+    let _ = cancel_waiting_of(&conn, id);
     conn.execute("DELETE FROM agents WHERE id = ?1", params![id])
         .map(|_| ())
         .map_err(db_err)
@@ -523,6 +677,63 @@ mod tests {
         assert!(!Path::new(&a.worktree_path).exists());
         assert!(!branch_exists(&repo, &a.branch));
         assert!(list(&c.lock().unwrap(), pid).unwrap().is_empty());
+    }
+
+    #[test]
+    fn decision_selon_la_sortie_de_l_auteur() {
+        assert_eq!(review_action(Some(0), false), ReviewAction::Launch);
+        assert_eq!(review_action(Some(1), false), ReviewAction::Cancel);
+        assert_eq!(review_action(None, false), ReviewAction::Cancel);
+        assert_eq!(review_action(Some(0), true), ReviewAction::Cancel);
+    }
+
+    #[test]
+    fn relecteur_en_attente_sans_worktree_puis_active() {
+        let (c, repo, pid, root) = setup("w");
+        let author = create(&c, &root, pid, "auteur", Some("claude"), None).unwrap();
+        let w = create_waiting_review(&c, pid, "Relecture", Some("codex"), None, &author).unwrap();
+        assert_eq!(w.review_state.as_deref(), Some(REVIEW_WAITING));
+        assert_eq!(w.review_of, Some(author.id));
+        assert!(w.branch.is_empty() && w.worktree_path.is_empty());
+        {
+            let conn = c.lock().unwrap();
+            let ids: Vec<i64> = waiting_reviewers(&conn, author.id)
+                .unwrap()
+                .iter()
+                .map(|a| a.id)
+                .collect();
+            assert_eq!(ids, vec![w.id]);
+        }
+        // Activation : worktree et branche réels, plus en attente.
+        let a = activate_waiting(&c, &root, w.id, &author.branch).unwrap();
+        assert!(a.review_state.is_none());
+        assert_eq!(a.base_branch, author.base_branch);
+        assert!(Path::new(&a.worktree_path).is_dir());
+        assert!(branch_exists(&repo, &a.branch));
+        assert!(activate_waiting(&c, &root, w.id, &author.branch).is_err());
+        assert!(
+            waiting_reviewers(&c.lock().unwrap(), author.id)
+                .unwrap()
+                .is_empty()
+        );
+    }
+
+    #[test]
+    fn annulation_garde_la_ligne_et_la_suppression_est_propre() {
+        let (c, _repo, pid, root) = setup("x");
+        let author = create(&c, &root, pid, "auteur", Some("claude"), None).unwrap();
+        let w = create_waiting_review(&c, pid, "R", Some("codex"), None, &author).unwrap();
+        cancel_waiting(&c.lock().unwrap(), w.id).unwrap();
+        let got = get(&c.lock().unwrap(), w.id).unwrap();
+        assert_eq!(got.review_state.as_deref(), Some(REVIEW_CANCELLED));
+        assert!(activate_waiting(&c, &root, w.id, &author.branch).is_err());
+        // Supprimer un relecteur annulé (sans branche) ne casse rien.
+        remove(&c, w.id, true).unwrap();
+        // Supprimer l'auteur annule les relecteurs encore en attente.
+        let w2 = create_waiting_review(&c, pid, "R2", Some("codex"), None, &author).unwrap();
+        remove(&c, author.id, true).unwrap();
+        let got = get(&c.lock().unwrap(), w2.id).unwrap();
+        assert_eq!(got.review_state.as_deref(), Some(REVIEW_CANCELLED));
     }
 
     #[test]

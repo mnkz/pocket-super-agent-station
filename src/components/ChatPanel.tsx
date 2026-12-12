@@ -50,6 +50,13 @@ const EVENT_ICONS: Record<string, LucideIcon> = {
   review: MessageSquareText,
 };
 
+const CANCEL_KEYS = {
+  failed: "chat.event.reviewCancelledFailed",
+  stopped: "chat.event.reviewCancelledStopped",
+  noChanges: "chat.event.reviewCancelledNoChanges",
+  error: "chat.event.reviewCancelledError",
+} as const;
+
 function initialCollapsed(): boolean {
   try {
     const stored = localStorage.getItem(COLLAPSED_KEY);
@@ -79,8 +86,11 @@ function EventLine({ m, onSelectAgent }: { m: ChatMessage; onSelectAgent: (id: n
     label = t("chat.event.lesson", { name: name ?? "", text: m.meta?.text ?? m.text });
   } else if (m.kind === "review") {
     const count = m.meta?.count ?? 0;
+    const author = m.meta?.author ?? "";
     label =
-      m.meta?.direction === "received"
+      m.meta?.direction === "cancelled"
+        ? t(CANCEL_KEYS[m.meta.reason ?? "failed"], { author, detail: m.meta.detail ?? "" })
+        : m.meta?.direction === "received"
         ? t("chat.event.reviewReceived", { reviewer: clis?.find((c) => c.id === m.meta?.reviewer)?.name ?? m.meta.reviewer ?? "", name, count })
         : t("chat.event.reviewSent", { name, count });
   } else if (m.kind === "stopped") {

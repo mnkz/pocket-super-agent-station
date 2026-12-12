@@ -114,7 +114,11 @@
       "reviewSent_one": "Retours de revue envoyés à {{name}} ({{count}})",
       "reviewSent_other": "Retours de revue envoyés à {{name}} ({{count}})",
       "reviewReceived_one": "{{reviewer}} a relu {{name}} : {{count}} remarque",
-      "reviewReceived_other": "{{reviewer}} a relu {{name}} : {{count}} remarques"
+      "reviewReceived_other": "{{reviewer}} a relu {{name}} : {{count}} remarques",
+      "reviewCancelledFailed": "Relecture annulée : {{author}} a échoué",
+      "reviewCancelledStopped": "Relecture annulée : {{author}} a été arrêté",
+      "reviewCancelledNoChanges": "Relecture annulée : {{author}} n'a rien changé",
+      "reviewCancelledError": "Relecture annulée : lancement impossible ({{detail}})"
     }
   },
   "terminal": {
@@ -467,6 +471,7 @@
       "notTracked": "non suivie",
       "reasons": {
         "sqlite": "OpenCode garde ses sessions dans une base SQLite dont le schéma change d'une version à l'autre ; la CLI n'est pas installée ici pour le vérifier, donc ses tokens ne sont pas lus.",
+        "protobuf": "Antigravity garde ses conversations dans des bases SQLite dont les étapes et les compteurs sont des blobs protobuf non documentés (aucun JSON de tokens) : ses tokens ne sont pas lus. `agy usage` ne donne que le quota du compte.",
         "other": "Aucun adaptateur de journaux pour cette CLI : ses tokens ne sont pas lus."
       },
       "cols": {
@@ -643,6 +648,8 @@
     },
     "badgeHint": "Niveau de modèle : {{tier}}",
     "cliDefault": "Défaut de la CLI",
+    "effortRow": "{{name}} (effort)",
+    "effortHint": "Ligne d'effort d'Antigravity : --effort none|low|medium|high|xhigh|max, appliqué aux profils dont le modèle est \"auto\" (vide = effort par défaut).",
     "cellLabel": "Modèle {{cli}}, niveau {{tier}}",
     "noDefault": "Case vide = modèle par défaut de la CLI. Seul claude a des défauts (alias haiku, sonnet, opus) ; pour les autres CLI, remplis la table si tu veux router.",
     "saveFailed": "Enregistrement impossible",
@@ -754,7 +761,31 @@
     "badgeOverlapHint": "Touche des fichiers d'un autre agent : {{files}}",
     "badgeDivergeHint": "Fichiers aussi modifiés sur {{base}} depuis la création de l'agent : {{files}}",
     "reviewTag": "relecteur",
-    "edges": "Conflits et revues entre agents"
+    "edges": "Conflits et revues entre agents",
+    "waitingTag": "en attente",
+    "waitingFor": "attend la fin de {{name}}",
+    "waitingHint": "Le relecteur démarrera dès que {{name}} aura terminé avec succès, sur son diff à jour.",
+    "cancelledTag": "annulé",
+    "cancelledHint": "{{name}} a échoué ou a été arrêté : la relecture n'a pas eu lieu. Supprime ce relecteur ou relance une relecture.",
+    "reviewArrow": "relit",
+    "modelPlanned": "prévu",
+    "modelPlannedHint": "Modèle demandé par le profil ou le routage, pas encore vu en consommation"
+  },
+  "graph": {
+    "canvas": "Graphe des agents : glisser pour déplacer, molette pour zoomer",
+    "zoomIn": "Zoom avant",
+    "zoomOut": "Zoom arrière",
+    "fit": "Recadrer",
+    "fitHint": "Tout faire tenir dans le cadre",
+    "reset": "100 %",
+    "resetHint": "Revenir à 100 %",
+    "level": "Niveau de zoom",
+    "controls": "Contrôles du graphe",
+    "minimap": "Mini-carte : cliquer pour se déplacer",
+    "colProject": "Projet",
+    "colOrchestrators": "Orchestrateurs",
+    "colAgents": "Agents",
+    "colReviewers": "Relecteurs"
   },
   "preview": {
     "button": "Aperçu",

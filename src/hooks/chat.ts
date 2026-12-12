@@ -11,7 +11,11 @@ export interface ChatMeta {
   /** Revue : CLI du relecteur, nombre de remarques, sens (envoyées à l'agent ou reçues d'un relecteur). */
   reviewer?: string;
   count?: number;
-  direction?: "sent" | "received";
+  direction?: "sent" | "received" | "cancelled";
+  /** Relecture annulée : auteur, raison (`failed|stopped|noChanges|error`) et détail. */
+  author?: string;
+  reason?: "failed" | "stopped" | "noChanges" | "error";
+  detail?: string;
   profile?: string;
   code?: number | null;
   spentUsd?: number;

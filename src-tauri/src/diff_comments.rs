@@ -398,6 +398,129 @@ Rends tes remarques avec l'outil MCP psas submit_review (agentId {}, comments : 
     out
 }
 
+fn author_running(app: &tauri::AppHandle, author_id: i64) -> bool {
+    app.state::<Terminals>()
+        .list()
+        .iter()
+        .any(|s| s.agent_id == Some(author_id) && matches!(s.status, Status::Running))
+}
+
+/// Code de sortie et arrêt volontaire de la dernière session terminée de l'agent.
+fn last_exit(app: &tauri::AppHandle, author_id: i64) -> Option<(Option<u32>, bool)> {
+    app.state::<Terminals>()
+        .list()
+        .iter()
+        .filter(|s| s.agent_id == Some(author_id) && matches!(s.status, Status::Exited))
+        .max_by_key(|s| s.ended_at.unwrap_or(0))
+        .map(|s| (s.exit_code, s.stopped))
+}
+
+/// Une session de l'auteur vient de se terminer : lance ou annule ses relecteurs
+/// en attente (hors du thread appelant, git est lent).
+pub fn on_author_ended(app: &tauri::AppHandle, author_id: i64, code: Option<u32>, stopped: bool) {
+    let app = app.clone();
+    std::thread::spawn(move || resolve_waiting(&app, author_id, code, stopped));
+}
+
+fn resolve_waiting(app: &tauri::AppHandle, author_id: i64, code: Option<u32>, stopped: bool) {
+    // Une autre session de l'auteur tourne encore : on attend la dernière.
+    if author_running(app, author_id) {
+        return;
+    }
+    let db = app.state::<Db>();
+    let found = match lock(&db) {
+        Ok(c) => agents::waiting_reviewers(&c, author_id)
+            .and_then(|w| agents::get(&c, author_id).map(|a| (w, a))),
+        Err(_) => return,
+    };
+    let Ok((waiting, author)) = found else { return };
+    let Ok(data_dir) = app.path().app_data_dir() else {
+        return;
+    };
+    let root = data_dir.join("worktrees");
+    for reviewer in waiting {
+        let outcome = match agents::review_action(code, stopped) {
+            agents::ReviewAction::Launch => launch_waiting(app, &root, &reviewer, &author),
+            agents::ReviewAction::Cancel => {
+                Err((if stopped { "stopped" } else { "failed" }, String::new()))
+            }
+        };
+        if let Err((reason, detail)) = outcome {
+            cancel_review(app, &reviewer, &author, reason, &detail, code);
+        }
+        let _ = app.emit("sessions-changed", ());
+    }
+}
+
+/// Crée le worktree du relecteur sur l'état actuel de l'auteur et lance sa CLI.
+/// `Err` = (raison courte, détail).
+fn launch_waiting(
+    app: &tauri::AppHandle,
+    root: &Path,
+    reviewer: &Agent,
+    author: &Agent,
+) -> Result<(), (&'static str, String)> {
+    let err = |e: String| ("error", e);
+    let wt = Path::new(&author.worktree_path);
+    let files = git::diff_files(wt, &author.base_branch).map_err(err)?;
+    if files.is_empty() {
+        return Err(("noChanges", String::new()));
+    }
+    let stats = git::diff_stats(wt, &author.base_branch).map_err(err)?;
+    let snapshot = git::snapshot_commit(wt).map_err(err)?;
+    let db = app.state::<Db>();
+    let reviewer = agents::activate_waiting(&db.0, root, reviewer.id, &snapshot).map_err(err)?;
+    let brief = review_brief(author, &stats, &files);
+    if let Err(e) = crate::terminal::launch(
+        app,
+        reviewer.project_id,
+        reviewer.cli_id.clone(),
+        Some(reviewer.id),
+        120,
+        32,
+        Some(&brief),
+    ) {
+        let _ = agents::remove(&db.0, reviewer.id, true);
+        return Err(("error", e));
+    }
+    Ok(())
+}
+
+/// Annule un relecteur en attente : on garde la ligne (statut « annulé », sans
+/// worktree ni branche : il n'y a rien à nettoyer et la carte explique ce qui
+/// s'est passé) et un événement du chat l'indique.
+fn cancel_review(
+    app: &tauri::AppHandle,
+    reviewer: &Agent,
+    author: &Agent,
+    reason: &str,
+    detail: &str,
+    code: Option<u32>,
+) {
+    let db = app.state::<Db>();
+    let Ok(conn) = lock(&db) else { return };
+    // Sans effet si le relecteur a été supprimé entre-temps.
+    let _ = agents::cancel_waiting(&conn, reviewer.id);
+    let meta = serde_json::json!({
+        "direction": "cancelled",
+        "name": reviewer.name,
+        "author": author.name,
+        "reason": reason,
+        "detail": detail,
+        "code": code,
+    });
+    let _ = crate::chat::add(
+        &conn,
+        reviewer.project_id,
+        crate::chat::ROLE_EVENT,
+        &reviewer.name,
+        Some(reviewer.id),
+        crate::chat::KIND_REVIEW,
+        Some(&meta),
+    );
+    let _ = app.emit("chat-changed", reviewer.project_id);
+}
+
 /// Crée un agent relecteur pour `agent_id` et démarre son terminal.
 #[tauri::command]
 pub async fn start_review(
@@ -443,6 +566,34 @@ pub async fn start_review(
         if crate::clis::cli_path(&cli, &settings.clis).is_none() {
             return Err(format!("CLI introuvable : {cli}"));
         }
+        let name = if crate::alerts::is_english(settings.language) {
+            format!("Review: {}", author.name)
+        } else {
+            format!("Relecture : {}", author.name)
+        };
+        // L'auteur travaille encore : le relecteur attend sa fin (ni worktree ni
+        // terminal), le diff sera lu à ce moment-là.
+        if author_running(&app, author.id) {
+            let mut waiting = agents::create_waiting_review(
+                &db.0,
+                author.project_id,
+                &name,
+                Some(&cli),
+                Some(profile.id),
+                &author,
+            )?;
+            if crate::routing::is_auto(profile.model.as_deref()) {
+                agents::set_tier(&*lock(&db)?, &mut waiting, crate::routing::Tier::Standard)?;
+            }
+            let _ = app.emit("sessions-changed", ());
+            // L'auteur a pu finir entre le test et la création de la ligne.
+            if !author_running(&app, author.id)
+                && let Some((code, stopped)) = last_exit(&app, author.id)
+            {
+                resolve_waiting(&app, author.id, code, stopped);
+            }
+            return Ok(waiting);
+        }
         let wt = Path::new(&author.worktree_path);
         let files = git::diff_files(wt, &author.base_branch)?;
         if files.is_empty() {
@@ -450,11 +601,6 @@ pub async fn start_review(
         }
         let stats = git::diff_stats(wt, &author.base_branch)?;
         let snapshot = git::snapshot_commit(wt)?;
-        let name = if crate::alerts::is_english(settings.language) {
-            format!("Review: {}", author.name)
-        } else {
-            format!("Relecture : {}", author.name)
-        };
         let mut reviewer = agents::create_from(
             &db.0,
             &root,
@@ -591,6 +737,7 @@ mod tests {
             parent_agent_id: None,
             tier: None,
             review_of: None,
+            review_state: None,
         };
         let stats = git::DiffStats {
             files_changed: 1,

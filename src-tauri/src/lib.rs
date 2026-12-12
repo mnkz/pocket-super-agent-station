@@ -1,3 +1,4 @@
+mod agent_models;
 mod agents;
 mod alerts;
 mod bench;
@@ -198,6 +199,7 @@ pub fn run() {
             usage::pace::usage_pace,
             usage::waste::waste_report,
             otel::live_costs,
+            agent_models::agent_models,
             budget::budget_status,
             budget::set_tz_offset,
             terminal::spawn_terminal,

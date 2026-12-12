@@ -105,7 +105,7 @@ function CliCompare({ range, onRange }: Props) {
               {rows.map((r) => {
                 const name = nameOf(r.cliId);
                 if (!r.tracked) {
-                  const why = t(`usage.cli.reasons.${r.reason === "sqlite" ? "sqlite" : "other"}`);
+                  const why = t(`usage.cli.reasons.${r.reason === "sqlite" || r.reason === "protobuf" ? r.reason : "other"}`);
                   return (
                     <tr key={r.cliId} className="cli-row--off">
                       <th scope="row" className="cli-name">{name}</th>
