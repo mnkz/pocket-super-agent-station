@@ -3,7 +3,7 @@ import SecretsSection from "./SecretsSection";
 import SkillsLibSettings from "./SkillsLibSettings";
 import AdaptersPanel from "./AdaptersPanel";
 import { invoke } from "@tauri-apps/api/core";
-import { open } from "@tauri-apps/plugin-dialog";
+import { ask, open } from "@tauri-apps/plugin-dialog";
 import { useTranslation } from "react-i18next";
 import {
   ArrowLeft,
@@ -35,6 +35,7 @@ import {
   type LanguageSetting,
   type Notifications,
   type SettingsPatch,
+  type UpdateStatus,
 } from "../hooks/data";
 import { errMsg } from "../hooks/resource";
 import { useToast } from "../hooks/useToast";
@@ -427,6 +428,32 @@ function SettingsView({ onClose, section = null, onOnboarding, onDemoChanged }: 
   const [langSaving, setLangSaving] = useState<boolean>(false);
   const [defaultSaving, setDefaultSaving] = useState<boolean>(false);
   const [opening, setOpening] = useState<boolean>(false);
+  const [upd, setUpd] = useState<UpdateStatus | null>(null);
+  const [updBusy, setUpdBusy] = useState<"check" | "install" | null>(null);
+
+  const checkUpdate = async () => {
+    setUpdBusy("check");
+    try {
+      setUpd(await invoke<UpdateStatus>("update_check"));
+    } catch (e) {
+      setUpd(null);
+      toast.error(`${t("settings.about.update.failed")} : ${errMsg(e)}`);
+    } finally {
+      setUpdBusy(null);
+    }
+  };
+
+  const installUpdate = async (version: string) => {
+    if (!(await ask(t("settings.about.update.confirm", { version })))) return;
+    setUpdBusy("install");
+    try {
+      await invoke<void>("update_install");
+    } catch (e) {
+      toast.error(`${t("settings.about.update.installFailed")} : ${errMsg(e)}`);
+    } finally {
+      setUpdBusy(null);
+    }
+  };
 
   useEffect(() => {
     invoke<string>("data_dir").then(setDataDir).catch((e: unknown) => setDataDir(errMsg(e)));
@@ -702,7 +729,62 @@ function SettingsView({ onClose, section = null, onOnboarding, onDemoChanged }: 
                   {t("settings.about.open")}
                 </button>
               </dd>
+              <dt>{t("settings.about.update.label")}</dt>
+              <dd className="about-dir">
+                <button
+                  type="button"
+                  className="btn btn--soft"
+                  style={{ whiteSpace: "nowrap" }}
+                  disabled={updBusy !== null}
+                  aria-busy={updBusy === "check"}
+                  data-testid="update-check"
+                  onClick={() => void checkUpdate()}
+                >
+                  {updBusy === "check" ? <Loader2 size={14} className="spin" aria-hidden="true" /> : null}{" "}
+                  {updBusy === "check" ? t("settings.about.update.checking") : t("settings.about.update.check")}
+                </button>
+                {upd?.status === "available" ? (
+                  <button
+                    type="button"
+                    className="btn"
+                    disabled={updBusy !== null}
+                    aria-busy={updBusy === "install"}
+                    onClick={() => void installUpdate(upd.version)}
+                  >
+                    {updBusy === "install"
+                      ? t("settings.about.update.installing")
+                      : t("settings.about.update.install", { version: upd.version })}
+                  </button>
+                ) : null}
+              </dd>
             </dl>
+            <p className="small" role="status" data-testid="update-status">
+              {upd?.status === "disabled" && t("settings.about.update.disabled")}
+              {upd?.status === "upToDate" && t("settings.about.update.upToDate")}
+              {upd?.status === "available" &&
+                t("settings.about.update.available", { version: upd.version, current: upd.current })}
+            </p>
+            <ul className="notif-switches">
+              <li className="notif-row">
+                <span>{t("settings.about.update.onStart")}</span>
+                <label className="switch">
+                  <input
+                    type="checkbox"
+                    role="switch"
+                    checked={data.updateCheckOnStart}
+                    aria-label={t("settings.about.update.onStart")}
+                    data-testid="update-on-start-switch"
+                    onChange={(e) =>
+                      void updateSettings({ updateCheckOnStart: e.target.checked }).catch((err: unknown) =>
+                        toast.error(`${t("settings.saveFailed")} : ${errMsg(err)}`),
+                      )
+                    }
+                  />
+                  <span className="switch-track" aria-hidden="true" />
+                </label>
+              </li>
+            </ul>
+            <p className="muted small">{t("settings.about.update.onStartHint")}</p>
           </div>
         </>
       )}

@@ -1,0 +1,17 @@
+PackageIdentifier: mnkz.PocketSuperAgentStation
+PackageVersion: 0.1.0
+PackageLocale: en-US
+Publisher: mnkz
+PackageName: Pocket Super Agent Station
+PackageUrl: https://github.com/mnkz/pocket-super-agent-station
+License: MIT
+LicenseUrl: https://github.com/mnkz/pocket-super-agent-station/blob/main/LICENSE
+ShortDescription: Desktop station to run, compare and measure several coding-agent CLIs on your own machine.
+Moniker: pocket-super-agent-station
+Tags:
+  - agents
+  - claude-code
+  - codex
+  - git-worktree
+ManifestType: defaultLocale
+ManifestVersion: 1.6.0

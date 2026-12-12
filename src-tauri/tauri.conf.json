@@ -21,9 +21,21 @@
       "csp": null
     }
   },
+  "plugins": {
+    "updater": {
+      "pubkey": "PLACEHOLDER_COLLER_ICI_LA_CLE_PUBLIQUE_DE_pnpm_tauri_signer_generate",
+      "endpoints": [
+        "https://github.com/mnkz/pocket-super-agent-station/releases/latest/download/latest.json"
+      ],
+      "windows": {
+        "installMode": "passive"
+      }
+    }
+  },
   "bundle": {
     "active": true,
     "targets": "all",
+    "createUpdaterArtifacts": true,
     "icon": [
       "icons/32x32.png",
       "icons/128x128.png",

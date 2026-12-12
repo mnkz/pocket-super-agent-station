@@ -4,7 +4,7 @@
 
 [English version](README.md)
 
-![Licence : à définir](https://img.shields.io/badge/license-TBD-lightgrey)
+[![Licence : MIT](https://img.shields.io/badge/licence-MIT-blue)](LICENSE)
 ![Plateforme : Windows](https://img.shields.io/badge/platform-Windows-blue)
 ![Statut : pré-alpha](https://img.shields.io/badge/status-pre--alpha-orange)
 
@@ -88,10 +88,25 @@ pnpm tauri dev
 
 Les builds debug contiennent une CLI factice : on peut essayer le banc sans consommer de quota.
 
+### En une ligne (Windows, par utilisateur, sans droits administrateur)
+
+```powershell
+irm https://raw.githubusercontent.com/mnkz/pocket-super-agent-station/main/scripts/install.ps1 | iex
+```
+
+Le script ([scripts/install.ps1](scripts/install.ps1)) télécharge le dernier installateur NSIS de la release GitHub, vérifie son SHA-256 d'après le fichier `SHA256SUMS` publié dans la release, puis l'installe pour l'utilisateur courant. Lis-le avant de le passer à `iex`. L'installateur n'a pas de certificat Authenticode : Windows SmartScreen peut avertir à la première installation (« Informations complémentaires », puis « Exécuter quand même »).
+
 ### Gestionnaires de paquets
 
-- winget : bientôt.
-- Scoop : bientôt.
+- winget et Scoop : les gabarits de manifestes sont dans [packaging/](packaging/) ; pas encore publiés.
+
+### Mises à jour
+
+Paramètres > À propos > « Rechercher une mise à jour ». Les mises à jour sont signées et vérifiées avant l'installation. Désactivé par défaut : aucune vérification au démarrage sauf si tu actives « Vérifier les mises à jour au démarrage ».
+
+## Page du banc
+
+Le banc mesuré ([docs/BENCH.md](docs/BENCH.md)) peut être publié en page statique : `pnpm bench:site` écrit `site/index.html` (autonome, chiffres agrégés seulement). Le workflow manuel `pages.yml` la publie sur GitHub Pages. Étapes de release pour le mainteneur : [docs/RELEASE.md](docs/RELEASE.md).
 
 ## Feuille de route
 
@@ -108,7 +123,7 @@ Certains outils de la catégorie ont fermé ou sont arrêtés. Si tu en utilisai
 
 ## Vie privée
 
-- Tout tourne sur ta machine. L'app n'a aucune télémétrie. Sa seule fonction réseau est la bibliothèque de skills, optionnelle et désactivée par défaut : elle n'envoie de requêtes qu'à GitHub (api.github.com et raw.githubusercontent.com), sans compte ni donnée personnelle. L'app n'écoute que sur son serveur MCP local, en 127.0.0.1. Seules les CLI d'agents parlent à leurs fournisseurs, comme elles le font sans nous.
+- Tout tourne sur ta machine. L'app n'a aucune télémétrie. Ses seules fonctions réseau sont la bibliothèque de skills et la recherche de mise à jour, toutes deux optionnelles (bibliothèque désactivée par défaut ; la recherche ne part qu'au clic sur « Rechercher une mise à jour » ou si tu actives la vérification au démarrage, désactivée par défaut) : elles n'envoient de requêtes qu'à GitHub (api.github.com, raw.githubusercontent.com, releases de github.com), sans compte ni donnée personnelle. L'app n'écoute que sur son serveur MCP local, en 127.0.0.1. Seules les CLI d'agents parlent à leurs fournisseurs, comme elles le font sans nous.
 - Les journaux de Claude Code et de Codex ne sont lus que pour compter les tokens et calculer le coût. Ils ne sont jamais modifiés ni envoyés.
 - Le serveur MCP n'écoute que sur 127.0.0.1, exige un jeton et refuse les origines non locales.
 - Les données (projets, agents, consommation, chat, résultats du banc) sont dans un fichier SQLite du dossier de données de l'app.
@@ -125,4 +140,4 @@ Le projet est jeune. Les issues, rapports de bug et corrections du comparatif so
 
 ## Licence
 
-Licence : à définir.
+Licence : [MIT](LICENSE).

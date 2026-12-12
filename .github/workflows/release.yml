@@ -1,0 +1,81 @@
+# Release signée (M12). Déclenchée par un tag v*. Crée une release en BROUILLON
+# avec les installateurs, latest.json (mise à jour auto) et SHA256SUMS.
+# Secrets requis : TAURI_SIGNING_PRIVATE_KEY, TAURI_SIGNING_PRIVATE_KEY_PASSWORD.
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - platform: windows-latest
+            args: ""
+          # Options (non testées, l'app n'est validée que sur Windows) :
+          # - platform: macos-latest
+          #   args: "--target universal-apple-darwin"
+          # - platform: ubuntu-22.04
+          #   args: ""
+    runs-on: ${{ matrix.platform }}
+    steps:
+      - uses: actions/checkout@v4
+
+      # Linux seulement (si activé plus haut) :
+      # - name: Dépendances Linux
+      #   if: matrix.platform == 'ubuntu-22.04'
+      #   run: |
+      #     sudo apt-get update
+      #     sudo apt-get install -y libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev patchelf
+
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri
+
+      - run: pnpm install --frozen-lockfile
+
+      - uses: tauri-apps/tauri-action@v0
+        id: tauri
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+        with:
+          tagName: ${{ github.ref_name }}
+          releaseName: "Pocket Super Agent Station ${{ github.ref_name }}"
+          releaseBody: "Voir docs/RELEASE.md. Installateur Windows non signé Authenticode : SmartScreen peut avertir à la première installation."
+          releaseDraft: true
+          prerelease: false
+          uploadUpdaterJson: true
+          args: ${{ matrix.args }}
+
+      # SHA256SUMS : lu par scripts/install.ps1 et les manifestes winget/Scoop.
+      - name: SHA256SUMS
+        if: matrix.platform == 'windows-latest'
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          $files = Get-ChildItem -Path src-tauri/target -Recurse -Include *-setup.exe,*.msi -ErrorAction SilentlyContinue |
+            Where-Object { $_.FullName -match '[\\/]bundle[\\/]' }
+          if (-not $files) { throw "Aucun installateur trouvé" }
+          # GitHub remplace les espaces des noms d'assets par des points.
+          $lines = foreach ($f in $files) {
+            $h = (Get-FileHash $f.FullName -Algorithm SHA256).Hash.ToLower()
+            "$h  $($f.Name -replace ' ', '.')"
+          }
+          $lines | Set-Content -Path SHA256SUMS -Encoding ascii
+          Get-Content SHA256SUMS
+          gh release upload "${{ github.ref_name }}" SHA256SUMS --clobber --repo "${{ github.repository }}"

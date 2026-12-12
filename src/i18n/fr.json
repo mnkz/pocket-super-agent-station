@@ -385,7 +385,23 @@
       "version": "Version",
       "dataDir": "Dossier de données",
       "open": "Ouvrir",
-      "openFailed": "Impossible d'ouvrir le dossier"
+      "openFailed": "Impossible d'ouvrir le dossier",
+      "update": {
+        "label": "Mises à jour",
+        "check": "Rechercher une mise à jour",
+        "checking": "Recherche…",
+        "disabled": "Les mises à jour ne sont pas configurées dans cette version (pas de clé publique de signature). Rien n'a été envoyé.",
+        "upToDate": "Vous êtes à jour.",
+        "available": "La version {{version}} est disponible (vous avez la {{current}}).",
+        "failed": "La recherche de mise à jour a échoué",
+        "install": "Installer la version {{version}}",
+        "confirm": "Télécharger et installer la version {{version}} ? L'app va redémarrer. La mise à jour est vérifiée avec la clé de signature du projet.",
+        "installing": "Installation…",
+        "installFailed": "La mise à jour a échoué",
+        "onStart": "Vérifier les mises à jour au démarrage",
+        "onStartHint": "Désactivé par défaut. Activé, l'app interroge GitHub au démarrage et vous prévient seulement. Rien n'est installé sans votre confirmation.",
+        "startupToast": "La version {{version}} est disponible. Voir Paramètres > À propos."
+      }
     },
     "notifications": {
       "title": "Notifications",

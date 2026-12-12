@@ -105,6 +105,9 @@ pub struct Settings {
     pub telemetry: Telemetry,
     /// Reprend seuls les agents interrompus au démarrage (M8.3).
     pub auto_resume: bool,
+    /// Vérifie les mises à jour au démarrage (M12.1) : désactivé par défaut,
+    /// aucune requête réseau sans opt-in.
+    pub update_check_on_start: bool,
     /// La prise en main (onboarding) a été faite ou passée (M9.2).
     pub onboarding_done: bool,
 }

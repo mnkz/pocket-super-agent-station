@@ -13,3 +13,4 @@ dist-ssr
 !.vscode/extensions.json
 .idea
 src-tauri/gen/schemas
+site/

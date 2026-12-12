@@ -89,6 +89,8 @@ export interface Settings {
   telemetry: { injectOtel: boolean };
   /** Reprend seuls les agents interrompus au démarrage. */
   autoResume: boolean;
+  /** Vérifie les mises à jour au démarrage (désactivé par défaut). */
+  updateCheckOnStart: boolean;
   /** La prise en main a été faite ou passée. */
   onboardingDone: boolean;
 }
@@ -103,6 +105,7 @@ export interface SettingsPatch {
   routing?: Record<string, Partial<Record<"light" | "standard" | "heavy", string>>>;
   telemetry?: { injectOtel?: boolean };
   autoResume?: boolean;
+  updateCheckOnStart?: boolean;
   onboardingDone?: boolean;
 }
 
@@ -158,3 +161,8 @@ export async function updateSettings(patch: SettingsPatch): Promise<Settings> {
   if (patch.budgets !== undefined) await quotaRes.reload("all");
   return next;
 }
+
+export type UpdateStatus =
+  | { status: "disabled" }
+  | { status: "upToDate" }
+  | { status: "available"; version: string; current: string; notes: string | null };

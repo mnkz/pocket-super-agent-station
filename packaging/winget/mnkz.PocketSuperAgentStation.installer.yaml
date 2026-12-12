@@ -1,0 +1,15 @@
+PackageIdentifier: mnkz.PocketSuperAgentStation
+PackageVersion: 0.1.0
+InstallerType: nullsoft
+Scope: user
+InstallerSwitches:
+  Silent: /S /currentuser
+  SilentWithProgress: /S /currentuser
+Installers:
+  - Architecture: x64
+    # Remplacer par l'URL de l'installateur de la release publiée.
+    InstallerUrl: https://github.com/mnkz/pocket-super-agent-station/releases/download/v0.1.0/Pocket.Super.Agent.Station_0.1.0_x64-setup.exe
+    # Remplacer par la ligne correspondante de SHA256SUMS (en majuscules).
+    InstallerSha256: 0000000000000000000000000000000000000000000000000000000000000000
+ManifestType: installer
+ManifestVersion: 1.6.0

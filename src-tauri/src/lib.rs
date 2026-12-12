@@ -34,6 +34,7 @@ mod station;
 mod taskgraph;
 mod terminal;
 mod toast;
+mod update;
 mod usage;
 
 use std::sync::Mutex;
@@ -112,6 +113,7 @@ pub fn run() {
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_notification::init())
         .plugin(tauri_plugin_opener::init())
+        .plugin(tauri_plugin_updater::Builder::new().build())
         .setup(|app| {
             let dir = app.path().app_data_dir()?;
             std::fs::create_dir_all(&dir)?;
@@ -159,6 +161,7 @@ pub fn run() {
             conflicts::start(app.handle().clone());
             preview::start(app.handle().clone());
             resume::auto_resume_on_start(app.handle());
+            update::check_on_start(app.handle());
             // Détection des CLI en arrière-plan : l'interface ne l'attend jamais.
             let handle = app.handle().clone();
             tauri::async_runtime::spawn_blocking(move || {
@@ -173,6 +176,8 @@ pub fn run() {
         })
         .invoke_handler(tauri::generate_handler![
             app_version,
+            update::update_check,
+            update::update_install,
             data_dir,
             open_data_dir,
             settings::get_settings,

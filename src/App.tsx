@@ -60,6 +60,16 @@ function App() {
     !demoActive;
   const showOnboarding = !showSettings && (onboardingOpen || firstRun);
 
+  // Mise à jour signalée au démarrage (réglage opt-in) : un simple toast.
+  useEffect(() => {
+    const off = listen<string>("update-available", (e) => {
+      toast.info(i18n.t("settings.about.update.startupToast", { version: e.payload }));
+    });
+    return () => {
+      void off.then((f) => f());
+    };
+  }, [toast, i18n]);
+
   // Rust fait foi : la langue du réglage est appliquée dès qu'il est connu ou modifié.
   useEffect(() => {
     if (language === undefined) return;

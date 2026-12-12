@@ -385,7 +385,23 @@
       "version": "Version",
       "dataDir": "Data folder",
       "open": "Open",
-      "openFailed": "Could not open the folder"
+      "openFailed": "Could not open the folder",
+      "update": {
+        "label": "Updates",
+        "check": "Check for updates",
+        "checking": "Checking…",
+        "disabled": "Updates are not set up in this build (no public signing key). Nothing was sent.",
+        "upToDate": "You are up to date.",
+        "available": "Version {{version}} is available (you have {{current}}).",
+        "failed": "Update check failed",
+        "install": "Install version {{version}}",
+        "confirm": "Download and install version {{version}}? The app will restart. The update is verified against the project signing key.",
+        "installing": "Installing…",
+        "installFailed": "Update failed",
+        "onStart": "Check for updates at startup",
+        "onStartHint": "Off by default. When on, the app asks GitHub for the latest release at startup and only tells you. Nothing is installed without your confirmation.",
+        "startupToast": "Version {{version}} is available. See Settings > About."
+      }
     },
     "notifications": {
       "title": "Notifications",

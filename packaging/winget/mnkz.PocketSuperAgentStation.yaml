@@ -1,0 +1,6 @@
+# Gabarit winget (version 1.6.0). Voir docs/RELEASE.md pour la soumission.
+PackageIdentifier: mnkz.PocketSuperAgentStation
+PackageVersion: 0.1.0
+DefaultLocale: en-US
+ManifestType: version
+ManifestVersion: 1.6.0

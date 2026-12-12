@@ -1,0 +1,34 @@
+{
+  "version": "0.1.0",
+  "description": "Desktop station to run, compare and measure several coding-agent CLIs on your own machine.",
+  "homepage": "https://github.com/mnkz/pocket-super-agent-station",
+  "license": "MIT",
+  "architecture": {
+    "64bit": {
+      "url": "https://github.com/mnkz/pocket-super-agent-station/releases/download/v0.1.0/Pocket.Super.Agent.Station_0.1.0_x64-setup.exe#/dl.7z",
+      "hash": "0000000000000000000000000000000000000000000000000000000000000000"
+    }
+  },
+  "pre_install": "Remove-Item \"$dir\\`$PLUGINSDIR\", \"$dir\\uninstall.exe\" -Recurse -Force -ErrorAction SilentlyContinue",
+  "shortcuts": [
+    [
+      "Pocket Super Agent Station.exe",
+      "Pocket Super Agent Station"
+    ]
+  ],
+  "notes": "Gabarit : verifier le nom de l'exe extrait (docs/RELEASE.md) avant de soumettre.",
+  "checkver": {
+    "github": "https://github.com/mnkz/pocket-super-agent-station"
+  },
+  "autoupdate": {
+    "architecture": {
+      "64bit": {
+        "url": "https://github.com/mnkz/pocket-super-agent-station/releases/download/v$version/Pocket.Super.Agent.Station_$version_x64-setup.exe#/dl.7z",
+        "hash": {
+          "url": "$baseurl/SHA256SUMS",
+          "regex": "$sha256\\s+$basename"
+        }
+      }
+    }
+  }
+}

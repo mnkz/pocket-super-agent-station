@@ -4,7 +4,7 @@
 
 [Version française](README.fr.md)
 
-![License: TBD](https://img.shields.io/badge/license-TBD-lightgrey)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
 ![Platform: Windows](https://img.shields.io/badge/platform-Windows-blue)
 ![Status: pre-alpha](https://img.shields.io/badge/status-pre--alpha-orange)
 
@@ -88,10 +88,25 @@ pnpm tauri dev
 
 Debug builds include a fake CLI, so you can try the benchmark without spending quota.
 
+### One line (Windows, per-user, no admin rights)
+
+```powershell
+irm https://raw.githubusercontent.com/mnkz/pocket-super-agent-station/main/scripts/install.ps1 | iex
+```
+
+The script ([scripts/install.ps1](scripts/install.ps1)) downloads the latest NSIS installer from the GitHub release, checks its SHA-256 against the `SHA256SUMS` file published in the release, then installs it for the current user. Read it before piping it into `iex`. The installer has no Authenticode certificate, so Windows SmartScreen may warn on first install ("More info", then "Run anyway").
+
 ### Package managers
 
-- winget: coming soon.
-- Scoop: coming soon.
+- winget and Scoop: manifest templates are in [packaging/](packaging/); not published yet.
+
+### Updates
+
+Settings > About > "Check for updates". Updates are signed and verified before install. Off by default: no check at startup unless you turn on "Check for updates at startup".
+
+## Benchmark page
+
+The measured benchmark ([docs/BENCH.md](docs/BENCH.md)) can be published as a static page: `pnpm bench:site` writes `site/index.html` (self-contained, aggregate numbers only). The manual `pages.yml` workflow publishes it on GitHub Pages. Release steps for maintainers: [docs/RELEASE.md](docs/RELEASE.md) (in French).
 
 ## Roadmap
 
@@ -108,7 +123,7 @@ Some tools in this category have shut down or stopped. If you used one, these on
 
 ## Privacy
 
-- Everything runs on your machine. The app has no telemetry. Its only network feature is the skills library, opt-in and off by default: it sends requests to GitHub only (api.github.com and raw.githubusercontent.com), with no account and no personal data. Its only listener is the local MCP server on 127.0.0.1. Only the agent CLIs talk to their providers, as they do without us.
+- Everything runs on your machine. The app has no telemetry. Its only network features are the skills library and the update check, both opt-in (the skills library is off by default; the update check runs only when you click "Check for updates" or turn on the startup check, off by default): they send requests to GitHub only (api.github.com, raw.githubusercontent.com, github.com releases), with no account and no personal data. Its only listener is the local MCP server on 127.0.0.1. Only the agent CLIs talk to their providers, as they do without us.
 - The logs of Claude Code and Codex are read only to count tokens and compute cost. They are never modified or sent anywhere.
 - The MCP server listens on 127.0.0.1 only, requires a token, and rejects non-local origins.
 - Data (projects, agents, usage, chat, benchmark results) lives in a SQLite file in the app data folder.
@@ -125,4 +140,4 @@ The project is young. Issues, bug reports and corrections to the comparison tabl
 
 ## License
 
-License: TBD.
+License: [MIT](LICENSE).
