@@ -188,6 +188,8 @@ export interface ProjectTypeInfo {
   skills: { query: string; label: string }[];
   profiles: { role: string; tier: string }[];
   instructions: string;
+  /** Combo de skills recommandé (identifiant du catalogue de packs). */
+  combo: string;
 }
 
 export interface AppliedType {
@@ -227,3 +229,119 @@ export const clearType = async (projectId: number): Promise<string[]> => {
   await appliedTypeRes.reload(projectId);
   return r;
 };
+
+// ---- Packs et combos de skills
+
+export interface PackSource {
+  label: string;
+  url: string;
+}
+
+export interface PackInfo {
+  id: string;
+  repo: string;
+  name: string;
+  category: string;
+  summary: string;
+  skills: string[];
+  clis: string[];
+  license: string | null;
+  stars: number;
+  source: PackSource;
+  note: string | null;
+  installedCount: number;
+  activeGlobal: boolean;
+  activeProjects: number[];
+}
+
+export interface ComboStep {
+  pack: string;
+  alternatives: string[];
+  optional: boolean;
+  role: string;
+}
+
+export interface ComboInfo {
+  id: string;
+  kind: "combo" | "addon";
+  name: string;
+  when: string;
+  steps: ComboStep[];
+  singleEngine: boolean;
+}
+
+export interface PackRule {
+  id: string;
+  block: boolean;
+  name: string;
+  packs: string[];
+  message: string;
+}
+
+export interface PackCaution {
+  id: string;
+  repo: string;
+  pack: string | null;
+  text: string;
+}
+
+export interface PackCatalog {
+  curatedAt: string;
+  categories: string[];
+  packs: PackInfo[];
+  combos: ComboInfo[];
+  rules: PackRule[];
+  cautions: PackCaution[];
+  onlineEnabled: boolean;
+  starsRefreshed: boolean;
+}
+
+export type PackSkillStatus = "activated" | "highRisk" | "missing" | "error";
+
+export interface PackSkillOutcome {
+  dir: string;
+  name: string;
+  status: PackSkillStatus;
+  risk: "low" | "medium" | "high" | null;
+  error: string | null;
+}
+
+export interface PackOutcome {
+  pack: string;
+  skills: PackSkillOutcome[];
+  error: string | null;
+}
+
+export interface PackInstallReport {
+  packs: PackOutcome[];
+  warnings: string[];
+  replaced: string[];
+}
+
+export const packsRes = createResource<string, PackCatalog>((lang) =>
+  invoke<PackCatalog>("skill_packs_list", { lang }),
+);
+
+export const installPack = async (args: {
+  packOrCombo: string;
+  scope: Scope;
+  projectId: number | null;
+  replace: boolean;
+  confirmHigh: boolean;
+  agentsPointer: boolean;
+}): Promise<PackInstallReport> => {
+  try {
+    return await invoke<PackInstallReport>("skill_pack_install", args);
+  } finally {
+    await installedRes.reload("all");
+    await Promise.all([packsRes.reload("fr"), packsRes.reload("en")]);
+  }
+};
+
+/** Erreur d'exclusion `EXCLUSION:<règle>:<packs actifs>:<pack voulu>`. */
+export function exclusionError(e: unknown): { rule: string; active: string[]; wanted: string } | null {
+  const { code, arg } = libError(e);
+  if (code !== "EXCLUSION") return null;
+  const [rule = "", active = "", wanted = ""] = arg.split(":");
+  return { rule, active: active.split(",").filter((x) => x !== ""), wanted };
+}

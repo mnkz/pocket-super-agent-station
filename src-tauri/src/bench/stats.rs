@@ -10,7 +10,14 @@ pub const OPTIMIZED: &str = "optimized";
 pub const ROUTED: &str = "routed";
 
 /// Ordre d'affichage des variantes ; les inconnues suivent par ordre alphabétique.
-const ORDER: [&str; 3] = [BASELINE, OPTIMIZED, ROUTED];
+const ORDER: [&str; 6] = [
+    BASELINE,
+    OPTIMIZED,
+    ROUTED,
+    "model-light",
+    "model-standard",
+    "model-heavy",
+];
 
 #[derive(Debug, Clone, Serialize, PartialEq)]
 #[serde(rename_all = "camelCase")]

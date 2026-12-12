@@ -67,13 +67,26 @@ pub const ROUTING: &str = "routing";
 pub struct VariantDef {
     pub id: &'static str,
     pub levers: Vec<&'static str>,
+    /// Variante « modèle fixe » : niveau (`light`, `standard`, `heavy`) dont le
+    /// modèle est forcé par `--model`, d'après la table de routage de la CLI
+    /// (défauts de l'adaptateur).
+    pub tier: Option<&'static str>,
+}
+
+/// Préfixe des variantes « modèle fixe » (`model-light`, …).
+pub const FIXED_PREFIX: &str = "model-";
+
+/// Niveau d'une variante « modèle fixe », `None` pour les autres.
+pub fn fixed_tier(variant: &str) -> Option<Tier> {
+    variant.strip_prefix(FIXED_PREFIX).and_then(Tier::parse)
 }
 
 pub fn variants() -> Vec<VariantDef> {
-    vec![
+    let mut v = vec![
         VariantDef {
             id: "baseline",
             levers: vec![],
+            tier: None,
         },
         VariantDef {
             id: "optimized",
@@ -82,12 +95,34 @@ pub fn variants() -> Vec<VariantDef> {
                 .map(|l| l.id)
                 .filter(|id| *id != ROUTING)
                 .collect(),
+            tier: None,
         },
         VariantDef {
             id: "routed",
             levers: LEVERS.iter().map(|l| l.id).collect(),
+            tier: None,
         },
-    ]
+    ];
+    // Mêmes leviers que baseline (aucun) : seul le modèle change.
+    for (id, tier) in [
+        ("model-light", Tier::Light),
+        ("model-standard", Tier::Standard),
+        ("model-heavy", Tier::Heavy),
+    ] {
+        v.push(VariantDef {
+            id,
+            levers: vec![],
+            tier: Some(tier.as_str()),
+        });
+    }
+    v
+}
+
+/// Modèle forcé par une variante « modèle fixe » pour cette CLI (la CLI
+/// factice suit claude), `None` si la table n'en donne pas.
+fn fixed_model(variant: &str, cli: &str, routing: &Routing) -> Option<String> {
+    let tier = fixed_tier(variant)?;
+    routing.model(if cli == "fake" { "claude" } else { cli }, tier)
 }
 
 /// Arguments communs aux deux variantes : mode non interactif, sortie JSON,
@@ -123,6 +158,11 @@ pub fn plan(variant: &str, cli: &str, task: &Task, routing: &Routing) -> Result<
         if let Some(l) = LEVERS.iter().find(|l| l.id == id) {
             (l.apply)(&ctx, &mut p);
         }
+    }
+    if let Some(m) = fixed_model(variant, cli, routing)
+        && let Some(flag) = adapter_of(cli).and_then(|a| a.model.flag.clone())
+    {
+        p.args.extend([flag, m]);
     }
     Ok(p)
 }
@@ -190,6 +230,9 @@ pub fn light_model(cli: &str, task: &Task, routing: &Routing) -> Option<String> 
 
 /// Modèle imposé par une variante (`None` : celui par défaut de la CLI).
 pub fn variant_model(variant: &str, cli: &str, task: &Task, routing: &Routing) -> Option<String> {
+    if fixed_tier(variant).is_some() {
+        return fixed_model(variant, cli, routing);
+    }
     let routed = variants()
         .iter()
         .any(|d| d.id == variant && d.levers.contains(&ROUTING));
@@ -370,6 +413,62 @@ mod tests {
             .into_iter()
             .find(|t| t.id == id)
             .unwrap()
+    }
+
+    #[test]
+    fn variantes_modele_fixe_forcent_le_modele_de_chaque_cli() {
+        let t = by_id("shop-bug");
+        let r = Routing::default();
+        let model = |variant: &str, cli: &str, r: &Routing| {
+            let p = plan(variant, cli, &t, r).unwrap();
+            model_in_args(&p.args).map(str::to_string)
+        };
+        // claude : haiku, sonnet, opus (table de l'adaptateur), `fake` suit claude.
+        for cli in ["claude", "fake"] {
+            assert_eq!(model("model-light", cli, &r).as_deref(), Some("haiku"));
+            assert_eq!(model("model-standard", cli, &r).as_deref(), Some("sonnet"));
+            assert_eq!(model("model-heavy", cli, &r).as_deref(), Some("opus"));
+        }
+        // Mêmes leviers que baseline : seul `--model X` s'ajoute, à la fin.
+        let base = plan("baseline", "claude", &t, &r).unwrap();
+        let fixed = plan("model-heavy", "claude", &t, &r).unwrap();
+        assert_eq!(fixed.files, base.files);
+        assert_eq!(fixed.args[..base.args.len()], base.args[..]);
+        assert_eq!(fixed.args[base.args.len()..], ["--model", "opus"]);
+        assert!(
+            variants()
+                .iter()
+                .any(|v| v.id == "model-light" && v.levers.is_empty())
+        );
+        // Drapeau et modèles viennent de l'adaptateur et de la table, pour toute CLI.
+        let mut custom = Routing::default();
+        for (cli, light) in [
+            ("codex", "gpt-6-luna"),
+            ("grok", "grok-5-mini"),
+            ("agy", "gemini-4-low"),
+        ] {
+            custom
+                .0
+                .get_mut(cli)
+                .unwrap()
+                .insert("light".into(), light.into());
+            let flag = adapter_of(cli).unwrap().model.flag.clone().unwrap();
+            let p = plan("model-light", cli, &t, &custom).unwrap();
+            assert_eq!(
+                p.args[p.args.len() - 2..],
+                [flag, light.to_string()],
+                "{cli}"
+            );
+            assert_eq!(model("model-light", cli, &custom).as_deref(), Some(light));
+        }
+        // Table vide pour la CLI : rien n'est imposé (= baseline).
+        assert_eq!(model("model-light", "codex", &r), None);
+        assert_eq!(
+            variant_model("model-heavy", "claude", &t, &r).as_deref(),
+            Some("opus")
+        );
+        assert_eq!(fixed_tier("model-standard"), Some(Tier::Standard));
+        assert_eq!(fixed_tier("routed"), None);
     }
 
     #[test]

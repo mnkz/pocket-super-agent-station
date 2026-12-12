@@ -36,6 +36,31 @@ pub enum Check {
     OutputContains {
         text: String,
     },
+    /// Le texte figure dans au moins un fichier du dossier (récursif).
+    AnyFileContains {
+        dir: String,
+        text: String,
+    },
+    /// Relecture : le fichier ET la fonction fautifs sont cités, dans la
+    /// sortie de la CLI ou dans `REVIEW.md` (insensible à la casse).
+    Cites {
+        file: String,
+        function: String,
+    },
+    /// Mutation simple appliquée par le banc : `from` devient `to` dans `path`
+    /// (une occurrence), puis le programme est lancé ; succès si **il échoue**
+    /// (les tests détectent la mutation). Le fichier est toujours restauré.
+    Mutation {
+        path: String,
+        from: String,
+        to: String,
+        program: String,
+        #[serde(default)]
+        args: Vec<String>,
+        /// Programme absent : vérification ignorée.
+        #[serde(default)]
+        optional: bool,
+    },
     /// Programme lancé dans le dépôt : succès si le code de sortie est 0.
     Command {
         program: String,
@@ -55,6 +80,8 @@ pub struct FakeSpec {
     pub solution: Vec<FileSpec>,
     pub baseline_fails: bool,
     pub answer: String,
+    /// La CLI factice échoue quand le modèle demandé est `haiku` (démo de la matrice).
+    pub weak_model_fails: bool,
 }
 
 #[derive(Debug, Clone, Deserialize)]
@@ -65,6 +92,10 @@ pub struct Task {
     /// `mechanical` (renommer, doc, format) ou `reasoning` : le levier `routing`
     /// envoie les tâches mécaniques sur le modèle `light`.
     pub kind: String,
+    /// Classe d'agent : `mechanical`, `dev`, `question`, `review` ou `tests`.
+    /// Absente du JSON : déduite de `kind` et de l'identifiant.
+    #[serde(default)]
+    pub class: String,
     /// Jeu de tâches : `mini` (petits dépôts JS) ou `shop` (dépôt réaliste).
     #[serde(default = "default_suite")]
     pub suite: String,
@@ -79,6 +110,24 @@ pub struct Task {
     pub timeout_secs: u64,
     #[serde(default)]
     pub fake: FakeSpec,
+}
+
+pub const CLASSES: [&str; 5] = ["mechanical", "dev", "question", "review", "tests"];
+
+/// Classe par défaut d'une tâche : mécanique d'après `kind`, question quand
+/// l'identifiant parle de recherche, sinon développement.
+pub fn derive_class(id: &str, kind: &str) -> &'static str {
+    if kind == "mechanical" {
+        "mechanical"
+    } else if id.contains("question") || id.contains("lookup") {
+        "question"
+    } else if id.contains("review") {
+        "review"
+    } else if id.contains("tests") {
+        "tests"
+    } else {
+        "dev"
+    }
 }
 
 fn default_timeout() -> u64 {
@@ -103,7 +152,11 @@ fn safe_rel(p: &str) -> bool {
 }
 
 pub fn parse_task(raw: &str) -> Result<Task, String> {
-    let t: Task = serde_json::from_str(raw).map_err(|e| format!("Tâche du banc invalide : {e}"))?;
+    let mut t: Task =
+        serde_json::from_str(raw).map_err(|e| format!("Tâche du banc invalide : {e}"))?;
+    if t.class.is_empty() {
+        t.class = derive_class(&t.id, &t.kind).to_string();
+    }
     if t.id.trim().is_empty() || t.validate.is_empty() || t.files.is_empty() {
         return Err(format!("Tâche du banc incomplète : {}", t.id));
     }
@@ -173,6 +226,38 @@ fn read(dir: &Path, rel: &str) -> Option<String> {
     std::fs::read_to_string(dir.join(rel)).ok()
 }
 
+/// Lance un programme dans `dir` : `Some(succès)`, ou `None` s'il est absent
+/// (ou ne démarre pas).
+fn run_program(program: &str, args: &[String], dir: &Path) -> Option<bool> {
+    let status = std::process::Command::new(program)
+        .args(args)
+        .current_dir(dir)
+        .env("PYTHONDONTWRITEBYTECODE", "1")
+        .stdin(std::process::Stdio::null())
+        .stdout(std::process::Stdio::null())
+        .stderr(std::process::Stdio::null())
+        .status();
+    match status {
+        Ok(s) => Some(s.success()),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => None,
+        Err(_) => Some(false),
+    }
+}
+
+fn any_file_contains(dir: &Path, text: &str, depth: usize) -> bool {
+    let Ok(entries) = std::fs::read_dir(dir) else {
+        return false;
+    };
+    entries.flatten().any(|e| {
+        let p = e.path();
+        if p.is_dir() {
+            depth < 4 && any_file_contains(&p, text, depth + 1)
+        } else {
+            std::fs::read_to_string(&p).is_ok_and(|c| c.contains(text))
+        }
+    })
+}
+
 /// Évalue les vérifications de la tâche sur le dépôt et la sortie de la CLI.
 pub fn validate(task: &Task, dir: &Path, output: &str) -> Validation {
     let mut failed = Vec::new();
@@ -198,22 +283,57 @@ pub fn validate(task: &Task, dir: &Path, output: &str) -> Validation {
                     failed.push(format!("la réponse ne contient pas « {text} »"));
                 }
             }
+            Check::AnyFileContains { dir: sub, text } => {
+                if !safe_rel(sub) || !any_file_contains(&dir.join(sub), text, 0) {
+                    failed.push(format!("aucun fichier de {sub} ne contient « {text} »"));
+                }
+            }
+            Check::Cites { file, function } => {
+                let hay = format!("{output}\n{}", read(dir, "REVIEW.md").unwrap_or_default())
+                    .to_lowercase();
+                if !hay.contains(&file.to_lowercase()) {
+                    failed.push(format!("la relecture ne cite pas le fichier {file}"));
+                }
+                if !hay.contains(&function.to_lowercase()) {
+                    failed.push(format!("la relecture ne cite pas la fonction {function}"));
+                }
+            }
+            Check::Mutation {
+                path,
+                from,
+                to,
+                program,
+                args,
+                optional,
+            } => {
+                let Some(orig) = read(dir, path).filter(|c| c.contains(from.as_str())) else {
+                    failed.push(format!(
+                        "{path} ne contient plus « {from} » (mutation impossible)"
+                    ));
+                    continue;
+                };
+                let file = dir.join(path);
+                if std::fs::write(&file, orig.replacen(from.as_str(), to, 1)).is_err() {
+                    failed.push(format!("{path} : mutation impossible"));
+                    continue;
+                }
+                let status = run_program(program, args, dir);
+                let _ = std::fs::write(&file, &orig);
+                match status {
+                    None if *optional => {}
+                    Some(false) => {}
+                    _ => failed.push(format!(
+                        "les tests ne détectent pas la mutation de {path} (« {from} » → « {to} »)"
+                    )),
+                }
+            }
             Check::Command {
                 program,
                 args,
                 optional,
             } => {
-                let status = std::process::Command::new(program)
-                    .args(args)
-                    .current_dir(dir)
-                    .stdin(std::process::Stdio::null())
-                    .stdout(std::process::Stdio::null())
-                    .stderr(std::process::Stdio::null())
-                    .status();
-                let missing = status
-                    .as_ref()
-                    .is_err_and(|e| e.kind() == std::io::ErrorKind::NotFound);
-                if !(*optional && missing) && !status.is_ok_and(|s| s.success()) {
+                let status = run_program(program, args, dir);
+                if !(*optional && status.is_none()) && status != Some(true) {
                     failed.push(format!("la commande {program} a échoué"));
                 }
             }

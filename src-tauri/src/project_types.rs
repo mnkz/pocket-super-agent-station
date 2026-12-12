@@ -54,6 +54,7 @@ struct RawType {
     skills: Vec<RawSkill>,
     profiles: Vec<RawProfile>,
     instructions: L,
+    combo: String,
 }
 
 #[derive(Debug, Deserialize)]
@@ -84,6 +85,8 @@ pub struct ProjectTypeInfo {
     pub skills: Vec<SkillHint>,
     pub profiles: Vec<ProfileHint>,
     pub instructions: String,
+    /// Combo de skills recommandé (identifiant de `skill-packs.json`).
+    pub combo: String,
 }
 
 /// Modèles intégrés, textes dans la langue demandée (`fr`, sinon anglais).
@@ -112,6 +115,7 @@ pub fn builtin(lang: &str) -> Vec<ProjectTypeInfo> {
                 })
                 .collect(),
             instructions: t.instructions.pick(lang),
+            combo: t.combo,
         })
         .collect()
 }

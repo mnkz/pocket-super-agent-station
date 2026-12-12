@@ -7,6 +7,7 @@
         "fr": "Jeu 3D dans le navigateur (Three.js ou Babylon.js), boucle de rendu, assets, performances.",
         "en": "3D game in the browser (Three.js or Babylon.js): render loop, assets, performance."
       },
+      "combo": "game-threejs",
       "skills": [
         { "query": "threejs", "label": { "fr": "Three.js", "en": "Three.js" } },
         { "query": "game", "label": { "fr": "Développement de jeux", "en": "Game development" } }
@@ -27,6 +28,7 @@
         "fr": "Application web (front et API) : composants, tests, accessibilité.",
         "en": "Web application (front end and API): components, tests, accessibility."
       },
+      "combo": "ui-react",
       "skills": [
         { "query": "frontend", "label": { "fr": "Interface web", "en": "Front end" } },
         { "query": "react", "label": { "fr": "React", "en": "React" } }
@@ -48,6 +50,7 @@
         "fr": "Outil en ligne de commande en Rust : arguments, erreurs claires, tests d'intégration.",
         "en": "Rust command-line tool: arguments, clear errors, integration tests."
       },
+      "combo": "less-code",
       "skills": [
         { "query": "rust", "label": { "fr": "Rust", "en": "Rust" } },
         { "query": "cli", "label": { "fr": "Outils en ligne de commande", "en": "Command-line tools" } }
@@ -68,6 +71,7 @@
         "fr": "Bibliothèque Python publiable : typage, tests pytest, packaging.",
         "en": "Publishable Python library: typing, pytest tests, packaging."
       },
+      "combo": "spec-versioned",
       "skills": [
         { "query": "python", "label": { "fr": "Python", "en": "Python" } },
         { "query": "pytest", "label": { "fr": "Tests pytest", "en": "pytest testing" } }
@@ -88,6 +92,7 @@
         "fr": "Développement piloté par la spécification : constitution, spec, plan, tâches.",
         "en": "Spec-driven development: constitution, spec, plan, tasks."
       },
+      "combo": "spec-versioned",
       "skills": [
         { "query": "spec-kit", "label": { "fr": "Spec-kit", "en": "Spec-kit" } },
         { "query": "specification", "label": { "fr": "Spécifications", "en": "Specifications" } }
@@ -109,6 +114,7 @@
         "fr": "Méthode BMAD : agents par rôle (analyste, architecte, développeur, QA) et documents de référence.",
         "en": "BMAD method: role-based agents (analyst, architect, developer, QA) and reference documents."
       },
+      "combo": "regulated",
       "skills": [
         { "query": "bmad", "label": { "fr": "BMAD", "en": "BMAD" } },
         { "query": "agile", "label": { "fr": "Méthode agile", "en": "Agile method" } }

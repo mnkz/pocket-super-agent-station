@@ -5,7 +5,9 @@ import { clisRes, type CliInfo } from "../hooks/data";
 import { useToast } from "../hooks/useToast";
 import { periodKey, quotaRes, summaryRes, type QuotaStatus } from "../hooks/usage";
 import type { SessionInfo } from "../hooks/useSessions";
-import { formatReset, formatUsd } from "../format";
+import { formatReset } from "../format";
+import { useTodayShare } from "../hooks/share";
+import { TodayCost } from "./CostShare";
 import StatusDot from "./StatusDot";
 import { gaugeLevel } from "./QuotaGauges";
 import { paceTip } from "./PaceLines";
@@ -26,6 +28,7 @@ function StatusBar({ sessions, onOpenCliSettings }: Props) {
   const today = summaryRes.use(periodKey("all", "today")).data;
   const quotas = quotaRes.use("all").data;
   const paces = paceRes.use("all").data;
+  const todayShare = useTodayShare(null);
   const [refreshing, setRefreshing] = useState<boolean>(false);
   const busy = loading || refreshing;
   const running = sessions.filter((s) => s.status === "running").length;
@@ -127,7 +130,7 @@ function StatusBar({ sessions, onOpenCliSettings }: Props) {
         {today !== undefined && (
           <span className="statusbar-stat mono" title={t("statusbar.cost")}>
             <Wallet size={14} aria-hidden="true" />
-            {formatUsd(today.costUsd, i18n.language)}
+            <TodayCost usd={today.costUsd} today={todayShare} testId="statusbar-cost" />
             <span className="sr-only">{t("statusbar.cost")}</span>
           </span>
         )}

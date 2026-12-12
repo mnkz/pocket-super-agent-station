@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { open } from "@tauri-apps/plugin-dialog";
 import { useTranslation } from "react-i18next";
@@ -21,6 +21,8 @@ import { clisRes, projectsRes, type Project } from "../hooks/data";
 import { diskRes } from "../hooks/disk";
 import { errMsg } from "../hooks/resource";
 import { useToast } from "../hooks/useToast";
+import { useTodayShare } from "../hooks/share";
+import { TodayCost } from "./CostShare";
 import NightReports from "./NightReports";
 import QuotaGauges, { quotaEntries } from "./QuotaGauges";
 
@@ -49,7 +51,7 @@ function parseDay(day: string): Date {
 interface TileProps {
   icon: LucideIcon;
   label: string;
-  value: string;
+  value: ReactNode;
   hint?: string;
 }
 
@@ -202,6 +204,7 @@ function Dashboard({ onOpenProject, onOpenClis }: Props) {
   const state = dashboardRes.use(range);
   const clis = clisRes.use("all");
   const projects = projectsRes.use("all");
+  const todayShare = useTodayShare(null);
   const data: DashboardData | undefined = state.data;
   // Le disque n'est jamais recalculé ici : si le cache est vide, on le demande une fois.
   const disk = diskRes.use(data !== undefined && data.diskBytes === null ? "all" : null);
@@ -320,9 +323,19 @@ function Dashboard({ onOpenProject, onOpenClis }: Props) {
           />
           <Tile
             icon={Coins}
-            label={t("dashboard.tiles.cost")}
-            value={formatUsd(data.period.costUsd, lng)}
-            hint={`${t("dashboard.tiles.costHint", { value: formatUsd(data.today.costUsd, lng) })}${partial}`}
+            label={todayShare?.headline ? t("share.todayTile") : t("dashboard.tiles.cost")}
+            value={
+              todayShare?.headline ? (
+                <TodayCost usd={data.today.costUsd} today={todayShare} testId="dash-today-cost" />
+              ) : (
+                formatUsd(data.period.costUsd, lng)
+              )
+            }
+            hint={
+              todayShare?.headline
+                ? `${t("share.todayTileHint", { period: formatUsd(data.period.costUsd, lng), today: formatUsd(data.today.costUsd, lng) })}${partial}`
+                : `${t("dashboard.tiles.costHint", { value: formatUsd(data.today.costUsd, lng) })}${partial}`
+            }
           />
           <Tile
             icon={HardDrive}

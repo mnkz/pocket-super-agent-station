@@ -4,6 +4,8 @@ import { listen } from "@tauri-apps/api/event";
 import { useTranslation } from "react-i18next";
 import { Check, ClipboardCopy, MoonStar } from "lucide-react";
 import { formatTokens, formatUsd } from "../format";
+import { useShares } from "../hooks/share";
+import { useShareLabel } from "./CostShare";
 import { nightReportsRes, type StoredNightReport } from "../hooks/night";
 import { errMsg } from "../hooks/resource";
 import { useToast } from "../hooks/useToast";
@@ -19,6 +21,9 @@ function ReportCard({ item }: { item: StoredNightReport }) {
   const toast = useToast();
   const lng = i18n.language;
   const r = item.report;
+  const share = useShares(r.spentUsd > 0 ? [{ key: "n", cliId: r.cli, projectId: r.projectId, usd: r.spentUsd }] : []).get("n");
+  const shareLabel = useShareLabel();
+  const spentText = share ? `${shareLabel(share)} (${formatUsd(r.spentUsd, lng)})` : formatUsd(r.spentUsd, lng);
 
   const dismiss = () =>
     void invoke<void>("night_report_dismiss", { id: item.id }).then(() => nightReportsRes.reload("unseen"));
@@ -48,7 +53,7 @@ function ReportCard({ item }: { item: StoredNightReport }) {
         {t("night.report.summary", { done: r.done, failed: r.failed, notStarted: r.notStarted })}
       </p>
       <p className="muted small mono">
-        {t("night.report.cost", { usd: formatUsd(r.spentUsd, lng), tokens: formatTokens(r.tokens, lng), duration: duration(r.durationMs) })}
+        {t("night.report.cost", { usd: spentText, tokens: formatTokens(r.tokens, lng), duration: duration(r.durationMs) })}
       </p>
       <ul className="night-report-tasks">
         {r.tasks.map((x) => (

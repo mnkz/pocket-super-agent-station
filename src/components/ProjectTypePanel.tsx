@@ -1,7 +1,8 @@
 import { useState } from "react";
 import { ask } from "@tauri-apps/plugin-dialog";
 import { useTranslation } from "react-i18next";
-import { ChevronDown, ChevronRight, Compass, Eye, Library, Trash2 } from "lucide-react";
+import { ChevronDown, ChevronRight, Compass, Download, Eye, Library, Trash2 } from "lucide-react";
+import { usePackInstaller } from "./SkillPacks";
 import { DiffBlock } from "./RulesPanel";
 import { RULE_FILES, type FileDiff, type RuleFile } from "../hooks/rules";
 import { errMsg } from "../hooks/resource";
@@ -11,6 +12,7 @@ import {
   applyType,
   clearType,
   openSkillsView,
+  packsRes,
   previewType,
   projectTypesRes,
 } from "../hooks/skills";
@@ -31,11 +33,14 @@ function ProjectTypePanel({ projectId }: { projectId: number }) {
   const [files, setFiles] = useState<RuleFile[]>(["AGENTS.md", "CLAUDE.md"]);
   const [preview, setPreview] = useState<FileDiff[] | null>(null);
   const [busy, setBusy] = useState<boolean>(false);
+  const installer = usePackInstaller();
+  const combos = packsRes.use(lang).data;
 
   const currentId = typeId ?? applied?.typeId ?? null;
   const current = types.find((x) => x.id === currentId) ?? null;
   const appliedInfo = types.find((x) => x.id === applied?.typeId) ?? null;
   const text = draft ?? current?.instructions ?? "";
+  const combo = combos?.combos.find((c) => c.id === current?.combo) ?? null;
 
   const pick = (id: string) => {
     setTypeId(id);
@@ -153,6 +158,25 @@ function ProjectTypePanel({ projectId }: { projectId: number }) {
                   </button>
                 ))}
               </div>
+
+              {combo !== null && combos !== undefined && (
+                <div className="ptype-combo" data-testid="ptype-combo">
+                  <h3 className="usage-h">{t("projectType.combo")}</h3>
+                  <p className="small">
+                    <strong>{combo.name}</strong> : {combo.steps.filter((s) => !s.optional).map((s) => combos.packs.find((p) => p.id === s.pack)?.name ?? s.pack).join(" + ")}
+                  </p>
+                  <p className="muted small">{combo.when}</p>
+                  <button
+                    type="button"
+                    className="btn btn--soft btn--sm"
+                    disabled={installer.busy !== null}
+                    data-testid="ptype-combo-install"
+                    onClick={() => void installer.run(combo.id, combo.name, "project", projectId)}
+                  >
+                    <Download size={14} aria-hidden="true" /> {t("packs.installCombo")}
+                  </button>
+                </div>
+              )}
 
               <h3 className="usage-h">{t("projectType.profiles")}</h3>
               <div className="ptype-chips">

@@ -2575,6 +2575,47 @@ input::placeholder {
   min-width: 160px;
 }
 
+/* Banc : matrice de modèles */
+.bench-matrix,
+.bench-matrix-cli {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.bench-matrix-table td,
+.bench-matrix-table th {
+  text-align: left;
+}
+.bench-rec {
+  background: color-mix(in srgb, var(--add) 12%, transparent);
+}
+.bench-rec-name {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+.bench-matrix-plan {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+}
+.bench-matrix-changes {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.bench-matrix-changes li {
+  display: flex;
+  justify-content: space-between;
+  gap: 16px;
+}
+
 /* M6.1 : routage des modèles */
 .tier-badge {
   display: inline-flex;
@@ -4079,4 +4120,19 @@ button.dl-gutter:hover {
   margin: 0;
   padding-left: 16px;
   overflow-wrap: anywhere;
+}
+
+/* Part de quota : le pourcentage d'abord, le $ en second plan. */
+.cost-share {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 6px;
+}
+.cost-share-pct {
+  font-weight: 600;
+}
+.cost-share-usd {
+  font-size: 0.78em;
+  opacity: 0.7;
+  font-weight: 400;
 }

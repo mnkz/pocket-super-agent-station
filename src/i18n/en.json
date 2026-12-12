@@ -730,7 +730,8 @@
     "variant": {
       "baseline": "Baseline",
       "optimized": "Optimized",
-      "routed": "Routed"
+      "routed": "Routed",
+      "fixed": "{{tier}} model"
     },
     "lever": {
       "concise": "concise instructions",
@@ -779,7 +780,53 @@
     "variationHint": "Compared with the baseline: less = fewer tokens (green), more = more tokens (red).",
     "summaryLine": "{{variant}}: {{tokens}} tokens{{cost}}, success {{from}} → {{to}}",
     "summaryCost": ", cost {{cost}}",
-    "estimateByVariant": "Estimated cost: {{list}}."
+    "estimateByVariant": "Estimated cost: {{list}}.",
+    "fixedHint": "Model forced with --model, same settings as the baseline",
+    "matrixPreset": "Model matrix",
+    "class": {
+      "mechanical": "Mechanical",
+      "dev": "Development",
+      "question": "Question",
+      "review": "Review",
+      "tests": "Tests"
+    },
+    "matrix": {
+      "title": "Model × agent class matrix",
+      "hint": "One row per task class, one column per model: success, average cost, tokens, duration.",
+      "class": "Class",
+      "recommended": "Recommended",
+      "none": "none succeeds",
+      "success": "{{ok}}/{{n}} passed",
+      "indicative_one": "{{count}} repetition = indicative: run 3 or more repetitions before relying on it.",
+      "indicative_other": "{{count}} repetitions = indicative: run 3 or more repetitions before relying on it.",
+      "rule": "Recommendation: among the models with the best success rate, the cheapest.",
+      "apply": "Apply to profiles",
+      "planTitle": "Apply the matrix to {{cli}}",
+      "nothing": "Nothing to change: profiles and routing already follow the matrix.",
+      "profile": "{{name}} profile",
+      "routing": "{{name}} tier",
+      "unset": "default",
+      "confirmHint": "Nothing changes until you confirm.",
+      "confirm": "Confirm",
+      "applied_one": "{{count}} setting applied",
+      "applied_other": "{{count}} settings applied",
+      "applyFailed": "Could not apply",
+      "skip": {
+        "noData": "no measurement",
+        "otherCli": "profile on another CLI"
+      },
+      "role": {
+        "orchestrator": "Orchestrator",
+        "dev": "Dev",
+        "reviewer": "Reviewer",
+        "tester": "Tester"
+      },
+      "tier": {
+        "light": "Light",
+        "standard": "Standard",
+        "heavy": "Heavy"
+      }
+    }
   },
   "routing": {
     "title": "Model routing",
@@ -1397,6 +1444,7 @@
     "none": "Pick a type to see the preview.",
     "appliedTag": "applied",
     "skills": "Recommended skills",
+    "combo": "Recommended skill combo",
     "skillsHint": "Searches in the online library (optional, off by default).",
     "profiles": "Suggested agent profiles",
     "role": {
@@ -1421,5 +1469,55 @@
     "applied": "Type {{name}} applied ({{count}} file(s))",
     "cleared": "Type block removed",
     "failed": "Project type not applied"
+  },
+  "share": {
+    "label": "{{pct}} {{basis}}",
+    "basis": {
+      "5h": "of the 5 h quota",
+      "week": "of the weekly quota",
+      "day": "of the daily budget"
+    },
+    "todayTile": "Quota today",
+    "todayTileHint": "{{period}} over the period · {{today}} today",
+    "topCli": "{{cli}} leads",
+    "demoHint": "Fictional demo percentage (simulated quota of {{usd}})"
+  },
+  "packs": {
+    "tab": "Packs",
+    "intro": "The most cited skill combos (curated {{date}}), installable in one click: download, mandatory audit, then activation. Data shows without any network.",
+    "offlineNote": "Online library disabled: the catalog stays browsable, installing will ask you to enable it.",
+    "enablePrompt": "Installing downloads skills from GitHub (api.github.com and raw.githubusercontent.com, no account). Enable the online library?",
+    "target": "Install in",
+    "targetGlobal": "Global (~/.claude/skills)",
+    "starsRefreshed": "Stars refreshed from the library cache.",
+    "combos": "Combos",
+    "rules": "Consistency rules",
+    "singleEngine": "1 spec engine only",
+    "addon": "Add-on",
+    "or": "or",
+    "optional": "optional",
+    "install": "Install",
+    "installCombo": "Install combo",
+    "activeHere": "Active here",
+    "activeIn": "Active: {{where}}",
+    "license": "License",
+    "licenseUnknown": "License not declared",
+    "skillsList": "Skills:",
+    "cat": {
+      "spec": "Spec and method",
+      "design": "Design and UI",
+      "game3d": "3D games and Three.js",
+      "review": "Review, tests, QA",
+      "security": "Security",
+      "marketing": "Marketing",
+      "docs": "Docs, diagrams, research"
+    },
+    "replaceConfirm": "{{rule}}\n\nAlready active: {{active}}. Replace with {{wanted}} (the current skills will be deactivated in this scope)?",
+    "replacedInfo": "Deactivated to make room: {{names}}",
+    "confirmHigh": "These skills are HIGH risk according to the audit: {{names}}. Activate them anyway?",
+    "installedOk": "{{name}}: {{count}} skill(s) activated, {{missing}} not found in the repository",
+    "err": {
+      "exclusion": "A pack with the same role is already active in this scope."
+    }
   }
 }

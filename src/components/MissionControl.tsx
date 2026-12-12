@@ -36,6 +36,8 @@ import { wasteRes } from "../hooks/waste";
 import { STATE_ORDER, missionRes, useMissionLive, type MissionAgent, type MissionState } from "../hooks/mission";
 import { emitIntent } from "../hooks/intents";
 import { formatDuration, formatTokens, formatUsd } from "../format";
+import { useShares, useTodayShare, type Share } from "../hooks/share";
+import CostShare, { TodayCost } from "./CostShare";
 import RoleBadge from "./RoleBadge";
 
 interface Props {
@@ -88,6 +90,7 @@ interface CardProps {
   model: string | null;
   role: Parameters<typeof RoleBadge>[0]["role"] | undefined;
   wasteHigh: boolean;
+  share: Share | null | undefined;
   busy: boolean;
   onOpenTerminal: (sessionId: number) => void;
   onDiff: (a: MissionAgent) => void;
@@ -96,7 +99,7 @@ interface CardProps {
   onReply: (a: MissionAgent, text: string) => Promise<void>;
 }
 
-function AgentCard({ a, now, cliName, model, role, wasteHigh, busy, onOpenTerminal, onDiff, onStop, onResume, onReply }: CardProps) {
+function AgentCard({ a, now, cliName, model, role, wasteHigh, share, busy, onOpenTerminal, onDiff, onStop, onResume, onReply }: CardProps) {
   const { t, i18n } = useTranslation();
   const lng = i18n.language;
   const [reply, setReply] = useState<string>("");
@@ -159,7 +162,7 @@ function AgentCard({ a, now, cliName, model, role, wasteHigh, busy, onOpenTermin
           <dt className="sr-only">{t("mission.cost")}</dt>
           <dd data-testid={`mc-cost-${a.id}`}>
             {a.costLive ? <span className="dot dot--running" aria-hidden="true" /> : <Wallet size={12} aria-hidden="true" />}
-            {a.costPartial && a.costUsd === 0 ? "—" : formatUsd(a.costUsd, lng)}
+            {a.costPartial && a.costUsd === 0 ? "—" : <CostShare usd={a.costUsd} share={share} />}
           </dd>
         </div>
       </dl>
@@ -254,12 +257,17 @@ function AgentCard({ a, now, cliName, model, role, wasteHigh, busy, onOpenTermin
 }
 
 function MissionControl({ onOpenTerminal, onOpenProject }: Props) {
-  const { t, i18n } = useTranslation();
-  const lng = i18n.language;
+  const { t } = useTranslation();
   const toast = useToast();
   useMissionLive(2000);
   const overview = missionRes.use("all");
   const data = overview.data;
+  const shares = useShares(
+    (data?.agents ?? []).flatMap((a) =>
+      a.costUsd > 0 && !a.costPartial ? [{ key: String(a.id), cliId: a.cliId, projectId: a.projectId, usd: a.costUsd }] : [],
+    ),
+  );
+  const todayShare = useTodayShare(null, true);
   const agents = useMemo(() => data?.agents ?? [], [data]);
   const projects = projectsRes.use("all").data ?? [];
   const clis = clisRes.use("all").data ?? [];
@@ -390,7 +398,9 @@ function MissionControl({ onOpenTerminal, onOpenProject }: Props) {
           </li>
           <li data-testid="mc-today">
             <Coins size={14} aria-hidden="true" />
-            <strong className="mono">{formatUsd(data?.costTodayUsd ?? 0, lng)}</strong>
+            <strong className="mono">
+              <TodayCost usd={data?.costTodayUsd ?? 0} today={todayShare} testId="mc-today-cost" />
+            </strong>
             <span>{t("mission.today")}</span>
           </li>
           <li data-testid="mc-asks" className={asks > 0 ? "mc-counter--alert" : undefined}>
@@ -471,6 +481,7 @@ function MissionControl({ onOpenTerminal, onOpenProject }: Props) {
               model={modelOf.get(a.id) ?? null}
               role={roleOf(a)}
               wasteHigh={wasteHigh.has(a.id)}
+              share={shares.get(String(a.id))}
               busy={busy.has(a.id)}
               onOpenTerminal={onOpenTerminal}
               onDiff={diff}

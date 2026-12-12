@@ -730,7 +730,8 @@
     "variant": {
       "baseline": "Baseline",
       "optimized": "Optimisé",
-      "routed": "Routé"
+      "routed": "Routé",
+      "fixed": "Modèle {{tier}}"
     },
     "lever": {
       "concise": "consignes concises",
@@ -779,7 +780,53 @@
     "variationHint": "Par rapport à la baseline : moins = moins de tokens (vert), plus = plus de tokens (rouge).",
     "summaryLine": "{{variant}} : {{tokens}} de tokens{{cost}}, réussite {{from}} → {{to}}",
     "summaryCost": ", coût {{cost}}",
-    "estimateByVariant": "Coût estimé : {{list}}."
+    "estimateByVariant": "Coût estimé : {{list}}.",
+    "fixedHint": "Modèle forcé par --model, mêmes réglages que la baseline",
+    "matrixPreset": "Matrice de modèles",
+    "class": {
+      "mechanical": "Mécanique",
+      "dev": "Développement",
+      "question": "Question",
+      "review": "Relecture",
+      "tests": "Tests"
+    },
+    "matrix": {
+      "title": "Matrice modèle × classe d'agent",
+      "hint": "Une ligne par classe de tâche, une colonne par modèle : réussite, coût moyen, tokens, durée.",
+      "class": "Classe",
+      "recommended": "Recommandé",
+      "none": "aucun ne réussit",
+      "success": "{{ok}}/{{n}} réussies",
+      "indicative_one": "{{count}} répétition = indicatif : lance 3 répétitions ou plus avant de t'y fier.",
+      "indicative_other": "{{count}} répétitions = indicatif : lance 3 répétitions ou plus avant de t'y fier.",
+      "rule": "Recommandation : parmi les modèles au meilleur taux de réussite, le moins cher.",
+      "apply": "Appliquer aux profils",
+      "planTitle": "Appliquer la matrice à {{cli}}",
+      "nothing": "Rien à changer : les profils et le routage suivent déjà la matrice.",
+      "profile": "Profil {{name}}",
+      "routing": "Niveau {{name}}",
+      "unset": "défaut",
+      "confirmHint": "Rien n'est modifié tant que tu ne confirmes pas.",
+      "confirm": "Confirmer",
+      "applied_one": "{{count}} réglage appliqué",
+      "applied_other": "{{count}} réglages appliqués",
+      "applyFailed": "Application impossible",
+      "skip": {
+        "noData": "pas de mesure",
+        "otherCli": "profil sur une autre CLI"
+      },
+      "role": {
+        "orchestrator": "Orchestrateur",
+        "dev": "Dev",
+        "reviewer": "Relecteur",
+        "tester": "Testeur"
+      },
+      "tier": {
+        "light": "Léger",
+        "standard": "Standard",
+        "heavy": "Lourd"
+      }
+    }
   },
   "routing": {
     "title": "Routage des modèles",
@@ -1397,6 +1444,7 @@
     "none": "Choisis un type pour voir l'aperçu.",
     "appliedTag": "appliqué",
     "skills": "Skills conseillées",
+    "combo": "Combo de skills recommandé",
     "skillsHint": "Recherches dans la bibliothèque en ligne (facultatif, désactivée par défaut).",
     "profiles": "Profils d'agents suggérés",
     "role": {
@@ -1421,5 +1469,55 @@
     "applied": "Type {{name}} appliqué ({{count}} fichier(s))",
     "cleared": "Bloc de type retiré",
     "failed": "Type de projet non appliqué"
+  },
+  "share": {
+    "label": "{{pct}} {{basis}}",
+    "basis": {
+      "5h": "du quota 5 h",
+      "week": "du quota hebdo",
+      "day": "du budget du jour"
+    },
+    "todayTile": "Quota du jour",
+    "todayTileHint": "{{period}} sur la période · {{today}} aujourd'hui",
+    "topCli": "{{cli}} en tête",
+    "demoHint": "Pourcentage fictif de la démo (quota simulé de {{usd}})"
+  },
+  "packs": {
+    "tab": "Packs",
+    "intro": "Combos de skills les plus cités (curation du {{date}}), installables en un clic : téléchargement, audit obligatoire puis activation. Les données s'affichent sans réseau.",
+    "offlineNote": "Bibliothèque en ligne désactivée : le catalogue reste consultable, l'installation demandera de l'activer.",
+    "enablePrompt": "L'installation télécharge les skills depuis GitHub (api.github.com et raw.githubusercontent.com, sans compte). Activer la bibliothèque en ligne ?",
+    "target": "Installer dans",
+    "targetGlobal": "Global (~/.claude/skills)",
+    "starsRefreshed": "Étoiles rafraîchies depuis le cache de la bibliothèque.",
+    "combos": "Combos",
+    "rules": "Règles de cohérence",
+    "singleEngine": "1 seul moteur de spec",
+    "addon": "Complément",
+    "or": "ou",
+    "optional": "optionnel",
+    "install": "Installer",
+    "installCombo": "Installer le combo",
+    "activeHere": "Actif ici",
+    "activeIn": "Actif : {{where}}",
+    "license": "Licence",
+    "licenseUnknown": "Licence non déclarée",
+    "skillsList": "Skills :",
+    "cat": {
+      "spec": "Spec et méthode",
+      "design": "Design et UI",
+      "game3d": "Jeu 3D et Three.js",
+      "review": "Revue, tests, QA",
+      "security": "Sécurité",
+      "marketing": "Marketing",
+      "docs": "Docs, schémas, recherche"
+    },
+    "replaceConfirm": "{{rule}}\n\nDéjà actif : {{active}}. Remplacer par {{wanted}} (les skills actuelles seront désactivées sur cette portée) ?",
+    "replacedInfo": "Désactivé pour faire place : {{names}}",
+    "confirmHigh": "Ces skills sont à risque ÉLEVÉ d'après l'audit : {{names}}. Les activer quand même ?",
+    "installedOk": "{{name}} : {{count}} skill(s) activée(s), {{missing}} introuvable(s) dans le dépôt",
+    "err": {
+      "exclusion": "Un pack du même rôle est déjà actif sur cette portée."
+    }
   }
 }

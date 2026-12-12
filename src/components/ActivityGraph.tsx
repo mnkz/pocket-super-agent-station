@@ -6,6 +6,8 @@ import { Activity, AlertTriangle, Ban, Columns2, FolderGit2, GitBranch, GitMerge
 import { agentsRes, clisRes, type Agent } from "../hooks/data";
 import { byAgentRes, sumTotals, totalTokens, type Totals } from "../hooks/usage";
 import { formatTokens, formatUsd } from "../format";
+import { useShares } from "../hooks/share";
+import CostShare from "./CostShare";
 import UsagePanel from "./UsagePanel";
 import RulesPanel from "./RulesPanel";
 import ProjectTypePanel from "./ProjectTypePanel";
@@ -164,8 +166,10 @@ function ModelLine({ cli, model }: { cli: string; model: AgentModel | undefined 
   );
 }
 
-function UsageLine({ totals, failed }: { totals: Totals | undefined; failed: boolean }) {
+function UsageLine({ totals, failed, cliId }: { totals: Totals | undefined; failed: boolean; cliId?: string | null }) {
   const { t, i18n } = useTranslation();
+  const usd = totals === undefined || totals.costPartial ? 0 : totals.costUsd;
+  const share = useShares(cliId !== undefined && usd > 0 ? [{ key: "u", cliId, projectId: null, usd }] : []).get("u");
   if (totals === undefined && failed) return <span className="muted">{t("usage.loadFailed")}</span>;
   if (totals === undefined) {
     return <span className="skeleton skeleton-stat" role="status" aria-label={t("usage.loading")} />;
@@ -176,7 +180,13 @@ function UsageLine({ totals, failed }: { totals: Totals | undefined; failed: boo
     <>
       <span>{t("usage.tokens", { count: n, value: formatTokens(n, i18n.language) })}</span>
       <span className="muted">
-        {totals.costPartial ? t("usage.costUnknown") : t("usage.costApprox", { value: formatUsd(totals.costUsd, i18n.language) })}
+        {totals.costPartial ? (
+          t("usage.costUnknown")
+        ) : share ? (
+          <CostShare usd={totals.costUsd} share={share} />
+        ) : (
+          t("usage.costApprox", { value: formatUsd(totals.costUsd, i18n.language) })
+        )}
       </span>
     </>
   );
@@ -186,6 +196,8 @@ function UsageLine({ totals, failed }: { totals: Totals | undefined; failed: boo
 const budgetLevel = (pct: number): "ok" | "warn" | "high" => (pct >= 100 ? "high" : pct >= 80 ? "warn" : "ok");
 
 interface BudgetLineProps {
+  cliId: string | null;
+  projectId: number;
   agentId: number;
   budget: BudgetStatus | undefined;
   liveCost: number | undefined;
@@ -193,10 +205,11 @@ interface BudgetLineProps {
 }
 
 /** Coût en direct (OTLP) ou des journaux, jauge de budget et marque « arrêté (budget) ». */
-function BudgetLine({ agentId, budget, liveCost, sessions }: BudgetLineProps) {
+function BudgetLine({ agentId, cliId, projectId, budget, liveCost, sessions }: BudgetLineProps) {
   const { t, i18n } = useTranslation();
   const entry = budget?.agents.find((x) => x.agentId === agentId);
   const spent = Math.max(entry?.spentUsd ?? 0, liveCost ?? 0);
+  const share = useShares(spent > 0 ? [{ key: "a", cliId, projectId, usd: spent }] : []).get("a");
   const isLive = liveCost !== undefined && liveCost >= (entry?.spentUsd ?? 0);
   const limit = budget?.agentLimitUsd ?? null;
   const own = sessions.filter((x) => x.agentId === agentId);
@@ -205,12 +218,13 @@ function BudgetLine({ agentId, budget, liveCost, sessions }: BudgetLineProps) {
   if (spent <= 0 && limit === null && !stopped) return null;
   const pct = limit === null ? 0 : (spent / limit) * 100;
   const level = budgetLevel(pct);
-  const money = formatUsd(spent, i18n.language);
   return (
     <div className="node-budget mono small" data-testid={`node-budget-${agentId}`}>
       <span className={isLive ? "node-live" : "muted"} title={isLive ? t("budget.liveHint") : t("budget.logsHint")}>
         {isLive && <span className="dot dot--running" aria-hidden="true" />}
-        <span data-testid={`node-cost-${agentId}`}>{money}</span>
+        <span data-testid={`node-cost-${agentId}`}>
+          <CostShare usd={spent} share={share} />
+        </span>
         {isLive && <span className="tag tag--live">{t("budget.live")}</span>}
       </span>
       {limit !== null && (
@@ -529,9 +543,10 @@ function ActivityGraph({ project, agentsVersion, onOpenSettings, onOpenTerminal 
                       <UsageLine
                         totals={usageState.data === undefined ? undefined : (usageByAgent.get(a.id) ?? sumTotals([]))}
                         failed={usageFailed}
+                        cliId={a.cliId}
                       />
                     </div>
-                    <BudgetLine agentId={a.id} budget={budget} liveCost={liveByAgent.get(a.id)} sessions={sessions} />
+                    <BudgetLine agentId={a.id} cliId={a.cliId} projectId={project.id} budget={budget} liveCost={liveByAgent.get(a.id)} sessions={sessions} />
                   </>
                 )}
               </>

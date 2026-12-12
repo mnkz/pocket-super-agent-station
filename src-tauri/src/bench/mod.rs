@@ -9,6 +9,7 @@
 pub(crate) mod fake;
 pub(crate) mod fixture;
 mod fixture_files;
+pub mod matrix;
 mod parse;
 mod process;
 pub mod stats;
@@ -495,6 +496,8 @@ pub struct TaskInfo {
     id: String,
     title: tasks::Title,
     kind: String,
+    /// Classe d'agent : `mechanical`, `dev`, `question`, `review` ou `tests`.
+    class: String,
     /// `mini` (petits dépôts) ou `shop` (dépôt réaliste).
     suite: String,
     est_tokens: u64,
@@ -518,6 +521,7 @@ pub fn bench_list_tasks() -> Result<TaskList, String> {
                 id: t.id,
                 title: t.title,
                 kind: t.kind,
+                class: t.class,
                 suite: t.suite,
                 est_tokens: t.est_tokens,
             })
@@ -711,6 +715,8 @@ pub struct RunResults {
     running: Option<i64>,
     rows: Vec<BenchResult>,
     aggregate: stats::Aggregate,
+    /// Matrices modèle × classe (variantes « modèle fixe »), une par CLI.
+    matrices: Vec<matrix::CliMatrix>,
 }
 
 fn load_run(conn: &Connection, run_id: Option<i64>) -> Result<RunResults, String> {
@@ -720,13 +726,69 @@ fn load_run(conn: &Connection, run_id: Option<i64>) -> Result<RunResults, String
         Some(id) => store::load(conn, id)?,
         None => Vec::new(),
     };
+    let routing = crate::settings::load(conn)
+        .map(|s| s.routing)
+        .unwrap_or_default();
     Ok(RunResults {
         run_id,
         runs,
         running: None,
         aggregate: stats::aggregate(&rows),
+        matrices: matrix::compute(&rows, &tasks::load_all()?, &routing),
         rows,
     })
+}
+
+/// Plan d'application de la matrice d'une CLI, recalculé côté Rust.
+fn matrix_plan(
+    conn: &Connection,
+    run_id: Option<i64>,
+    cli_id: &str,
+) -> Result<matrix::ApplyPlan, String> {
+    let run = load_run(conn, run_id)?;
+    let m = run
+        .matrices
+        .iter()
+        .find(|m| m.cli_id == cli_id)
+        .ok_or("Aucune matrice pour cette CLI dans ce run")?;
+    let routing = crate::settings::load(conn)?.routing;
+    Ok(matrix::plan_changes(
+        m,
+        &crate::profiles::list(conn)?,
+        &routing,
+    ))
+}
+
+/// Aperçu de « Appliquer aux profils » : rien n'est modifié.
+#[tauri::command]
+pub async fn bench_matrix_plan(
+    app: tauri::AppHandle,
+    run_id: Option<i64>,
+    cli_id: String,
+) -> Result<matrix::ApplyPlan, String> {
+    crate::blocking(move || {
+        let db = app.state::<Db>();
+        let conn = db.0.lock().map_err(|e| e.to_string())?;
+        matrix_plan(&conn, run_id, &cli_id)
+    })
+    .await
+}
+
+/// Applique le plan (après confirmation côté interface) et renvoie ce qui a été écrit.
+#[tauri::command]
+pub async fn bench_matrix_apply(
+    app: tauri::AppHandle,
+    run_id: Option<i64>,
+    cli_id: String,
+) -> Result<matrix::ApplyPlan, String> {
+    crate::blocking(move || {
+        let db = app.state::<Db>();
+        let conn = db.0.lock().map_err(|e| e.to_string())?;
+        let plan = matrix_plan(&conn, run_id, &cli_id)?;
+        matrix::apply(&conn, &plan)?;
+        Ok(plan)
+    })
+    .await
 }
 
 #[tauri::command]
@@ -1074,6 +1136,78 @@ mod tests {
         assert_eq!(g.variants["routed"].models, ["claude-haiku-5-5"]);
         assert!(agg.summary.by_variant["routed"].cost_variation_pct.unwrap() < -50.0);
         let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn matrice_de_modeles_avec_la_cli_factice() {
+        let all = tasks::load_all().unwrap();
+        let idx = |id: &str| all.iter().position(|t| t.id == id).unwrap();
+        let jobs = build_jobs(
+            &[idx("shop-rename"), idx("shop-review"), idx("shop-tests")],
+            &names(&["fake"]),
+            &names(&["model-light", "model-standard", "model-heavy"]),
+            1,
+        );
+        let c = Connection::open_in_memory().unwrap();
+        store::init(&c).unwrap();
+        let root = tmp("matrice");
+        let status = run_all(
+            &all,
+            &jobs,
+            &cfg(root.clone(), 0),
+            &AtomicBool::new(false),
+            &|r| store::insert(&c, r),
+            &|_| {},
+        );
+        assert_eq!(status, "done");
+        let rows = store::load(&c, 7).unwrap();
+        let model = |task: &str, v: &str| {
+            rows.iter()
+                .find(|r| r.task_id == task && r.variant == v)
+                .unwrap()
+        };
+        assert_eq!(model("shop-tests", "model-light").model, "claude-haiku-5-5");
+        assert_eq!(model("shop-tests", "model-heavy").model, "claude-opus-5-5");
+        // La CLI factice « haiku » échoue sur les tests, réussit ailleurs.
+        assert!(!model("shop-tests", "model-light").success);
+        assert!(model("shop-tests", "model-standard").success);
+        assert!(model("shop-review", "model-light").success);
+        assert!(model("shop-rename", "model-light").success);
+        let m = matrix::compute(&rows, &all, &Routing::default());
+        let m = &m[0];
+        let rec = |class: &str| {
+            m.rows
+                .iter()
+                .find(|r| r.class == class)
+                .unwrap()
+                .recommended
+                .clone()
+        };
+        assert_eq!(rec("mechanical").as_deref(), Some("model-light"));
+        assert_eq!(rec("review").as_deref(), Some("model-light"));
+        assert_eq!(rec("tests").as_deref(), Some("model-standard"));
+        assert!(m.indicative);
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn estimation_des_variantes_modele_fixe() {
+        let all = tasks::load_all().unwrap();
+        let shop: Vec<&Task> = all.iter().filter(|t| t.suite == "shop").collect();
+        let e = estimate(
+            &shop,
+            &names(&["claude"]),
+            &names(&["model-light", "model-standard", "model-heavy"]),
+            1,
+            &Routing::default(),
+        );
+        let (l, s, h) = (
+            e.per_variant["model-light"],
+            e.per_variant["model-standard"],
+            e.per_variant["model-heavy"],
+        );
+        assert!(0.0 < l && l < s && s < h, "{l} {s} {h}");
+        assert_eq!(e.runs, 7 * 3);
     }
 
     #[test]

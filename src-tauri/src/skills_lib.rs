@@ -570,7 +570,7 @@ pub struct Detail {
     pub truncated: bool,
 }
 
-fn tree(
+pub(crate) fn tree(
     http: &dyn Http,
     token: Option<&str>,
     cache_path: &Path,
@@ -586,7 +586,7 @@ fn tree(
     })
 }
 
-fn check_repo(owner: &str, repo: &str) -> Result<(), String> {
+pub(crate) fn check_repo(owner: &str, repo: &str) -> Result<(), String> {
     if valid_part(owner) && valid_part(repo) {
         Ok(())
     } else {
@@ -1018,6 +1018,46 @@ pub fn activate(
     Ok(dest)
 }
 
+/// Audit OBLIGATOIRE puis activation : un risque élevé exige `confirm_high`.
+pub fn activate_checked(
+    lib: &Path,
+    base: &Path,
+    now: i64,
+    owner: &str,
+    repo: &str,
+    skill: &str,
+    confirm_high: bool,
+) -> Result<(PathBuf, crate::audit::AuditItem), String> {
+    check_repo(owner, repo)?;
+    if !valid_part(skill) {
+        return Err("Nom de skill invalide".into());
+    }
+    let src = skill_dir(lib, owner, repo, skill);
+    if !src.join("SKILL.md").is_file() {
+        return Err("Skill non installée".into());
+    }
+    let audit = crate::audit::audit_skill_dir(&src, skill, "library");
+    if audit.risk == crate::audit::Risk::High && !confirm_high {
+        return Err("HIGH_RISK".into());
+    }
+    let dest = activate(lib, base, now, owner, repo, skill)?;
+    Ok((dest, audit))
+}
+
+/// Étoiles connues du cache de la bibliothèque (résultats de recherche).
+pub fn cached_stars(cache_path: &Path) -> BTreeMap<String, u64> {
+    let cache = Cache::load(cache_path);
+    let mut out = BTreeMap::new();
+    for e in cache.entries.values() {
+        if let Ok(r) = serde_json::from_value::<SearchResult>(e.value.clone()) {
+            for repo in r.repos {
+                out.insert(repo.full_name.to_lowercase(), repo.stars);
+            }
+        }
+    }
+    out
+}
+
 /// Supprime la copie activée, seulement si elle porte le marqueur de cette skill.
 /// Une skill installée par l'utilisateur n'est jamais touchée. Renvoie vrai si
 /// une copie a été supprimée.
@@ -1120,7 +1160,7 @@ pub fn home() -> Option<PathBuf> {
     crate::clis::home_dir()
 }
 
-fn app_root(app: &tauri::AppHandle) -> Result<PathBuf, String> {
+pub(crate) fn app_root(app: &tauri::AppHandle) -> Result<PathBuf, String> {
     app.path().app_data_dir().map_err(|e| e.to_string())
 }
 
@@ -1130,7 +1170,7 @@ fn config_of(app: &tauri::AppHandle) -> Result<LibConfig, String> {
     load_config(&conn)
 }
 
-fn require_enabled(app: &tauri::AppHandle) -> Result<LibConfig, String> {
+pub(crate) fn require_enabled(app: &tauri::AppHandle) -> Result<LibConfig, String> {
     let c = config_of(app)?;
     if c.enabled {
         Ok(c)
@@ -1139,7 +1179,7 @@ fn require_enabled(app: &tauri::AppHandle) -> Result<LibConfig, String> {
     }
 }
 
-fn project_list(app: &tauri::AppHandle) -> Result<Vec<(i64, PathBuf)>, String> {
+pub(crate) fn project_list(app: &tauri::AppHandle) -> Result<Vec<(i64, PathBuf)>, String> {
     let db = app.state::<Db>();
     let conn = db.0.lock().map_err(|e| e.to_string())?;
     Ok(crate::projects::list(&conn)?
@@ -1350,7 +1390,7 @@ pub struct ActivationResult {
     pub pointer: bool,
 }
 
-fn scope_base(
+pub(crate) fn scope_base(
     app: &tauri::AppHandle,
     scope: &str,
     project_id: Option<i64>,
@@ -1380,21 +1420,9 @@ pub async fn skills_lib_activate(
 ) -> Result<ActivationResult, String> {
     crate::blocking(move || {
         let lib = library_root(&app_root(&app)?);
-        check_repo(&owner, &repo)?;
-        if !valid_part(&skill) {
-            return Err("Nom de skill invalide".into());
-        }
-        let src = skill_dir(&lib, &owner, &repo, &skill);
-        if !src.join("SKILL.md").is_file() {
-            return Err("Skill non installée".into());
-        }
-        // Audit obligatoire avant toute activation.
-        let audit = crate::audit::audit_skill_dir(&src, &skill, "library");
-        if audit.risk == crate::audit::Risk::High && !confirm_high {
-            return Err("HIGH_RISK".into());
-        }
         let base = scope_base(&app, &scope, project_id)?;
-        let dest = activate(&lib, &base, now_secs(), &owner, &repo, &skill)?;
+        let (dest, audit) =
+            activate_checked(&lib, &base, now_secs(), &owner, &repo, &skill, confirm_high)?;
         let project_scope = scope == "project";
         let pointer = project_scope && agents_pointer && sync_pointer(&base, true).is_ok();
         Ok(ActivationResult {

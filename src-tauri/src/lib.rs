@@ -30,6 +30,7 @@ mod rules;
 mod secrets;
 mod secretscan;
 mod settings;
+mod skill_packs;
 mod skills;
 mod skills_lib;
 mod station;
@@ -221,6 +222,8 @@ pub fn run() {
             skills_lib::skills_lib_activate,
             skills_lib::skills_lib_deactivate,
             skills_lib::skills_lib_remove,
+            skill_packs::skill_packs_list,
+            skill_packs::skill_pack_install,
             project_types::project_types_list,
             project_types::project_type_get,
             project_types::project_type_preview,
@@ -249,6 +252,8 @@ pub fn run() {
             bench::bench_results,
             bench::bench_delete_run,
             bench::bench_export,
+            bench::bench_matrix_plan,
+            bench::bench_matrix_apply,
             bestof::bestof_start,
             bestof::bestof_list,
             bestof::bestof_compare,
@@ -290,6 +295,8 @@ pub fn run() {
             usage::query::usage_by_agent,
             usage::query::usage_sessions,
             usage::query::quota_status,
+            usage::share::usage_shares,
+            usage::share::usage_share_today,
             usage::by_cli::usage_by_cli,
             usage::dashboard::dashboard_summary,
             alerts::list_alerts,

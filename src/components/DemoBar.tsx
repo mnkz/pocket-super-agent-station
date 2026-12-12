@@ -6,6 +6,7 @@ import { demoRes, stopDemo, type DemoAgentCost } from "../hooks/demo";
 import { errMsg } from "../hooks/resource";
 import { useToast } from "../hooks/useToast";
 import { formatTokens, formatUsd } from "../format";
+import CostShare from "./CostShare";
 
 interface BarProps {
   /** La démo est quittée : retour à l'accueil. */
@@ -50,6 +51,9 @@ export function DemoBar({ onQuit }: BarProps) {
   );
 }
 
+/** Quota 5 h fictif de la démo : sert à afficher un pourcentage d'exemple. */
+const DEMO_QUOTA_USD = 5;
+
 /** Coût fictif d'un agent simulé, toujours étiqueté « démo ». */
 export function DemoCostLine({ cost }: { cost: DemoAgentCost | undefined }) {
   const { t, i18n } = useTranslation();
@@ -60,7 +64,16 @@ export function DemoCostLine({ cost }: { cost: DemoAgentCost | undefined }) {
           ? t("demo.noCost")
           : t("usage.tokens", { count: cost.tokens, value: formatTokens(cost.tokens, i18n.language) })}
       </span>
-      <span className="muted">{cost === undefined ? "" : formatUsd(cost.costUsd, i18n.language)}</span>
+      <span className="muted" title={cost === undefined ? undefined : t("share.demoHint", { usd: formatUsd(DEMO_QUOTA_USD, i18n.language) })}>
+        {cost === undefined ? (
+          ""
+        ) : (
+          <CostShare
+            usd={cost.costUsd}
+            share={{ percent: (cost.costUsd / DEMO_QUOTA_USD) * 100, basis: "5h", capacityUsd: DEMO_QUOTA_USD }}
+          />
+        )}
+      </span>
       <span className="tag tag--demo" title={t("demo.costHint")}>
         {t("demo.tag")}
       </span>

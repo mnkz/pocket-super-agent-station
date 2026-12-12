@@ -2,7 +2,6 @@ import { useEffect, useMemo, useState } from "react";
 import { ask } from "@tauri-apps/plugin-dialog";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { useTranslation } from "react-i18next";
-import type { TFunction } from "i18next";
 import {
   Download,
   ExternalLink,
@@ -17,6 +16,8 @@ import {
 import "../skills.css";
 import Markdown from "./Markdown";
 import SkillsLibSettings from "./SkillsLibSettings";
+import SkillPacks from "./SkillPacks";
+import { libErrorText } from "./libErrorText";
 import { errMsg } from "../hooks/resource";
 import { useToast } from "../hooks/useToast";
 import { projectsRes } from "../hooks/data";
@@ -28,7 +29,6 @@ import {
   installSkill,
   installedRes,
   libConfigRes,
-  libError,
   removeSkill,
   repoDetail,
   searchRepos,
@@ -46,37 +46,6 @@ import {
 } from "../hooks/skills";
 
 type Sort = "stars" | "updated" | "name";
-
-/** Message lisible pour un code d'erreur de la bibliothèque. */
-export function libErrorText(t: TFunction, e: unknown): string {
-  const { code, arg, raw } = libError(e);
-  switch (code) {
-    case "DISABLED":
-      return t("skillsLib.err.disabled");
-    case "RATE_LIMIT": {
-      const reset = Number(arg);
-      return t("skillsLib.err.rateLimit", {
-        time: reset > 0 ? new Date(reset * 1000).toLocaleTimeString() : "…",
-      });
-    }
-    case "BAD_TOKEN":
-      return t("skillsLib.err.badToken");
-    case "NOT_FOUND":
-      return t("skillsLib.err.notFound");
-    case "OFFLINE":
-      return t("skillsLib.err.offline");
-    case "NOT_PSAS":
-      return t("skillsLib.err.notPsas");
-    case "CONFLICT":
-      return t("skillsLib.err.conflict");
-    case "ACTIVE":
-      return t("skillsLib.err.active");
-    case "HIGH_RISK":
-      return t("skillsLib.err.highRisk");
-    default:
-      return raw;
-  }
-}
 
 const fmtDate = (iso: string): string => {
   const d = new Date(iso);
@@ -438,7 +407,7 @@ function Skills() {
   const cfg = libConfigRes.use("all").data;
   const installed = installedRes.use("all").data ?? [];
   const toast = useToast();
-  const [view, setView] = useState<"explore" | "installed">("explore");
+  const [view, setView] = useState<"explore" | "installed" | "packs">("explore");
   const [text, setText] = useState<string>(() => takePendingQuery() ?? "");
   const [req, setReq] = useState<{ text: string; refresh: boolean; n: number }>(() => ({
     text,
@@ -505,13 +474,18 @@ function Skills() {
           <button type="button" role="tab" aria-selected={view === "explore"} data-testid="skills-view-explore" onClick={() => setView("explore")}>
             {t("skillsLib.explore")}
           </button>
+          <button type="button" role="tab" aria-selected={view === "packs"} data-testid="skills-view-packs" onClick={() => setView("packs")}>
+            {t("packs.tab")}
+          </button>
           <button type="button" role="tab" aria-selected={view === "installed"} data-testid="skills-view-installed" onClick={() => setView("installed")}>
             {t("skillsLib.installedTab", { count: installed.length })}
           </button>
         </div>
       </header>
 
-      {view === "installed" ? (
+      {view === "packs" ? (
+        <SkillPacks />
+      ) : view === "installed" ? (
         <div className="skills-installed">
           {installed.length === 0 ? (
             <p className="muted">{t("skillsLib.noneInstalled")}</p>

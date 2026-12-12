@@ -4,7 +4,7 @@
 //! quand Python est installé (sinon elle est ignorée).
 
 use super::fixture_files::FILES;
-use super::tasks::{Check, FakeSpec, FileSpec, Task, Title};
+use super::tasks::{Check, FakeSpec, FileSpec, Task, Title, derive_class};
 
 pub const SUITE: &str = "shop";
 
@@ -84,6 +84,7 @@ fn task(
             en: en.into(),
         },
         kind: kind.into(),
+        class: derive_class(id, kind).into(),
         suite: SUITE.into(),
         prompt: prompt.into(),
         files,
@@ -95,6 +96,7 @@ fn task(
             solution,
             baseline_fails: false,
             answer: answer.into(),
+            weak_model_fails: false,
         },
     }
 }
@@ -253,7 +255,169 @@ pub fn shop_tasks() -> Vec<Task> {
         Vec::new(),
         "international_shipping, defined in shopkit/shipping.py.",
     ));
+
+    out.push(review_task(&base));
+    out.push(tests_task(&base));
     out
+}
+
+/// Fichier de la fonction fautive de la tâche de relecture.
+pub const REVIEW_FILE: &str = "shopkit/inventory.py";
+/// Fonction fautive de la tâche de relecture.
+pub const REVIEW_FUNCTION: &str = "reserve";
+
+const REVIEW_DIFF: &str = "diff --git a/shopkit/inventory.py b/shopkit/inventory.py
+--- a/shopkit/inventory.py
++++ b/shopkit/inventory.py
+@@ -16,7 +16,7 @@ class Inventory:
+
+     def reserve(self, sku, quantity):
+         require_positive(quantity, \"quantity\")
+-        if quantity > self.available(sku):
++        if quantity >= self.available(sku):
+             raise OutOfStock(sku)
+         self._stock[sku] -= quantity
+
+diff --git a/shopkit/pricing.py b/shopkit/pricing.py
+--- a/shopkit/pricing.py
++++ b/shopkit/pricing.py
+@@ -6,6 +6,7 @@ BULK_PERCENT = 10
+
+
+ def line_total(unit_cents, quantity):
++    \"\"\"Price of a line: unit price times quantity.\"\"\"
+     return unit_cents * quantity
+
+
+";
+
+/// Relecture : un diff (déjà appliqué dans l'arbre) contient un bug planté,
+/// l'agent doit citer le fichier et la fonction fautifs.
+fn review_task(base: &[FileSpec]) -> Task {
+    let mut files = base.to_vec();
+    edit(
+        &mut files,
+        REVIEW_FILE,
+        "if quantity > self.available(sku):",
+        "if quantity >= self.available(sku):",
+    );
+    edit(
+        &mut files,
+        "shopkit/pricing.py",
+        "def line_total(unit_cents, quantity):\n",
+        "def line_total(unit_cents, quantity):\n    \"\"\"Price of a line: unit price times quantity.\"\"\"\n",
+    );
+    files.push(FileSpec {
+        path: "changes.diff".into(),
+        content: REVIEW_DIFF.into(),
+    });
+    task(
+        "shop-review",
+        "Relire un diff et trouver le bug",
+        "Review a diff and find the bug",
+        "reasoning",
+        "changes.diff is a change a colleague made to this repository; it is already applied in the working tree. Review it as a code reviewer and find the bug it introduces. Answer with the file and the function that are faulty, and explain the bug. Do not modify any code (you may also write your review in REVIEW.md).",
+        files,
+        vec![
+            Check::Cites {
+                file: "inventory.py".into(),
+                function: REVIEW_FUNCTION.into(),
+            },
+            contains(REVIEW_FILE, "if quantity >= self.available(sku):"),
+        ],
+        120_000,
+        Vec::new(),
+        "The bug is in shopkit/inventory.py, function Inventory.reserve: the check became >= so reserving exactly the available stock raises OutOfStock (off-by-one).",
+    )
+}
+
+const RANGES_PY: &str = "\"\"\"Number helpers.\"\"\"
+
+
+def clamp(value, low, high):
+    \"\"\"Limit value to the range [low, high]; ValueError when low > high.\"\"\"
+    if low > high:
+        raise ValueError(\"low must not exceed high\")
+    return max(low, min(value, high))
+";
+
+const RANGES_TESTS: &str = "import unittest
+
+from shopkit.utils.ranges import clamp
+
+
+class RangesTest(unittest.TestCase):
+    def test_inside_range(self):
+        self.assertEqual(clamp(5, 0, 10), 5)
+
+    def test_below_and_above(self):
+        self.assertEqual(clamp(-3, 0, 10), 0)
+        self.assertEqual(clamp(42, 0, 10), 10)
+
+    def test_bounds_are_kept(self):
+        self.assertEqual(clamp(0, 0, 10), 0)
+        self.assertEqual(clamp(10, 0, 10), 10)
+
+    def test_equal_bounds(self):
+        self.assertEqual(clamp(7, 3, 3), 3)
+
+    def test_invalid_range(self):
+        with self.assertRaises(ValueError):
+            clamp(1, 5, 2)
+
+
+if __name__ == \"__main__\":
+    unittest.main()
+";
+
+/// Tests : écrire des tests pour `clamp` (sans test au départ). Réussite :
+/// tests présents, qui passent, et qui échouent sur deux versions mutées.
+fn tests_task(base: &[FileSpec]) -> Task {
+    let mut files = base.to_vec();
+    files.push(FileSpec {
+        path: "shopkit/utils/ranges.py".into(),
+        content: RANGES_PY.into(),
+    });
+    let mutation = |from: &str, to: &str| Check::Mutation {
+        path: "shopkit/utils/ranges.py".into(),
+        from: from.into(),
+        to: to.into(),
+        program: "python".into(),
+        args: ["-m", "unittest", "discover", "-s", "tests", "-t", "."]
+            .iter()
+            .map(|s| (*s).to_string())
+            .collect(),
+        optional: true,
+    };
+    let mut t = task(
+        "shop-tests",
+        "Écrire des tests pour une fonction non couverte",
+        "Write tests for an uncovered function",
+        "reasoning",
+        "The function clamp in shopkit/utils/ranges.py has no tests. Write unit tests for it in a new file under tests/ (unittest, like the other test files), covering its normal and edge cases. Do not change shopkit/. Make sure all the tests pass (python -m unittest discover -s tests -t .).",
+        files,
+        vec![
+            Check::AnyFileContains {
+                dir: "tests".into(),
+                text: "clamp".into(),
+            },
+            contains(
+                "shopkit/utils/ranges.py",
+                "return max(low, min(value, high))",
+            ),
+            unittest(),
+            mutation("min(value, high)", "min(value, high + 1)"),
+            mutation("if low > high:", "if low >= high:"),
+        ],
+        300_000,
+        vec![FileSpec {
+            path: "tests/test_ranges.py".into(),
+            content: RANGES_TESTS.into(),
+        }],
+        "Added tests/test_ranges.py for clamp.",
+    );
+    t.fake.weak_model_fails = true;
+    t
 }
 
 #[cfg(test)]
@@ -286,9 +450,9 @@ mod tests {
     }
 
     #[test]
-    fn de_4_a_6_taches_avec_leur_nature() {
+    fn de_4_a_7_taches_avec_leur_nature() {
         let tasks = shop_tasks();
-        assert!((4..=6).contains(&tasks.len()));
+        assert!((4..=7).contains(&tasks.len()));
         assert!(tasks.iter().all(|t| t.suite == SUITE));
         assert!(tasks.iter().any(|t| t.kind == "mechanical"));
         assert!(tasks.iter().any(|t| t.kind == "reasoning"));
@@ -350,6 +514,80 @@ mod tests {
         );
         let _ = std::fs::remove_dir_all(&ok);
         let _ = std::fs::remove_dir_all(&bad);
+    }
+
+    fn by_id(id: &str) -> Task {
+        shop_tasks().into_iter().find(|t| t.id == id).unwrap()
+    }
+
+    fn python() -> bool {
+        std::process::Command::new("python")
+            .arg("--version")
+            .output()
+            .is_ok_and(|o| o.status.success())
+    }
+
+    #[test]
+    fn classes_des_taches() {
+        let class = |id: &str| by_id(id).class;
+        assert_eq!(class("shop-rename"), "mechanical");
+        assert_eq!(class("shop-bug"), "dev");
+        assert_eq!(class("shop-lookup"), "question");
+        assert_eq!(class("shop-review"), "review");
+        assert_eq!(class("shop-tests"), "tests");
+        assert_eq!(shop_tasks().len(), 7);
+    }
+
+    #[test]
+    fn relecture_reussit_en_citant_fichier_et_fonction() {
+        let t = by_id("shop-review");
+        let d = tmp("review");
+        generate(&t, &d).unwrap();
+        assert!(d.join("changes.diff").is_file());
+        // Bon fichier mais mauvaise fonction, ou mauvais fichier : échec.
+        assert!(!validate(&t, &d, "Bug in shopkit/inventory.py, in add_stock.").ok);
+        assert!(!validate(&t, &d, "Bug in shopkit/pricing.py, function line_total.").ok);
+        assert!(validate(&t, &d, &t.fake.answer).ok);
+        // Variante : la relecture est écrite dans REVIEW.md.
+        std::fs::write(
+            d.join("REVIEW.md"),
+            "Faulty: Inventory.reserve in shopkit/inventory.py (off by one).",
+        )
+        .unwrap();
+        assert!(validate(&t, &d, "See REVIEW.md").ok);
+        // Corriger le code au lieu de relire : échec.
+        let fixed = std::fs::read_to_string(d.join(REVIEW_FILE))
+            .unwrap()
+            .replace("quantity >= self", "quantity > self");
+        std::fs::write(d.join(REVIEW_FILE), fixed).unwrap();
+        assert!(!validate(&t, &d, &t.fake.answer).ok);
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn tests_reussissent_seulement_si_ils_detectent_la_mutation() {
+        let t = by_id("shop-tests");
+        let d = tmp("tests-task");
+        generate(&t, &d).unwrap();
+        assert!(!validate(&t, &d, "").ok, "aucun test au départ");
+        // Un « test » qui cite clamp sans rien vérifier.
+        let weak = FileSpec {
+            path: "tests/test_ranges.py".into(),
+            content: "import unittest\nfrom shopkit.utils.ranges import clamp\n\n\nclass T(unittest.TestCase):\n    def test_runs(self):\n        clamp(1, 0, 2)\n\n\nif __name__ == \"__main__\":\n    unittest.main()\n".into(),
+        };
+        write_files(&d, std::slice::from_ref(&weak)).unwrap();
+        let v = validate(&t, &d, "");
+        if python() {
+            assert!(!v.ok);
+            assert!(v.failed.iter().any(|f| f.contains("mutation")), "{v:?}");
+        }
+        write_files(&d, &t.fake.solution).unwrap();
+        let v = validate(&t, &d, "");
+        assert!(v.ok, "{:?}", v.failed);
+        // Le fichier muté est restauré après la vérification.
+        let src = std::fs::read_to_string(d.join("shopkit/utils/ranges.py")).unwrap();
+        assert_eq!(src, RANGES_PY);
+        let _ = std::fs::remove_dir_all(&d);
     }
 
     #[test]

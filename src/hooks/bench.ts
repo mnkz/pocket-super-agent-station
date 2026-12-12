@@ -7,6 +7,8 @@ export interface BenchTaskInfo {
   id: string;
   title: { fr: string; en: string };
   kind: string;
+  /** Classe d'agent : mechanical, dev, question, review ou tests. */
+  class: string;
   /** `mini` (petits dépôts) ou `shop` (dépôt réaliste). */
   suite: string;
   estTokens: number;
@@ -15,6 +17,8 @@ export interface BenchTaskInfo {
 export interface BenchVariantDef {
   id: string;
   levers: string[];
+  /** Variante « modèle fixe » : niveau dont le modèle est forcé. */
+  tier: "light" | "standard" | "heavy" | null;
 }
 
 export interface BenchTaskList {
@@ -84,12 +88,63 @@ export interface BenchSummary {
   byVariant: Record<string, BenchVariantSummary | undefined>;
 }
 
+export interface MatrixColumn {
+  /** Variante « modèle fixe » (`model-light`, …). */
+  variant: string;
+  tier: "light" | "standard" | "heavy";
+  /** Modèle réellement utilisé. */
+  model: string;
+  /** Valeur passée à `--model`. */
+  alias: string | null;
+}
+
+export interface MatrixCell {
+  n: number;
+  successes: number;
+  successRate: number;
+  costMean: number | null;
+  costPerSuccess: number | null;
+  tokensMean: number;
+  durationMeanMs: number;
+}
+
+export interface MatrixRow {
+  /** `mechanical`, `dev`, `question`, `review` ou `tests`. */
+  class: string;
+  recommended: string | null;
+  cells: Record<string, MatrixCell | undefined>;
+}
+
+export interface BenchMatrix {
+  cliId: string;
+  columns: MatrixColumn[];
+  rows: MatrixRow[];
+  reps: number;
+  indicative: boolean;
+}
+
+export interface MatrixChange {
+  kind: "profile" | "routing";
+  target: string;
+  class: string;
+  from: string | null;
+  to: string;
+  profileId: number | null;
+}
+
+export interface MatrixPlan {
+  cliId: string;
+  changes: MatrixChange[];
+  skipped: { target: string; reason: "noData" | "otherCli" }[];
+}
+
 export interface BenchRun {
   runId: number | null;
   runs: number[];
   running: number | null;
   rows: BenchRow[];
   aggregate: { groups: BenchGroup[]; summary: BenchSummary; variantOrder: string[] };
+  matrices: BenchMatrix[];
 }
 
 export interface BenchEstimate {

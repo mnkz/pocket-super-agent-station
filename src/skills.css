@@ -374,3 +374,114 @@
 .skills-activate > button {
   align-self: flex-start;
 }
+
+/* ===== Packs et combos de skills (M14) ===== */
+.packs {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.packs-target {
+  display: flex;
+  align-items: flex-end;
+  gap: 16px;
+  flex-wrap: wrap;
+}
+.packs-cautions {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  color: var(--text-dim);
+}
+.packs-cautions li {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+}
+.packs-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
+  gap: 12px;
+}
+.packs-card,
+.packs-combo {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+}
+.packs-card p,
+.packs-combo p {
+  margin: 0;
+}
+.packs-card-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  justify-content: space-between;
+}
+.packs-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+.packs-card-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-top: auto;
+}
+.packs-steps {
+  margin: 0;
+  padding-left: 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.packs-steps li::marker {
+  color: var(--text-dim);
+}
+.packs-steps li > span {
+  display: block;
+}
+.packs-category {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.packs-cat-title {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.packs-rules {
+  margin: 0;
+  padding-left: 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.ptype-combo {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+}
+.ptype-combo p {
+  margin: 0;
+}
+.tag--warn {
+  color: var(--warn, #d9a441);
+  border-color: currentColor;
+}
+.packs-combo > .btn {
+  margin-top: auto;
+}

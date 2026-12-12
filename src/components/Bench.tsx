@@ -2,7 +2,8 @@ import { useEffect, useMemo, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { ask } from "@tauri-apps/plugin-dialog";
 import { useTranslation } from "react-i18next";
-import { Clipboard, FlaskConical, Loader2, Play, Square, Trash2 } from "lucide-react";
+import { Clipboard, FlaskConical, Grid3x3, Loader2, Play, Square, Trash2 } from "lucide-react";
+import BenchMatrix from "./BenchMatrix";
 import { formatTokens, formatUsd } from "../format";
 import {
   benchRunRes,
@@ -62,7 +63,10 @@ function Bench() {
         ? t("bench.variant.optimized")
         : id === "routed"
           ? t("bench.variant.routed")
-          : id;
+          : id.startsWith("model-")
+            ? t("bench.variant.fixed", { tier: t(`routing.tier.${id.slice(6)}`, { defaultValue: id }) })
+            : id;
+  const fixedIds = (list?.variants ?? []).filter((v) => v.tier !== null).map((v) => v.id);
   const leverLabel = (id: string): string =>
     id === "concise"
       ? t("bench.lever.concise")
@@ -189,6 +193,7 @@ function Bench() {
                 <input type="checkbox" checked={taskIds.includes(x.id)} onChange={() => setTaskSel(toggle(taskIds, x.id))} />
                 <span>{en ? x.title.en : x.title.fr}</span>
                 {x.suite === "mini" && <span className="tag">{t("bench.suiteMini")}</span>}
+                <span className="tag">{t(`bench.class.${x.class}`, { defaultValue: x.class })}</span>
                 <span className="muted small mono bench-est">~{formatTokens(x.estTokens, lng)}</span>
               </label>
             ))}
@@ -211,9 +216,16 @@ function Bench() {
                 <input type="checkbox" checked={variants.includes(v.id)} onChange={() => setVariants(toggle(variants, v.id))} />
                 <span>{variantLabel(v.id)}</span>
               </label>
-              <p className="muted small bench-levers">{v.levers.length === 0 ? t("bench.rawCli") : v.levers.map(leverLabel).join(" · ")}</p>
+              <p className="muted small bench-levers">
+                {v.tier !== null ? t("bench.fixedHint") : v.levers.length === 0 ? t("bench.rawCli") : v.levers.map(leverLabel).join(" · ")}
+              </p>
               </div>
             ))}
+            {fixedIds.length > 0 && (
+              <button type="button" className="btn btn--soft" data-testid="bench-matrix-preset" onClick={() => setVariants(fixedIds)}>
+                <Grid3x3 size={14} aria-hidden="true" /> {t("bench.matrixPreset")}
+              </button>
+            )}
             <label className="bench-check bench-reps">
               <span>{t("bench.reps")}</span>
               <input
@@ -292,6 +304,10 @@ function Bench() {
               ))}
             </select>
           </label>
+        )}
+
+        {hasRows && data !== undefined && data.matrices.length > 0 && (
+          <BenchMatrix matrices={data.matrices} runId={data.runId} cliName={cliName} disabled={running} />
         )}
 
         {hasRows && data !== undefined && summary !== undefined ? (

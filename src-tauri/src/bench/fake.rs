@@ -66,7 +66,9 @@ pub fn run(
         }
         std::thread::sleep(Duration::from_millis(25));
     }
-    let skip = task.fake.baseline_fails && variant == "baseline";
+    let weak = task.fake.weak_model_fails
+        && model.is_some_and(|m| pricing::resolve_alias(m).contains("haiku"));
+    let skip = (task.fake.baseline_fails && variant == "baseline") || weak;
     if !skip {
         write_files(dir, &task.fake.solution)?;
     }

@@ -31,7 +31,9 @@ import {
   type Candidate,
   type TestResult,
 } from "../hooks/bestof";
-import { formatDuration, formatTokens, formatUsd } from "../format";
+import { formatDuration, formatTokens } from "../format";
+import { useShares } from "../hooks/share";
+import CostShare from "./CostShare";
 
 interface Props {
   projectId: number;
@@ -88,6 +90,11 @@ function BestOfPanel({ projectId }: Props) {
   const groupId = groups.find((g) => g.id === selected)?.id ?? groups[0]?.id ?? null;
   const cmpState = bestofCompareRes.use(groupId);
   const cmp = cmpState.data;
+  const shares = useShares(
+    (cmp?.candidates ?? []).flatMap((c) =>
+      c.costUsd !== null && !c.costPartial ? [{ key: String(c.agentId), cliId: c.cliId, projectId, usd: c.costUsd }] : [],
+    ),
+  );
   const clis = (clisRes.use("all").data ?? []).filter(launchable);
   const station = stationRes.use(projectId).data;
   const present = (agentsRes.use(projectId).data ?? []).length;
@@ -394,7 +401,13 @@ function BestOfPanel({ projectId }: Props) {
                           </td>
                           <td className="num mono">{c.tokens === null ? "—" : formatTokens(c.tokens, lng)}</td>
                           <td className="num mono">
-                            {c.costUsd === null ? "—" : c.costPartial ? t("usage.costUnknown") : formatUsd(c.costUsd, lng)}
+                            {c.costUsd === null ? (
+                              "—"
+                            ) : c.costPartial ? (
+                              t("usage.costUnknown")
+                            ) : (
+                              <CostShare usd={c.costUsd} share={shares.get(String(c.agentId))} />
+                            )}
                           </td>
                           <td>
                             <TestsCell tests={c.tests} enabled={hasTests} />
