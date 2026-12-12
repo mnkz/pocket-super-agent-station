@@ -115,3 +115,17 @@
 - L'effort réduit ajoute environ 15 % d'économie, le routage vers Haiku environ 25 % de plus (seules les tâches mécaniques ont été routées dans ce run).
 - Le prompt système court économise encore 30 % par rapport à lean, mais il remplace les consignes de Claude Code : à garder en option tant que la qualité sur de longues sessions n'est pas mesurée.
 - Limites : tâches petites, critères binaires, une seule CLI.
+
+# Run 5 : confirmation du réglage par défaut (7 tâches × 2 répétitions)
+
+- Date : 2026-12-12 ; 28 exécutions ; quota hebdo toujours à 12 %
+- `lean-skills` = contexte minimal en gardant les skills (réglage par défaut des agents) ; `lean-effort-routed` = lean + effort par niveau + routage de production (léger → Haiku, standard → Sonnet, lourd → Opus)
+
+| Variante | Réussite | Coût moyen | Écart vs baseline (run 4) | Tokens moyens | Durée |
+|---|--:|--:|--:|--:|--:|
+| lean-skills | 13/14 | 0,089 $ | −65 % | 61 149 | 24 s |
+| lean-effort-routed | 14/14 | 0,020 $ | −92 % | 59 973 | 16 s |
+
+- Garder les skills ne coûte presque rien (0,089 $ contre 0,084 $ sans skills au run 4).
+- L'échec unique est une répétition de `shop-bug` en Opus (l'autre répétition réussit) : à surveiller, pas de tendance.
+- Avec le routage de production, 4 tâches sur 7 passent en Haiku (renommer, fonction, question, tests) et 3 en Sonnet (docs, bug, relecture), sans échec : le coût moyen tombe à 2 centimes par tâche.
