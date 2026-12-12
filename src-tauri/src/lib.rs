@@ -34,6 +34,7 @@ mod skill_packs;
 mod skills;
 mod skills_lib;
 mod station;
+mod statusline;
 mod taskgraph;
 mod terminal;
 mod toast;
@@ -96,6 +97,12 @@ fn open_db(path: &std::path::Path) -> Result<rusqlite::Connection, String> {
     conn.query_row("PRAGMA journal_mode=WAL", [], |r| r.get::<_, String>(0))
         .map_err(|e| e.to_string())?;
     Ok(conn)
+}
+
+/// Relais `psas.exe --statusline <agentId>` : vrai s'il a tout traité (pas de
+/// fenêtre à ouvrir).
+pub fn relay_main() -> bool {
+    statusline::relay_main()
 }
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]

@@ -37,6 +37,8 @@ pub struct Grant {
 struct Inner {
     port: Option<u16>,
     tokens: HashMap<String, Grant>,
+    /// Jeton du relais de statusline (propre à cette exécution de l'app).
+    relay_token: Option<String>,
 }
 
 #[derive(Default)]
@@ -85,6 +87,15 @@ impl McpState {
             },
         );
         t
+    }
+
+    /// Jeton du relais de statusline : ne donne aucun droit MCP, seulement
+    /// celui de déposer un quota.
+    pub fn relay_token(&self) -> String {
+        self.lock()
+            .relay_token
+            .get_or_insert_with(new_token)
+            .clone()
     }
 
     pub fn existing_token(&self, agent_id: i64) -> Option<String> {
@@ -372,6 +383,9 @@ fn serve(app: &tauri::AppHandle, mut rq: tiny_http::Request) {
     let origin = header(&rq, "Origin").map(str::to_string);
     let resp = if !read {
         plain(400, "Corps illisible")
+    } else if path.split('?').next() == Some(crate::statusline::ROUTE) {
+        // Relais de statusline claude : quota réel de l'abonnement.
+        crate::statusline::serve(app, &method, origin.as_deref(), auth.as_deref(), &body)
     } else if path.starts_with("/v1/") {
         // Récepteur OTLP local (coût en direct) : même serveur, autre chemin.
         crate::otel::serve(app, &method, &path, origin.as_deref(), &body)

@@ -165,8 +165,21 @@ struct BuiltinSpec {
     name: &'static str,
     /// Modèle d'origine : `None` = modèle par défaut de la CLI.
     model: Option<&'static str>,
+    /// Modèle « Équilibré » appliqué seulement si le profil vise claude
+    /// (les autres CLI gardent `model`).
+    claude_model: Option<&'static str>,
     permission: PermissionMode,
     instructions: &'static str,
+}
+
+impl BuiltinSpec {
+    fn model_for(&self, cli: &str) -> Option<&'static str> {
+        if cli == "claude" && self.claude_model.is_some() {
+            self.claude_model
+        } else {
+            self.model
+        }
+    }
 }
 
 /// Ligne ajoutée en M6.4 aux consignes de tous les profils intégrés.
@@ -190,6 +203,7 @@ const BUILTINS: [BuiltinSpec; 4] = [
         role: Role::Orchestrator,
         name: "Orchestrateur",
         model: None,
+        claude_model: Some("sonnet"),
         permission: PermissionMode::Ask,
         instructions: concat!(
             "Tu es l'orchestrateur : tu ne codes pas toi-même.\n\
@@ -207,6 +221,7 @@ const BUILTINS: [BuiltinSpec; 4] = [
         role: Role::Dev,
         name: "Dev",
         model: Some(crate::routing::AUTO),
+        claude_model: None,
         permission: PermissionMode::AutoEdit,
         instructions: concat!(
             "Tu es un développeur : tu implémentes une tâche fermée, rien de plus.\n\
@@ -223,6 +238,7 @@ const BUILTINS: [BuiltinSpec; 4] = [
         role: Role::Reviewer,
         name: "Relecteur",
         model: None,
+        claude_model: Some("sonnet"),
         permission: PermissionMode::Ask,
         instructions: concat!(
             "Tu es relecteur : tu ne modifies jamais le code.\n\
@@ -241,6 +257,7 @@ const BUILTINS: [BuiltinSpec; 4] = [
         role: Role::Tester,
         name: "Testeur",
         model: None,
+        claude_model: Some("haiku"),
         permission: PermissionMode::Ask,
         instructions: concat!(
             "Tu es testeur : tu ne modifies pas le code de l'application.\n\
@@ -288,6 +305,7 @@ pub fn init(conn: &Connection, default_cli: &str) -> Result<(), String> {
     migrate_orchestrator_chat(conn)?;
     migrate_orchestrator_tier(conn)?;
     migrate_dev_auto(conn)?;
+    migrate_balanced_models(conn)?;
     migrate_lesson_line(conn)?;
     migrate_review_line(conn)?;
     // La CLI Gemini a été remplacée par Antigravity (`agy`).
@@ -402,6 +420,50 @@ fn migrate_dev_auto(conn: &Connection) -> Result<(), String> {
     conn.execute(
         "INSERT INTO settings (key, value) VALUES (?1, 'true')",
         params![DEV_AUTO_KEY],
+    )
+    .map(|_| ())
+    .map_err(db_err)
+}
+
+/// Clé (table `settings`) qui marque la migration des modèles « Équilibré » comme faite.
+const BALANCED_KEY: &str = "migration.balancedModels";
+
+/// Migration douce unique : les profils intégrés sur claude qui ont encore
+/// l'ancien modèle par défaut (aucun) reçoivent le modèle « Équilibré »
+/// (orchestrateur et relecteur : sonnet, testeur : haiku). Le dev reste en
+/// `auto` (haiku léger, sonnet standard, opus lourd, via le routage). Un modèle
+/// choisi par l'utilisateur n'est jamais écrasé, les autres CLI non plus.
+fn migrate_balanced_models(conn: &Connection) -> Result<(), String> {
+    conn.execute(
+        "CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT NOT NULL)",
+        [],
+    )
+    .map_err(db_err)?;
+    let done: bool = conn
+        .query_row(
+            "SELECT 1 FROM settings WHERE key = ?1",
+            params![BALANCED_KEY],
+            |_| Ok(true),
+        )
+        .optional()
+        .map_err(db_err)?
+        .unwrap_or(false);
+    if done {
+        return Ok(());
+    }
+    for spec in &BUILTINS {
+        if let Some(m) = spec.claude_model {
+            conn.execute(
+                "UPDATE profiles SET model = ?1 WHERE builtin = 1 AND role = ?2 AND cli_id = 'claude'
+                 AND (model IS NULL OR TRIM(model) = '')",
+                params![m, spec.role.as_str()],
+            )
+            .map_err(db_err)?;
+        }
+    }
+    conn.execute(
+        "INSERT INTO settings (key, value) VALUES (?1, 'true')",
+        params![BALANCED_KEY],
     )
     .map(|_| ())
     .map_err(db_err)
@@ -530,7 +592,7 @@ fn insert_builtin(conn: &Connection, spec: &BuiltinSpec, cli: &str) -> Result<()
             spec.name,
             spec.role.as_str(),
             cli,
-            spec.model,
+            spec.model_for(cli),
             spec.permission.as_str(),
             spec.instructions
         ],
@@ -560,7 +622,7 @@ pub fn reset_builtin(conn: &Connection, default_cli: &str) -> Result<(), String>
                     params![
                         spec.name,
                         default_cli,
-                        spec.model,
+                        spec.model_for(default_cli),
                         spec.permission.as_str(),
                         spec.instructions,
                         id
@@ -1065,9 +1127,9 @@ mod tests {
             )
             .unwrap()
         };
-        // Installation neuve : dev en auto, orchestrateur sans modèle.
+        // Installation neuve : dev en auto, orchestrateur en sonnet (Équilibré).
         assert_eq!(model(&c, "dev").as_deref(), Some("auto"));
-        assert_eq!(model(&c, "orchestrator"), None);
+        assert_eq!(model(&c, "orchestrator").as_deref(), Some("sonnet"));
         // Base ancienne : modèle d'origine (aucun) sans marqueur de migration.
         c.execute("UPDATE profiles SET model = NULL WHERE role = 'dev'", [])
             .unwrap();
@@ -1134,6 +1196,61 @@ mod tests {
         p.model = Some("m1".into());
         let l = build_launch_routed("claude", &p, Some(crate::routing::Tier::Light), &routing);
         assert_eq!(l.args[..2], ["--model", "m1"]);
+    }
+
+    #[test]
+    fn migration_modeles_equilibres_sans_ecraser_un_choix() {
+        let c = Connection::open_in_memory().unwrap();
+        init(&c, "claude").unwrap();
+        let model = |c: &Connection, role: &str| -> Option<String> {
+            c.query_row(
+                "SELECT model FROM profiles WHERE builtin = 1 AND role = ?1",
+                [role],
+                |r| r.get(0),
+            )
+            .unwrap()
+        };
+        // Graine neuve sur claude : modèles équilibrés d'emblée.
+        assert_eq!(model(&c, "orchestrator").as_deref(), Some("sonnet"));
+        assert_eq!(model(&c, "reviewer").as_deref(), Some("sonnet"));
+        assert_eq!(model(&c, "tester").as_deref(), Some("haiku"));
+        assert_eq!(model(&c, "dev").as_deref(), Some("auto"));
+        // Base ancienne : ancien défaut (vide) et choix utilisateur (opus).
+        c.execute("DELETE FROM settings WHERE key = ?1", [BALANCED_KEY])
+            .unwrap();
+        c.execute(
+            "UPDATE profiles SET model = NULL WHERE role IN ('orchestrator','tester')",
+            [],
+        )
+        .unwrap();
+        c.execute(
+            "UPDATE profiles SET model = 'opus' WHERE role = 'reviewer'",
+            [],
+        )
+        .unwrap();
+        init(&c, "claude").unwrap();
+        assert_eq!(model(&c, "orchestrator").as_deref(), Some("sonnet"));
+        assert_eq!(model(&c, "tester").as_deref(), Some("haiku"));
+        assert_eq!(model(&c, "reviewer").as_deref(), Some("opus"));
+        // Idempotente : un modèle vidé ensuite n'est plus réécrit.
+        c.execute("UPDATE profiles SET model = NULL WHERE role = 'tester'", [])
+            .unwrap();
+        init(&c, "claude").unwrap();
+        assert_eq!(model(&c, "tester"), None);
+    }
+
+    #[test]
+    fn migration_modeles_equilibres_ignore_les_autres_cli() {
+        let c = Connection::open_in_memory().unwrap();
+        init(&c, "codex").unwrap();
+        let n: i64 = c
+            .query_row(
+                "SELECT COUNT(*) FROM profiles WHERE role != 'dev' AND model IS NOT NULL",
+                [],
+                |r| r.get(0),
+            )
+            .unwrap();
+        assert_eq!(n, 0);
     }
 
     #[test]

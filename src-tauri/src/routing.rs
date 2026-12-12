@@ -204,6 +204,18 @@ pub const LIGHT_KEYWORDS: &[&str] = &[
     "ajoute un test simple",
     "test simple",
     "indentation",
+    // FR : tests à écrire, questions et recherches dans le code
+    "ajoute un test*",
+    "ajoute des tests",
+    "ecris un test*",
+    "ecris des tests",
+    "ecris les tests",
+    "ou est",
+    "ou se trouve",
+    "ou sont",
+    "quel fichier",
+    "quelle fonction",
+    "explique*",
     // EN
     "rename*",
     "renaming",
@@ -228,6 +240,20 @@ pub const LIGHT_KEYWORDS: &[&str] = &[
     "whitespace",
     "indent",
     "lint fixes",
+    // EN : tests à écrire, questions et recherches dans le code
+    "add a test*",
+    "add tests",
+    "write a test*",
+    "write tests",
+    "write unit tests",
+    "where is",
+    "where are",
+    "where does",
+    "which file",
+    "which function",
+    "what does",
+    "how does",
+    "explain*",
 ];
 
 /// Mots-clés d'une tâche de fond : l'emporte sur les mots mécaniques.
@@ -398,6 +424,12 @@ mod tests {
             ("Mets à jour le changelog pour la 1.2", Tier::Light),
             ("Ajoute un test simple pour la fonction clamp", Tier::Light),
             ("Add a simple test for slugify", Tier::Light),
+            ("Écris des tests pour le panier", Tier::Light),
+            ("Write tests for the cart module", Tier::Light),
+            ("Où se trouve le calcul de la TVA ?", Tier::Light),
+            ("Which function computes the total?", Tier::Light),
+            ("Explique comment le panier est validé", Tier::Light),
+            ("Explique l'architecture du cache", Tier::Heavy),
             (
                 "Conçois l'architecture du module de synchronisation",
                 Tier::Heavy,

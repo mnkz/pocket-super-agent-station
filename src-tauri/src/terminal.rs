@@ -790,7 +790,7 @@ fn launch_with(
         ),
         None => None,
     };
-    let base_args = match &launch {
+    let mut base_args = match &launch {
         Some(l) => {
             if let Some(f) = &l.file {
                 crate::profiles::apply_file(&cwd, f)?;
@@ -799,6 +799,14 @@ fn launch_with(
         }
         None => Vec::new(),
     };
+    // Quota réel de claude : `--settings` avec la statusLine de l'app (réglage
+    // de session, aucun fichier global modifié).
+    if cli_id.as_deref() == Some("claude")
+        && let Ok((args, vars)) = crate::statusline::injection(app, agent_id.unwrap_or(0))
+    {
+        base_args.extend(args);
+        env.extend(vars);
+    }
     let mut mcp_args = Vec::new();
     if let (Some(aid), Some(cli), Some(p)) = (agent_id, cli_id.as_deref(), &profile)
         && matches!(
