@@ -42,18 +42,32 @@ Everything below is implemented and tested end to end on Windows. Known gaps are
 | Chat | Talk to the orchestrator. It answers through MCP (`post_message`, `ask_user`). Agent start, finish and failure appear in the thread. |
 | Dashboard | Tokens per CLI over 7 or 30 days, commits, top projects, quotas and disk. |
 | Benchmark | Fixed tasks run with the raw CLI (`baseline`) and with the station's levers (`optimized`). Compares tokens, time and success rate. Markdown export. |
+| Trust screens | The "trust this folder" screen of each CLI is detected and handled per project. Input is held until the CLI is ready. |
+| Task completion | Agents launched automatically call `task_done`, then their session closes. Hand-launched agents are never closed. |
+| History | Every agent of a project, even deleted ones, grouped by request, with duration, result and cost. |
+| Terminals column | Open terminals that are not agents: state, detected local port, last line (secrets masked). |
+| Quota-based costs | Claude Code sessions launched by the app report the real 5 h and weekly quota %, so costs show as % of quota as well as $. |
+| Effort and context per profile | A profile sets the reasoning effort and a minimal context (`--strict-mcp-config`, built-in tools only), by default by task level. |
 | Languages | English and French interface. |
 
 ## Measured, not promised
 
-Every token-saving claim must pass the built-in benchmark first. Here is the first real run, as it is.
+Every token-saving claim must pass the built-in benchmark first. Latest real runs (Claude Code, 7 tasks, success criteria checked automatically, 133 real runs in total):
 
-- Claude Code 2.1.346, 4 small tasks, 2 variants, **1 repetition**, 2026-12-12.
-- Tokens: 692,707 (baseline) to 780,098 (optimized), so **+12.6 %**. The optimized variant used more, not less.
-- Success: 4/4 on both sides. Real cost of the run: $1.82.
-- One repetition is not statistically meaningful. This run shows **no saving**.
+- Reference (CLI as is): $0.254 per task.
+- Minimal context alone: **-65% to -67%**, no failure.
+- Default setting (minimal context, effort and model by task level): **$0.020 per task, -92%, 14/14**.
+- Limits: small tasks, binary criteria, a single CLI measured (Claude Code). An earlier run with one repetition showed no saving; it is kept in the benchmark file.
 
-The work continues: model routing per task and a more realistic benchmark come next (milestone M6). Full numbers and limits: [docs/BENCH.md](docs/BENCH.md) (in French).
+Report: [docs/REPORT-2026-12.md](docs/REPORT-2026-12.md). Full numbers and limits: [docs/BENCH.md](docs/BENCH.md) (in French).
+
+## How it saves tokens
+
+- **Minimal context.** The CLI's base context (global MCP servers, unused tools, dynamic prompt sections) is re-read on every turn. Agents start without it, with skills kept. About -65%.
+- **Level of the task.** Light tasks go to Haiku with low effort, standard ones to Sonnet with medium effort, heavy ones to Opus. With minimal context: -92%.
+- **End of task.** Agents launched automatically call `task_done` and their session closes.
+
+Today this applies to Claude Code agents; Codex, agy and grok have no equivalent yet. Details and limits: [docs/REPORT-2026-12.md](docs/REPORT-2026-12.md).
 
 ## How it compares
 

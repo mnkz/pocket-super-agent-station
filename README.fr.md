@@ -42,18 +42,32 @@ Tout ce qui suit est implémenté et testé de bout en bout sous Windows. Les ma
 | Chat | On parle à l'orchestrateur. Il répond par MCP (`post_message`, `ask_user`). Le lancement, la fin et l'échec des agents apparaissent dans le fil. |
 | Tableau de bord | Tokens par CLI sur 7 ou 30 jours, commits, projets les plus actifs, quotas et disque. |
 | Banc de mesure | Des tâches fixes lancées avec la CLI brute (`baseline`) et avec les leviers de la station (`optimized`). Compare tokens, durée et taux de réussite. Export Markdown. |
+| Écrans de confiance | L'écran « faire confiance à ce dossier » de chaque CLI est détecté et géré par projet. Les saisies sont retenues tant que la CLI n'est pas prête. |
+| Fin de tâche | Les agents lancés automatiquement appellent `task_done`, puis leur session se ferme. Les agents lancés à la main ne sont jamais fermés. |
+| Historique | Tous les agents d'un projet, même supprimés, regroupés par demande, avec durée, résultat et coût. |
+| Colonne Terminaux | Les terminaux ouverts qui ne sont pas des agents : état, port local détecté, dernière ligne (secrets masqués). |
+| Coûts en % du quota | Les sessions Claude Code lancées par l'app remontent le vrai % du quota 5 h et hebdo : les coûts s'affichent en % du quota et en $. |
+| Effort et contexte par profil | Un profil règle l'effort de raisonnement et un contexte minimal (`--strict-mcp-config`, outils intégrés seulement), par défaut selon le niveau de la tâche. |
 | Langues | Interface en français et en anglais. |
 
 ## Mesuré, pas promis
 
-Toute promesse d'économie de tokens doit d'abord passer le banc intégré. Voici le premier vrai run, tel quel.
+Toute promesse d'économie de tokens doit d'abord passer le banc intégré. Derniers vrais runs (Claude Code, 7 tâches, critères de réussite vérifiés automatiquement, 133 exécutions réelles au total) :
 
-- Claude Code 2.1.346, 4 petites tâches, 2 variantes, **1 répétition**, le 2026-12-12.
-- Tokens : de 692 707 (baseline) à 780 098 (optimized), soit **+12,6 %**. La variante optimized a consommé plus, pas moins.
-- Réussite : 4/4 des deux côtés. Coût réel du run : 1,82 $.
-- Une seule répétition n'a aucune valeur statistique. Ce run ne montre **aucune économie**.
+- Référence (CLI telle quelle) : 0,254 $ par tâche.
+- Contexte minimal seul : **−65 % à −67 %**, sans échec.
+- Réglage par défaut (contexte minimal, effort et modèle selon le niveau de la tâche) : **0,020 $ par tâche, −92 %, 14/14**.
+- Limites : tâches petites, critères binaires, une seule CLI mesurée (Claude Code). Un premier run à une répétition ne montrait aucune économie ; il reste dans le fichier du banc.
 
-Le travail continue : routage du modèle par tâche et banc plus réaliste au prochain jalon (M6). Chiffres complets et limites : [docs/BENCH.md](docs/BENCH.md).
+Rapport : [docs/RAPPORT-2026-12.md](docs/RAPPORT-2026-12.md). Chiffres complets et limites : [docs/BENCH.md](docs/BENCH.md).
+
+## Comment il économise des tokens
+
+- **Contexte minimal.** Le contexte de base de la CLI (serveurs MCP globaux, outils inutilisés, sections dynamiques du prompt) est relu à chaque tour. Les agents démarrent sans lui, skills gardées. Environ −65 %.
+- **Niveau de la tâche.** Les tâches légères vont sur Haiku avec un effort bas, les standard sur Sonnet avec un effort moyen, les lourdes sur Opus. Avec le contexte minimal : −92 %.
+- **Fin de tâche.** Les agents lancés automatiquement appellent `task_done` et leur session se ferme.
+
+Aujourd'hui cela vaut pour les agents Claude Code ; Codex, agy et grok n'ont pas encore d'équivalent. Détails et limites : [docs/RAPPORT-2026-12.md](docs/RAPPORT-2026-12.md).
 
 ## Comparatif
 

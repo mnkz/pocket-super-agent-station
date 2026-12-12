@@ -104,7 +104,7 @@ footer{margin-top:40px;color:var(--dim);font-size:13px}
 <p class="kicker">Pocket Super Agent Station</p>
 <h1>${esc(title)}</h1>
 ${body.join("\n")}
-<footer>Données agrégées, sans chemin local ni contenu de conversation. Généré depuis <code>${esc(src.endsWith("BENCH.md") ? "docs/BENCH.md" : "un export du banc")}</code>. <a href="${REPO}">Code source (MIT)</a>.</footer>
+<footer>Données agrégées, sans chemin local ni contenu de conversation. Généré depuis <code>${esc(src.endsWith("BENCH.md") ? "docs/BENCH.md" : "un export du banc")}</code>. <a href="${REPO}">Code source (MIT)</a>. <a href="${REPO}/blob/main/docs/RAPPORT-2026-12.md">Rapport de décembre 2026</a>.</footer>
 </main>
 </body>
 </html>
