@@ -8,6 +8,10 @@ export const MODES: readonly CacheMode[] = ["isolated", "shared", "off"];
 
 export type Modes = Record<Family, CacheMode>;
 
+/** Préréglage d'autonomie des agents d'un projet. */
+export type Autonomy = "cautious" | "balanced" | "autonomous";
+export const AUTONOMIES: readonly Autonomy[] = ["cautious", "balanced", "autonomous"];
+
 export interface StationSettings {
   isolation: boolean;
   modes: Modes;
@@ -18,9 +22,11 @@ export interface StationSettings {
   /** Budget en dollars par jour pour le projet, `null` : aucun. */
   dayBudgetUsd: number | null;
   budgetMode: "warn" | "stop";
+  autonomy: Autonomy;
 }
 
 export interface StationPatch {
+  autonomy?: Autonomy;
   isolation?: boolean;
   modes?: Partial<Modes>;
   maxAgents?: number;

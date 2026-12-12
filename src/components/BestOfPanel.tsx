@@ -20,6 +20,7 @@ import { agentsRes, clisRes, launchable, sessionsRes } from "../hooks/data";
 import { stationRes } from "../hooks/station";
 import { errMsg } from "../hooks/resource";
 import { useToast } from "../hooks/useToast";
+import { SECRETS_BLOCK_PREFIX } from "../hooks/secrets";
 import { useIntent } from "../hooks/intents";
 import {
   bestofCompareRes,
@@ -169,7 +170,18 @@ function BestOfPanel({ projectId }: Props) {
     if (!ok) return;
     setPickingId(c.agentId);
     try {
-      const out = await bestofPick(groupId, c.agentId);
+      let out;
+      try {
+        out = await bestofPick(groupId, c.agentId);
+      } catch (e) {
+        const msg = errMsg(e);
+        if (!msg.startsWith(SECRETS_BLOCK_PREFIX)) throw e;
+        // Secrets détectés dans le diff : fusion seulement après confirmation explicite.
+        const list = msg.split("\n").slice(1).join("\n");
+        const go = await ask(t("bestof.secretsConfirm", { list }), { kind: "warning" });
+        if (!go) return;
+        out = await bestofPick(groupId, c.agentId, true);
+      }
       toast.success(t("bestof.picked", { branch: out.mergedBranch, base: out.baseBranch, count: out.removed.length }));
       if (out.failures.length > 0) toast.error(`${t("bestof.cleanupFailed")} : ${out.failures.join(" ; ")}`);
     } catch (e) {

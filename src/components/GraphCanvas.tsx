@@ -123,6 +123,20 @@ function GraphCanvas({ storageKey, width, height, ready, rects, label, children 
     return () => ro.disconnect();
   }, []);
 
+  // Une position mémorisée qui ne montre aucun nœud (id de projet réutilisé, démo
+  // relancée) est abandonnée : un seul contrôle par cadre, une fois le contenu prêt.
+  const checkedRef = useRef<string | null>(null);
+  useEffect(() => {
+    if (!ready || fittedFor !== storageKey || checkedRef.current === storageKey) return;
+    if (size.w === 0 || size.h === 0 || rects.length === 0) return;
+    checkedRef.current = storageKey;
+    const { x, y, k } = viewRef.current;
+    const seen = rects.filter(
+      (r) => r.x * k + x < size.w && (r.x + r.w) * k + x > 0 && r.y * k + y < size.h && (r.y + r.h) * k + y > 0,
+    ).length;
+    if (seen * 2 < rects.length) apply(fitView(size.w, size.h, width, height), false);
+  }, [ready, fittedFor, storageKey, size, rects, width, height, apply]);
+
   // Mémorisation (après un court silence, jamais avant le premier calage).
   useEffect(() => {
     if (fittedFor !== storageKey) return;

@@ -47,10 +47,27 @@ struct Session {
     subscriber: Option<OnOutput>,
     silence: crate::alerts::Silence,
     urls: crate::preview::UrlScanner,
+    /// Masque les valeurs de secrets de la sortie (M10.1).
+    masker: crate::secrets::Masker,
 }
 
 impl Session {
     fn push(&mut self, text: &str) {
+        let masked = self.masker.feed(text);
+        if !masked.is_empty() {
+            self.emit(&masked);
+        }
+    }
+
+    /// Fin de session : rend le texte retenu par le masqueur (masqué au besoin).
+    fn flush_masker(&mut self) {
+        let tail = self.masker.flush();
+        if !tail.is_empty() {
+            self.emit(&tail);
+        }
+    }
+
+    fn emit(&mut self, text: &str) {
         self.silence.output(crate::usage::ingest::now_ms());
         self.urls.feed(text);
         self.buffer.push_str(text);
@@ -216,6 +233,7 @@ impl Terminals {
     /// une session en cours, son id est renvoyé. `on_change` est appelé à
     /// chaque création et à chaque fin de session.
     #[allow(clippy::too_many_arguments)]
+    #[cfg_attr(not(test), allow(dead_code))]
     pub fn spawn(
         &self,
         project_id: i64,
@@ -225,6 +243,38 @@ impl Terminals {
         program: Option<&Path>,
         args: &[String],
         env: &[(String, String)],
+        cols: u16,
+        rows: u16,
+        on_change: OnChange,
+    ) -> Result<u32, String> {
+        self.spawn_masked(
+            project_id,
+            agent_id,
+            cli_id,
+            cwd,
+            program,
+            args,
+            env,
+            &[],
+            cols,
+            rows,
+            on_change,
+        )
+    }
+
+    /// Comme `spawn`, avec des secrets `(nom, valeur)` masqués dans la sortie.
+    /// Leur injection dans l'environnement reste à la charge de l'appelant.
+    #[allow(clippy::too_many_arguments)]
+    pub fn spawn_masked(
+        &self,
+        project_id: i64,
+        agent_id: Option<i64>,
+        cli_id: Option<String>,
+        cwd: &Path,
+        program: Option<&Path>,
+        args: &[String],
+        env: &[(String, String)],
+        masks: &[(String, String)],
         cols: u16,
         rows: u16,
         on_change: OnChange,
@@ -287,6 +337,7 @@ impl Terminals {
                     subscriber: None,
                     silence: crate::alerts::Silence::default(),
                     urls: crate::preview::UrlScanner::default(),
+                    masker: crate::secrets::Masker::new(masks),
                 },
             );
             id
@@ -329,6 +380,7 @@ impl Terminals {
             if let Ok(mut m) = sessions.lock()
                 && let Some(s) = m.get_mut(&id)
             {
+                s.flush_masker();
                 s.info.status = Status::Exited;
                 s.info.exit_code = code;
                 s.info.ended_at = Some(
@@ -382,6 +434,7 @@ impl Terminals {
                     subscriber: None,
                     silence: crate::alerts::Silence::default(),
                     urls: crate::preview::UrlScanner::default(),
+                    masker: crate::secrets::Masker::default(),
                 },
             );
             id
@@ -409,6 +462,7 @@ impl Terminals {
         if let Ok(mut m) = self.sessions.lock()
             && let Some(s) = m.get_mut(&id)
         {
+            s.flush_masker();
             s.writer = None;
             s.info.status = Status::Exited;
             s.info.exit_code = Some(code);
@@ -589,7 +643,11 @@ fn agent_launch(
     let tier = agent.tier.as_deref().and_then(crate::routing::Tier::parse);
     // Les règles du projet (rules.md) s'ajoutent aux consignes du profil.
     let rules = crate::rules::read(root, agent.project_id);
+    let station = crate::station::load(conn, agent.project_id)?;
     Ok(crate::profiles::get(conn, pid)?.map(|mut p| {
+        p.permission_mode = station
+            .autonomy
+            .effective(p.permission_mode, station.isolation);
         p.instructions = crate::rules::with_rules(&p.instructions, &rules);
         crate::profiles::build_launch_routed(cli, &p, tier, routing)
     }))
@@ -691,7 +749,7 @@ fn launch_with(
     resume_task: Option<&str>,
 ) -> Result<u32, String> {
     let root = app.path().app_data_dir().map_err(|e| e.to_string())?;
-    let (cwd, cli_id, clis_cfg, mut env, launch, profile) = {
+    let (cwd, cli_id, clis_cfg, mut env, launch, profile, secrets) = {
         let db = app.state::<crate::projects::Db>();
         let conn = lock(&db.inner().0)?;
         let settings = crate::settings::load(&conn)?;
@@ -719,8 +777,11 @@ fn launch_with(
                 (PathBuf::from(project.path), cli_id, None, None)
             }
         };
-        let env = crate::station::prepare_env(&conn, &root, project_id, agent_id)?;
-        (cwd, cli_id, clis_cfg, env, launch, profile)
+        let mut env = crate::station::prepare_env(&conn, &root, project_id, agent_id)?;
+        // Coffre de secrets : injectés dans l'env du terminal, jamais écrits dans un fichier.
+        let secrets = crate::secrets::resolve(&conn, &crate::secrets::default_store(), project_id)?;
+        env.extend(secrets.iter().cloned());
+        (cwd, cli_id, clis_cfg, env, launch, profile, secrets)
     };
     let program = match &cli_id {
         Some(id) => Some(
@@ -756,7 +817,7 @@ fn launch_with(
         Some(task) => crate::resume::compose(cli_id.as_deref(), base_args, mcp_args, task).0,
         None => crate::mcp::compose_args(cli_id.as_deref(), base_args, mcp_args, prompt),
     };
-    app.state::<Terminals>().spawn(
+    app.state::<Terminals>().spawn_masked(
         project_id,
         agent_id,
         cli_id,
@@ -764,6 +825,7 @@ fn launch_with(
         program.as_deref(),
         &args,
         &env,
+        &secrets,
         cols,
         rows,
         change_notifier(app),
@@ -927,6 +989,40 @@ mod tests {
             thread::sleep(Duration::from_millis(20));
         }
         panic!("session non terminée");
+    }
+
+    #[test]
+    fn secret_injecte_dans_l_env_et_masque_dans_la_sortie() {
+        let t = Terminals::default();
+        let value = "fake-Zq81Lm-value".to_string();
+        let secret = vec![("PSASTEST_SECRET".to_string(), value.clone())];
+        let script = if cfg!(windows) {
+            "echo A=%PSASTEST_SECRET%="
+        } else {
+            "echo A=$PSASTEST_SECRET="
+        };
+        let (prog, args) = short_cmd(script);
+        let cb: OnChange = Arc::new(|| {});
+        let id = t
+            .spawn_masked(
+                1,
+                None,
+                None,
+                &std::env::temp_dir(),
+                Some(Path::new(prog)),
+                &args,
+                &secret,
+                &secret,
+                80,
+                24,
+                cb,
+            )
+            .unwrap();
+        wait_exit(&t, id);
+        let out = t.buffer(id).unwrap();
+        assert!(out.contains("A=••••PSASTEST_SECRET="), "{out}");
+        assert!(!out.contains(&value), "{out}");
+        assert!(!replay(&t, id).contains(&value));
     }
 
     #[test]

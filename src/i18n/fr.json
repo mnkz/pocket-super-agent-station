@@ -282,6 +282,23 @@
       "failed": "Relecture impossible",
       "differentCli": "autre CLI que l'auteur",
       "sameCli": "même CLI que l'auteur (aucune autre disponible)"
+    },
+    "secrets": {
+      "title": "Secrets possibles",
+      "hint": "Valeurs masquées. Une fusion demandera une confirmation explicite.",
+      "fileBadge": "Secret détecté",
+      "kind": {
+        "aws_key": "clé AWS",
+        "github_token": "jeton GitHub",
+        "slack_token": "jeton Slack",
+        "private_key": "clé privée",
+        "api_key": "clé API",
+        "google_key": "clé Google",
+        "jwt": "jeton JWT",
+        "url_password": "mot de passe dans une URL",
+        "assignment": "secret affecté",
+        "vault": "valeur du coffre"
+      }
     }
   },
   "toast": {
@@ -435,7 +452,8 @@
     "confirmPick": "Garder le résultat de {{name}} (branche {{branch}}) ?\n\nSa branche sera fusionnée dans la base du dépôt principal, puis {{count}} autre(s) candidat(s) seront supprimés avec leur worktree et leur branche.",
     "picked": "Branche {{branch}} fusionnée dans {{base}} ; {{count}} candidat(s) supprimé(s)",
     "pickFailed": "Impossible de garder ce candidat",
-    "cleanupFailed": "Suppression incomplète"
+    "cleanupFailed": "Suppression incomplète",
+    "secretsConfirm": "Des secrets possibles ont été détectés dans le diff de ce candidat :\n\n{{list}}\n\nFusionner quand même ?"
   },
   "station": {
     "title": "Station",
@@ -1025,7 +1043,8 @@
     "tag": "démo",
     "costHint": "Coût fictif de la démo, jamais compté dans les statistiques",
     "noCost": "Pas encore de consommation",
-    "cliName": "Agent simulé"
+    "cliName": "Agent simulé",
+    "tabCli": "démo"
   },
   "onboarding": {
     "title": "Prise en main en 60 secondes",
@@ -1066,5 +1085,97 @@
       "launch": "Lancer la tâche",
       "quota": "Cette tâche utilise le quota de ta CLI."
     }
+  },
+  "autonomy": {
+    "title": "Autonomie",
+    "preview": "Aperçu des drapeaux",
+    "previewAgent": "Agent",
+    "noAgent": "Aucun agent dans ce projet.",
+    "noFlags": "Cet agent n'a pas de profil ou de CLI : aucun drapeau.",
+    "levels": {
+      "cautious": "Prudent",
+      "balanced": "Équilibré",
+      "autonomous": "Autonome"
+    },
+    "hints": {
+      "cautious": "Demande une validation pour tout (ask)",
+      "balanced": "Modifications de fichiers acceptées (auto-edit)",
+      "autonomous": "Aucune validation (full-auto), isolation de station requise"
+    },
+    "needsIsolation": "Le mode Autonome exige l'isolation de station du projet",
+    "badgeHint": "Autonomie du projet : {{level}}",
+    "warning": "Mode Autonome : les agents n'attendent plus aucune validation (bypassPermissions, yolo). Ils peuvent exécuter des commandes et modifier des fichiers sans te demander. L'isolation de station reste active.",
+    "confirmTitle": "Passer en mode Autonome ?",
+    "confirmBody": "Les agents de ce projet ne demanderont plus aucune validation : commandes et modifications s'exécutent seules. À réserver à un projet dont tu as une copie. Continuer ?",
+    "confirmOk": "Autoriser",
+    "confirmCancel": "Annuler",
+    "saveFailed": "Autonomie non enregistrée"
+  },
+  "audit": {
+    "title": "Audit",
+    "toggle": "Afficher ou masquer l'audit",
+    "intro": "Analyse statique, rien n'est exécuté. Seules les clés des configs MCP sont lues : les valeurs (secrets) ne sont ni lues ni affichées.",
+    "pick": "Auditer un dossier…",
+    "pickTitle": "Dossier d'un skill à auditer",
+    "rescan": "Relancer l'analyse",
+    "loading": "Analyse…",
+    "failed": "Audit impossible",
+    "folderResult": "Dossier audité",
+    "skills": "Skills",
+    "mcp": "Serveurs MCP",
+    "noSkills": "Aucun skill installé.",
+    "noMcp": "Aucun serveur MCP trouvé.",
+    "risk": {
+      "low": "Faible",
+      "medium": "Moyen",
+      "high": "Élevé"
+    },
+    "source": {
+      "global": "global",
+      "project": "projet",
+      "folder": "dossier",
+      "claude": "~/.claude.json",
+      "codex": "~/.codex/config.toml"
+    },
+    "reasons": {
+      "none": "Rien de suspect : texte seul",
+      "binaries": "Binaire inclus",
+      "download-exec": "Télécharge puis exécute du code",
+      "outside-write": "Écrit hors du dossier (home, système, ../)",
+      "tools-shell": "Outils demandés : accès shell large",
+      "tools": "Outils demandés",
+      "network": "Accès réseau",
+      "shell": "Commandes shell dans les scripts",
+      "scripts": "Scripts présents",
+      "mcp-local": "Serveur local : commande lancée",
+      "mcp-local-url": "Serveur sur cette machine (URL locale)",
+      "mcp-remote": "Serveur distant (HTTPS)",
+      "mcp-remote-insecure": "Serveur distant en HTTP clair",
+      "mcp-fetch": "Télécharge un paquet à chaque lancement",
+      "mcp-shell": "Lancé via un shell",
+      "mcp-unknown": "Ni commande ni URL",
+      "mcp-env": "Variables d'environnement (clés seulement)",
+      "mcp-headers": "En-têtes (clés seulement)"
+    }
+  },
+  "secrets": {
+    "title": "Secrets",
+    "hintProject": "Injectés dans l'environnement des terminaux de ce projet, jamais écrits dans un fichier ; leur valeur est masquée dans la sortie.",
+    "hintGlobal": "Injectés dans les terminaux de tous les projets (un secret du projet de même nom a priorité). Valeurs gardées dans le Gestionnaire d'identifiants Windows.",
+    "empty": "Aucun secret",
+    "name": "Nom de la variable",
+    "value": "Valeur",
+    "add": "Ajouter",
+    "replace": "Remplacer",
+    "replaceFor": "Remplacer la valeur de {{name}}",
+    "newValue": "Nouvelle valeur",
+    "save": "Enregistrer",
+    "cancel": "Annuler",
+    "delete": "Supprimer {{name}}",
+    "loadFailed": "Impossible de lire les secrets",
+    "saveFailed": "Impossible d'enregistrer le secret",
+    "deleteFailed": "Impossible de supprimer le secret",
+    "saved": "Secret {{name}} enregistré",
+    "deleted": "Secret {{name}} supprimé"
   }
 }

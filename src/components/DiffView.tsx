@@ -2,11 +2,12 @@ import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type Mouse
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { useTranslation } from "react-i18next";
-import { Loader2, MessageSquarePlus, ScanSearch, Send, Trash2, X } from "lucide-react";
+import { KeyRound, Loader2, MessageSquarePlus, ScanSearch, Send, Trash2, X } from "lucide-react";
 import { clisRes, launchable } from "../hooks/data";
 import type { DiffComment } from "../hooks/conflicts";
 import { errMsg } from "../hooks/resource";
 import { useToast } from "../hooks/useToast";
+import { agentSecretScan, type SecretFinding } from "../hooks/secrets";
 
 type FileStatus = "added" | "modified" | "deleted" | "renamed";
 
@@ -127,6 +128,7 @@ function DiffView({ agentId, agentName, cliId, isReviewer, refreshKey, onClose }
   const [reviewOpen, setReviewOpen] = useState<boolean>(false);
   const [reviewCli, setReviewCli] = useState<string>("");
   const [reviewing, setReviewing] = useState<boolean>(false);
+  const [findings, setFindings] = useState<SecretFinding[]>([]);
   const clis = clisRes.use("all").data;
 
   useEffect(() => {
@@ -137,6 +139,9 @@ function DiffView({ agentId, agentName, cliId, isReviewer, refreshKey, onClose }
       .then((list) => {
         setFiles(list);
         setError("");
+        agentSecretScan(agentId)
+          .then(setFindings)
+          .catch(() => setFindings([]));
       })
       .catch((e: unknown) => setError(errMsg(e)))
       .finally(() => {
@@ -322,6 +327,31 @@ function DiffView({ agentId, agentName, cliId, isReviewer, refreshKey, onClose }
           </button>
         </div>
       )}
+      {findings.length > 0 && (
+        <div className="drawer-strip secret-strip" role="alert" data-testid="secret-findings">
+          <KeyRound size={14} aria-hidden="true" />
+          <strong>{t("diff.secrets.title")}</strong>
+          <ul className="secret-list">
+            {findings.map((f, i) => (
+              <li key={`${f.file}:${f.line}:${f.kind}:${i}`} className="mono small" data-testid="secret-finding">
+                <button
+                  type="button"
+                  className="linklike"
+                  onClick={() => {
+                    setSelected(f.file);
+                    setSel(null);
+                  }}
+                >
+                  {f.file}:{f.line}
+                </button>{" "}
+                {t(`diff.secrets.kind.${f.kind}`)}
+                {f.name !== null && ` (${f.name})`} {f.masked}
+              </li>
+            ))}
+          </ul>
+          <span className="muted small">{t("diff.secrets.hint")}</span>
+        </div>
+      )}
       {error !== "" && <p role="alert" className="alert">{`${t("diff.loadFailed")} : ${error}`}</p>}
       {files === null && error === "" && (
         <p className="busy-note pad" role="status">
@@ -347,6 +377,15 @@ function DiffView({ agentId, agentName, cliId, isReviewer, refreshKey, onClose }
                   <span className={`fstatus fstatus--${f.status}`}>{STATUS_LETTER[f.status]}</span>
                   <span className="diff-path mono">{f.path}</span>
                   <span className="diff-counts mono">
+                    {findings.some((x) => x.file === f.path) && (
+                      <KeyRound
+                        size={12}
+                        className="secret-badge"
+                        role="img"
+                        aria-label={t("diff.secrets.fileBadge")}
+                        data-testid="secret-badge"
+                      />
+                    )}
                     {fileCount(f.path) > 0 && <span className="diff-ccount">{fileCount(f.path)}</span>}
                     <span className="add">+{f.insertions}</span> <span className="del">−{f.deletions}</span>
                   </span>

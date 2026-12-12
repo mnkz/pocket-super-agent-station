@@ -78,8 +78,8 @@
   color: var(--accent-strong);
 }
 .palette-label {
-  flex: 1 0 auto;
-  max-width: 100%;
+  flex: 0 0 auto;
+  max-width: 75%;
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -91,7 +91,7 @@
   font-weight: 600;
 }
 .palette-hint {
-  flex: 0 1 40%;
+  flex: 1 1 0;
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;

@@ -10,6 +10,8 @@ import UsagePanel from "./UsagePanel";
 import RulesPanel from "./RulesPanel";
 import WasteBadge from "./WasteBadge";
 import StationPanel from "./StationPanel";
+import AuditPanel from "./AuditPanel";
+import AutonomyBar, { AutonomyBadge } from "./AutonomyBar";
 import BestOfPanel from "./BestOfPanel";
 import TaskGraphPanel from "./TaskGraphPanel";
 import { stationRes } from "../hooks/station";
@@ -421,6 +423,7 @@ function ActivityGraph({ project, agentsVersion, onOpenSettings, onOpenTerminal 
   ];
   const profileOf = (a: Agent) => profiles.find((p) => p.id === a.profileId);
 
+  const autonomy = stationRes.use(project.id).data?.autonomy;
   const renderCard = (n: LNode) => {
     const a = n.agent;
     const status = visualStatus(a.id, sessions, a.sessionState);
@@ -470,6 +473,7 @@ function ActivityGraph({ project, agentsVersion, onOpenSettings, onOpenTerminal 
               <strong className="node-name">{a.name}</strong>
               {role !== undefined && !chief && <RoleBadge role={role} />}
               {a.tier !== null && <TierBadge tier={a.tier} />}
+              {a.cliId !== null && a.cliId !== DEMO_CLI && autonomy !== undefined && <AutonomyBadge autonomy={autonomy} />}
               {waiting && (
                 <span className="tag tag--waiting" data-testid="review-waiting">
                   {t("conflicts.waitingTag")}
@@ -593,6 +597,7 @@ function ActivityGraph({ project, agentsVersion, onOpenSettings, onOpenTerminal 
           ))}
         </div>
       </header>
+      <AutonomyBar projectId={project.id} />
       <ResumeBanner resume={resume} />
       {agentsState.data === undefined && !agentsState.loading && agentsState.error !== "" && (
         <p role="alert" className="alert">{`${t("agents.loadFailed")} : ${agentsState.error}`}</p>
@@ -719,6 +724,7 @@ function ActivityGraph({ project, agentsVersion, onOpenSettings, onOpenTerminal 
       <StationPanel projectId={project.id} />
       <BestOfPanel projectId={project.id} />
       <RulesPanel projectId={project.id} />
+      <AuditPanel projectId={project.id} />
       <TaskGraphPanel projectId={project.id} />
       <UsagePanel projectId={project.id} projectName={project.name} onOpenSettings={onOpenSettings} />
       {previewTargets.length > 0 && (

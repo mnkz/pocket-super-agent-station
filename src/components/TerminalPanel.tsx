@@ -8,6 +8,7 @@ import { profilesRes } from "../hooks/profiles";
 import { useMcpInfo } from "../hooks/mcp";
 import { RoleIcon } from "./RoleBadge";
 import TierBadge from "./TierBadge";
+import { DEMO_CLI } from "../hooks/demo";
 import type { SessionInfo } from "../hooks/useSessions";
 
 interface Props {
@@ -40,7 +41,7 @@ function TerminalPanel({ sessions, activeId, onSelect, onClose, closing }: Props
       (s.agentId !== null ? agents.find((a) => a.id === s.agentId)?.name : undefined) ??
       projects.find((p) => p.id === s.projectId)?.name ??
       String(s.projectId);
-    const cli = s.cliId === null ? t("agents.shell") : (clis.find((c) => c.id === s.cliId)?.name ?? s.cliId);
+    const cli = s.cliId === null ? t("agents.shell") : s.cliId === DEMO_CLI ? t("demo.tabCli") : (clis.find((c) => c.id === s.cliId)?.name ?? s.cliId);
     return `${base} · ${cli}`;
   };
 

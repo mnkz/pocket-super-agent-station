@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import SecretsSection from "./SecretsSection";
 import { invoke } from "@tauri-apps/api/core";
 import { open } from "@tauri-apps/plugin-dialog";
 import { useTranslation } from "react-i18next";
@@ -663,6 +664,10 @@ function SettingsView({ onClose, section = null, onOnboarding, onDemoChanged }: 
             </ul>
             <p className="muted small">{t("settings.advanced.otelHint")}</p>
             <p className="muted small">{t("settings.advanced.autoResumeHint")}</p>
+          </div>
+
+          <div className="settings-block" data-testid="settings-secrets">
+            <SecretsSection projectId={null} />
           </div>
 
           <div className="settings-block" aria-labelledby="set-about">

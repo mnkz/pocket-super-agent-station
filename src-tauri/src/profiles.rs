@@ -65,6 +65,45 @@ impl PermissionMode {
     }
 }
 
+/// Préréglage d'autonomie d'un projet, au-dessus des profils.
+#[derive(Debug, Clone, Copy, Default, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "kebab-case")]
+pub enum Autonomy {
+    /// Demander partout (`ask`).
+    Cautious,
+    /// Modifications de fichiers acceptées (`auto-edit`), défaut.
+    #[default]
+    Balanced,
+    /// Tout accepté (`full-auto`) ; exige l'isolation de station.
+    Autonomous,
+}
+
+impl Autonomy {
+    /// Mode réellement appliqué. Prudent et Équilibré bornent le mode du profil
+    /// (minimum des deux) ; Autonome le monte à `full-auto`, mais seulement avec
+    /// l'isolation de station active (sinon il retombe sur Équilibré).
+    pub fn effective(self, profile: PermissionMode, isolation: bool) -> PermissionMode {
+        fn rank(m: PermissionMode) -> u8 {
+            match m {
+                PermissionMode::Ask => 0,
+                PermissionMode::AutoEdit => 1,
+                PermissionMode::FullAuto => 2,
+            }
+        }
+        let cap = match self {
+            Autonomy::Cautious => PermissionMode::Ask,
+            Autonomy::Balanced => PermissionMode::AutoEdit,
+            Autonomy::Autonomous if isolation => return PermissionMode::FullAuto,
+            Autonomy::Autonomous => PermissionMode::AutoEdit,
+        };
+        if rank(profile) <= rank(cap) {
+            profile
+        } else {
+            cap
+        }
+    }
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
 pub struct Profile {
@@ -1387,5 +1426,39 @@ mod tests {
             1
         );
         let _ = std::fs::remove_dir_all(&repo);
+    }
+
+    #[test]
+    fn autonomie_borne_le_mode_du_profil() {
+        use PermissionMode::*;
+        assert_eq!(Autonomy::Cautious.effective(FullAuto, true), Ask);
+        assert_eq!(Autonomy::Cautious.effective(AutoEdit, true), Ask);
+        assert_eq!(Autonomy::Balanced.effective(FullAuto, true), AutoEdit);
+        assert_eq!(Autonomy::Balanced.effective(Ask, true), Ask);
+        assert_eq!(Autonomy::Autonomous.effective(Ask, true), FullAuto);
+        // Sans isolation, jamais full-auto.
+        assert_eq!(Autonomy::Autonomous.effective(FullAuto, false), AutoEdit);
+        assert_eq!(Autonomy::default(), Autonomy::Balanced);
+    }
+
+    #[test]
+    fn autonomie_mapping_par_cli() {
+        let args = |cli: &str, a: Autonomy| {
+            let mut p = profile(cli, PermissionMode::AutoEdit);
+            p.permission_mode = a.effective(p.permission_mode, true);
+            build_launch(cli, &p).args.join(" ")
+        };
+        assert!(args("claude", Autonomy::Cautious).contains("--permission-mode manual"));
+        assert!(args("claude", Autonomy::Balanced).contains("acceptEdits"));
+        assert!(args("claude", Autonomy::Autonomous).contains("bypassPermissions"));
+        assert!(args("codex", Autonomy::Cautious).contains("-s read-only -a on-request"));
+        assert!(args("codex", Autonomy::Autonomous).contains("-s workspace-write -a never"));
+        assert!(args("grok", Autonomy::Cautious).contains("--permission-mode default"));
+        assert!(args("grok", Autonomy::Autonomous).contains("bypassPermissions"));
+        assert!(args("agy", Autonomy::Cautious).contains("--mode plan"));
+        assert!(args("agy", Autonomy::Autonomous).contains("--mode auto"));
+        for a in [Autonomy::Cautious, Autonomy::Balanced, Autonomy::Autonomous] {
+            assert!(!args("agy", a).contains("dangerously-skip-permissions"));
+        }
     }
 }

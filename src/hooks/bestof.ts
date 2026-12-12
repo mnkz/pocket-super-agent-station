@@ -82,5 +82,5 @@ export const bestofCompareRes = createResource<number, Comparison>((groupId) =>
 export const bestofStart = (args: BestOfStart): Promise<BestOfGroup> =>
   invoke<BestOfGroup>("bestof_start", { ...args });
 
-export const bestofPick = (groupId: number, agentId: number): Promise<PickOutcome> =>
-  invoke<PickOutcome>("bestof_pick", { groupId, agentId });
+export const bestofPick = (groupId: number, agentId: number, allowSecrets = false): Promise<PickOutcome> =>
+  invoke<PickOutcome>("bestof_pick", { groupId, agentId, allowSecrets });

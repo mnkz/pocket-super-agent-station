@@ -102,6 +102,12 @@ export function fuzzy(query: string, text: string): { score: number; at: number[
   return { score: score - s.length * 0.01, at };
 }
 
+/** Chemin raccourci à gauche : les deux derniers dossiers, précédés de « … ». */
+function shortPath(path: string): string {
+  const parts = path.split(/[\\/]+/).filter((x) => x !== "");
+  return parts.length <= 2 ? path : `…/${parts.slice(-2).join("/")}`;
+}
+
 function loadRecent(): string[] {
   try {
     const v: unknown = JSON.parse(localStorage.getItem(RECENT_KEY) ?? "[]");
@@ -156,7 +162,7 @@ function PaletteDialog({ project, nav, onOpenTerminal, recent, remember, onClose
     add({ id: "go:bench", section: "go", label: t("palette.bench"), icon: FlaskConical, run: nav.bench });
     add({ id: "go:settings", section: "go", label: t("palette.settings"), icon: SettingsIcon, keywords: "reglages options", run: nav.settings });
     for (const p of projects ?? []) {
-      add({ id: `go:project:${p.id}`, section: "go", label: t("palette.openProject", { name: p.name }), hint: p.path, icon: FolderGit2, keywords: p.name, run: () => nav.project(p.id) });
+      add({ id: `go:project:${p.id}`, section: "go", label: t("palette.openProject", { name: p.name }), hint: shortPath(p.path), icon: FolderGit2, keywords: p.name, run: () => nav.project(p.id) });
     }
     if (project !== null) {
       const pid = project.id;

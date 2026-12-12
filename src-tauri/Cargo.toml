@@ -30,10 +30,13 @@ tauri-plugin-notification = "2"
 tiny_http = "0.12.0"
 getrandom = "0.4.4"
 tauri-plugin-opener = "2"
+regex = "1"
 
 # Toasts WinRT à boutons (déjà dans l'arbre via notify-rust).
 [target.'cfg(windows)'.dependencies]
 tauri-winrt-notification = "0.8"
+# Coffre de secrets : Gestionnaire d'identifiants Windows (M10.1).
+keyring = { version = "3", default-features = false, features = ["windows-native"] }
 
 
 # Read the optimization guideline for more details: https://tauri.app/concept/size/#cargo-configuration

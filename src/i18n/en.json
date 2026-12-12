@@ -282,6 +282,23 @@
       "failed": "Could not start the review",
       "differentCli": "different CLI from the author",
       "sameCli": "same CLI as the author (no other available)"
+    },
+    "secrets": {
+      "title": "Possible secrets",
+      "hint": "Values are masked. Merging will ask for explicit confirmation.",
+      "fileBadge": "Secret detected",
+      "kind": {
+        "aws_key": "AWS key",
+        "github_token": "GitHub token",
+        "slack_token": "Slack token",
+        "private_key": "private key",
+        "api_key": "API key",
+        "google_key": "Google key",
+        "jwt": "JWT token",
+        "url_password": "password in a URL",
+        "assignment": "assigned secret",
+        "vault": "vault value"
+      }
     }
   },
   "toast": {
@@ -435,7 +452,8 @@
     "confirmPick": "Keep the result of {{name}} (branch {{branch}})?\n\nIts branch will be merged into the main repository's base, then {{count}} other candidate(s) will be deleted with their worktree and branch.",
     "picked": "Branch {{branch}} merged into {{base}}; {{count}} candidate(s) deleted",
     "pickFailed": "Could not keep this candidate",
-    "cleanupFailed": "Incomplete cleanup"
+    "cleanupFailed": "Incomplete cleanup",
+    "secretsConfirm": "Possible secrets were detected in this candidate's diff:\n\n{{list}}\n\nMerge anyway?"
   },
   "station": {
     "title": "Station",
@@ -1025,7 +1043,8 @@
     "tag": "demo",
     "costHint": "Fictional demo cost, never counted in the statistics",
     "noCost": "No consumption yet",
-    "cliName": "Simulated agent"
+    "cliName": "Simulated agent",
+    "tabCli": "demo"
   },
   "onboarding": {
     "title": "Get started in 60 seconds",
@@ -1066,5 +1085,97 @@
       "launch": "Run the task",
       "quota": "This task uses your CLI quota."
     }
+  },
+  "autonomy": {
+    "title": "Autonomy",
+    "preview": "Flags preview",
+    "previewAgent": "Agent",
+    "noAgent": "No agent in this project.",
+    "noFlags": "This agent has no profile or CLI: no flags.",
+    "levels": {
+      "cautious": "Cautious",
+      "balanced": "Balanced",
+      "autonomous": "Autonomous"
+    },
+    "hints": {
+      "cautious": "Asks for approval on everything (ask)",
+      "balanced": "File edits accepted (auto-edit)",
+      "autonomous": "No approval at all (full-auto), station isolation required"
+    },
+    "needsIsolation": "Autonomous mode requires the project's station isolation",
+    "badgeHint": "Project autonomy: {{level}}",
+    "warning": "Autonomous mode: agents no longer wait for any approval (bypassPermissions, yolo). They can run commands and edit files without asking. Station isolation stays on.",
+    "confirmTitle": "Switch to Autonomous mode?",
+    "confirmBody": "Agents in this project will no longer ask for approval: commands and edits run on their own. Reserve it for a project you have a copy of. Continue?",
+    "confirmOk": "Allow",
+    "confirmCancel": "Cancel",
+    "saveFailed": "Autonomy not saved"
+  },
+  "audit": {
+    "title": "Audit",
+    "toggle": "Show or hide the audit",
+    "intro": "Static analysis, nothing is run. Only the keys of MCP configs are read: values (secrets) are neither read nor shown.",
+    "pick": "Audit a folder…",
+    "pickTitle": "Skill folder to audit",
+    "rescan": "Rescan",
+    "loading": "Scanning…",
+    "failed": "Audit failed",
+    "folderResult": "Audited folder",
+    "skills": "Skills",
+    "mcp": "MCP servers",
+    "noSkills": "No skill installed.",
+    "noMcp": "No MCP server found.",
+    "risk": {
+      "low": "Low",
+      "medium": "Medium",
+      "high": "High"
+    },
+    "source": {
+      "global": "global",
+      "project": "project",
+      "folder": "folder",
+      "claude": "~/.claude.json",
+      "codex": "~/.codex/config.toml"
+    },
+    "reasons": {
+      "none": "Nothing suspicious: text only",
+      "binaries": "Bundled binary",
+      "download-exec": "Downloads then runs code",
+      "outside-write": "Writes outside the folder (home, system, ../)",
+      "tools-shell": "Requested tools: broad shell access",
+      "tools": "Requested tools",
+      "network": "Network access",
+      "shell": "Shell commands in scripts",
+      "scripts": "Scripts present",
+      "mcp-local": "Local server: command launched",
+      "mcp-local-url": "Server on this machine (local URL)",
+      "mcp-remote": "Remote server (HTTPS)",
+      "mcp-remote-insecure": "Remote server over plain HTTP",
+      "mcp-fetch": "Downloads a package on every launch",
+      "mcp-shell": "Launched through a shell",
+      "mcp-unknown": "No command nor URL",
+      "mcp-env": "Environment variables (keys only)",
+      "mcp-headers": "Headers (keys only)"
+    }
+  },
+  "secrets": {
+    "title": "Secrets",
+    "hintProject": "Injected into the environment of this project's terminals, never written to a file; their value is masked in the output.",
+    "hintGlobal": "Injected into the terminals of every project (a project secret with the same name wins). Values are kept in the Windows Credential Manager.",
+    "empty": "No secrets",
+    "name": "Variable name",
+    "value": "Value",
+    "add": "Add",
+    "replace": "Replace",
+    "replaceFor": "Replace the value of {{name}}",
+    "newValue": "New value",
+    "save": "Save",
+    "cancel": "Cancel",
+    "delete": "Delete {{name}}",
+    "loadFailed": "Could not read the secrets",
+    "saveFailed": "Could not save the secret",
+    "deleteFailed": "Could not delete the secret",
+    "saved": "Secret {{name}} saved",
+    "deleted": "Secret {{name}} deleted"
   }
 }

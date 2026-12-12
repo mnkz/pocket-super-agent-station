@@ -31,5 +31,22 @@ export function listenDemo(): void {
   });
 }
 
-export const startDemo = (): Promise<DemoStatus> => invoke<DemoStatus>("demo_start");
-export const stopDemo = (): Promise<DemoStatus> => invoke<DemoStatus>("demo_stop");
+/** Oublie la position mémorisée du graphe d'un projet (l'id d'un projet démo supprimé est réutilisé). */
+const forgetGraphView = (projectId: number | null | undefined): void => {
+  if (projectId === null || projectId === undefined) return;
+  try {
+    localStorage.removeItem(`psas.graph.${projectId}`);
+  } catch {
+    // Stockage indisponible : rien à oublier.
+  }
+};
+
+export const startDemo = async (): Promise<DemoStatus> => {
+  const s = await invoke<DemoStatus>("demo_start");
+  forgetGraphView(s.projectId);
+  return s;
+};
+export const stopDemo = async (): Promise<DemoStatus> => {
+  forgetGraphView(demoRes.peek("all").data?.projectId);
+  return invoke<DemoStatus>("demo_stop");
+};

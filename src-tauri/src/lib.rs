@@ -1,6 +1,7 @@
 mod agent_models;
 mod agents;
 mod alerts;
+mod audit;
 mod bench;
 mod bestof;
 mod budget;
@@ -22,6 +23,8 @@ mod projects;
 mod resume;
 mod routing;
 mod rules;
+mod secrets;
+mod secretscan;
 mod settings;
 mod skills;
 mod station;
@@ -120,6 +123,7 @@ pub fn run() {
             bestof::init(&conn)?;
             taskgraph::init(&conn)?;
             settings::init(&conn)?;
+            secrets::init(&conn)?;
             demo::init(&conn)?;
             let default_cli = settings::load(&conn)?
                 .default_cli_id
@@ -182,6 +186,8 @@ pub fn run() {
             profiles::delete_profile,
             profiles::reset_builtin_profiles,
             skills::list_skills,
+            audit::audit_all,
+            audit::audit_folder,
             routing::routing_info,
             terminal::agent_launch_preview,
             mcp::mcp_info,
@@ -212,6 +218,10 @@ pub fn run() {
             agents::remove_agent,
             agents::agent_diff_stats,
             agents::agent_diff,
+            secretscan::agent_secret_scan,
+            secrets::secrets_list,
+            secrets::secrets_set,
+            secrets::secrets_delete,
             conflicts::conflicts,
             preview::list_previews,
             diff_comments::list_diff_comments,

@@ -96,6 +96,8 @@ pub struct StationSettings {
     pub day_budget_usd: Option<f64>,
     /// Que faire à 100 % : alerter seulement ou arrêter l'agent.
     pub budget_mode: crate::budget::BudgetMode,
+    /// Préréglage d'autonomie des agents du projet.
+    pub autonomy: crate::profiles::Autonomy,
 }
 
 impl Default for StationSettings {
@@ -108,6 +110,7 @@ impl Default for StationSettings {
             agent_budget_usd: None,
             day_budget_usd: None,
             budget_mode: crate::budget::BudgetMode::Warn,
+            autonomy: crate::profiles::Autonomy::default(),
         }
     }
 }
@@ -123,6 +126,7 @@ pub struct SettingsPatch {
     pub agent_budget_usd: Option<f64>,
     pub day_budget_usd: Option<f64>,
     pub budget_mode: Option<crate::budget::BudgetMode>,
+    pub autonomy: Option<crate::profiles::Autonomy>,
 }
 
 /// Une variable injectée. `reason` est un code (`node.shared`, `port`…) que
@@ -272,6 +276,18 @@ pub fn update(
     }
     if let Some(m) = patch.budget_mode {
         s.budget_mode = m;
+    }
+    if let Some(a) = patch.autonomy {
+        s.autonomy = a;
+    }
+    // « Autonome » n'existe qu'avec l'isolation de station.
+    if s.autonomy == crate::profiles::Autonomy::Autonomous && !s.isolation {
+        if patch.autonomy.is_some() {
+            return Err(
+                "Le préréglage Autonome exige l'isolation de station du projet".to_string(),
+            );
+        }
+        s.autonomy = crate::profiles::Autonomy::Balanced;
     }
     if let Some(b) = patch.base_port
         && s.base_port != Some(b)
@@ -605,6 +621,32 @@ mod tests {
                 .unwrap()
                 .is_empty()
         );
+    }
+
+    #[test]
+    fn autonome_exige_l_isolation() {
+        use crate::profiles::Autonomy;
+        let (c, ids) = setup(1);
+        let auto = |a, iso| SettingsPatch {
+            autonomy: Some(a),
+            isolation: iso,
+            ..Default::default()
+        };
+        assert_eq!(load(&c, ids[0]).unwrap().autonomy, Autonomy::Balanced);
+        let s = update(&c, ids[0], &auto(Autonomy::Autonomous, None)).unwrap();
+        assert_eq!(s.autonomy, Autonomy::Autonomous);
+        // Couper l'isolation ramène l'autonomie à Équilibré.
+        let s = update(&c, ids[0], &auto(Autonomy::Autonomous, Some(false)));
+        assert!(s.is_err());
+        let patch = SettingsPatch {
+            isolation: Some(false),
+            ..Default::default()
+        };
+        assert_eq!(
+            update(&c, ids[0], &patch).unwrap().autonomy,
+            Autonomy::Balanced
+        );
+        assert!(update(&c, ids[0], &auto(Autonomy::Autonomous, None)).is_err());
     }
 
     #[test]

@@ -718,11 +718,24 @@ fn first_line(text: &str, max: usize) -> String {
 /// les autres candidats. `close` ferme le terminal d'un agent avant sa
 /// suppression. Refuse si le dépôt principal est sale, n'est pas sur la base
 /// du groupe, ou si la fusion donnerait un conflit.
+#[cfg_attr(not(test), allow(dead_code))]
 pub fn pick(
     db: &Mutex<Connection>,
     group_id: i64,
     agent_id: i64,
     close: &dyn Fn(i64),
+) -> Result<PickOutcome, String> {
+    pick_with(db, group_id, agent_id, close, false)
+}
+
+/// Comme `pick`. Si le diff du candidat contient un secret (M10.1), la fusion est
+/// refusée avec une erreur préfixée `SECRETS:` sauf si `allow_secrets`.
+pub fn pick_with(
+    db: &Mutex<Connection>,
+    group_id: i64,
+    agent_id: i64,
+    close: &dyn Fn(i64),
+    allow_secrets: bool,
 ) -> Result<PickOutcome, String> {
     let (group, members, project_path) = {
         let conn = db.lock().map_err(|e| e.to_string())?;
@@ -772,6 +785,17 @@ pub fn pick(
             first_line(&group.task, 60)
         ),
     )?;
+    if !allow_secrets {
+        let found =
+            crate::secretscan::scan_worktree(db, group.project_id, worktree, &winner.base_branch)?;
+        if !found.is_empty() {
+            return Err(format!(
+                "{}Secrets détectés dans le diff, rien n'a été fusionné :\n{}",
+                crate::secretscan::BLOCK_PREFIX,
+                crate::secretscan::summary(&found)
+            ));
+        }
+    }
     if let git::MergeCheck::Conflicts(files) = git::merge_check(repo, "HEAD", &winner.branch) {
         return Err(format!(
             "Conflit prévu avec la base sur : {}. Rien n'a été fusionné",
@@ -907,10 +931,17 @@ pub async fn bestof_pick(
     app: tauri::AppHandle,
     group_id: i64,
     agent_id: i64,
+    allow_secrets: Option<bool>,
 ) -> Result<PickOutcome, String> {
     crate::blocking(move || {
         let db = app.state::<Db>();
-        let outcome = pick(&db.0, group_id, agent_id, &|id| forget_agent(&app, id))?;
+        let outcome = pick_with(
+            &db.0,
+            group_id,
+            agent_id,
+            &|id| forget_agent(&app, id),
+            allow_secrets.unwrap_or(false),
+        )?;
         let _ = app.emit("bestof-changed", group_id);
         Ok(outcome)
     })
@@ -933,6 +964,7 @@ mod tests {
         projects::init(&c).unwrap();
         agents::init(&c).unwrap();
         crate::station::init(&c).unwrap();
+        crate::secrets::init(&c).unwrap();
         crate::profiles::init(&c, "claude").unwrap();
         init(&c).unwrap();
         let p = projects::add(&c, &repo.to_string_lossy()).unwrap();
@@ -1108,6 +1140,34 @@ mod tests {
         )
         .unwrap();
         (c, repo, g, members)
+    }
+
+    #[test]
+    fn garder_refuse_un_diff_avec_secret_sauf_confirmation() {
+        let (c, repo, g, members) = trio("pick-secret");
+        // Fausse clé construite ici, jamais un vrai secret.
+        let fake = format!("AKIA{}", "Q7ZX3MPL9TR2WB5N");
+        std::fs::write(
+            Path::new(&members[1].worktree_path).join("conf.txt"),
+            format!("key = {fake}\n"),
+        )
+        .unwrap();
+        let err = pick(&c, g.id, members[1].id, &|_| {}).unwrap_err();
+        assert!(err.starts_with(crate::secretscan::BLOCK_PREFIX), "{err}");
+        assert!(err.contains("conf.txt:1 (aws_key)"), "{err}");
+        assert!(!err.contains("Q7ZX3MPL9TR2WB5N"), "{err}");
+        // Rien fusionné, aucun candidat retiré.
+        assert!(!repo.join("conf.txt").exists());
+        assert!(
+            list_groups(&c.lock().unwrap(), g.project_id).unwrap()[0]
+                .group
+                .picked_agent_id
+                .is_none()
+        );
+        // Confirmation explicite : la fusion a lieu.
+        let out = pick_with(&c, g.id, members[1].id, &|_| {}, true).unwrap();
+        assert_eq!(out.removed.len(), 2);
+        assert!(repo.join("conf.txt").exists());
     }
 
     #[test]

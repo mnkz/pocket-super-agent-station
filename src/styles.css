@@ -864,14 +864,23 @@ input::placeholder {
 .ask-form {
   display: flex;
   gap: 6px;
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
 }
 .ask-form input {
-  flex: 1;
+  flex: 1 1 0;
   width: 0;
   min-width: 0;
 }
 .ask-form .btn {
   flex-shrink: 0;
+  white-space: nowrap;
+}
+.ask-reply {
+  max-width: 100%;
+  box-sizing: border-box;
 }
 .chat-event {
   display: flex;
@@ -3852,4 +3861,187 @@ button.dl-gutter:hover {
   border-color: var(--accent);
   text-transform: uppercase;
   letter-spacing: 0.04em;
+}
+
+/* M10.2 : autonomie et audit */
+.autonomy {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 6px 0;
+}
+.autonomy-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.autonomy-label {
+  font-size: 12px;
+}
+.seg-btn--danger[aria-pressed="true"] {
+  background: var(--st-failed, #c0392b);
+  color: #fff;
+}
+.seg button:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+.autonomy-preview {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.autonomy-flags {
+  display: block;
+  padding: 6px 8px;
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+.autonomy-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 1px 6px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  color: var(--text-dim);
+  font-size: 11px;
+  line-height: 16px;
+  white-space: nowrap;
+}
+.autonomy-badge--cautious {
+  color: var(--st-running);
+}
+.autonomy-badge--autonomous {
+  color: var(--st-failed, #c0392b);
+  border-color: var(--st-failed, #c0392b);
+}
+.audit-body {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.audit-actions {
+  display: flex;
+  gap: 8px;
+}
+.audit-sub {
+  font-size: 13px;
+  margin: 4px 0;
+}
+.audit-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.audit-item {
+  padding: 6px 8px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--surface-2);
+}
+.audit-item-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+.audit-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.audit-cmd {
+  display: block;
+  overflow-wrap: anywhere;
+  color: var(--text-dim);
+}
+.audit-reasons {
+  margin: 4px 0 0;
+  padding-left: 16px;
+}
+.audit-reason {
+  overflow-wrap: anywhere;
+}
+.risk {
+  padding: 0 7px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 18px;
+  border: 1px solid currentColor;
+}
+.risk--low {
+  color: var(--st-ok, #2e9d5b);
+}
+.risk--medium {
+  color: #d89614;
+}
+.risk--high {
+  color: var(--st-failed, #c0392b);
+}
+
+/* M10.1 : coffre de secrets et détecteur de secrets */
+.secrets {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.secrets-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.secrets-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.secrets-name {
+  min-width: 140px;
+  font-weight: 600;
+}
+.secrets-value {
+  flex: 1;
+}
+.secrets-add,
+.secrets-replace {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.secret-strip {
+  border-left: 3px solid var(--st-failed, #c0392b);
+  align-items: flex-start;
+}
+.secret-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  flex: 1 1 100%;
+}
+.secret-badge {
+  color: var(--st-failed, #c0392b);
+  flex: none;
+}
+.linklike {
+  background: none;
+  border: 0;
+  padding: 0;
+  color: inherit;
+  font: inherit;
+  text-decoration: underline;
+  cursor: pointer;
 }

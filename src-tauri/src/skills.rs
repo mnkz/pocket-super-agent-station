@@ -12,6 +12,8 @@ pub struct Skill {
     pub description: String,
     /// `global` ou `project`.
     pub source: String,
+    /// Dossier du skill (pour l'audit).
+    pub dir: String,
 }
 
 fn unquote(v: &str) -> String {
@@ -106,6 +108,7 @@ fn scan_dir(dir: &Path, source: &str, out: &mut Vec<Skill>) {
             name,
             description: description.unwrap_or_default(),
             source: source.to_string(),
+            dir: e.path().to_string_lossy().into_owned(),
         });
     }
     found.sort_by_key(|a| a.name.to_lowercase());
