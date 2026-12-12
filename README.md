@@ -1,10 +1,128 @@
 # Pocket Super Agent Station
 
-> Nom provisoire.
+**Run the coding-agent CLIs you already use, in parallel, on all your projects, and see what each task costs.**
 
-App desktop légère (Tauri 2 + Rust) pour piloter tes CLI d'agents (Claude Code, Codex, Antigravity, Grok…) sur tous tes projets : stations isolées, agents en parallèle, et suivi des tokens.
+[Version française](README.fr.md)
 
-- [Mini-PRD](docs/PRD.md)
-- [Q/A de cadrage](docs/QA.md)
+![License: TBD](https://img.shields.io/badge/license-TBD-lightgrey)
+![Platform: Windows](https://img.shields.io/badge/platform-Windows-blue)
+![Status: pre-alpha](https://img.shields.io/badge/status-pre--alpha-orange)
 
-Statut : cadrage, avant le jalon M0.
+<!-- TODO: record a 20-second demo (3 agents in parallel, graph, diff, cost) and save it as docs/media/demo.gif -->
+![Demo](docs/media/demo.gif)
+
+> Provisional name. Pre-alpha: no release binaries yet. Build from source.
+
+A light desktop app (Tauri 2, Rust core, React UI). It drives Claude Code, Codex, Gemini CLI and Grok CLI. Each agent works in its own git worktree, inside a project "station" with its own caches, temp folder and ports.
+
+## Why
+
+- Parallel agents scatter dependencies, multi-GB caches, temp files and ports across your machine. Worktrees isolate the code, not the environment.
+- Quotas run out and you do not know where they went.
+- Each CLI has its own flags and habits. You rebuild your workflow for every project.
+- Native Windows support is rare in this category. Several tools require macOS or tmux.
+
+## What works today
+
+Everything below is implemented and tested end to end on Windows. Known gaps are listed in [docs/STATE.md](docs/STATE.md) (in French).
+
+| Area | What it does |
+|---|---|
+| Projects | Add a folder or repo. Settings per project, including the maximum number of agents (1 to 4). Data in a local SQLite file. |
+| CLI detection | Finds `claude`, `codex`, `gemini` and `grok` on the PATH, with version and login status. Status bar at the bottom of the window. |
+| Agents and worktrees | Each agent gets a git worktree and a `psas/<name>-<id>` branch. Its terminal opens in that worktree. |
+| Terminals | Several integrated terminals (PTY + xterm.js). Output is buffered and replayed when you switch tabs. |
+| Activity graph and diffs | Live view of who works on what. Diff of each worktree against its merge-base, untracked files included. |
+| Tokens, cost and quotas | Reads the local logs of Claude Code and Codex: tokens and cost per task, agent and project, plus quota gauges. Gemini CLI and Grok CLI logs are not read yet. |
+| Notifications | System notification when an agent finishes, seems to wait for input, or consumes abnormally. |
+| Isolated stations | Each terminal gets its own `TEMP`, npm/pnpm/yarn, pip/uv, Hugging Face, Torch and XDG caches (isolated or shared, per family), and a block of ports (`PORT`, `PSAS_PORTS`). |
+| Disk and cleanup | Disk usage per project. Cleanup plan with confirmation, limited to the app's own folders, including orphaned worktrees and stations. |
+| Role profiles | Built-in orchestrator, dev, reviewer and tester profiles. A profile sets the CLI, model, permission mode and instructions, through each CLI's native flags. Installed skills are listed (read only). |
+| MCP orchestrator | A local MCP server (HTTP on 127.0.0.1, one token per orchestrator, scoped to its project). Tools: `spawn_agent`, `list_agents`, `get_status`, `read_result`, `send_input`, `stop_agent` and more. Injected automatically for Claude Code and Codex. |
+| Chat | Talk to the orchestrator. It answers through MCP (`post_message`, `ask_user`). Agent start, finish and failure appear in the thread. |
+| Dashboard | Tokens per CLI over 7 or 30 days, commits, top projects, quotas and disk. |
+| Benchmark | Fixed tasks run with the raw CLI (`baseline`) and with the station's levers (`optimized`). Compares tokens, time and success rate. Markdown export. |
+| Languages | English and French interface. |
+
+## Measured, not promised
+
+Every token-saving claim must pass the built-in benchmark first. Here is the first real run, as it is.
+
+- Claude Code 2.1.346, 4 small tasks, 2 variants, **1 repetition**, 2026-12-12.
+- Tokens: 692,707 (baseline) to 780,098 (optimized), so **+12.6 %**. The optimized variant used more, not less.
+- Success: 4/4 on both sides. Real cost of the run: $1.82.
+- One repetition is not statistically meaningful. This run shows **no saving**.
+
+The work continues: model routing per task and a more realistic benchmark come next (milestone M6). Full numbers and limits: [docs/BENCH.md](docs/BENCH.md) (in French).
+
+## How it compares
+
+Facts come from our market notes of 2026-12-11 ([docs/IDEES-TOP1.md](docs/IDEES-TOP1.md), in French). "To verify" means our notes do not cover it. Corrections are welcome.
+
+| Tool | Form | Windows | Agent CLIs | Cost in $ | Environment isolation | Where it is ahead of us |
+|---|---|---|---|---|---|---|
+| **This project** | Desktop (Tauri), pre-alpha | Yes (only platform tested) | Claude Code, Codex, Gemini CLI, Grok CLI | Claude Code and Codex, from local logs | Caches, temp, ports, env vars per station. No process sandbox. | — |
+| **Orca** | Desktop + mobile, Electron, MIT | Yes (also macOS, Linux) | 10+ | No (tracks quotas and reset time) | No | More CLIs, SSH, built-in browser, mobile app, Slack/Linear/GitHub bots |
+| **Conductor** | Desktop, closed source | No (macOS only) | To verify | No | Ports only (`CONDUCTOR_PORT`) | Setup script per workspace, comments on the diff |
+| **Claude Squad** | Terminal UI, AGPL | Requires tmux | Claude, Codex, Gemini, Aider, Amp | No | To verify | Very light, Aider and Amp support |
+| **opcode** | Desktop (Tauri), AGPL | To verify | Claude Code only | Yes, real-time API cost by model, project and period | To verify | Finer cost breakdown for Claude Code |
+| **Emdash Classic** | Desktop, Apache-2.0 | Yes (also macOS, Linux) | 9 detected | Announced for its cloud version only | To verify | SSH/SFTP with keychain, more CLIs. Now in maintenance mode. |
+
+## Install
+
+### From source (Windows)
+
+Prerequisites:
+- [Tauri 2 prerequisites](https://v2.tauri.app/start/prerequisites/) for Windows (Microsoft C++ Build Tools, WebView2).
+- Rust stable, 1.85 or newer (the crate uses edition 2024).
+- Node.js and pnpm 9 (`corepack enable` picks the pinned version).
+- Git, on the PATH (worktrees use the git CLI).
+- At least one agent CLI installed and logged in: Claude Code, Codex, Gemini CLI or Grok CLI.
+
+```sh
+git clone <this-repo-url>
+cd pocket-super-agent-station
+pnpm install
+pnpm tauri dev
+```
+
+Debug builds include a fake CLI, so you can try the benchmark without spending quota.
+
+### Package managers
+
+- winget: coming soon.
+- Scoop: coming soon.
+
+## Roadmap
+
+Next milestones: token savings (M6), review and merge (M7), orchestration (M8), UX (M9), security (M10), ecosystem (M11), growth (M12). Details: [docs/ROADMAP.md](docs/ROADMAP.md) (in French).
+
+## Migration guides
+
+Some tools in this category have shut down or stopped. If you used one, these one-page guides map its concepts to ours and list what is still missing here.
+
+- [From Vibe Kanban](docs/guides/from-vibe-kanban.md)
+- [From Crystal](docs/guides/from-crystal.md)
+- [From Terragon](docs/guides/from-terragon.md)
+- [From Jules](docs/guides/from-jules.md)
+
+## Privacy
+
+- Everything runs on your machine. The app itself makes no outbound network calls and has no telemetry; its only listener is the local MCP server on 127.0.0.1. Only the agent CLIs talk to their providers, as they do without us.
+- The logs of Claude Code and Codex are read only to count tokens and compute cost. They are never modified or sent anywhere.
+- The MCP server listens on 127.0.0.1 only, requires a token, and rejects non-local origins.
+- Data (projects, agents, usage, chat, benchmark results) lives in a SQLite file in the app data folder.
+
+## Contributing
+
+The project is young. Issues, bug reports and corrections to the comparison table are welcome.
+
+- Business logic lives in Rust (`src-tauri/`). The React UI (`src/`) only displays.
+- UI text goes in the i18n files (English and French), never hard-coded.
+- TypeScript is strict, no `any`.
+- Before a pull request: `pnpm lint`, `pnpm build`, then in `src-tauri/`: `cargo fmt --check`, `cargo clippy -- -D warnings`, `cargo test`. The CI workflow is manual for now, so run these locally.
+- Plan and milestones: [docs/PRD.md](docs/PRD.md). Current state: [docs/STATE.md](docs/STATE.md). Both in French.
+
+## License
+
+License: TBD.
