@@ -7,6 +7,8 @@ import { agentsRes, clisRes, type Agent } from "../hooks/data";
 import { byAgentRes, sumTotals, totalTokens, type Totals } from "../hooks/usage";
 import { formatTokens, formatUsd } from "../format";
 import UsagePanel from "./UsagePanel";
+import RulesPanel from "./RulesPanel";
+import WasteBadge from "./WasteBadge";
 import StationPanel from "./StationPanel";
 import { stationRes } from "../hooks/station";
 import { useSessions } from "../hooks/useSessions";
@@ -338,6 +340,7 @@ function ActivityGraph({ project, agentsVersion, onOpenSettings, onOpenTerminal 
                           <RoleBadge role={profiles.find((p) => p.id === a.profileId)?.role ?? "custom"} />
                         )}
                         {a.tier !== null && <TierBadge tier={a.tier} />}
+                        <WasteBadge projectId={a.projectId} agentId={a.id} />
                         <span className="badge">{a.cliId === null ? t("activity.shell") : (cliNames[a.cliId] ?? a.cliId)}</span>
                         {a.parentAgentId !== null && (
                           <span className="tag" title={t("mcp.child", { name: agents.find((p) => p.id === a.parentAgentId)?.name ?? "" })}>
@@ -379,6 +382,7 @@ function ActivityGraph({ project, agentsVersion, onOpenSettings, onOpenTerminal 
         )}
       </div>
       <StationPanel projectId={project.id} />
+      <RulesPanel projectId={project.id} />
       <UsagePanel projectId={project.id} projectName={project.name} onOpenSettings={onOpenSettings} />
       {selectedAgent !== null && (
         <DiffView

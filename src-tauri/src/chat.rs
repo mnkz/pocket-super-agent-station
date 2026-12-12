@@ -29,6 +29,8 @@ pub const KIND_FAILED: &str = "failed";
 pub const KIND_STOPPED: &str = "stopped";
 /// Agent arrêté par un budget dur (M6.2).
 pub const KIND_BUDGET: &str = "budget";
+/// Leçon proposée par un agent (M6.4).
+pub const KIND_LESSON: &str = "lesson";
 
 #[derive(Debug, Clone, Serialize, PartialEq)]
 #[serde(rename_all = "camelCase")]

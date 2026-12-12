@@ -5,6 +5,7 @@ import { agentsRes, clisRes } from "../hooks/data";
 import PaceLines from "./PaceLines";
 import { paceRes, type CliPace } from "../hooks/live";
 import CliCompare from "./CliCompare";
+import WastePanel from "./WastePanel";
 import QuotaGauges, { quotaEntries } from "./QuotaGauges";
 import {
   periodKey,
@@ -186,6 +187,7 @@ function UsagePanel({ projectId, projectName, onOpenSettings }: Props) {
           <QuotaSection onOpenSettings={onOpenSettings} />
           <h3 className="usage-h">{t("usage.cli.title")}</h3>
           <CliCompare range={CLI_RANGE[period]} />
+          <WastePanel projectId={projectId} projectName={projectName} />
           {loading && (
             <div className="skeleton-list" role="status" aria-label={t("usage.loading")}>
               <span className="skeleton skeleton-line" />

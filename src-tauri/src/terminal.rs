@@ -443,6 +443,7 @@ pub fn change_notifier(app: &tauri::AppHandle) -> OnChange {
 /// Ligne de commande du profil d'un agent (None sans profil ni CLI).
 fn agent_launch(
     conn: &rusqlite::Connection,
+    root: &std::path::Path,
     agent: &crate::agents::Agent,
     cli_id: Option<&str>,
     routing: &crate::routing::Routing,
@@ -451,8 +452,12 @@ fn agent_launch(
         return Ok(None);
     };
     let tier = agent.tier.as_deref().and_then(crate::routing::Tier::parse);
-    Ok(crate::profiles::get(conn, pid)?
-        .map(|p| crate::profiles::build_launch_routed(cli, &p, tier, routing)))
+    // Les règles du projet (rules.md) s'ajoutent aux consignes du profil.
+    let rules = crate::rules::read(root, agent.project_id);
+    Ok(crate::profiles::get(conn, pid)?.map(|mut p| {
+        p.instructions = crate::rules::with_rules(&p.instructions, &rules);
+        crate::profiles::build_launch_routed(cli, &p, tier, routing)
+    }))
 }
 
 #[derive(Serialize)]
@@ -477,7 +482,14 @@ pub async fn agent_launch_preview(
         let agent = crate::agents::get(&conn, agent_id)?;
         let settings = crate::settings::load(&conn)?;
         let cfg = settings.clis;
-        let launch = agent_launch(&conn, &agent, agent.cli_id.as_deref(), &settings.routing)?;
+        let root = app.path().app_data_dir().map_err(|e| e.to_string())?;
+        let launch = agent_launch(
+            &conn,
+            &root,
+            &agent,
+            agent.cli_id.as_deref(),
+            &settings.routing,
+        )?;
         let program = agent
             .cli_id
             .as_deref()
@@ -515,7 +527,8 @@ pub fn launch(
             Some(aid) => {
                 let agent = crate::agents::get(&conn, aid)?;
                 let cli_id = cli_id.or_else(|| agent.cli_id.clone());
-                let launch = agent_launch(&conn, &agent, cli_id.as_deref(), &settings.routing)?;
+                let launch =
+                    agent_launch(&conn, &root, &agent, cli_id.as_deref(), &settings.routing)?;
                 let profile = match agent.profile_id {
                     Some(pid) => crate::profiles::get(&conn, pid)?,
                     None => None,

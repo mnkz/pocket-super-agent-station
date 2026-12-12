@@ -176,6 +176,14 @@ fn tool_defs() -> Value {
             }, "required": ["text"]}
         },
         {
+            "name": "propose_lesson",
+            "description": "Propose une règle utile pour ce projet (convention, piège, commande à lancer). L'utilisateur l'accepte, la modifie ou la rejette ; une règle acceptée rejoint les règles du projet.",
+            "inputSchema": {"type": "object", "properties": {
+                "text": {"type": "string", "description": "La règle, en une phrase courte et impérative"},
+                "reason": {"type": "string", "description": "Pourquoi (optionnel)"}
+            }, "required": ["text"]}
+        },
+        {
             "name": "ask_user",
             "description": "Pose une question à l'utilisateur : message mis en évidence dans le chat et alerte « attend ta réponse ». La réponse arrive comme un nouveau message dans ton terminal.",
             "inputSchema": {"type": "object", "properties": {
@@ -198,6 +206,7 @@ fn call_tool(host: &dyn Host, grant: Grant, name: &str, args: &Value) -> Option<
         "stop_agent" => stop_agent(host, grant, args),
         "post_message" => post_message(host, grant, args),
         "ask_user" => ask_user(host, grant, args),
+        "propose_lesson" => propose_lesson(host, grant, args),
         _ => return None,
     })
 }
@@ -556,6 +565,23 @@ fn post_message(host: &dyn Host, grant: Grant, args: &Value) -> ToolResult {
     Ok(json!({"posted": true, "messageId": msg.id}))
 }
 
+fn propose_lesson(host: &dyn Host, grant: Grant, args: &Value) -> ToolResult {
+    let text = str_arg(args, "text")?;
+    let reason = args.get("reason").and_then(Value::as_str);
+    let lesson = crate::lessons::propose(
+        &*lock(host)?,
+        grant.project_id,
+        Some(grant.agent_id),
+        text,
+        reason,
+    )?;
+    host.chat_changed(grant.project_id);
+    Ok(json!({
+        "proposed": true, "lessonId": lesson.id, "status": lesson.status,
+        "note": "L'utilisateur décidera d'accepter, de modifier ou de rejeter cette règle."
+    }))
+}
+
 fn ask_user(host: &dyn Host, grant: Grant, args: &Value) -> ToolResult {
     let msg = chat_post(host, grant, str_arg(args, "question")?, chat::KIND_ASK)?;
     host.ask_alert(grant.agent_id, &msg.text);
@@ -645,6 +671,7 @@ mod tests {
         agents::init(&c).unwrap();
         station::init(&c).unwrap();
         chat::init(&c).unwrap();
+        crate::lessons::init(&c).unwrap();
         profiles::init(&c, "claude").unwrap();
         let ra = crate::git::test_util::temp_repo(&format!("{name}-a"));
         let rb = crate::git::test_util::temp_repo(&format!("{name}-b"));
@@ -796,6 +823,7 @@ mod tests {
                 "send_input",
                 "stop_agent",
                 "post_message",
+                "propose_lesson",
                 "ask_user"
             ]
         );
@@ -988,6 +1016,46 @@ mod tests {
         drop(conn);
         let (e, _) = spawn("x", Some("enorme"));
         assert!(e);
+    }
+
+    #[test]
+    fn propose_lesson_liee_au_projet_puis_acceptee() {
+        let f = fixture("lesson", false);
+        let (e, r) = call(
+            &f,
+            &f.tok_a,
+            "propose_lesson",
+            json!({"text": "Lance pnpm lint avant de finir", "reason": "oublié"}),
+        );
+        assert!(!e, "{r}");
+        assert_eq!(r["status"], "pending");
+        let id = r["lessonId"].as_i64().unwrap();
+        // Texte manquant ou vide : erreur.
+        assert!(call(&f, &f.tok_a, "propose_lesson", json!({})).0);
+        assert!(call(&f, &f.tok_a, "propose_lesson", json!({"text": "  "})).0);
+        // La leçon est celle du projet A, proposée par son agent ; B n'en a aucune.
+        let conn = f.host.db.lock().unwrap();
+        let a = crate::lessons::list(&conn, f.a.project_id).unwrap();
+        assert_eq!(a.len(), 1);
+        assert_eq!((a[0].id, a[0].agent_id), (id, Some(f.a.agent_id)));
+        assert!(
+            crate::lessons::list(&conn, f.b.project_id)
+                .unwrap()
+                .is_empty()
+        );
+        // Événement dans le chat du seul projet A.
+        assert_eq!(chat::list(&conn, f.a.project_id).unwrap()[0].kind, "lesson");
+        assert!(chat::list(&conn, f.b.project_id).unwrap().is_empty());
+        // Acceptation : la règle rejoint rules.md du projet A seulement.
+        crate::lessons::accept(&conn, &f.host.root, id, None).unwrap();
+        assert_eq!(
+            crate::rules::read(&f.host.root, f.a.project_id),
+            "- Lance pnpm lint avant de finir\n"
+        );
+        assert_eq!(crate::rules::read(&f.host.root, f.b.project_id), "");
+        drop(conn);
+        assert!(f.host.changed.lock().unwrap().contains(&f.a.project_id));
+        let _ = std::fs::remove_dir_all(&f.host.root);
     }
 
     #[test]

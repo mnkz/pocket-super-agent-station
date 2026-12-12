@@ -109,7 +109,8 @@
       "failed": "{{name}} a échoué",
       "failedCode": "{{name}} a échoué (code {{code}})",
       "noDiff": "aucun changement",
-      "budget": "{{name}} arrêté (budget {{scope}} : {{spent}} sur {{limit}})"
+      "budget": "{{name}} arrêté (budget {{scope}} : {{spent}} sur {{limit}})",
+      "lesson": "{{name}} propose une règle : {{text}}"
     }
   },
   "terminal": {
@@ -632,5 +633,72 @@
     "idle": "pas de consommation récente",
     "exhaust": "au rythme actuel : épuisé vers {{when}}",
     "exhaustBefore": "au rythme actuel : épuisé vers {{when}}, avant la remise à zéro"
+  },
+  "waste": {
+    "title": "Gaspillage",
+    "intro": "Repère les habitudes qui coûtent des tokens pour rien, d'après les journaux Claude Code et Codex des 30 derniers jours. Seules des métadonnées sont lues (noms d'outils, chemins de lecture, compteurs, horodatages), jamais le texte des messages.",
+    "refresh": "Recalculer",
+    "loading": "Analyse des journaux",
+    "loadFailed": "Analyse impossible",
+    "summary": "{{sessions}} sessions analysées · ≈ {{wasted}} tokens gaspillés sur {{total}} (estimation)",
+    "none": "Aucun signal de gaspillage sur cette période.",
+    "approx": "≈ {{value}}",
+    "count": "{{count}} cas",
+    "badge": "Gaspillage",
+    "badgeHint": "Signal de gaspillage fort : ≈ {{value}} tokens (estimation)",
+    "estimateNote": "Les tokens gaspillés sont une estimation approximative, calculée avec des constantes (≈ 2 000 tokens par fichier relu, ≈ 1 500 par appel répété). Clique sur une ligne pour le détail et les conseils.",
+    "cols": {
+      "wasted": "Gaspillé (estim.)",
+      "signals": "Signaux"
+    },
+    "severity": {
+      "low": "Faible",
+      "medium": "Moyen",
+      "high": "Fort"
+    },
+    "kinds": {
+      "reread": "Fichier relu",
+      "repeat": "Appel répété",
+      "loop": "Boucle",
+      "coldCache": "Cache froid",
+      "bloat": "Contexte qui gonfle",
+      "longNoCompact": "Session très longue"
+    }
+  },
+  "rules": {
+    "title": "Règles du projet",
+    "toggle": "Afficher ou masquer les règles",
+    "intro": "Source unique des règles : injectées dans les consignes des agents de ce projet, et synchronisables vers AGENTS.md, CLAUDE.md et GEMINI.md du dépôt.",
+    "editor": "Règles (Markdown)",
+    "placeholder": "- Réponds en français\n- Lance les tests avant de finir",
+    "tokens": "≈ {{count}} tokens (estimation)",
+    "save": "Enregistrer",
+    "unsaved": "Modifications non enregistrées",
+    "saveFailed": "Enregistrement impossible",
+    "syncTitle": "Synchroniser vers le dépôt",
+    "syncHint": "Écrit un bloc délimité (<!-- psas:rules:start --> … <!-- psas:rules:end -->) dans les fichiers cochés, à la racine du projet. Le fichier est créé s'il manque ; rien n'est modifié hors du bloc.",
+    "hasBlock": "bloc présent",
+    "sync": "Synchroniser vers le dépôt",
+    "previewTitle": "Aperçu des changements",
+    "apply": "Appliquer",
+    "cancel": "Annuler",
+    "nothingToDo": "Rien à changer.",
+    "diffCreated": "sera créé",
+    "diffChanged": "modifié à partir de la ligne {{line}}",
+    "diffSame": "inchangé",
+    "confirmSync": "Écrire le bloc de règles dans : {{files}} ? Le contenu hors du bloc ne sera pas touché.",
+    "synced": "{{count}} fichier(s) synchronisé(s)",
+    "syncFailed": "Synchronisation impossible",
+    "lessonsTitle": "Leçons proposées par les agents",
+    "lessonsEmpty": "Aucune leçon en attente.",
+    "pendingHint": "{{count}} leçon(s) en attente",
+    "lessonFrom": "proposée par {{name}}",
+    "lessonUnknownAgent": "un agent",
+    "lessonEdit": "Texte de la leçon",
+    "accept": "Accepter",
+    "modify": "Modifier",
+    "reject": "Rejeter",
+    "lessonFailed": "Action impossible",
+    "saveFirst": "Enregistre d'abord tes modifications pour accepter une leçon."
   }
 }

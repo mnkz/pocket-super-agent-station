@@ -21,6 +21,7 @@ pub mod query;
 pub mod quota;
 pub mod store;
 pub mod time;
+pub mod waste;
 
 use serde::{Deserialize, Serialize};
 

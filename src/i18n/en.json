@@ -109,7 +109,8 @@
       "failed": "{{name}} failed",
       "failedCode": "{{name}} failed (code {{code}})",
       "noDiff": "no changes",
-      "budget": "{{name}} stopped ({{scope}} budget: {{spent}} of {{limit}})"
+      "budget": "{{name}} stopped ({{scope}} budget: {{spent}} of {{limit}})",
+      "lesson": "{{name}} proposes a rule: {{text}}"
     }
   },
   "terminal": {
@@ -632,5 +633,72 @@
     "idle": "no recent usage",
     "exhaust": "at the current pace: runs out around {{when}}",
     "exhaustBefore": "at the current pace: runs out around {{when}}, before it resets"
+  },
+  "waste": {
+    "title": "Waste",
+    "intro": "Spots habits that cost tokens for nothing, from the Claude Code and Codex logs of the last 30 days. Only metadata is read (tool names, read paths, counters, timestamps), never message text.",
+    "refresh": "Recompute",
+    "loading": "Analyzing logs",
+    "loadFailed": "Analysis failed",
+    "summary": "{{sessions}} sessions analyzed · ≈ {{wasted}} tokens wasted out of {{total}} (estimate)",
+    "none": "No waste signal in this period.",
+    "approx": "≈ {{value}}",
+    "count": "{{count}} cases",
+    "badge": "Waste",
+    "badgeHint": "Strong waste signal: ≈ {{value}} tokens (estimate)",
+    "estimateNote": "Wasted tokens are a rough estimate based on constants (≈ 2,000 tokens per re-read file, ≈ 1,500 per repeated call). Click a row for details and advice.",
+    "cols": {
+      "wasted": "Wasted (est.)",
+      "signals": "Signals"
+    },
+    "severity": {
+      "low": "Low",
+      "medium": "Medium",
+      "high": "High"
+    },
+    "kinds": {
+      "reread": "File re-read",
+      "repeat": "Repeated call",
+      "loop": "Loop",
+      "coldCache": "Cold cache",
+      "bloat": "Growing context",
+      "longNoCompact": "Very long session"
+    }
+  },
+  "rules": {
+    "title": "Project rules",
+    "toggle": "Show or hide the rules",
+    "intro": "Single source of rules: injected into the instructions of this project's agents, and syncable to the repository's AGENTS.md, CLAUDE.md and GEMINI.md.",
+    "editor": "Rules (Markdown)",
+    "placeholder": "- Answer in French\n- Run the tests before finishing",
+    "tokens": "≈ {{count}} tokens (estimate)",
+    "save": "Save",
+    "unsaved": "Unsaved changes",
+    "saveFailed": "Could not save",
+    "syncTitle": "Sync to the repository",
+    "syncHint": "Writes a delimited block (<!-- psas:rules:start --> … <!-- psas:rules:end -->) in the checked files at the project root. The file is created if missing; nothing outside the block is modified.",
+    "hasBlock": "block present",
+    "sync": "Sync to the repository",
+    "previewTitle": "Preview of changes",
+    "apply": "Apply",
+    "cancel": "Cancel",
+    "nothingToDo": "Nothing to change.",
+    "diffCreated": "will be created",
+    "diffChanged": "changed from line {{line}}",
+    "diffSame": "unchanged",
+    "confirmSync": "Write the rules block in: {{files}}? Content outside the block will not be touched.",
+    "synced": "{{count}} file(s) synced",
+    "syncFailed": "Sync failed",
+    "lessonsTitle": "Lessons proposed by agents",
+    "lessonsEmpty": "No pending lesson.",
+    "pendingHint": "{{count}} pending lesson(s)",
+    "lessonFrom": "proposed by {{name}}",
+    "lessonUnknownAgent": "an agent",
+    "lessonEdit": "Lesson text",
+    "accept": "Accept",
+    "modify": "Edit",
+    "reject": "Reject",
+    "lessonFailed": "Action failed",
+    "saveFirst": "Save your changes first to accept a lesson."
   }
 }

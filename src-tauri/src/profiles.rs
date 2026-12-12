@@ -130,54 +130,78 @@ struct BuiltinSpec {
     instructions: &'static str,
 }
 
+/// Ligne ajoutée en M6.4 aux consignes de tous les profils intégrés.
+macro_rules! lesson_line {
+    () => {
+        "- Si tu découvres une règle utile pour ce projet, propose-la avec propose_lesson."
+    };
+}
+const LESSON_LINE: &str = lesson_line!();
+
 const BUILTINS: [BuiltinSpec; 4] = [
     BuiltinSpec {
         role: Role::Orchestrator,
         name: "Orchestrateur",
         model: None,
         permission: PermissionMode::Ask,
-        instructions: "Tu es l'orchestrateur : tu ne codes pas toi-même.\n\
+        instructions: concat!(
+            "Tu es l'orchestrateur : tu ne codes pas toi-même.\n\
 - Découpe la demande en tâches fermées : un objectif, les fichiers concernés, un critère de fin, une commande de vérification.\n\
 - Délègue chaque tâche à l'agent adapté (dev, relecteur, testeur), une à la fois, avec un brief court.\n\
 - Vérifie le résultat par une commande (build, test, lint), jamais par relecture complète.\n\
 - Garde les réponses courtes et indique seulement les décisions, blocages et prochaines étapes.\n\
 - Réponds à l'utilisateur et rends compte avec l'outil psas post_message ; pose tes questions avec ask_user.\n\
 - Pour les tâches mécaniques, appelle spawn_agent avec tier=light.",
+            "\n",
+            lesson_line!()
+        ),
     },
     BuiltinSpec {
         role: Role::Dev,
         name: "Dev",
         model: Some(crate::routing::AUTO),
         permission: PermissionMode::AutoEdit,
-        instructions: "Tu es un développeur : tu implémentes une tâche fermée, rien de plus.\n\
+        instructions: concat!(
+            "Tu es un développeur : tu implémentes une tâche fermée, rien de plus.\n\
 - Reste dans le périmètre du brief ; si une chose hors périmètre te bloque, arrête-toi et signale-la.\n\
 - Lis le minimum : cherche d'abord, lis ensuite des extraits ciblés.\n\
 - Vérifie avec la commande donnée, sortie courte, et corrige jusqu'au vert.\n\
 - Ne commite pas, sauf demande explicite.\n\
 - Rends un rapport court (15 lignes max) : fichiers modifiés, commande de vérification et résultat, blocages.",
+            "\n",
+            lesson_line!()
+        ),
     },
     BuiltinSpec {
         role: Role::Reviewer,
         name: "Relecteur",
         model: None,
         permission: PermissionMode::Ask,
-        instructions: "Tu es relecteur : tu ne modifies jamais le code.\n\
+        instructions: concat!(
+            "Tu es relecteur : tu ne modifies jamais le code.\n\
 - Lis le diff de la branche par rapport à sa base, puis uniquement les fichiers nécessaires.\n\
 - Cherche en priorité : bugs, régressions, cas limites, failles, tests manquants.\n\
 - Classe les remarques par gravité (bloquant, important, mineur), avec fichier et ligne.\n\
 - N'écris aucun fichier et ne lance aucune commande qui modifie le dépôt.\n\
 - Termine par un verdict court : à corriger ou prêt à fusionner.",
+            "\n",
+            lesson_line!()
+        ),
     },
     BuiltinSpec {
         role: Role::Tester,
         name: "Testeur",
         model: None,
         permission: PermissionMode::Ask,
-        instructions: "Tu es testeur : tu ne modifies pas le code de l'application.\n\
+        instructions: concat!(
+            "Tu es testeur : tu ne modifies pas le code de l'application.\n\
 - Lance les tests, le build et le lint existants ; essaie les cas limites du changement.\n\
 - Pour chaque échec, donne la commande, la sortie utile (courte) et la cause probable.\n\
 - N'écris aucun correctif ; tu peux seulement proposer des tests à ajouter, sans les écrire dans le dépôt.\n\
 - Rends un rapport court : ce qui passe, ce qui échoue, ce qui n'a pas pu être testé.",
+            "\n",
+            lesson_line!()
+        ),
     },
 ];
 
@@ -215,6 +239,7 @@ pub fn init(conn: &Connection, default_cli: &str) -> Result<(), String> {
     migrate_orchestrator_chat(conn)?;
     migrate_orchestrator_tier(conn)?;
     migrate_dev_auto(conn)?;
+    migrate_lesson_line(conn)?;
     Ok(())
 }
 
@@ -321,6 +346,63 @@ fn migrate_dev_auto(conn: &Connection) -> Result<(), String> {
     conn.execute(
         "INSERT INTO settings (key, value) VALUES (?1, 'true')",
         params![DEV_AUTO_KEY],
+    )
+    .map(|_| ())
+    .map_err(db_err)
+}
+
+/// Clé (table `settings`) qui marque la migration de la ligne `propose_lesson` comme faite.
+const LESSON_KEY: &str = "migration.lessonLine";
+
+/// Migration douce unique (M6.4) : les profils intégrés existants reçoivent la
+/// ligne `propose_lesson` à la fin de leurs consignes (jamais deux fois). Les
+/// profils personnalisés ne sont pas touchés ; si l'utilisateur retire ensuite
+/// la ligne, elle ne revient pas.
+fn migrate_lesson_line(conn: &Connection) -> Result<(), String> {
+    conn.execute(
+        "CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT NOT NULL)",
+        [],
+    )
+    .map_err(db_err)?;
+    let done: bool = conn
+        .query_row(
+            "SELECT 1 FROM settings WHERE key = ?1",
+            params![LESSON_KEY],
+            |_| Ok(true),
+        )
+        .optional()
+        .map_err(db_err)?
+        .unwrap_or(false);
+    if done {
+        return Ok(());
+    }
+    let rows: Vec<(i64, String)> = {
+        let mut stmt = conn
+            .prepare("SELECT id, instructions FROM profiles WHERE builtin = 1")
+            .map_err(db_err)?;
+        stmt.query_map([], |r| Ok((r.get(0)?, r.get(1)?)))
+            .map_err(db_err)?
+            .collect::<Result<_, _>>()
+            .map_err(db_err)?
+    };
+    for (id, text) in rows {
+        if text.contains("propose_lesson") {
+            continue;
+        }
+        let next = if text.trim().is_empty() {
+            LESSON_LINE.to_string()
+        } else {
+            format!("{}\n{LESSON_LINE}", text.trim_end())
+        };
+        conn.execute(
+            "UPDATE profiles SET instructions = ?1 WHERE id = ?2",
+            params![next, id],
+        )
+        .map_err(db_err)?;
+    }
+    conn.execute(
+        "INSERT INTO settings (key, value) VALUES (?1, 'true')",
+        params![LESSON_KEY],
     )
     .map(|_| ())
     .map_err(db_err)
@@ -790,6 +872,60 @@ mod tests {
             )
             .unwrap();
         assert_eq!(perso, "Mienne");
+    }
+
+    #[test]
+    fn migration_ligne_propose_lesson() {
+        let c = Connection::open_in_memory().unwrap();
+        init(&c, "claude").unwrap();
+        // Base d'avant M6.4 : ligne absente, marqueur absent.
+        c.execute("UPDATE profiles SET instructions = 'Ancienne consigne'", [])
+            .unwrap();
+        c.execute("DELETE FROM settings WHERE key = ?1", params![LESSON_KEY])
+            .unwrap();
+        c.execute(
+            "INSERT INTO profiles (name, role, cli_id, permission_mode, instructions, builtin)
+             VALUES ('Perso', 'dev', 'claude', 'ask', 'Mienne', 0)",
+            [],
+        )
+        .unwrap();
+        init(&c, "claude").unwrap();
+        init(&c, "claude").unwrap();
+        for p in list(&c).unwrap() {
+            if p.builtin {
+                assert!(
+                    p.instructions.starts_with("Ancienne consigne\n"),
+                    "{}",
+                    p.name
+                );
+                assert_eq!(p.instructions.matches("propose_lesson").count(), 1);
+            } else {
+                assert_eq!(p.instructions, "Mienne");
+            }
+        }
+        // Une ligne retirée ensuite par l'utilisateur ne revient pas.
+        c.execute(
+            "UPDATE profiles SET instructions = 'Mienne' WHERE builtin = 1",
+            [],
+        )
+        .unwrap();
+        init(&c, "claude").unwrap();
+        assert!(
+            list(&c)
+                .unwrap()
+                .iter()
+                .all(|p| !p.instructions.contains("propose_lesson"))
+        );
+        // Les profils neufs la contiennent d'emblée.
+        let n = Connection::open_in_memory().unwrap();
+        init(&n, "claude").unwrap();
+        assert!(
+            list(&n)
+                .unwrap()
+                .iter()
+                .filter(|p| p.builtin)
+                .all(|p| p.instructions.ends_with(LESSON_LINE))
+        );
     }
 
     #[test]

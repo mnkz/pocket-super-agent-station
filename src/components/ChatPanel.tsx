@@ -5,6 +5,7 @@ import { useTranslation } from "react-i18next";
 import {
   CheckCircle2,
   CircleHelp,
+  Lightbulb,
   MessageSquare,
   PanelLeftClose,
   PanelLeftOpen,
@@ -43,6 +44,7 @@ const EVENT_ICONS: Record<string, LucideIcon> = {
   failed: XCircle,
   stopped: Square,
   budget: Wallet,
+  lesson: Lightbulb,
 };
 
 function initialCollapsed(): boolean {
@@ -69,6 +71,8 @@ function EventLine({ m, onSelectAgent }: { m: ChatMessage; onSelectAgent: (id: n
       limit: formatUsd(m.meta?.limitUsd ?? 0, i18n.language),
       scope: t(m.meta?.scope === "day" ? "budget.scopeDay" : "budget.scopeAgent"),
     });
+  } else if (m.kind === "lesson") {
+    label = t("chat.event.lesson", { name: name ?? "", text: m.meta?.text ?? m.text });
   } else if (m.kind === "stopped") {
     label = t("chat.event.stopped", { name });
   } else if (m.kind === "done") {

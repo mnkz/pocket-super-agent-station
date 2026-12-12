@@ -6,11 +6,13 @@ mod chat;
 mod clis;
 mod disk;
 mod git;
+mod lessons;
 mod mcp;
 mod otel;
 mod profiles;
 mod projects;
 mod routing;
+mod rules;
 mod settings;
 mod skills;
 mod station;
@@ -88,6 +90,7 @@ pub fn run() {
             agents::init(&conn)?;
             station::init(&conn)?;
             chat::init(&conn)?;
+            lessons::init(&conn)?;
             bench::init(&conn)?;
             settings::init(&conn)?;
             let default_cli = settings::load(&conn)?
@@ -169,7 +172,15 @@ pub fn run() {
             usage::by_cli::usage_by_cli,
             usage::dashboard::dashboard_summary,
             alerts::list_alerts,
+            rules::rules_get,
+            rules::rules_save,
+            rules::rules_sync_preview,
+            rules::rules_sync,
+            lessons::list_lessons,
+            lessons::accept_lesson,
+            lessons::reject_lesson,
             usage::pace::usage_pace,
+            usage::waste::waste_report,
             otel::live_costs,
             budget::budget_status,
             budget::set_tz_offset,
