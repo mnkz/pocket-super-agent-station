@@ -212,6 +212,32 @@ pub struct Trust {
     pub window_ms: u64,
 }
 
+fn default_submit_delay() -> u64 {
+    crate::terminal::SUBMIT_DELAY_MS
+}
+
+/// Écran de demande de permission de la CLI (« Do you want to proceed? ») :
+/// motifs lus dans la fin de la sortie, quand la session est silencieuse.
+#[derive(Debug, Clone, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct PermissionScreen {
+    pub detect: Vec<String>,
+    /// Nombre de caractères de fin de sortie examinés.
+    #[serde(default = "default_tail_chars")]
+    pub tail_chars: usize,
+    /// Silence minimal avant de conclure que l'écran attend une réponse.
+    #[serde(default = "default_quiet_ms")]
+    pub quiet_ms: i64,
+}
+
+fn default_tail_chars() -> usize {
+    1500
+}
+
+fn default_quiet_ms() -> i64 {
+    1500
+}
+
 fn default_key_delay() -> u64 {
     200
 }
@@ -221,7 +247,7 @@ fn default_settle() -> u64 {
 }
 
 fn default_window() -> u64 {
-    8000
+    15000
 }
 
 #[derive(Debug, Clone, Deserialize)]
@@ -237,6 +263,17 @@ pub struct Adapter {
     /// Prix moyen grossier en $ par million de tokens (estimation du banc).
     #[serde(default)]
     pub blended_price: f64,
+    /// Pause entre le texte d'une saisie et son Entrée (écriture séparée).
+    #[serde(default = "default_submit_delay")]
+    pub submit_delay_ms: u64,
+    /// Commande qui quitte la CLI proprement (`/exit`), écrite à la fin d'une
+    /// tâche signalée par `task_done` ; sans elle, la session est arrêtée.
+    #[serde(default)]
+    pub exit_command: Option<String>,
+    /// Modèles acceptés par la CLI : préfixes (`claude`, `gpt-`…). Vide = tout
+    /// nom est transmis tel quel ; sinon un modèle d'une autre CLI est écarté.
+    #[serde(default)]
+    pub models: Vec<String>,
     #[serde(default)]
     pub auth: Auth,
     #[serde(default)]
@@ -256,6 +293,8 @@ pub struct Adapter {
     pub effort: Effort,
     /// Écran de confiance de la CLI au premier lancement dans un dossier.
     pub trust: Option<Trust>,
+    /// Écran de demande de permission d'un outil (alerte « attend une permission »).
+    pub permission_screen: Option<PermissionScreen>,
 }
 
 fn default_version_args() -> Vec<String> {
@@ -273,6 +312,15 @@ impl Permissions {
             PermissionMode::AutoEdit => &self.auto_edit,
             PermissionMode::FullAuto => &self.full_auto,
         }
+    }
+}
+
+impl Adapter {
+    /// Vrai si la CLI peut recevoir ce modèle : champ `models` vide (tout passe)
+    /// ou préfixe connu.
+    pub fn accepts_model(&self, model: &str) -> bool {
+        let m = model.trim().to_lowercase();
+        self.models.is_empty() || self.models.iter().any(|p| m.starts_with(&p.to_lowercase()))
     }
 }
 
@@ -867,6 +915,36 @@ pub fn new_adapter(app: tauri::AppHandle) -> Result<String, String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn modeles_par_prefixe_et_ecrans_integres() {
+        let codex = get("codex").unwrap();
+        assert!(codex.accepts_model("gpt-6-luna") && !codex.accepts_model("sonnet"));
+        let claude = get("claude").unwrap();
+        assert!(
+            claude.accepts_model("Sonnet")
+                && claude.accepts_model("claude-opus-4")
+                && !claude.accepts_model("gpt-5")
+        );
+        assert_eq!(
+            get("codex").unwrap().trust.as_ref().unwrap().window_ms,
+            30_000
+        );
+        let agy = get("agy").unwrap().trust.as_ref().unwrap();
+        assert!(agy.detect.iter().any(|d| d.contains("Do you trust")));
+        assert!(
+            get("codex")
+                .unwrap()
+                .trust
+                .as_ref()
+                .unwrap()
+                .detect
+                .iter()
+                .any(|d| d.contains("Do you trust"))
+        );
+        assert_eq!(default_window(), 15_000);
+        assert_eq!(claude.exit_command.as_deref(), Some("/exit"));
+    }
 
     fn tmp(name: &str) -> PathBuf {
         let d = std::env::temp_dir().join(format!("psas-adapters-{name}-{}", std::process::id()));

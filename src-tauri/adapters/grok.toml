@@ -5,6 +5,9 @@ command = "grok"
 version_args = ["--version"]
 usage = "grok"
 blended_price = 2.0
+submit_delay_ms = 300
+# Préfixes des modèles que la CLI accepte (un autre nom est écarté).
+models = ["grok-"]
 
 [auth]
 files = [".grok/user-settings.json"]

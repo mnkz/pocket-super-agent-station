@@ -7,6 +7,9 @@ command = "agy"
 version_args = ["--version"]
 usage = "none"
 blended_price = 1.0
+submit_delay_ms = 300
+# Préfixes des modèles que la CLI accepte (un autre nom est écarté).
+models = ["gemini-"]
 
 [auth]
 files = [".gemini/oauth_creds.json"]
@@ -44,3 +47,11 @@ project_file = "GEMINI.md"
 
 # Aucune clé MCP en ligne documentée : rien n'est injecté.
 [mcp]
+
+# Écran de confiance (textes relevés dans agy.exe, jamais lancé : « Trust this
+# folder? », « Do you trust the contents of this project? », « Yes, I trust this
+# folder »). Ordre des options non vérifié : on suppose « Yes » en premier.
+[trust]
+detect = ["Do you trust the contents of this project", "Yes, I trust this folder", "Trust this folder?"]
+accept = ["\r"]
+window_ms = 30000

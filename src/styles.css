@@ -3307,7 +3307,7 @@ button.dl-gutter:hover {
 }
 .graph-frame {
   position: relative;
-  height: clamp(360px, 52vh, 720px);
+  height: clamp(420px, 64vh, 820px);
   overflow: hidden;
   border: 1px solid var(--border);
   border-radius: 12px;
@@ -3697,6 +3697,7 @@ button.dl-gutter:hover {
 .bestof-test--pass {
   color: var(--add);
 }
+.bestof-state--nochange,
 .bestof-state--idle {
   color: var(--text-faint);
 }
@@ -4143,4 +4144,212 @@ button.dl-gutter:hover {
   font-size: 0.78em;
   opacity: 0.7;
   font-weight: 400;
+}
+
+/* ===== Graphe : cartes mesurées, état vide, projet ===== */
+.gnode {
+  display: block;
+}
+.node-branch {
+  display: block;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.node-root-body {
+  min-width: 0;
+  flex: 1;
+}
+.node-root-title {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+.node-root-title strong {
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.gnode .node--root {
+  width: 100%;
+  box-sizing: border-box;
+}
+.node--root .node-usage {
+  gap: 2px 8px;
+}
+.graph-empty {
+  position: absolute;
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  pointer-events: none;
+}
+.graph-zoom {
+  min-width: 48px;
+  justify-content: center;
+}
+.xedge--interrupted .xedge-line {
+  stroke-dasharray: 2 5;
+}
+
+/* ===== Historique ===== */
+.hist {
+  padding: 12px 16px;
+  overflow: auto;
+}
+.hist-bar {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 10px;
+}
+.hist-legend {
+  margin-left: auto;
+}
+.hist-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.hist-row {
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  background: var(--surface-2);
+}
+.hist-row--past {
+  opacity: 0.65;
+  border-style: dashed;
+}
+.hist-main {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding: 8px 10px;
+  background: none;
+  border: 0;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.hist-name {
+  min-width: 0;
+  max-width: 220px;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  font-weight: 500;
+}
+.hist-track {
+  position: relative;
+  flex: 1;
+  height: 6px;
+  min-width: 80px;
+  border-radius: 3px;
+  background: var(--surface-3);
+}
+.hist-bar-fill {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  border-radius: 3px;
+  background: var(--accent);
+  opacity: 0.8;
+}
+.hist-dur {
+  min-width: 56px;
+  text-align: right;
+}
+.hist-detail {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: 4px 14px;
+  margin: 0;
+  padding: 4px 14px 12px 32px;
+  font-size: 13px;
+}
+.hist-detail dt {
+  color: var(--text-faint);
+}
+.hist-detail dd {
+  margin: 0;
+}
+
+/* ===== Sélecteur de vue et terminaux hors agents ===== */
+.view-switch {
+  display: inline-flex;
+  gap: 2px;
+}
+.node--term {
+  flex-direction: column;
+  gap: 2px;
+  width: 100%;
+  padding: 8px 12px;
+  text-align: left;
+  cursor: pointer;
+}
+.node--term:hover {
+  background: var(--surface-3);
+}
+.node-term-top {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+.node-term-top strong {
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  font-size: 13px;
+  font-weight: 500;
+}
+.node-term-line {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  color: var(--text-faint);
+}
+.gcol-label--term {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.gcol-add {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 18px;
+  height: 18px;
+  padding: 0;
+  border: 1px solid var(--border-strong);
+  border-radius: 4px;
+  background: var(--surface-2);
+  color: var(--text-dim);
+  cursor: pointer;
+}
+.edge--term {
+  stroke-dasharray: 1 5;
+  opacity: 0.5;
+}
+.view-switch .btn,
+.hist-bar .btn {
+  white-space: nowrap;
+}
+.activity-head > div:first-child {
+  flex: 1;
+  min-width: 0;
+}
+.activity-head > div:first-child p {
+  overflow-wrap: anywhere;
+}
+.activity-head {
+  align-items: center;
 }

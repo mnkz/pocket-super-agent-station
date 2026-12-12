@@ -70,6 +70,7 @@ export function usePackInstaller(): {
       if (cfg?.enabled !== true) {
         if (!(await ask(t("packs.enablePrompt"), { kind: "warning" }))) return;
         await setLibConfig({ enabled: true });
+        await Promise.all([packsRes.reload("fr"), packsRes.reload("en")]);
       }
       let report: PackInstallReport | null = null;
       let replace = false;
@@ -278,7 +279,7 @@ function ComboCard({
 }
 
 /** Onglet « Packs » : combos de skills et packs par catégorie (données embarquées, sans réseau). */
-function SkillPacks() {
+function SkillPacks({ currentProjectId = null }: { currentProjectId?: number | null }) {
   const { t, i18n } = useTranslation();
   const lang = i18n.language.startsWith("fr") ? "fr" : "en";
   const cat = packsRes.use(lang);
@@ -286,7 +287,9 @@ function SkillPacks() {
   const [picked, setPicked] = useState<string | null>(null);
   const installer = usePackInstaller();
   const catalog = cat.data;
-  const target = picked ?? (projects[0] !== undefined ? String(projects[0].id) : GLOBAL);
+  // Cible par défaut : le projet courant, sinon le premier projet, sinon global.
+  const defaultProject = projects.find((p) => p.id === currentProjectId) ?? projects[0];
+  const target = picked ?? (defaultProject !== undefined ? String(defaultProject.id) : GLOBAL);
   const scope: Scope = target === GLOBAL ? "global" : "project";
   const projectId = target === GLOBAL ? null : Number(target);
 

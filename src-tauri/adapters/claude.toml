@@ -5,6 +5,10 @@ command = "claude"
 version_args = ["--version"]
 usage = "claude"
 blended_price = 2.0
+submit_delay_ms = 300
+exit_command = "/exit"
+# Préfixes des modèles que la CLI accepte (un autre nom est écarté).
+models = ["haiku", "sonnet", "opus", "fable", "claude-"]
 
 [auth]
 files = [".claude/.credentials.json"]
@@ -86,3 +90,8 @@ flag = "--effort"
 light = "low"
 standard = "medium"
 heavy = ""
+
+# Écran de demande de permission d'un outil (textes de Claude Code) : alerte et
+# compteur de Mission control tant qu'il attend en silence.
+[permission_screen]
+detect = ["Do you want to proceed?", "Do you want to make this edit", "Do you want to create", "No, and tell Claude what to do differently"]

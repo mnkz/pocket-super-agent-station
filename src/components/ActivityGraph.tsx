@@ -1,13 +1,13 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { useTranslation } from "react-i18next";
-import { Activity, AlertTriangle, Ban, Columns2, FolderGit2, GitBranch, GitMerge, Globe, Hourglass, RotateCcw, ScanSearch, ShieldCheck, ShieldQuestion } from "lucide-react";
+import { Plus, Terminal as TerminalIcon, Activity, AlertTriangle, Ban, Columns2, FolderGit2, GitBranch, GitMerge, Globe, Hourglass, RotateCcw, ScanSearch, ShieldCheck, ShieldQuestion } from "lucide-react";
 import { agentsRes, clisRes, type Agent } from "../hooks/data";
 import { byAgentRes, sumTotals, totalTokens, type Totals } from "../hooks/usage";
-import { formatTokens, formatUsd } from "../format";
-import { useShares } from "../hooks/share";
-import CostShare from "./CostShare";
+import { formatDuration, formatTokens, formatUsd } from "../format";
+import { useShares, useTodayShare } from "../hooks/share";
+import CostShare, { TodayCost } from "./CostShare";
 import UsagePanel from "./UsagePanel";
 import RulesPanel from "./RulesPanel";
 import ProjectTypePanel from "./ProjectTypePanel";
@@ -28,7 +28,11 @@ import { firstByAgent, previewsRes } from "../hooks/preview";
 import { profilesRes } from "../hooks/profiles";
 import RoleBadge, { RoleIcon } from "./RoleBadge";
 import GraphCanvas, { type MiniRect } from "./GraphCanvas";
-import { ROW, layoutGraph, type LNode } from "./graphLayout";
+import { COL_GAP, edgePath, layoutGraph, type Heights, type LNode, type LTerm } from "./graphLayout";
+import HistoryView from "./HistoryView";
+import { fetchTerminals, type ProjectTerminal } from "../hooks/history";
+import { useToast } from "../hooks/useToast";
+import { errMsg } from "../hooks/resource";
 import { agentModelsRes, listenModels, type AgentModel } from "../hooks/models";
 import TierBadge from "./TierBadge";
 import StatusDot, { visualStatus } from "./StatusDot";
@@ -58,10 +62,9 @@ interface DiffStats {
 const NO_AGENTS: never[] = [];
 const NO_AGENTS_PROFILES: never[] = [];
 
-/** Hauteur approximative d'une carte (mini-carte et recadrage). */
-const CARD_H = ROW - 28;
 const LANE = 12;
-const ROOT_H = 96;
+/** Largeur du message « aucun agent », à droite du nœud projet. */
+const EMPTY_W = 320;
 
 interface Relation {
   key: string;
@@ -136,12 +139,6 @@ function ConflictBadge({ flags, base }: { flags: AgentFlags | undefined; base: s
   return null;
 }
 
-/** Courbe horizontale propre d'un point à un autre (sortie à droite, entrée à gauche). */
-const curve = (x1: number, y1: number, x2: number, y2: number): string => {
-  const dx = Math.max(24, (x2 - x1) / 2);
-  return `M${x1} ${y1} C ${x1 + dx} ${y1}, ${x2 - dx} ${y2}, ${x2} ${y2}`;
-};
-
 /** Ligne « Claude Code · Sonnet 5.5 » : CLI, modèle réel ou, à défaut, modèle prévu. */
 function ModelLine({ cli, model }: { cli: string; model: AgentModel | undefined }) {
   const { t } = useTranslation();
@@ -167,28 +164,54 @@ function ModelLine({ cli, model }: { cli: string; model: AgentModel | undefined 
   );
 }
 
-function UsageLine({ totals, failed, cliId }: { totals: Totals | undefined; failed: boolean; cliId?: string | null }) {
+interface UsageLineProps {
+  totals: Totals | undefined;
+  failed: boolean;
+  cliId?: string | null;
+  projectId?: number | null;
+  /** Dépense connue d'ailleurs (coût en direct, budget) : la plus haute l'emporte. */
+  extraUsd?: number;
+  testId?: string;
+}
+
+/** Une seule ligne : tokens, puis part du quota en premier et `$` en secondaire. */
+function UsageLine({ totals, failed, cliId, projectId = null, extraUsd = 0, testId }: UsageLineProps) {
   const { t, i18n } = useTranslation();
-  const usd = totals === undefined || totals.costPartial ? 0 : totals.costUsd;
-  const share = useShares(cliId !== undefined && usd > 0 ? [{ key: "u", cliId, projectId: null, usd }] : []).get("u");
+  const logged = totals === undefined || totals.costPartial ? 0 : totals.costUsd;
+  const usd = Math.max(logged, extraUsd);
+  const share = useShares(cliId !== undefined && usd > 0 ? [{ key: "u", cliId, projectId, usd }] : []).get("u");
   if (totals === undefined && failed) return <span className="muted">{t("usage.loadFailed")}</span>;
   if (totals === undefined) {
     return <span className="skeleton skeleton-stat" role="status" aria-label={t("usage.loading")} />;
   }
   const n = totalTokens(totals);
+  if (n === 0 && usd <= 0) return <span className="muted">{t("usage.none")}</span>;
+  return (
+    <>
+      {n > 0 && <span>{t("usage.tokens", { count: n, value: formatTokens(n, i18n.language) })}</span>}
+      <span className="muted">
+        {totals.costPartial && usd <= 0 ? (
+          t("usage.costUnknown")
+        ) : (
+          <CostShare usd={usd} share={share} testId={testId} />
+        )}
+      </span>
+    </>
+  );
+}
+
+/** Part de quota et `$` du projet entier (jour courant), sans doublon. */
+function ProjectUsage({ projectId, totals, failed }: { projectId: number; totals: Totals | undefined; failed: boolean }) {
+  const { t, i18n } = useTranslation();
+  const today = useTodayShare(projectId);
+  if (totals === undefined && failed) return <span className="muted">{t("usage.loadFailed")}</span>;
+  if (totals === undefined) return <span className="skeleton skeleton-stat" role="status" aria-label={t("usage.loading")} />;
+  const n = totalTokens(totals);
   if (n === 0) return <span className="muted">{t("usage.none")}</span>;
   return (
     <>
       <span>{t("usage.tokens", { count: n, value: formatTokens(n, i18n.language) })}</span>
-      <span className="muted">
-        {totals.costPartial ? (
-          t("usage.costUnknown")
-        ) : share ? (
-          <CostShare usd={totals.costUsd} share={share} />
-        ) : (
-          t("usage.costApprox", { value: formatUsd(totals.costUsd, i18n.language) })
-        )}
-      </span>
+      <span className="muted">{totals.costPartial ? t("usage.costUnknown") : <TodayCost usd={totals.costUsd} today={today} />}</span>
     </>
   );
 }
@@ -197,37 +220,31 @@ function UsageLine({ totals, failed, cliId }: { totals: Totals | undefined; fail
 const budgetLevel = (pct: number): "ok" | "warn" | "high" => (pct >= 100 ? "high" : pct >= 80 ? "warn" : "ok");
 
 interface BudgetLineProps {
-  cliId: string | null;
-  projectId: number;
   agentId: number;
+  spent: number;
+  isLive: boolean;
   budget: BudgetStatus | undefined;
-  liveCost: number | undefined;
   sessions: SessionInfo[];
 }
 
-/** Coût en direct (OTLP) ou des journaux, jauge de budget et marque « arrêté (budget) ». */
-function BudgetLine({ agentId, cliId, projectId, budget, liveCost, sessions }: BudgetLineProps) {
+/** Jauge de budget, marque « direct » et « arrêté (budget) » ; le coût est dans la ligne d'usage. */
+function BudgetLine({ agentId, spent, isLive, budget, sessions }: BudgetLineProps) {
   const { t, i18n } = useTranslation();
-  const entry = budget?.agents.find((x) => x.agentId === agentId);
-  const spent = Math.max(entry?.spentUsd ?? 0, liveCost ?? 0);
-  const share = useShares(spent > 0 ? [{ key: "a", cliId, projectId, usd: spent }] : []).get("a");
-  const isLive = liveCost !== undefined && liveCost >= (entry?.spentUsd ?? 0);
   const limit = budget?.agentLimitUsd ?? null;
   const own = sessions.filter((x) => x.agentId === agentId);
   const last = own[own.length - 1];
   const stopped = last !== undefined && last.status === "exited" && last.stopReason === "budget";
-  if (spent <= 0 && limit === null && !stopped) return null;
+  if (!isLive && limit === null && !stopped) return null;
   const pct = limit === null ? 0 : (spent / limit) * 100;
   const level = budgetLevel(pct);
   return (
     <div className="node-budget mono small" data-testid={`node-budget-${agentId}`}>
-      <span className={isLive ? "node-live" : "muted"} title={isLive ? t("budget.liveHint") : t("budget.logsHint")}>
-        {isLive && <span className="dot dot--running" aria-hidden="true" />}
-        <span data-testid={`node-cost-${agentId}`}>
-          <CostShare usd={spent} share={share} />
+      {isLive && (
+        <span className="node-live" title={t("budget.liveHint")}>
+          <span className="dot dot--running" aria-hidden="true" />
+          <span className="tag tag--live">{t("budget.live")}</span>
         </span>
-        {isLive && <span className="tag tag--live">{t("budget.live")}</span>}
-      </span>
+      )}
       {limit !== null && (
         <span className={`node-budget-gauge gauge--${level}`}>
           <span
@@ -257,9 +274,91 @@ function ActivityGraph({ project, agentsVersion, onOpenSettings, onOpenTerminal 
   const profilesState = profilesRes.use("all");
   const profiles = profilesState.data ?? NO_AGENTS_PROFILES;
   // Colonnes : projet, orchestrateurs, agents, relecteurs (voir `graphLayout.ts`).
+  const [heights, setHeights] = useState<Heights>(new Map());
+  const toast = useToast();
+  const [view, setView] = useState<"live" | "history">("live");
+  const [terminals, setTerminals] = useState<ProjectTerminal[]>([]);
+  const [now, setNow] = useState<number>(() => Date.now());
   const layout = useMemo(
-    () => layoutGraph(agents, (a) => profiles.find((p) => p.id === a.profileId)?.role === "orchestrator"),
-    [agents, profiles],
+    () =>
+      layoutGraph(
+        agents,
+        (a) => profiles.find((p) => p.id === a.profileId)?.role === "orchestrator",
+        heights,
+        terminals.map((x) => x.sessionId),
+      ),
+    [agents, profiles, heights, terminals],
+  );
+  // Terminaux hors agents : liste, port et dernière ligne fournis par Rust ; relevé périodique tant qu'un tourne.
+  const termsRunning = terminals.some((x) => x.status === "running");
+  useEffect(() => {
+    if (projectId === null) return;
+    let off = false;
+    const load = () => {
+      fetchTerminals(projectId)
+        .then((v) => {
+          if (!off) {
+            setTerminals(v);
+            setNow(Date.now());
+          }
+        })
+        .catch(() => undefined);
+    };
+    load();
+    const un = listen("sessions-changed", load);
+    const id = termsRunning ? window.setInterval(load, 3000) : undefined;
+    return () => {
+      off = true;
+      if (id !== undefined) window.clearInterval(id);
+      void un.then((f) => f());
+    };
+  }, [projectId, termsRunning]);
+  const openShell = async () => {
+    if (projectId === null) return;
+    try {
+      onOpenTerminal(await invoke<number>("spawn_terminal", { projectId, cliId: null, agentId: null, cols: 80, rows: 24 }));
+    } catch (e) {
+      toast.error(`${t("terminals.addFailed")} : ${errMsg(e)}`);
+    }
+  };
+  // Hauteur réelle des cartes, mesurée après rendu : le placement vertical s'y adapte.
+  const observer = useRef<ResizeObserver | null>(null);
+  const watched = useRef(new Map<Element, number | "root">());
+  const els = useRef(new Map<number | "root", HTMLElement>());
+  useEffect(() => {
+    const ro = new ResizeObserver((entries) => {
+      setHeights((cur) => {
+        let next: Map<number | "root", number> | null = null;
+        for (const e of entries) {
+          const id = watched.current.get(e.target);
+          const h = e.target instanceof HTMLElement ? Math.ceil(e.target.offsetHeight) : 0;
+          if (id === undefined || h <= 0 || cur.get(id) === h) continue;
+          next ??= new Map(cur);
+          next.set(id, h);
+        }
+        return next ?? cur;
+      });
+    });
+    observer.current = ro;
+    for (const el of watched.current.keys()) ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
+  const measureRef = useCallback(
+    (id: number | "root") => (el: HTMLElement | null) => {
+      const prev = els.current.get(id);
+      if (prev === el || (el === null && prev === undefined)) return;
+      if (prev !== undefined) {
+        observer.current?.unobserve(prev);
+        watched.current.delete(prev);
+        els.current.delete(id);
+      }
+      if (el !== null) {
+        els.current.set(id, el);
+        watched.current.set(el, id);
+        observer.current?.observe(el);
+      }
+    },
+    [],
   );
   const modelState = agentModelsRes.use(projectId);
   const modelByAgent = useMemo(() => new Map((modelState.data ?? []).map((m) => [m.agentId, m])), [modelState.data]);
@@ -378,6 +477,7 @@ function ActivityGraph({ project, agentsVersion, onOpenSettings, onOpenTerminal 
     );
   }
 
+  const measured = heights.has("root") && agents.every((a) => heights.has(a.id)) && terminals.every((x) => heights.has(-x.sessionId));
   const nameOf = (id: number): string => agents.find((x) => x.id === id)?.name ?? `#${id}`;
   const posOf = new Map(layout.nodes.map((n) => [n.agent.id, n]));
   const relations: Relation[] = [];
@@ -416,15 +516,15 @@ function ActivityGraph({ project, agentsVersion, onOpenSettings, onOpenTerminal 
     if (r.kind === "review") {
       const x1 = A.x + A.w;
       const x2 = B.x - 3;
-      crossEdges.push({ r, d: curve(x1, A.y, x2, B.y), label: { x: (x1 + x2) / 2, y: (A.y + B.y) / 2 - 8 } });
+      crossEdges.push({ r, d: edgePath(x1, A.cy, x2, B.cy), label: { x: x2 - 36, y: B.cy - 8 } });
       return;
     }
     // Conflit ou chevauchement : boucle propre à droite des deux cartes.
     const xa = A.x + A.w;
     const xb = B.x + B.w;
     const bx = Math.max(xa, xb) + 18 + (lane % 4) * LANE;
-    const ya = A.y - 10;
-    const yb = B.y - 10;
+    const ya = A.cy - 10;
+    const yb = B.cy - 10;
     const dir = yb > ya ? 1 : -1;
     const d = `M${xa} ${ya} H ${bx - 8} Q ${bx} ${ya} ${bx} ${ya + dir * 8} V ${yb - dir * 8} Q ${bx} ${yb} ${bx - 8} ${yb} H ${xb}`;
     crossEdges.push({ r, d, label: null });
@@ -434,13 +534,49 @@ function ActivityGraph({ project, agentsVersion, onOpenSettings, onOpenTerminal 
     orchestrator: t("graph.colOrchestrators"),
     agent: t("graph.colAgents"),
     reviewer: t("graph.colReviewers"),
+    terminal: t("graph.colTerminals"),
   };
   const rects: MiniRect[] = [
-    { id: "root", x: layout.root.x, y: layout.root.y - ROOT_H / 2, w: layout.root.w, h: ROOT_H },
-    ...layout.nodes.map((n) => ({ id: n.agent.id, x: n.x, y: n.y - CARD_H / 2, w: n.w, h: CARD_H })),
+    { id: "root", x: layout.root.x, y: layout.root.y, w: layout.root.w, h: layout.root.h },
+    ...layout.nodes.map((n) => ({ id: n.agent.id, x: n.x, y: n.y, w: n.w, h: n.h })),
+    ...layout.terms.map((n) => ({ id: -n.id, x: n.x, y: n.y, w: n.w, h: n.h })),
   ];
   const profileOf = (a: Agent) => profiles.find((p) => p.id === a.profileId);
 
+  const renderTerm = (n: LTerm) => {
+    const x = terminals.find((v) => v.sessionId === n.id);
+    if (x === undefined) return null;
+    const running = x.status === "running";
+    const name =
+      x.kind === "shell" ? `${t("terminals.shell")} #${x.sessionId}` : `${x.cliId === null ? "" : (cliNames[x.cliId] ?? x.cliId)} #${x.sessionId}`;
+    const state = running ? t("terminals.running") : t("terminals.exited", { code: x.exitCode ?? "?" });
+    const dur = formatDuration(Math.max(0, (x.endedAt ?? now) - x.startedAt));
+    return (
+      <div
+        key={`t${x.sessionId}`}
+        className="gnode"
+        ref={measureRef(-x.sessionId)}
+        style={{ left: n.x, top: n.y, width: n.w }}
+        data-testid={`gterm-${x.sessionId}`}
+      >
+        <button type="button" className="node node--term" title={t("terminals.hint")} onClick={() => onOpenTerminal(x.sessionId)}>
+          <div className="node-term-top">
+            <StatusDot status={running ? "running" : x.exitCode === 0 ? "ok" : "failed"} label={state} />
+            <strong title={name}>{name}</strong>
+            {x.port !== null && (
+              <span className="tag mono" title={t("terminals.port")} data-testid="term-port">
+                {`localhost:${x.port}`}
+              </span>
+            )}
+          </div>
+          <div className="mono small muted">{`${state} · ${dur}`}</div>
+          <div className="mono small node-term-line" title={x.lastLine}>
+            {x.lastLine === "" ? t("terminals.noOutput") : x.lastLine}
+          </div>
+        </button>
+      </div>
+    );
+  };
   const autonomy = stationRes.use(project.id).data?.autonomy;
   const renderCard = (n: LNode) => {
     const a = n.agent;
@@ -455,6 +591,10 @@ function ActivityGraph({ project, agentsVersion, onOpenSettings, onOpenTerminal 
       a.cliId === null ? t("activity.shell") : a.cliId === DEMO_CLI ? t("demo.cliName") : (cliNames[a.cliId] ?? a.cliId);
     const authorName = a.reviewOf === null ? "" : nameOf(a.reviewOf);
     const trustSession: SessionInfo | undefined = sessions.filter((x) => x.agentId === a.id && x.status === "running" && x.trustPending)[0];
+    const entry = budget?.agents.find((x) => x.agentId === a.id);
+    const liveCost = liveByAgent.get(a.id);
+    const spent = Math.max(entry?.spentUsd ?? 0, liveCost ?? 0);
+    const isLive = liveCost !== undefined && liveCost >= (entry?.spentUsd ?? 0) && liveCost > 0;
     const classes = ["node", "node--agent", `node--${status}`];
     if (chief) classes.push("node--chief");
     if (waiting) classes.push("node--waiting");
@@ -463,7 +603,8 @@ function ActivityGraph({ project, agentsVersion, onOpenSettings, onOpenTerminal 
       <div
         key={a.id}
         className={`gnode${chief ? " gnode--chief" : ""}`}
-        style={{ left: n.x, top: n.y - ROW / 2, width: n.w, height: ROW }}
+        ref={measureRef(a.id)}
+        style={{ left: n.x, top: n.y, width: n.w }}
         data-level={n.level}
         data-agent-id={a.id}
         data-testid={`gnode-${a.id}`}
@@ -489,7 +630,7 @@ function ActivityGraph({ project, agentsVersion, onOpenSettings, onOpenTerminal 
               ) : (
                 <StatusDot status={status} label={label} />
               )}
-              <strong className="node-name">{a.name}</strong>
+              <strong className="node-name" title={a.name}>{a.name}</strong>
               {role !== undefined && !chief && <RoleBadge role={role} />}
               {a.tier !== null && <TierBadge tier={a.tier} />}
               {a.cliId !== null && a.cliId !== DEMO_CLI && autonomy !== undefined && <AutonomyBadge autonomy={autonomy} />}
@@ -531,7 +672,7 @@ function ActivityGraph({ project, agentsVersion, onOpenSettings, onOpenTerminal 
             ) : (
               <>
                 <div className="mono small muted node-branch">
-                  <GitBranch size={11} aria-hidden="true" /> {a.branch}
+                  <GitBranch size={11} aria-hidden="true" /> <span title={a.branch}>{a.branch}</span>
                 </div>
                 <div className="node-stats mono small">
                   {s === undefined ? (
@@ -552,9 +693,12 @@ function ActivityGraph({ project, agentsVersion, onOpenSettings, onOpenTerminal 
                         totals={usageState.data === undefined ? undefined : (usageByAgent.get(a.id) ?? sumTotals([]))}
                         failed={usageFailed}
                         cliId={a.cliId}
+                        projectId={project.id}
+                        extraUsd={spent}
+                        testId={`node-cost-${a.id}`}
                       />
                     </div>
-                    <BudgetLine agentId={a.id} cliId={a.cliId} projectId={project.id} budget={budget} liveCost={liveByAgent.get(a.id)} sessions={sessions} />
+                    <BudgetLine agentId={a.id} spent={spent} isLive={isLive} budget={budget} sessions={sessions} />
                   </>
                 )}
               </>
@@ -626,6 +770,18 @@ function ActivityGraph({ project, agentsVersion, onOpenSettings, onOpenTerminal 
             <Columns2 size={14} aria-hidden="true" /> {t("preview.compare")}
           </button>
         )}
+        <div className="view-switch" role="group" aria-label={t("history.view")}>
+          {(["live", "history"] as const).map((v) => (
+            <button key={v} type="button" className="btn btn--sm" aria-pressed={view === v} data-testid={`view-${v}`} onClick={() => setView(v)}>
+              {t(`history.${v}`)}
+            </button>
+          ))}
+        </div>
+        {view === "live" && terminals.length === 0 && (
+          <button type="button" className="btn btn--sm" title={t("terminals.add")} aria-label={t("terminals.add")} data-testid="term-add-head" onClick={() => void openShell()}>
+            <TerminalIcon size={14} aria-hidden="true" /> <Plus size={11} aria-hidden="true" />
+          </button>
+        )}
         <div className="legend" aria-label={t("activity.legend")}>
           {(["running", "ok", "failed", "none"] as const).map((s) => (
             <span key={s} className="legend-item" title={t(`agents.status.${s}`)}>
@@ -640,35 +796,51 @@ function ActivityGraph({ project, agentsVersion, onOpenSettings, onOpenTerminal 
       {agentsState.data === undefined && !agentsState.loading && agentsState.error !== "" && (
         <p role="alert" className="alert">{`${t("agents.loadFailed")} : ${agentsState.error}`}</p>
       )}
+      {view === "history" ? (
+        <HistoryView projectId={project.id} />
+      ) : (
       <div className="graph-wrap">
         <GraphCanvas
           storageKey={`psas.graph.${project.id}`}
-          width={layout.width}
+          width={layout.width + (agents.length === 0 ? EMPTY_W + COL_GAP : 0)}
           height={layout.height}
-          ready={!agentsLoading && !profilesState.loading}
+          ready={!agentsLoading && !profilesState.loading && measured}
           rects={rects}
           label={t("graph.canvas")}
         >
-          {agents.length > 0 &&
+          {(agents.length > 0 || terminals.length > 0) &&
             layout.cols.map((c) => (
-              <span key={c.key} className="gcol-label" style={{ left: c.x, width: c.w }}>
+              <span key={c.key} className={`gcol-label${c.key === "terminal" ? " gcol-label--term" : ""}`} style={{ left: c.x, width: c.w }}>
                 {colLabels[c.key]}
+                {c.key === "terminal" && (
+                  <button type="button" className="gcol-add" title={t("terminals.add")} aria-label={t("terminals.add")} data-testid="term-add" onClick={() => void openShell()}>
+                    <Plus size={12} aria-hidden="true" />
+                  </button>
+                )}
               </span>
             ))}
           <svg className="gedges" width={layout.width} height={layout.height} aria-hidden="true" data-testid="tree-edges">
+            {layout.terms.map((n) => (
+              <path
+                key={`te${n.id}`}
+                className="edge edge--term"
+                data-term={n.id}
+                d={edgePath(n.x + n.w, n.cy, layout.root.x, layout.root.cy)}
+              />
+            ))}
             {layout.tree.map((e) => {
               const parent = e.from === null ? null : posOf.get(e.from);
               const child = posOf.get(e.to);
               if (child === undefined || parent === undefined) return null;
               const x1 = parent === null ? layout.root.x + layout.root.w : parent.x + parent.w;
-              const y1 = parent === null ? layout.root.y : parent.y;
+              const y1 = parent === null ? layout.root.cy : parent.cy;
               return (
                 <path
                   key={e.to}
                   className={`edge edge--${visualStatus(e.to, sessions, posOf.get(e.to)?.agent.sessionState)}`}
                   data-parent={e.from ?? "root"}
                   data-child={e.to}
-                  d={curve(x1, y1, child.x, child.y)}
+                  d={edgePath(x1, y1, child.x, child.cy)}
                 />
               );
             })}
@@ -710,18 +882,21 @@ function ActivityGraph({ project, agentsVersion, onOpenSettings, onOpenTerminal 
           )}
           <div
             className="gnode"
-            style={{ left: layout.root.x, top: layout.root.y - ROOT_H / 2, width: layout.root.w, height: ROOT_H }}
+            ref={measureRef("root")}
+            style={{ left: layout.root.x, top: layout.root.y, width: layout.root.w }}
             data-testid="gnode-root"
           >
             <div className="node node--root">
               <FolderGit2 size={16} aria-hidden="true" />
-              <div>
-                <strong>{project.name}</strong>
-                {isolated && (
-                  <span className="tag station-tag" title={t("station.badgeHint")}>
-                    {t("station.badge")}
-                  </span>
-                )}
+              <div className="node-root-body">
+                <div className="node-root-title">
+                  <strong title={project.name}>{project.name}</strong>
+                  {isolated && (
+                    <span className="tag station-tag" title={t("station.badgeHint")}>
+                      {t("station.badge")}
+                    </span>
+                  )}
+                </div>
                 {base !== "" && (
                   <div className="mono small muted">
                     <GitBranch size={11} aria-hidden="true" /> {base}
@@ -738,27 +913,37 @@ function ActivityGraph({ project, agentsVersion, onOpenSettings, onOpenTerminal 
                   />
                 ) : (
                   <div className="node-usage mono small" title={t("usage.projectTotal")}>
-                    <UsageLine totals={projectUsage} failed={usageFailed} />
+                    <ProjectUsage projectId={project.id} totals={projectUsage} failed={usageFailed} />
                   </div>
                 )}
               </div>
             </div>
           </div>
           {layout.nodes.map(renderCard)}
+          {layout.terms.map(renderTerm)}
+          {agentsLoading ? (
+            <div
+              className="graph-empty skeleton-list nodes-skeleton"
+              style={{ left: layout.root.x + layout.root.w + COL_GAP, top: layout.root.y, width: EMPTY_W }}
+              role="status"
+              aria-label={t("agents.loading")}
+            >
+              <span className="skeleton skeleton-node" />
+              <span className="skeleton skeleton-node" />
+            </div>
+          ) : agents.length === 0 ? (
+            <div
+              className="graph-empty empty empty--inline"
+              style={{ left: layout.root.x + layout.root.w + COL_GAP, top: layout.root.y, width: EMPTY_W, minHeight: layout.root.h }}
+            >
+              <GitBranch size={20} aria-hidden="true" />
+              <strong>{t("activity.empty")}</strong>
+              <p className="muted small">{t("activity.emptyHint")}</p>
+            </div>
+          ) : null}
         </GraphCanvas>
-        {agentsLoading ? (
-          <div className="graph-overlay skeleton-list nodes-skeleton" role="status" aria-label={t("agents.loading")}>
-            <span className="skeleton skeleton-node" />
-            <span className="skeleton skeleton-node" />
-          </div>
-        ) : agents.length === 0 ? (
-          <div className="graph-overlay empty empty--inline">
-            <GitBranch size={20} aria-hidden="true" />
-            <strong>{t("activity.empty")}</strong>
-            <p className="muted small">{t("activity.emptyHint")}</p>
-          </div>
-        ) : null}
       </div>
+      )}
       <StationPanel projectId={project.id} />
       <BestOfPanel projectId={project.id} />
       <ProjectTypePanel projectId={project.id} />

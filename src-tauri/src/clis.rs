@@ -36,6 +36,16 @@ pub struct CliInfo {
 }
 
 /// Nom affichable d'une CLI connue (l'identifiant sinon).
+/// Vrai si la CLI est connue et sans identifiants (ni fichier ni variable) :
+/// elle ne doit pas être proposée comme relecteur. Rien n'est lancé.
+pub fn is_disconnected(id: &str) -> bool {
+    crate::adapters::get(id).is_some_and(|a| {
+        auth_state_of(home_dir().as_deref(), &a.auth.files, &a.auth.env, &|k| {
+            std::env::var(k).ok()
+        }) == AuthState::Disconnected
+    })
+}
+
 pub fn display_name(id: &str) -> String {
     adapters::get(id).map_or_else(|| id.to_string(), |c| c.name.clone())
 }

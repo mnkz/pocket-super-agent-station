@@ -413,11 +413,16 @@ fn start_orchestrator(app: &tauri::AppHandle, project_id: i64, text: &str) -> Re
 /// l'orchestrateur du projet, créé s'il n'y en a pas en cours (le message est
 /// sa tâche initiale). Le texte est écrit dans le terminal suivi de Entrée.
 /// Chemin unique : l'interface et les boutons de notification passent ici.
+/// Erreur renvoyée quand aucun orchestrateur ne tourne et que le lancement n'a
+/// pas été accepté : l'interface demande confirmation puis renvoie le message.
+pub const NEEDS_ORCHESTRATOR: &str = "needs-orchestrator";
+
 pub fn deliver(
     app: &tauri::AppHandle,
     project_id: i64,
     to_agent: Option<i64>,
     text: &str,
+    start_orchestrator_ok: bool,
 ) -> Result<ChatMessage, String> {
     let text = clean_text(text)?;
     let terminals = app.state::<Terminals>();
@@ -443,7 +448,8 @@ pub fn deliver(
         }
     };
     match session {
-        Some(sid) => terminals.write(sid, &format!("{text}\r"))?,
+        Some(sid) => terminals.submit_line(sid, &text)?,
+        None if !start_orchestrator_ok => return Err(NEEDS_ORCHESTRATOR.into()),
         None => start_orchestrator(app, project_id, &text)?,
     }
     let msg = {
@@ -461,8 +467,10 @@ pub async fn send_chat(
     app: tauri::AppHandle,
     project_id: i64,
     text: String,
+    start_orchestrator: Option<bool>,
 ) -> Result<ChatMessage, String> {
-    crate::blocking(move || deliver(&app, project_id, None, &text)).await
+    let ok = start_orchestrator.unwrap_or(false);
+    crate::blocking(move || deliver(&app, project_id, None, &text, ok)).await
 }
 
 /// Répond à la demande (`ask_user`) d'un agent : même chemin que le chat.
@@ -473,7 +481,7 @@ pub async fn answer_ask(
     agent_id: i64,
     text: String,
 ) -> Result<ChatMessage, String> {
-    crate::blocking(move || deliver(&app, project_id, Some(agent_id), &text)).await
+    crate::blocking(move || deliver(&app, project_id, Some(agent_id), &text, false)).await
 }
 
 #[cfg(test)]

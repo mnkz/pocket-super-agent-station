@@ -45,6 +45,8 @@ pub enum AlertKind {
     Night,
     /// L'écran de confiance de la CLI attend la décision de l'utilisateur.
     Trust,
+    /// Une CLI attend une permission d'outil (écran détecté dans la sortie).
+    Permission,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -516,6 +518,13 @@ fn msg_trust(l: Lang, agent: &str) -> String {
     }
 }
 
+fn msg_permission(l: Lang, agent: &str) -> String {
+    match l {
+        Lang::Fr => format!("{agent} attend une permission d'outil dans son terminal"),
+        Lang::En => format!("{agent} is waiting for a tool permission in its terminal"),
+    }
+}
+
 /// L'écran de confiance de la CLI d'un agent attend l'utilisateur : alerte
 /// toujours émise (l'agent est bloqué tant qu'il n'a pas répondu).
 pub fn trust_alert(app: &tauri::AppHandle, agent_id: i64) {
@@ -754,11 +763,41 @@ pub fn on_usage_changed(app: &tauri::AppHandle) {
     }
 }
 
+/// Une alerte par écran de permission affiché (réarmée quand il disparaît).
+fn permission_alerts(app: &tauri::AppHandle, seen: &mut HashSet<u32>) {
+    let terminals = app.state::<Terminals>();
+    let now = ingest::now_ms();
+    let list = terminals.list();
+    seen.retain(|id| list.iter().any(|s| s.session_id == *id));
+    for s in list {
+        let Some(aid) = s.agent_id else { continue };
+        let pending = terminals.permission_pending(s.session_id, now);
+        if !pending {
+            seen.remove(&s.session_id);
+        } else if seen.insert(s.session_id)
+            && let Some((conn, st)) = open_conn(app)
+        {
+            let name = agent_name(&conn, aid);
+            dispatch(
+                app,
+                AlertKind::Permission,
+                Some(aid),
+                &name,
+                msg_permission(lang_of(st.language), &name),
+                false,
+            );
+        }
+    }
+}
+
 /// Surveille le silence des sessions d'agents (une fois par seconde).
 pub fn start(app: tauri::AppHandle) {
     std::thread::spawn(move || {
+        // Sessions dont l'écran de permission a déjà été signalé.
+        let mut permission_seen: HashSet<u32> = HashSet::new();
         loop {
             std::thread::sleep(Duration::from_secs(1));
+            permission_alerts(&app, &mut permission_seen);
             let Some((conn, s)) = open_conn(&app) else {
                 continue;
             };

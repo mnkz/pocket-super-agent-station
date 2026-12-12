@@ -39,6 +39,7 @@ function Terminal({ sessionId, active }: Props) {
   const refit = useRef<() => void>(() => undefined);
   const initiallyActive = useRef<boolean>(active);
   const focus = useRef<() => void>(() => undefined);
+  const repaint = useRef<() => void>(() => undefined);
 
   useEffect(() => {
     const el = host.current;
@@ -64,6 +65,8 @@ function Terminal({ sessionId, active }: Props) {
     };
     refit.current = doFit;
     focus.current = () => term.focus();
+    // Un terminal masqué ne se repeint pas : on force l'affichage au retour.
+    repaint.current = () => term.refresh(0, Math.max(0, term.rows - 1));
     doFit();
     if (initiallyActive.current) term.focus();
 
@@ -87,6 +90,7 @@ function Terminal({ sessionId, active }: Props) {
   useEffect(() => {
     if (active) {
       refit.current();
+      requestAnimationFrame(() => repaint.current());
       focus.current();
     }
   }, [active]);

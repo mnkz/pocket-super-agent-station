@@ -5,6 +5,10 @@ command = "codex"
 version_args = ["--version"]
 usage = "codex"
 blended_price = 1.5
+submit_delay_ms = 300
+exit_command = "/exit"
+# Préfixes des modèles que la CLI accepte (un autre nom est écarté).
+models = ["gpt-", "o1", "o3", "o4", "codex"]
 
 [auth]
 files = [".codex/auth.json"]
@@ -35,6 +39,8 @@ position = "before"
 [trust]
 detect = ["Trust this folder?", "Do you trust the contents of this directory", "Trust and continue"]
 accept = ["\r"]
+# L'écran n'a pas été vu en réel : fenêtre de surveillance longue.
+window_ms = 30000
 
 [headless]
 args = ["exec", "--json", "--skip-git-repo-check", "-s", "workspace-write", "{prompt}"]

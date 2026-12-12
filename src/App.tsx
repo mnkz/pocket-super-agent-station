@@ -300,7 +300,7 @@ function App() {
           ) : showMission ? (
             <MissionControl onOpenTerminal={setActiveId} onOpenProject={nav.project} />
           ) : showSkills ? (
-            <Skills />
+            <Skills currentProjectId={project?.id ?? null} />
           ) : showBench ? (
             <Bench />
           ) : home && showClis ? (

@@ -52,6 +52,8 @@ pub struct MissionAgent {
     pub cost_partial: bool,
     pub last_line: Option<String>,
     pub ask: Option<MissionAsk>,
+    /// L'écran de permission d'outil de la CLI attend l'utilisateur (compté dans les demandes).
+    pub permission: bool,
     /// Budget par agent du projet (USD), s'il y en a un.
     pub limit_usd: Option<f64>,
 }
@@ -266,6 +268,9 @@ pub fn overview(
                     .and_then(|s| terminals.buffer(s.session_id))
                     .and_then(|b| last_line(&b)),
                 ask,
+                permission: sess
+                    .as_ref()
+                    .is_some_and(|s| terminals.permission_pending(s.session_id, now)),
                 limit_usd: spent.agent_limit_usd,
                 agent: a,
             });
@@ -275,7 +280,10 @@ pub fn overview(
         .iter()
         .filter(|a| matches!(a.state, "running" | "waiting" | "trust"))
         .count();
-    let pending_asks = out.iter().filter(|a| a.ask.is_some()).count();
+    let pending_asks = out
+        .iter()
+        .filter(|a| a.ask.is_some() || a.permission)
+        .count();
     Ok(MissionOverview {
         agents: out,
         active,

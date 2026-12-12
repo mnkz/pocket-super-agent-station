@@ -176,7 +176,8 @@ function DiffView({ agentId, agentName, cliId, isReviewer, refreshKey, onClose }
   const current = files?.find((f) => f.path === selected) ?? files?.[0] ?? null;
   const numbered = useMemo(() => (current === null ? [] : numberPatch(current.patch)), [current]);
   const open = comments.filter((c) => c.status === "open");
-  const cliChoices = (clis ?? []).filter(launchable);
+  // Une CLI déconnectée ne peut pas relire : on ne la propose pas.
+  const cliChoices = (clis ?? []).filter((c) => launchable(c) && c.auth !== "disconnected");
   const defaultReviewCli = (cliChoices.find((c) => c.id !== cliId) ?? cliChoices.find((c) => c.id === cliId))?.id ?? "";
   const chosenReviewCli = reviewCli === "" ? defaultReviewCli : reviewCli;
 

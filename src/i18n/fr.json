@@ -101,6 +101,7 @@
     "asking": "Attend ta réponse",
     "loadFailed": "Impossible de charger le chat",
     "sendFailed": "Message non envoyé",
+    "startOrchestrator": "Lancer un orchestrateur pour ce projet ?",
     "clearFailed": "Impossible d'effacer le chat",
     "openAgent": "Afficher {{name}} dans le graphe",
     "event": {
@@ -114,6 +115,7 @@
       "lesson": "{{name}} propose une règle : {{text}}",
       "reviewSent_one": "Retours de revue envoyés à {{name}} ({{count}})",
       "reviewSent_other": "Retours de revue envoyés à {{name}} ({{count}})",
+      "reviewReceived_zero": "{{reviewer}} a relu {{name}} : aucune remarque, prêt à fusionner",
       "reviewReceived_one": "{{reviewer}} a relu {{name}} : {{count}} remarque",
       "reviewReceived_other": "{{reviewer}} a relu {{name}} : {{count}} remarques",
       "reviewCancelledFailed": "Relecture annulée : {{author}} a échoué",
@@ -468,7 +470,8 @@
       "running": "En cours",
       "done": "Fini",
       "failed": "Échec",
-      "idle": "Inactif"
+      "idle": "Inactif",
+      "nochange": "Aucun changement"
     },
     "tests": {
       "waiting": "à venir",
@@ -660,7 +663,8 @@
       "pace": "Rythme",
       "conflict": "Conflit",
       "night": "Nuit",
-      "trust": "Confiance"
+      "trust": "Confiance",
+      "permission": "Permission"
     }
   },
   "statusbar": {
@@ -1014,7 +1018,8 @@
     "colProject": "Projet",
     "colOrchestrators": "Orchestrateurs",
     "colAgents": "Agents",
-    "colReviewers": "Relecteurs"
+    "colReviewers": "Relecteurs",
+    "colTerminals": "Terminaux"
   },
   "preview": {
     "button": "Aperçu",
@@ -1232,6 +1237,7 @@
     "replyLabel": "Répondre à {{name}}",
     "replied": "Réponse envoyée à {{name}}",
     "replyFailed": "Réponse impossible",
+    "permission": "Attend une permission d'outil dans son terminal",
     "stopped": "{{name}} arrêté",
     "stopFailed": "Arrêt impossible",
     "loading": "Chargement des agents",
@@ -1571,5 +1577,57 @@
     "rememberCancel": "Pas maintenant",
     "on": "Activé",
     "off": "Désactivé"
+  },
+  "history": {
+    "view": "Affichage",
+    "live": "En cours",
+    "history": "Historique",
+    "period": "Période",
+    "today": "Aujourd'hui",
+    "week": "7 jours",
+    "all": "Tout",
+    "empty": "Aucun agent sur cette période.",
+    "loadFailed": "Historique indisponible",
+    "removed": "supprimé",
+    "tokens": "{{value}} tokens",
+    "origin": {
+      "manual": "Manuel",
+      "mcp": "Orchestrateur",
+      "bestof": "Best-of-N",
+      "taskgraph": "Graphe de tâches",
+      "night": "Mode nuit"
+    },
+    "outcome": {
+      "running": "En cours",
+      "idle": "Jamais lancé",
+      "done": "Terminé",
+      "stopped": "Arrêté",
+      "failed": "Échoué",
+      "merged": "Fusionné"
+    },
+    "detail": {
+      "origin": "Origine",
+      "cli": "CLI",
+      "model": "Modèle",
+      "duration": "Durée",
+      "created": "Créé",
+      "cost": "Coût",
+      "result": "Résultat",
+      "review": "Relit {{name}}",
+      "parent": "Créé par {{name}}"
+    },
+    "timeline": "Frise : de la création à la fin"
+  },
+  "terminals": {
+    "column": "Terminaux",
+    "add": "Ouvrir un terminal sur le projet",
+    "addFailed": "Terminal impossible",
+    "running": "En cours",
+    "exited": "Terminé (code {{code}})",
+    "exitedOk": "Terminé (code 0)",
+    "shell": "Terminal",
+    "hint": "Afficher ce terminal",
+    "port": "Port local détecté",
+    "noOutput": "Aucune sortie"
   }
 }

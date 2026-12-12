@@ -402,7 +402,7 @@ function RepoDetailPane({ repo, onChanged }: { repo: RepoInfo; onChanged: () => 
 }
 
 /** Vue « Skills » : explorateur de skills trouvées sur GitHub et skills installées. */
-function Skills() {
+function Skills({ currentProjectId = null }: { currentProjectId?: number | null }) {
   const { t } = useTranslation();
   const cfg = libConfigRes.use("all").data;
   const installed = installedRes.use("all").data ?? [];
@@ -484,7 +484,7 @@ function Skills() {
       </header>
 
       {view === "packs" ? (
-        <SkillPacks />
+        <SkillPacks currentProjectId={currentProjectId} />
       ) : view === "installed" ? (
         <div className="skills-installed">
           {installed.length === 0 ? (

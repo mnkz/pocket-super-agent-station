@@ -2,7 +2,7 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState, type Pointer
 import { useTranslation } from "react-i18next";
 import { Maximize2, Minus, Plus } from "lucide-react";
 
-export const MIN_ZOOM = 0.4;
+export const MIN_ZOOM = 0.2;
 export const MAX_ZOOM = 2;
 const STEP = 1.2;
 const FIT_PAD = 24;
@@ -66,7 +66,7 @@ export function fitView(fw: number, fh: number, cw: number, ch: number): View {
 /**
  * Canevas navigable : transformations CSS sur un conteneur. Glisser sur le fond
  * (ou barre d'espace maintenue) déplace, la molette, Ctrl+molette et le pincement
- * zooment autour du curseur, entre 40 % et 200 %.
+ * zooment autour du curseur, entre 20 % et 200 %.
  */
 function GraphCanvas({ storageKey, width, height, ready, rects, label, children }: Props) {
   const { t } = useTranslation();
@@ -85,6 +85,9 @@ function GraphCanvas({ storageKey, width, height, ready, rects, label, children 
   // Ajustement d'état pendant le rendu : position mémorisée au changement de projet, sinon recadrage une fois.
   const [initKey, setInitKey] = useState<string | null>(null);
   const [fittedFor, setFittedFor] = useState<string | null>(null);
+  // Tant que l'utilisateur n'a rien déplacé ni zoomé, le cadrage suit la taille du contenu
+  // (les cartes grandissent quand leurs données arrivent).
+  const [auto, setAuto] = useState(false);
   if (initKey !== storageKey) {
     setInitKey(storageKey);
     const saved = loadView(storageKey);
@@ -92,7 +95,12 @@ function GraphCanvas({ storageKey, width, height, ready, rects, label, children 
     if (saved !== null) setView(saved);
   } else if (fittedFor !== storageKey && ready && size.w > 0 && size.h > 0 && width > 0) {
     setFittedFor(storageKey);
+    setAuto(true);
     setView(fitView(size.w, size.h, width, height));
+  } else if (auto && fittedFor === storageKey && ready && size.w > 0 && width > 0) {
+    // Contenu ou cadre redimensionné avant toute action de l'utilisateur : on recadre.
+    const v = fitView(size.w, size.h, width, height);
+    if (v.k !== view.k || v.x !== view.x || v.y !== view.y) setView(v);
   }
   const contentRef = useRef({ width, height });
   useEffect(() => {
@@ -104,6 +112,7 @@ function GraphCanvas({ storageKey, width, height, ready, rects, label, children 
 
   const apply = useCallback((v: View, animate: boolean) => {
     viewRef.current = v;
+    setAuto(false);
     setSmooth(animate);
     setView(v);
   }, []);
@@ -262,7 +271,10 @@ function GraphCanvas({ storageKey, width, height, ready, rects, label, children 
   const fit = () => {
     const s = sizeRef.current;
     const c = contentRef.current;
-    if (s.w > 0 && c.width > 0) apply(fitView(s.w, s.h, c.width, c.height), true);
+    if (s.w > 0 && c.width > 0) {
+      apply(fitView(s.w, s.h, c.width, c.height), true);
+      setAuto(true);
+    }
   };
   const reset = () => {
     const s = sizeRef.current;
@@ -331,17 +343,14 @@ function GraphCanvas({ storageKey, width, height, ready, rects, label, children 
         <button type="button" className="graph-btn" title={t("graph.zoomOut")} aria-label={t("graph.zoomOut")} data-testid="zoom-out" disabled={view.k <= MIN_ZOOM} onClick={() => zoomAt(size.w / 2, size.h / 2, view.k / STEP, true)}>
           <Minus size={14} aria-hidden="true" />
         </button>
-        <span className="graph-zoom mono" role="status" aria-label={t("graph.level")} data-testid="zoom-level">
-          {`${pct} %`}
-        </span>
         <button type="button" className="graph-btn" title={t("graph.zoomIn")} aria-label={t("graph.zoomIn")} data-testid="zoom-in" disabled={view.k >= MAX_ZOOM} onClick={() => zoomAt(size.w / 2, size.h / 2, view.k * STEP, true)}>
           <Plus size={14} aria-hidden="true" />
         </button>
         <button type="button" className="graph-btn graph-btn--text" title={t("graph.fitHint")} data-testid="zoom-fit" onClick={fit}>
           <Maximize2 size={13} aria-hidden="true" /> {t("graph.fit")}
         </button>
-        <button type="button" className="graph-btn graph-btn--text" title={t("graph.resetHint")} data-testid="zoom-reset" onClick={reset}>
-          {t("graph.reset")}
+        <button type="button" className="graph-btn graph-btn--text graph-zoom mono" title={t("graph.resetHint")} aria-label={`${t("graph.level")} : ${pct} %`} data-testid="zoom-reset" onClick={reset}>
+          {`${pct} %`}
         </button>
       </div>
       {overflow && (

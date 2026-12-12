@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState, type KeyboardEvent } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
+import { ask } from "@tauri-apps/plugin-dialog";
 import { useTranslation } from "react-i18next";
 import {
   CheckCircle2,
@@ -280,7 +281,14 @@ function ChatPanel({ projectId, onSelectAgent, onOpenTerminal }: Props) {
       setSending(true);
       setError("");
       try {
-        await invoke("send_chat", { projectId, text });
+        try {
+          await invoke("send_chat", { projectId, text });
+        } catch (e) {
+          // Aucun orchestrateur : rien ne part sans l'accord de l'utilisateur.
+          if (errMsg(e) !== "needs-orchestrator") throw e;
+          if (!(await ask(t("chat.startOrchestrator"), { kind: "info" }))) return;
+          await invoke("send_chat", { projectId, text, startOrchestrator: true });
+        }
         setDraft("");
         await Promise.all([chatRes.reload(projectId), orchestratorRes.reload(projectId)]);
       } catch (e) {

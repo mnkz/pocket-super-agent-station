@@ -162,6 +162,7 @@ fn tool_defs() -> Value {
                 "profile": {"type": "string", "description": "Nom (ou identifiant) d'un profil de list_profiles"},
                 "task": {"type": "string", "description": "Brief de la tâche : objectif, fichiers, critère de fin, commande de vérification"},
                 "name": {"type": "string", "description": "Nom de l'agent (par défaut : nom du profil)"},
+                "reviewOf": {"type": "integer", "description": "Profil relecteur : identifiant de l'agent à relire (donné ensuite à submit_review)"},
                 "tier": {"type": "string", "enum": ["light", "standard", "heavy"], "description": "Niveau de modèle, pour un profil dont le modèle est auto : light pour une tâche mécanique (renommer, formater, doc, import, test simple), heavy pour une tâche de fond (architecture, sécurité, bug difficile). Absent : choisi d'après le texte de la tâche."}
             }, "required": ["profile", "task"]}
         },
@@ -221,6 +222,11 @@ fn tool_defs() -> Value {
             }, "required": ["question"]}
         },
         {
+            "name": "task_done",
+            "description": "Signale que ta tâche est terminée : la station traite ta fin de session (suite du graphe, revue, comparaison) puis ferme ton terminal. À appeler en dernier, une seule fois.",
+            "inputSchema": {"type": "object", "properties": {}}
+        },
+        {
             "name": "submit_review",
             "description": "Relecteur : dépose tes remarques sur le travail de l'agent relu. Elles deviennent des commentaires sur son diff, visibles par l'utilisateur. Un seul appel avec toutes les remarques.",
             "inputSchema": {"type": "object", "properties": {
@@ -251,11 +257,12 @@ fn call_tool(host: &dyn Host, grant: Grant, name: &str, args: &Value) -> Option<
         "ask_user" => ask_user(host, grant, args),
         "propose_lesson" => propose_lesson(host, grant, args),
         "submit_review" => submit_review(host, grant, args),
+        "task_done" => task_done(host, grant),
         _ => return None,
     })
 }
 
-const ALL_TOOLS: [&str; 11] = [
+const ALL_TOOLS: [&str; 12] = [
     "list_profiles",
     "spawn_agent",
     "list_agents",
@@ -267,6 +274,7 @@ const ALL_TOOLS: [&str; 11] = [
     "ask_user",
     "propose_lesson",
     "submit_review",
+    "task_done",
 ];
 
 fn is_known_tool(name: &str) -> bool {
@@ -281,13 +289,17 @@ fn role_allows(role: Role, tool: &str) -> bool {
         Role::Reviewer | Role::Tester => matches!(
             tool,
             "submit_review"
+                | "task_done"
                 | "post_message"
                 | "ask_user"
                 | "propose_lesson"
                 | "get_status"
                 | "read_result"
         ),
-        Role::Dev | Role::Custom => matches!(tool, "post_message" | "ask_user" | "propose_lesson"),
+        Role::Dev | Role::Custom => matches!(
+            tool,
+            "post_message" | "ask_user" | "propose_lesson" | "task_done"
+        ),
     }
 }
 
@@ -393,6 +405,15 @@ fn spawn_agent(host: &dyn Host, grant: Grant, args: &Value) -> ToolResult {
         })?),
         Some(_) => return Err("Paramètre `tier` invalide (texte attendu)".into()),
     };
+    let review_of = match args.get("reviewOf") {
+        None | Some(Value::Null) => None,
+        Some(v) => {
+            let id = v
+                .as_i64()
+                .ok_or("Paramètre `reviewOf` invalide (entier attendu)")?;
+            Some(owned(host, grant, id)?.id)
+        }
+    };
     let root = host.worktrees_root()?;
     let mut agent = agents::create_child(
         host.db(),
@@ -411,6 +432,15 @@ fn spawn_agent(host: &dyn Host, grant: Grant, args: &Value) -> ToolResult {
             return Err(e);
         }
     }
+    if let Some(author) = review_of
+        && profile.role == Role::Reviewer
+        && let Err(e) = agents::set_review_of(&*lock(host)?, &mut agent, author)
+    {
+        let _ = agents::remove(host.db(), agent.id, true);
+        return Err(e);
+    }
+    // Lancé par l'orchestrateur : fermé à `task_done`.
+    host.terminals().mark_auto(agent.id);
     match host.start_session(&agent, Some(task)) {
         Ok(session) => {
             let meta = chat::agent_started_meta(&agent.name, &profile.name);
@@ -604,12 +634,11 @@ fn send_input(host: &dyn Host, grant: Grant, args: &Value) -> ToolResult {
         .session_for_agent(agent.id)
         .filter(|s| s.status == Status::Running)
         .ok_or("L'agent n'a pas de terminal en cours")?;
-    let data = if enter {
-        format!("{text}\r")
+    if enter {
+        host.terminals().submit_line(session.session_id, text)?;
     } else {
-        text.to_string()
-    };
-    host.terminals().write(session.session_id, &data)?;
+        host.terminals().write(session.session_id, text)?;
+    }
     Ok(json!({"sent": true}))
 }
 
@@ -709,17 +738,20 @@ fn ask_user(host: &dyn Host, grant: Grant, args: &Value) -> ToolResult {
 /// agent peut déposer sur lui.
 fn submit_review(host: &dyn Host, grant: Grant, args: &Value) -> ToolResult {
     let author = owned(host, grant, agent_id_arg(args)?)?;
-    let reviewer = owned(host, grant, grant.agent_id)?;
-    if reviewer.review_of != Some(author.id) {
-        return Err("Tu n'es pas le relecteur de cet agent".into());
+    let mut reviewer = owned(host, grant, grant.agent_id)?;
+    match reviewer.review_of {
+        Some(id) if id == author.id => {}
+        // Relecteur lancé par l'orchestrateur sans `reviewOf` : l'agent désigné par
+        // l'appel est accepté (même projet, rôle relecteur, pas lui-même).
+        None if author.id != reviewer.id && grant_role(host, grant) == Role::Reviewer => {
+            agents::set_review_of(&*lock(host)?, &mut reviewer, author.id)?;
+        }
+        _ => return Err("Tu n'es pas le relecteur de cet agent".into()),
     }
     let list = args
         .get("comments")
         .and_then(Value::as_array)
         .ok_or("Paramètre `comments` manquant (liste attendue)")?;
-    if list.is_empty() {
-        return Err("Aucune remarque à déposer".into());
-    }
     if list.len() > MAX_REVIEW_COMMENTS {
         return Err(format!("Trop de remarques (max {MAX_REVIEW_COMMENTS})"));
     }
@@ -782,7 +814,40 @@ fn submit_review(host: &dyn Host, grant: Grant, args: &Value) -> ToolResult {
     }
     host.comments_changed(author.id);
     host.chat_changed(grant.project_id);
-    Ok(json!({"submitted": parsed.len(), "agentId": author.id}))
+    // Un relecteur lancé par l'app a rendu sa revue : sa session se ferme.
+    finish_if_auto(host, grant);
+    Ok(json!({
+        "submitted": parsed.len(), "agentId": author.id,
+        "verdict": if parsed.is_empty() { "ready_to_merge" } else { "changes_requested" }
+    }))
+}
+
+/// Ferme la session de l'agent du jeton s'il a été lancé par l'app.
+fn finish_if_auto(host: &dyn Host, grant: Grant) -> bool {
+    let terminals = host.terminals();
+    if !terminals.is_auto(grant.agent_id) {
+        return false;
+    }
+    match terminals
+        .session_for_agent(grant.agent_id)
+        .filter(|s| s.status == Status::Running)
+    {
+        Some(s) => {
+            terminals.signal_done(s.session_id);
+            true
+        }
+        None => false,
+    }
+}
+
+/// Signal de fin d'un agent lancé par l'app (graphe, best-of, `spawn_agent`).
+/// Un agent lancé à la main n'est jamais fermé.
+fn task_done(host: &dyn Host, grant: Grant) -> ToolResult {
+    let closing = finish_if_auto(host, grant);
+    Ok(json!({
+        "done": true, "closing": closing,
+        "note": if closing { "Session fermée par la station." } else { "Noté ; ta session n'est pas fermée automatiquement." }
+    }))
 }
 
 #[cfg(test)]
@@ -991,7 +1056,7 @@ mod tests {
             .unwrap();
             f.state.token_for_agent(f.a.project_id, a.id)
         };
-        assert_eq!(listed(&f, &f.tok_a).len(), 11);
+        assert_eq!(listed(&f, &f.tok_a).len(), 12);
         let reviewer = mk(Role::Reviewer, "rel");
         assert_eq!(
             listed(&f, &reviewer),
@@ -1001,13 +1066,14 @@ mod tests {
                 "post_message",
                 "propose_lesson",
                 "ask_user",
+                "task_done",
                 "submit_review"
             ]
         );
         let dev = mk(Role::Dev, "dev");
         assert_eq!(
             listed(&f, &dev),
-            ["post_message", "propose_lesson", "ask_user"]
+            ["post_message", "propose_lesson", "ask_user", "task_done"]
         );
         // Appel hors liste : erreur JSON-RPC claire, rien d'exécuté.
         for (tok, tool) in [
@@ -1118,6 +1184,7 @@ mod tests {
                 "post_message",
                 "propose_lesson",
                 "ask_user",
+                "task_done",
                 "submit_review"
             ]
         );
@@ -1377,7 +1444,6 @@ mod tests {
                 json!({"agentId": author.id, "comments": c}),
             )
         };
-        assert!(bad(json!([])).0);
         assert!(bad(json!([{"file": "a", "line": 0, "text": "x"}])).0);
         assert!(bad(json!([{"file": "a", "line": 1, "text": "x", "severity": "grave"}])).0);
         assert!(bad(json!([{"file": "a", "line": 2, "text": "ok"}, {"file": "", "line": 1, "text": "x"}])).0);
@@ -1394,6 +1460,64 @@ mod tests {
                 .len(),
             2
         );
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn revue_sans_remarque_et_relecteur_sans_review_of() {
+        let f = fixture("review0", false);
+        let root = f.host.root.clone();
+        let (author, reviewer) = {
+            let rp = profiles::list(&f.host.db.lock().unwrap())
+                .unwrap()
+                .into_iter()
+                .find(|p| p.role == Role::Reviewer)
+                .unwrap();
+            let pid = f.a.project_id;
+            let author =
+                agents::create(&f.host.db, &root, pid, "auteur", Some("claude"), None).unwrap();
+            // Créé par spawn_agent : `review_of` n'est pas renseigné.
+            let r =
+                agents::create(&f.host.db, &root, pid, "rel", Some("codex"), Some(rp.id)).unwrap();
+            (author, r)
+        };
+        assert_eq!(reviewer.review_of, None);
+        let tok = f.state.token_for_agent(f.a.project_id, reviewer.id);
+        let (e, r) = call(
+            &f,
+            &tok,
+            "submit_review",
+            json!({"agentId": author.id, "comments": []}),
+        );
+        assert!(!e, "{r}");
+        assert_eq!(
+            (r["submitted"].clone(), r["verdict"].clone()),
+            (json!(0), json!("ready_to_merge"))
+        );
+        let conn = f.host.db.lock().unwrap();
+        assert_eq!(
+            agents::get(&conn, reviewer.id).unwrap().review_of,
+            Some(author.id)
+        );
+        drop(conn);
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn task_done_ferme_seulement_les_agents_lances_par_l_app() {
+        let f = fixture("done", false);
+        let root = f.host.root.clone();
+        let pid = f.a.project_id;
+        let dev = agents::create(&f.host.db, &root, pid, "dev", Some("claude"), None).unwrap();
+        let tok = f.state.token_for_agent(pid, dev.id);
+        let (e, r) = call(&f, &tok, "task_done", json!({}));
+        assert!(!e, "{r}");
+        // Lancé à la main : jamais fermé.
+        assert_eq!(r["closing"], json!(false));
+        f.host.terminals.mark_auto(dev.id);
+        // Auto mais sans session en cours : rien à fermer.
+        let (_, r) = call(&f, &tok, "task_done", json!({}));
+        assert_eq!(r["closing"], json!(false));
         let _ = std::fs::remove_dir_all(&root);
     }
 

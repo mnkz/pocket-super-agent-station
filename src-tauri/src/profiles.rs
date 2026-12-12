@@ -766,6 +766,17 @@ pub struct Launch {
 /// Consignes du profil suivies des skills à privilégier.
 pub fn compose_instructions(p: &Profile) -> String {
     let mut text = p.instructions.trim().to_string();
+    // Dev, testeur et custom n'ont pas l'outil `propose_lesson` (MCP non injecté) :
+    // la ligne des profils intégrés n'a pas de sens pour eux.
+    if !matches!(p.role, Role::Orchestrator | Role::Reviewer) {
+        text = text
+            .lines()
+            .filter(|l| l.trim() != LESSON_LINE)
+            .collect::<Vec<_>>()
+            .join("\n")
+            .trim()
+            .to_string();
+    }
     let skills = clean_list(&p.skills);
     if !skills.is_empty() {
         if !text.is_empty() {
@@ -823,6 +834,8 @@ pub fn build_launch(cli_id: &str, p: &Profile) -> Launch {
         args.extend(p.extra_args.iter().cloned());
         return Launch { args, file };
     };
+    // Un modèle d'une autre CLI (« sonnet » pour Codex) est écarté : modèle par défaut.
+    let model = model.filter(|m| a.accepts_model(m));
     if let (Some(flag), Some(m)) = (&a.model.flag, model) {
         args.extend([flag.clone(), m.trim().to_string()]);
     }
@@ -968,13 +981,49 @@ mod tests {
             name: "p".into(),
             role: Role::Dev,
             cli_id: cli.into(),
-            model: Some("m1".into()),
+            model: Some(
+                match cli {
+                    "codex" => "gpt-6-luna",
+                    "grok" => "grok-4.7",
+                    "agy" => "gemini-4-neon-high",
+                    _ => "opus",
+                }
+                .into(),
+            ),
             permission_mode: mode,
             extra_args: vec!["--x".into()],
             instructions: "Consigne.".into(),
             skills: vec!["a".into(), "b".into()],
             builtin: false,
         }
+    }
+
+    #[test]
+    fn modele_d_une_autre_cli_ecarte() {
+        let mut p = profile("codex", PermissionMode::Ask);
+        p.model = Some("sonnet".into());
+        assert!(!build_launch("codex", &p).args.contains(&"-m".to_string()));
+        p.model = Some("gpt-6-luna".into());
+        assert_eq!(build_launch("codex", &p).args[..2], ["-m", "gpt-6-luna"]);
+        let mut c = profile("claude", PermissionMode::Ask);
+        c.model = Some("sonnet".into());
+        assert_eq!(build_launch("claude", &c).args[..2], ["--model", "sonnet"]);
+        c.model = Some("gpt-6-luna".into());
+        assert!(
+            !build_launch("claude", &c)
+                .args
+                .contains(&"--model".to_string())
+        );
+    }
+
+    #[test]
+    fn ligne_propose_lesson_retiree_pour_les_roles_sans_l_outil() {
+        let mut p = profile("claude", PermissionMode::Ask);
+        p.skills.clear();
+        p.instructions = format!("Consigne.\n{LESSON_LINE}");
+        assert_eq!(compose_instructions(&p), "Consigne.");
+        p.role = Role::Orchestrator;
+        assert!(compose_instructions(&p).contains("propose_lesson"));
     }
 
     #[test]
@@ -1193,9 +1242,9 @@ mod tests {
         let x = build_launch_routed("codex", &p, Some(Tier::Light), &custom);
         assert_eq!(x.args[..2], ["-m", "gpt-6-luna"]);
         // Modèle explicite : jamais remplacé.
-        p.model = Some("m1".into());
+        p.model = Some("opus".into());
         let l = build_launch_routed("claude", &p, Some(crate::routing::Tier::Light), &routing);
-        assert_eq!(l.args[..2], ["--model", "m1"]);
+        assert_eq!(l.args[..2], ["--model", "opus"]);
     }
 
     #[test]
@@ -1363,7 +1412,7 @@ mod tests {
             l.args,
             [
                 "--model",
-                "m1",
+                "opus",
                 "--permission-mode",
                 "acceptEdits",
                 "--x",
@@ -1383,7 +1432,15 @@ mod tests {
         let l = build_launch("codex", &profile("codex", PermissionMode::Ask));
         assert_eq!(
             l.args[..7],
-            ["-m", "m1", "-s", "read-only", "-a", "on-request", "--x"]
+            [
+                "-m",
+                "gpt-6-luna",
+                "-s",
+                "read-only",
+                "-a",
+                "on-request",
+                "--x"
+            ]
         );
         assert_eq!(l.args[7], "-c");
         assert_eq!(
@@ -1404,7 +1461,7 @@ mod tests {
             g.args,
             [
                 "-m",
-                "m1",
+                "grok-4.7",
                 "--permission-mode",
                 "bypassPermissions",
                 "--x",
@@ -1422,7 +1479,10 @@ mod tests {
     fn ligne_agy_modes_modele_consignes_et_effort() {
         let mut p = profile("agy", PermissionMode::AutoEdit);
         let l = build_launch("agy", &p);
-        assert_eq!(l.args[..4], ["--model", "m1", "--mode", "accept-edits"]);
+        assert_eq!(
+            l.args[..4],
+            ["--model", "gemini-4-neon-high", "--mode", "accept-edits"]
+        );
         assert_eq!(l.file.as_ref().unwrap().name, "GEMINI.md");
         assert!(l.file.unwrap().content.starts_with(MARKER));
         let mode = |m| build_launch("agy", &profile("agy", m)).args[3].clone();

@@ -194,6 +194,11 @@ function AgentCard({ a, now, cliName, model, role, wasteHigh, share, busy, onOpe
       <p className={`mc-line mono small${a.lastLine === null ? " muted" : ""}`} title={a.lastLine ?? undefined}>
         {a.lastLine ?? t("mission.noOutput")}
       </p>
+      {a.permission && (
+        <p className="mc-line small" data-testid={`mc-permission-${a.id}`}>
+          <ShieldQuestion size={13} aria-hidden="true" /> {t("mission.permission")}
+        </p>
+      )}
       {a.ask !== null && (
         <form className="mc-ask" onSubmit={submit} data-testid={`mc-ask-${a.id}`}>
           <p className="mc-ask-q">
@@ -380,7 +385,7 @@ function MissionControl({ onOpenTerminal, onOpenProject }: Props) {
     withBusy(a.id, async () => {
       try {
         if (roleOf(a) === "orchestrator") await invoke("send_chat", { projectId: a.projectId, text });
-        else await invoke("write_terminal", { id: a.sessionId, data: `${text.trim()}\r` });
+        else await invoke("submit_terminal", { id: a.sessionId, text: text.trim() });
         if (a.ask !== null) {
           const id = a.ask.messageId;
           setAnswered((cur) => new Set(cur).add(id));

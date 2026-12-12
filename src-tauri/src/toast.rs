@@ -213,7 +213,7 @@ pub fn show(_app: &tauri::AppHandle, _spec: &Spec, _msg: &ChatMessage) -> Result
 fn handle_activation(app: &tauri::AppHandle, msg: &ChatMessage, action: Action) {
     if let Action::Answer { index } = action
         && let Some(text) = answer_text(msg, index)
-        && crate::chat::deliver(app, msg.project_id, msg.agent_id, &text).is_ok()
+        && crate::chat::deliver(app, msg.project_id, msg.agent_id, &text, false).is_ok()
     {
         return;
     }
@@ -241,7 +241,7 @@ pub async fn debug_toast_click(
         let act = parse_action(Some(&action));
         if let Action::Answer { index } = &act {
             let text = answer_text(&msg, *index).ok_or("Pas de réponse pour ce bouton")?;
-            crate::chat::deliver(&app, msg.project_id, msg.agent_id, &text)?;
+            crate::chat::deliver(&app, msg.project_id, msg.agent_id, &text, false)?;
             return Ok(format!("réponse envoyée : {text}"));
         }
         open_request(&app, &msg);

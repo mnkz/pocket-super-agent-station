@@ -3,7 +3,7 @@ use serde::Serialize;
 use std::collections::HashMap;
 use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, mpsc};
 use std::thread;
 use std::time::Duration;
@@ -38,6 +38,68 @@ pub struct SessionInfo {
     pub stop_reason: Option<String>,
     /// L'écran de confiance de la CLI attend la décision de l'utilisateur.
     pub trust_pending: bool,
+}
+
+/// Terminal du projet qui n'est pas un agent (shell, serveur de dev, script).
+#[derive(Debug, Clone, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct ProjectTerminal {
+    pub session_id: u32,
+    /// `shell` (sans CLI) ou `cli` (CLI lancée à la racine du projet).
+    pub kind: String,
+    pub cli_id: Option<String>,
+    pub status: Status,
+    pub exit_code: Option<u32>,
+    /// En millisecondes.
+    pub started_at: u64,
+    pub ended_at: Option<u64>,
+    /// Premier port local vu dans la sortie (`localhost:5173`).
+    pub port: Option<u16>,
+    /// Dernière ligne de sortie, sans codes ANSI (le tampon est déjà masqué).
+    pub last_line: String,
+}
+
+/// Dernière ligne non vide d'une sortie de terminal, tronquée.
+pub fn last_line(buffer: &str) -> String {
+    let tail: String = {
+        let start = buffer.len().saturating_sub(4096);
+        let start = (start..=buffer.len())
+            .find(|i| buffer.is_char_boundary(*i))
+            .unwrap_or(buffer.len());
+        buffer[start..].to_string()
+    };
+    // Une ligne à la fois : `strip_ansi` retire aussi les sauts de ligne, et ConPTY
+    // remplace parfois un saut de ligne par un déplacement du curseur (CSI autre que `m`).
+    let mut text = String::with_capacity(tail.len());
+    let mut it = tail.chars().peekable();
+    while let Some(c) = it.next() {
+        if c != '\u{1b}' || it.peek() != Some(&'[') {
+            text.push(c);
+            continue;
+        }
+        it.next();
+        for n in it.by_ref() {
+            if ('\u{40}'..='\u{7e}').contains(&n) {
+                if n != 'm' {
+                    text.push('\n');
+                }
+                break;
+            }
+        }
+    }
+    let lines: Vec<String> = text
+        .split(['\r', '\n'])
+        .map(|l| crate::mission::strip_ansi(l).trim().to_string())
+        .filter(|l| !l.is_empty())
+        .collect();
+    // L'invite en cours de saisie (`C:\dépôt>`, `$`) n'apprend rien : la ligne d'avant est plus utile.
+    let is_prompt = |l: &str| l.ends_with(['>', '$', '#', '%']);
+    let line = match lines.as_slice() {
+        [.., prev, last] if is_prompt(last) => prev.as_str(),
+        [.., last] => last.as_str(),
+        [] => "",
+    };
+    line.chars().take(160).collect()
 }
 
 /// Notification d'un événement de l'écran de confiance (appelée hors verrou).
@@ -113,19 +175,33 @@ impl Session {
             slot.id,
             slot.watch.key_delay_ms,
         );
+        // Saisies retenues : la première tout de suite, les suivantes (Entrée
+        // séparée du texte) après une pause, sinon la CLI y voit un collage.
+        let mut rest: Vec<String> = Vec::new();
         if !out.flush.is_empty()
             && let Some(w) = self.writer.as_mut()
         {
-            for data in &out.flush {
-                let _ = w.write_all(data.as_bytes()).and_then(|_| w.flush());
+            let mut it = out.flush.iter();
+            if let Some(first) = it.next() {
+                let _ = w.write_all(first.as_bytes()).and_then(|_| w.flush());
             }
+            rest = it.cloned().collect();
             self.silence.input(crate::usage::ingest::now_ms());
         }
-        if out.keys.is_empty() && out.events.is_empty() {
+        if out.keys.is_empty() && out.events.is_empty() && rest.is_empty() {
             return;
         }
         let (keys, events) = (out.keys, out.events);
         thread::spawn(move || {
+            for data in &rest {
+                thread::sleep(Duration::from_millis(delay.max(SUBMIT_DELAY_MS)));
+                if let Ok(mut m) = sessions.lock()
+                    && let Some(s) = m.get_mut(&id)
+                    && let Some(w) = s.writer.as_mut()
+                {
+                    let _ = w.write_all(data.as_bytes()).and_then(|_| w.flush());
+                }
+            }
             for (i, key) in keys.iter().enumerate() {
                 if i > 0 {
                     thread::sleep(Duration::from_millis(delay));
@@ -193,10 +269,40 @@ impl ChildKiller for FlagKiller {
 pub struct Terminals {
     sessions: Arc<Mutex<HashMap<u32, Session>>>,
     next: AtomicU32,
+    /// Agents lancés par l'app (graphe, best-of, `spawn_agent`, relecteurs) : leur
+    /// session se ferme à l'appel de l'outil MCP `task_done`. Un agent lancé à la
+    /// main n'y est jamais.
+    auto: Mutex<std::collections::HashSet<i64>>,
+    /// Sessions dont l'agent a signalé la fin : leur sortie compte comme réussie.
+    done: Arc<Mutex<std::collections::HashSet<u32>>>,
 }
 
 fn lock<T>(m: &Mutex<T>) -> Result<std::sync::MutexGuard<'_, T>, String> {
     m.lock().map_err(|e| e.to_string())
+}
+
+/// Délai par défaut entre le texte et Entrée (`submit_delay_ms` de l'adaptateur).
+pub const SUBMIT_DELAY_MS: u64 = 300;
+
+/// Temps laissé à une CLI pour quitter seule après `task_done` (modifiable en test).
+pub static EXIT_GRACE_MS: AtomicU64 = AtomicU64::new(12_000);
+
+fn write_in(sessions: &Mutex<HashMap<u32, Session>>, id: u32, data: &str) -> Result<(), String> {
+    let mut m = lock(sessions)?;
+    let s = m.get_mut(&id).ok_or("Session de terminal inconnue")?;
+    if s.writer.is_none() {
+        return Err("Session terminée".into());
+    }
+    if let Some(slot) = &mut s.trust
+        && slot.watch.hold(data)
+    {
+        return Ok(());
+    }
+    let w = s.writer.as_mut().ok_or("Session terminée")?;
+    s.silence.input(crate::usage::ingest::now_ms());
+    w.write_all(data.as_bytes())
+        .and_then(|_| w.flush())
+        .map_err(|e| e.to_string())
 }
 
 fn size(cols: u16, rows: u16) -> PtySize {
@@ -428,6 +534,7 @@ impl Terminals {
         });
 
         let sessions = self.sessions.clone();
+        let done_set = self.done.clone();
         let notify = on_change.clone();
         thread::spawn(move || {
             let code = child.wait().ok().map(|s| s.exit_code());
@@ -445,6 +552,13 @@ impl Terminals {
                 s.flush_masker();
                 s.info.status = Status::Exited;
                 s.info.exit_code = code;
+                // Fin signalée par l'agent (`task_done`) : réussie, même si la
+                // session a dû être arrêtée de force.
+                if done_set.lock().is_ok_and(|d| d.contains(&id)) {
+                    s.info.exit_code = Some(0);
+                    s.info.stopped = false;
+                    s.info.stop_reason = None;
+                }
                 s.info.ended_at = Some(
                     std::time::SystemTime::now()
                         .duration_since(std::time::UNIX_EPOCH)
@@ -546,6 +660,35 @@ impl Terminals {
         v
     }
 
+    /// Sessions du projet qui ne sont pas des agents, avec port local et dernière ligne.
+    pub fn project_terminals(&self, project_id: i64) -> Vec<ProjectTerminal> {
+        let Ok(map) = self.sessions.lock() else {
+            return Vec::new();
+        };
+        let mut v: Vec<ProjectTerminal> = map
+            .values()
+            .filter(|s| s.info.project_id == project_id && s.info.agent_id.is_none())
+            .map(|s| ProjectTerminal {
+                session_id: s.info.session_id,
+                kind: if s.info.cli_id.is_none() {
+                    "shell"
+                } else {
+                    "cli"
+                }
+                .to_string(),
+                cli_id: s.info.cli_id.clone(),
+                status: s.info.status,
+                exit_code: s.info.exit_code,
+                started_at: s.info.started_at * 1000,
+                ended_at: s.info.ended_at.map(|t| t * 1000),
+                port: s.urls.ports().first().copied(),
+                last_line: last_line(&s.buffer),
+            })
+            .collect();
+        v.sort_by_key(|t| t.session_id);
+        v
+    }
+
     /// Session la plus récente d'un agent (une en cours est préférée).
     pub fn session_for_agent(&self, agent_id: i64) -> Option<SessionInfo> {
         let list = self.list();
@@ -579,6 +722,39 @@ impl Terminals {
             .and_then(|m| m.get(&id).map(|s| s.buffer.clone()))
     }
 
+    /// Vrai si la CLI de la session affiche un écran de permission (motifs de
+    /// l'adaptateur dans la fin de la sortie) et attend en silence.
+    pub fn permission_pending(&self, id: u32, now: i64) -> bool {
+        let Ok(m) = self.sessions.lock() else {
+            return false;
+        };
+        let Some(s) = m.get(&id).filter(|s| s.info.status == Status::Running) else {
+            return false;
+        };
+        let Some(cfg) = s
+            .info
+            .cli_id
+            .as_deref()
+            .and_then(crate::adapters::get)
+            .and_then(|a| a.permission_screen.as_ref())
+        else {
+            return false;
+        };
+        if !s.silence.idle_ms(now).is_some_and(|i| i >= cfg.quiet_ms) {
+            return false;
+        }
+        let mut from = s.buffer.len().saturating_sub(cfg.tail_chars);
+        while !s.buffer.is_char_boundary(from) {
+            from += 1;
+        }
+        let patterns: Vec<String> = cfg
+            .detect
+            .iter()
+            .map(|p| crate::trust::normalize(p))
+            .collect();
+        crate::trust::screen_matches(&patterns, &s.buffer[from..])
+    }
+
     /// Millisecondes sans sortie ni saisie (None tant que rien n'a été affiché).
     pub fn idle_ms(&self, id: u32, now: i64) -> Option<i64> {
         self.sessions
@@ -605,21 +781,98 @@ impl Terminals {
     /// retenue puis envoyée quand la CLI est prête : un Entrée sur cet écran
     /// choisirait « Non » et fermerait la session.
     pub fn write(&self, id: u32, data: &str) -> Result<(), String> {
-        let mut m = lock(&self.sessions)?;
-        let s = m.get_mut(&id).ok_or("Session de terminal inconnue")?;
-        if s.writer.is_none() {
-            return Err("Session terminée".into());
+        write_in(&self.sessions, id, data)
+    }
+
+    /// Saisie suivie d'Entrée : le texte, puis Entrée dans une écriture
+    /// séparée après `delay_ms` (une seule écriture `texte\r` est prise pour un
+    /// collage par Claude Code, qui ne valide pas). Retourne dès le texte écrit.
+    pub fn submit(&self, id: u32, text: &str, delay_ms: u64) -> Result<(), String> {
+        self.write(id, text)?;
+        let sessions = self.sessions.clone();
+        thread::spawn(move || {
+            thread::sleep(Duration::from_millis(delay_ms));
+            let _ = write_in(&sessions, id, "\r");
+        });
+        Ok(())
+    }
+
+    /// Marque un agent comme lancé par l'app (fermable par `task_done`).
+    pub fn mark_auto(&self, agent_id: i64) {
+        if let Ok(mut a) = self.auto.lock() {
+            a.insert(agent_id);
         }
-        if let Some(slot) = &mut s.trust
-            && slot.watch.hold(data)
-        {
-            return Ok(());
+    }
+
+    pub fn is_auto(&self, agent_id: i64) -> bool {
+        self.auto.lock().is_ok_and(|a| a.contains(&agent_id))
+    }
+
+    /// L'agent a signalé la fin de sa tâche : la session est fermée proprement
+    /// (commande de sortie de l'adaptateur, sinon arrêt) et comptée comme réussie,
+    /// donc les traitements de fin de session s'enchaînent comme d'habitude.
+    pub fn signal_done(&self, session_id: u32) {
+        if let Ok(mut d) = self.done.lock() {
+            d.insert(session_id);
         }
-        let w = s.writer.as_mut().ok_or("Session terminée")?;
-        s.silence.input(crate::usage::ingest::now_ms());
-        w.write_all(data.as_bytes())
-            .and_then(|_| w.flush())
-            .map_err(|e| e.to_string())
+        let sessions = self.sessions.clone();
+        let (exit_cmd, delay) = {
+            let cli = sessions
+                .lock()
+                .ok()
+                .and_then(|m| m.get(&session_id).and_then(|s| s.info.cli_id.clone()));
+            let a = cli.and_then(|c| crate::adapters::get(&c));
+            (
+                a.and_then(|a| a.exit_command.clone()),
+                a.map_or(SUBMIT_DELAY_MS, |a| a.submit_delay_ms),
+            )
+        };
+        let grace = EXIT_GRACE_MS.load(Ordering::Relaxed);
+        thread::spawn(move || {
+            // Laisse la réponse de l'outil MCP arriver à la CLI.
+            thread::sleep(Duration::from_millis(grace / 4));
+            let running = |sessions: &Mutex<HashMap<u32, Session>>| {
+                sessions
+                    .lock()
+                    .ok()
+                    .and_then(|m| m.get(&session_id).map(|s| s.info.status == Status::Running))
+                    .unwrap_or(false)
+            };
+            if let Some(cmd) = exit_cmd
+                && running(&sessions)
+            {
+                let _ = write_in(&sessions, session_id, &cmd);
+                thread::sleep(Duration::from_millis(delay));
+                let _ = write_in(&sessions, session_id, "\r");
+                let end = std::time::Instant::now() + Duration::from_millis(grace);
+                while running(&sessions) && std::time::Instant::now() < end {
+                    thread::sleep(Duration::from_millis(100));
+                }
+            }
+            if let Ok(mut m) = sessions.lock()
+                && let Some(s) = m.get_mut(&session_id)
+                && s.info.status == Status::Running
+            {
+                let _ = s.killer.kill();
+            }
+        });
+    }
+
+    /// Délai avant Entrée pour la CLI d'une session (adaptateur `submit_delay_ms`).
+    pub fn submit_delay(&self, id: u32) -> u64 {
+        let cli = self
+            .sessions
+            .lock()
+            .ok()
+            .and_then(|m| m.get(&id).and_then(|s| s.info.cli_id.clone()));
+        cli.and_then(|c| crate::adapters::get(&c))
+            .map(|a| a.submit_delay_ms)
+            .unwrap_or(SUBMIT_DELAY_MS)
+    }
+
+    /// `submit` avec le délai de l'adaptateur de la session.
+    pub fn submit_line(&self, id: u32, text: &str) -> Result<(), String> {
+        self.submit(id, text, self.submit_delay(id))
     }
 
     /// Saisie de l'utilisateur dans le terminal : jamais retenue (il voit
@@ -1006,16 +1259,24 @@ fn launch_with(
         env.extend(vars);
     }
     let mut mcp_args = Vec::new();
+    // Agents lancés par l'app : MCP injecté aussi pour `task_done` (signal de fin).
+    let auto_agent = agent_id.is_some_and(|a| app.state::<Terminals>().is_auto(a));
+    let mut prompt_note: Option<String> = None;
     if let (Some(aid), Some(cli), Some(p)) = (agent_id, cli_id.as_deref(), &profile)
-        && matches!(
-            p.role,
-            crate::profiles::Role::Orchestrator | crate::profiles::Role::Reviewer
-        )
+        && (auto_agent
+            || matches!(
+                p.role,
+                crate::profiles::Role::Orchestrator | crate::profiles::Role::Reviewer
+            ))
         && let Some(inj) = crate::mcp::injection_for(app, &root, project_id, aid, cli)?
     {
         mcp_args = inj.args;
         env.extend(inj.env);
+        if auto_agent && p.role != crate::profiles::Role::Reviewer {
+            prompt_note = prompt.map(|t| format!("{t}\n\n{}", crate::mcp::DONE_NOTE));
+        }
     }
+    let prompt = prompt_note.as_deref().or(prompt);
     // Télémétrie OTLP : CLI dont le journal d'usage est celui de claude.
     let claude_like = cli_id
         .as_deref()
@@ -1097,6 +1358,14 @@ fn log_trust(app: &tauri::AppHandle, project_id: i64, agent_id: Option<i64>, aut
 }
 
 #[tauri::command]
+pub fn project_terminals(
+    terminals: tauri::State<Terminals>,
+    project_id: i64,
+) -> Vec<ProjectTerminal> {
+    terminals.project_terminals(project_id)
+}
+
+#[tauri::command]
 pub async fn spawn_terminal(
     app: tauri::AppHandle,
     project_id: i64,
@@ -1141,6 +1410,17 @@ pub fn write_terminal(
     terminals.write_user(id, &data)
 }
 
+/// Saisie de l'app suivie d'Entrée (réponse d'un agent depuis Mission control) :
+/// texte puis Entrée en deux écritures.
+#[tauri::command]
+pub fn submit_terminal(
+    terminals: tauri::State<Terminals>,
+    id: u32,
+    text: String,
+) -> Result<(), String> {
+    terminals.submit_line(id, &text)
+}
+
 /// Bouton « Faire confiance au dépôt » : accepte l'écran de confiance de la CLI.
 #[tauri::command]
 pub fn trust_accept_terminal(terminals: tauri::State<Terminals>, id: u32) -> Result<(), String> {
@@ -1164,6 +1444,17 @@ pub fn kill_terminal(terminals: tauri::State<Terminals>, id: u32) -> Result<(), 
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn derniere_ligne_sans_ansi() {
+        assert_eq!(
+            super::last_line("a\r\n\u{1b}[32mLocal: http://localhost:5173/\u{1b}[0m\r\n\r\n"),
+            "Local: http://localhost:5173/"
+        );
+        assert_eq!(super::last_line("hello\r\nC:\\repo>"), "hello");
+        assert_eq!(super::last_line("a\u{1b}[5;1Hb\u{1b}[31mc\u{1b}[0m"), "bc");
+        assert_eq!(super::last_line("C:\\repo>"), "C:\\repo>");
+        assert_eq!(super::last_line(""), "");
+    }
     use super::*;
 
     #[test]
@@ -1206,6 +1497,71 @@ mod tests {
         assert_eq!(decode_chunk(&mut p, &bytes[..1]), "");
         assert_eq!(decode_chunk(&mut p, &bytes[1..]), "é");
         assert!(p.is_empty());
+    }
+
+    #[test]
+    fn submit_ecrit_le_texte_puis_entree_a_part() {
+        let t = Terminals::default();
+        let cb: OnChange = Arc::new(|| {});
+        let v = t.spawn_virtual(1, None, None, &cb).unwrap();
+        t.submit(v.id, "bonjour", 50).unwrap();
+        let first = v.input.recv_timeout(Duration::from_secs(2)).unwrap();
+        assert_eq!(first, b"bonjour");
+        let second = v.input.recv_timeout(Duration::from_secs(2)).unwrap();
+        assert_eq!(second, b"\r");
+        // Le délai vient de l'adaptateur de la CLI de la session.
+        let c = t
+            .spawn_virtual(1, None, Some("claude".into()), &cb)
+            .unwrap();
+        assert_eq!(
+            t.submit_delay(c.id),
+            crate::adapters::get("claude").unwrap().submit_delay_ms
+        );
+    }
+
+    #[test]
+    fn ecran_de_permission_detecte_en_silence() {
+        let t = Terminals::default();
+        let cb: OnChange = Arc::new(|| {});
+        let v = t
+            .spawn_virtual(1, Some(1), Some("claude".into()), &cb)
+            .unwrap();
+        t.virtual_push(
+            v.id,
+            "Edit file\r\n\x1b[1mDo you want to proceed?\x1b[0m\r\n> 1. Yes",
+        );
+        let now = crate::usage::ingest::now_ms();
+        // Encore de la sortie fraîche : pas de conclusion.
+        assert!(!t.permission_pending(v.id, now));
+        assert!(t.permission_pending(v.id, now + 10_000));
+        // Une CLI sans écran déclaré n'est jamais signalée.
+        let g = t
+            .spawn_virtual(1, Some(2), Some("grok".into()), &cb)
+            .unwrap();
+        t.virtual_push(g.id, "Do you want to proceed?");
+        assert!(!t.permission_pending(g.id, now + 10_000));
+    }
+
+    #[test]
+    fn fin_signalee_ferme_la_session_et_compte_comme_reussie() {
+        EXIT_GRACE_MS.store(800, Ordering::Relaxed);
+        let t = Terminals::default();
+        let id = start(
+            &t,
+            Some(77),
+            if cfg!(windows) {
+                "ping -n 30 127.0.0.1 > nul"
+            } else {
+                "sleep 30"
+            },
+        );
+        assert!(!t.is_auto(77));
+        t.mark_auto(77);
+        assert!(t.is_auto(77));
+        t.signal_done(id);
+        let info = wait_exit(&t, id);
+        assert_eq!(info.exit_code, Some(0));
+        assert!(!info.stopped);
     }
 
     fn short_cmd(script: &str) -> (&'static str, Vec<String>) {

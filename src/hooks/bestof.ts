@@ -24,7 +24,7 @@ export interface TestResult {
   output: string;
 }
 
-export type CandidateState = "running" | "done" | "failed" | "idle";
+export type CandidateState = "running" | "done" | "failed" | "idle" | "nochange";
 
 export interface Candidate {
   agentId: number;

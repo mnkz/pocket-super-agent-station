@@ -106,11 +106,12 @@ function TerminalPanel({ sessions, activeId, onSelect, onClose, closing }: Props
                   {role(s) === undefined ? (
                     <SquareTerminal size={14} aria-hidden="true" />
                   ) : (
+                    <span title={t(`roles.${role(s) ?? "custom"}`)}>
                     <RoleIcon role={role(s) ?? "custom"} size={14} />
+                  </span>
                   )}
                   <StatusDot status={kind} label={status} />
                   <span className="tab-label">{label(s)}</span>
-                  {role(s) !== undefined && <span className="tab-role">{t(`roles.${role(s) ?? "custom"}`)}</span>}
                   {tier(s) !== null && <TierBadge tier={tier(s) ?? "standard"} />}
                   {role(s) === "orchestrator" && mcp.active && (
                     <span className="tag mcp-badge" title={t("mcp.badgeHint")}>

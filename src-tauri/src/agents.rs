@@ -524,6 +524,8 @@ pub fn remove(db: &Mutex<Connection>, id: i64, delete_branch: bool) -> Result<()
     let conn = db.lock().map_err(|e| e.to_string())?;
     // Les relecteurs qui attendaient cet agent n'auront plus de diff à relire.
     let _ = cancel_waiting_of(&conn, id);
+    // Trace conservée pour l'historique (la suppression reste identique pour l'utilisateur).
+    crate::history::archive(&conn, &agent);
     conn.execute("DELETE FROM agents WHERE id = ?1", params![id])
         .map(|_| ())
         .map_err(db_err)

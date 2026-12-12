@@ -240,6 +240,9 @@ pub fn build_injection(
     }))
 }
 
+/// Ajouté au brief des agents lancés par l'app : le signal de fin de tâche.
+pub const DONE_NOTE: &str = "Quand ta tâche est terminée, appelle l'outil MCP `task_done` (serveur psas) : la station ferme alors ta session. N'écris rien après.";
+
 /// Assemble la ligne finale : profil, config MCP, puis message initial sous la
 /// forme que chaque CLI accepte en mode interactif.
 /// - claude : `[prompt]` positionnel, placé en tête car `--mcp-config` est

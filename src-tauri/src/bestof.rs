@@ -533,6 +533,18 @@ pub struct Comparison {
     pub best_agent_id: Option<i64>,
 }
 
+/// Un candidat terminé sans aucun changement n'est ni « OK » ni gardable.
+pub const STATE_NOCHANGE: &str = "nochange";
+
+fn refine_state(state: &'static str, diff: Option<&git::DiffStats>) -> &'static str {
+    match diff {
+        Some(d) if (state == STATE_DONE || state == STATE_IDLE) && d.files_changed == 0 => {
+            STATE_NOCHANGE
+        }
+        _ => state,
+    }
+}
+
 fn state_of(session: Option<&SessionInfo>) -> (&'static str, Option<u64>) {
     let Some(s) = session else {
         return (STATE_IDLE, None);
@@ -647,8 +659,9 @@ fn compare(app: &tauri::AppHandle, group_id: i64) -> Result<Comparison, String> 
         .into_iter()
         .map(|a| {
             let (state, duration_secs) = state_of(terminals.session_for_agent(a.id).as_ref());
-            let diff =
-                git::diff_stats(Path::new(&a.worktree_path), &a.base_branch).unwrap_or_default();
+            let diff_res = git::diff_stats(Path::new(&a.worktree_path), &a.base_branch);
+            let state = refine_state(state, diff_res.as_ref().ok());
+            let diff = diff_res.unwrap_or_default();
             let u = usage.iter().find(|u| u.agent_id == Some(a.id));
             let tokens = u
                 .map(|u| {
@@ -776,6 +789,9 @@ pub fn pick_with(
     if !worktree.is_dir() {
         return Err(format!("Worktree introuvable : {}", winner.worktree_path));
     }
+    if git::diff_stats(worktree, &winner.base_branch).is_ok_and(|d| d.files_changed == 0) {
+        return Err("Aucun changement : ce candidat n'a rien à garder".into());
+    }
     // Le travail du candidat est souvent non commité : on le commite sur sa branche.
     let label = winner.cli_id.as_deref().unwrap_or(&winner.name);
     git::commit_all(
@@ -865,6 +881,7 @@ pub async fn bestof_start(
         )?;
         // Même chemin de lancement que `spawn_agent` (MCP) : `terminal::launch`.
         for a in &members {
+            app.state::<crate::terminal::Terminals>().mark_auto(a.id);
             if let Err(e) = crate::terminal::launch(
                 &app,
                 project_id,
@@ -983,6 +1000,26 @@ mod tests {
             &["rev-parse", "--verify", "-q", &format!("refs/heads/{b}")],
         )
         .is_ok()
+    }
+
+    #[test]
+    fn candidat_sans_changement_n_est_pas_ok() {
+        let none = git::DiffStats::default();
+        let some = git::DiffStats {
+            files_changed: 1,
+            ..Default::default()
+        };
+        assert_eq!(refine_state(STATE_DONE, Some(&none)), STATE_NOCHANGE);
+        assert_eq!(refine_state(STATE_DONE, Some(&some)), STATE_DONE);
+        assert_eq!(refine_state(STATE_IDLE, Some(&none)), STATE_NOCHANGE);
+        assert_eq!(refine_state(STATE_DONE, None), STATE_DONE);
+        assert_eq!(refine_state(STATE_RUNNING, Some(&none)), STATE_RUNNING);
+        // Jamais « meilleur » ni testé : il n'est pas terminé au sens de la comparaison.
+        let cands = [
+            cand(1, STATE_NOCHANGE, Some(10), None),
+            cand(2, STATE_DONE, Some(50), None),
+        ];
+        assert_eq!(best_candidate(&cands, false), Some(2));
     }
 
     fn cand(id: i64, state: &str, tokens: Option<i64>, test: Option<&str>) -> Candidate {

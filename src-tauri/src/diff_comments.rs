@@ -185,13 +185,13 @@ fn bracketed_paste_on(buf: &str) -> bool {
 }
 
 /// Octets écrits dans le terminal : un collage balisé (les retours à la ligne
-/// ne valident pas la saisie) puis Entrée ; sans « bracketed paste » (un
+/// ne valident pas la saisie), Entrée étant écrite à part ; sans « bracketed paste » (un
 /// shell), une ligne par commande.
 fn terminal_payload(msg: &str, bracketed: bool) -> String {
     if bracketed {
-        format!("\x1b[200~{msg}\x1b[201~\r")
+        format!("\x1b[200~{msg}\x1b[201~")
     } else {
-        format!("{}\r", msg.replace('\n', "\r"))
+        msg.replace('\n', "\r")
     }
 }
 
@@ -299,7 +299,7 @@ pub async fn send_diff_comments(
                 let on = terminals
                     .buffer(s.session_id)
                     .is_some_and(|b| bracketed_paste_on(&b));
-                terminals.write(s.session_id, &terminal_payload(&msg, on))?;
+                terminals.submit_line(s.session_id, &terminal_payload(&msg, on))?;
                 "terminal"
             }
             None if relaunch => {
@@ -471,6 +471,7 @@ fn launch_waiting(
     let db = app.state::<Db>();
     let reviewer = agents::activate_waiting(&db.0, root, reviewer.id, &snapshot).map_err(err)?;
     let brief = review_brief(author, &stats, &files);
+    app.state::<Terminals>().mark_auto(reviewer.id);
     if let Err(e) = crate::terminal::launch(
         app,
         reviewer.project_id,
@@ -555,6 +556,7 @@ pub async fn start_review(
             .filter(|id| {
                 settings.clis.get(*id).is_none_or(|s| s.enabled)
                     && crate::clis::cli_path(id, &settings.clis).is_some()
+                    && !crate::clis::is_disconnected(id)
             })
             .map(str::to_string)
             .collect();
@@ -619,6 +621,7 @@ pub async fn start_review(
             }
         }
         let brief = review_brief(&author, &stats, &files);
+        app.state::<Terminals>().mark_auto(reviewer.id);
         if let Err(e) = crate::terminal::launch(
             &app,
             reviewer.project_id,
@@ -696,8 +699,8 @@ mod tests {
 
     #[test]
     fn charge_utile_du_terminal() {
-        assert_eq!(terminal_payload("a\nb", true), "\x1b[200~a\nb\x1b[201~\r");
-        assert_eq!(terminal_payload("a\nb", false), "a\rb\r");
+        assert_eq!(terminal_payload("a\nb", true), "\x1b[200~a\nb\x1b[201~");
+        assert_eq!(terminal_payload("a\nb", false), "a\rb");
         assert!(bracketed_paste_on("x\x1b[?2004h"));
         assert!(!bracketed_paste_on("x\x1b[?2004h y\x1b[?2004l"));
         assert!(bracketed_paste_on("\x1b[?2004l \x1b[?2004h"));

@@ -929,6 +929,8 @@ fn launch_one(
         }
         tier = Some(t.as_str().to_string());
     }
+    app.state::<crate::terminal::Terminals>()
+        .mark_auto(agent.id);
     if let Err(e) = crate::terminal::launch(
         app,
         agent.project_id,

@@ -49,7 +49,7 @@ function StateCell({ c }: { c: Candidate }) {
       {c.state === "running" && <Loader2 size={12} className="spin" aria-hidden="true" />}
       {c.state === "done" && <Check size={12} aria-hidden="true" />}
       {c.state === "failed" && <X size={12} aria-hidden="true" />}
-      {c.state === "idle" && <CircleDashed size={12} aria-hidden="true" />}
+      {(c.state === "idle" || c.state === "nochange") && <CircleDashed size={12} aria-hidden="true" />}
       {label}
     </span>
   );
@@ -97,7 +97,8 @@ function BestOfPanel({ projectId }: Props) {
   );
   const clis = (clisRes.use("all").data ?? []).filter(launchable);
   const station = stationRes.use(projectId).data;
-  const present = (agentsRes.use(projectId).data ?? []).length;
+  // Même règle que le backend : seuls les agents en cours comptent.
+  const present = (agentsRes.use(projectId).data ?? []).filter((a) => a.sessionState === "running").length;
   const cliName = (id: string | null): string =>
     id === null ? t("agents.shell") : (clis.find((c) => c.id === id)?.name ?? id);
 
@@ -417,10 +418,10 @@ function BestOfPanel({ projectId }: Props) {
                               <button
                                 type="button"
                                 className={`btn btn--sm ${best ? "btn--primary" : "btn--soft"}`}
-                                disabled={pickingId !== null || c.state === "running"}
+                                disabled={pickingId !== null || c.state === "running" || c.state === "nochange"}
                                 aria-busy={pickingId === c.agentId}
                                 data-testid={`bestof-pick-${c.agentId}`}
-                                title={c.state === "running" ? t("bestof.pickRunning") : undefined}
+                                title={c.state === "running" ? t("bestof.pickRunning") : c.state === "nochange" ? t("bestof.state.nochange") : undefined}
                                 onClick={() => void pick(c)}
                               >
                                 {pickingId === c.agentId ? (

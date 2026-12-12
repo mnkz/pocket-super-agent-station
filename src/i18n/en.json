@@ -101,6 +101,7 @@
     "asking": "Waiting for your reply",
     "loadFailed": "Could not load the chat",
     "sendFailed": "Message not sent",
+    "startOrchestrator": "Start an orchestrator for this project?",
     "clearFailed": "Could not clear the chat",
     "openAgent": "Show {{name}} in the graph",
     "event": {
@@ -114,6 +115,7 @@
       "lesson": "{{name}} proposes a rule: {{text}}",
       "reviewSent_one": "Review feedback sent to {{name}} ({{count}})",
       "reviewSent_other": "Review feedback sent to {{name}} ({{count}})",
+      "reviewReceived_zero": "{{reviewer}} reviewed {{name}}: no comments, ready to merge",
       "reviewReceived_one": "{{reviewer}} reviewed {{name}}: {{count}} comment",
       "reviewReceived_other": "{{reviewer}} reviewed {{name}}: {{count}} comments",
       "reviewCancelledFailed": "Review cancelled: {{author}} failed",
@@ -468,7 +470,8 @@
       "running": "Running",
       "done": "Done",
       "failed": "Failed",
-      "idle": "Idle"
+      "idle": "Idle",
+      "nochange": "No changes"
     },
     "tests": {
       "waiting": "pending",
@@ -660,7 +663,8 @@
       "pace": "Pace",
       "conflict": "Conflict",
       "night": "Night",
-      "trust": "Trust"
+      "trust": "Trust",
+      "permission": "Permission"
     }
   },
   "statusbar": {
@@ -1014,7 +1018,8 @@
     "colProject": "Project",
     "colOrchestrators": "Orchestrators",
     "colAgents": "Agents",
-    "colReviewers": "Reviewers"
+    "colReviewers": "Reviewers",
+    "colTerminals": "Terminals"
   },
   "preview": {
     "button": "Preview",
@@ -1232,6 +1237,7 @@
     "replyLabel": "Reply to {{name}}",
     "replied": "Reply sent to {{name}}",
     "replyFailed": "Could not reply",
+    "permission": "Waiting for a tool permission in its terminal",
     "stopped": "{{name}} stopped",
     "stopFailed": "Could not stop",
     "loading": "Loading agents",
@@ -1571,5 +1577,57 @@
     "rememberCancel": "Not now",
     "on": "On",
     "off": "Off"
+  },
+  "history": {
+    "view": "View",
+    "live": "Live",
+    "history": "History",
+    "period": "Period",
+    "today": "Today",
+    "week": "7 days",
+    "all": "All",
+    "empty": "No agent in this period.",
+    "loadFailed": "History unavailable",
+    "removed": "removed",
+    "tokens": "{{value}} tokens",
+    "origin": {
+      "manual": "Manual",
+      "mcp": "Orchestrator",
+      "bestof": "Best-of-N",
+      "taskgraph": "Task graph",
+      "night": "Night mode"
+    },
+    "outcome": {
+      "running": "Running",
+      "idle": "Never started",
+      "done": "Finished",
+      "stopped": "Stopped",
+      "failed": "Failed",
+      "merged": "Merged"
+    },
+    "detail": {
+      "origin": "Origin",
+      "cli": "CLI",
+      "model": "Model",
+      "duration": "Duration",
+      "created": "Created",
+      "cost": "Cost",
+      "result": "Result",
+      "review": "Reviews {{name}}",
+      "parent": "Created by {{name}}"
+    },
+    "timeline": "Timeline: from creation to end"
+  },
+  "terminals": {
+    "column": "Terminals",
+    "add": "Open a terminal on the project",
+    "addFailed": "Could not open a terminal",
+    "running": "Running",
+    "exited": "Exited (code {{code}})",
+    "exitedOk": "Exited (code 0)",
+    "shell": "Terminal",
+    "hint": "Show this terminal",
+    "port": "Detected local port",
+    "noOutput": "No output"
   }
 }

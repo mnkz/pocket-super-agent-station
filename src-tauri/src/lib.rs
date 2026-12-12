@@ -14,6 +14,7 @@ mod demo;
 mod diff_comments;
 mod disk;
 mod git;
+mod history;
 mod lean;
 mod lessons;
 mod mcp;
@@ -141,6 +142,7 @@ pub fn run() {
             diff_comments::init(&conn)?;
             bestof::init(&conn)?;
             taskgraph::init(&conn)?;
+            history::init(&conn)?;
             night::init(&conn)?;
             settings::init(&conn)?;
             secrets::init(&conn)?;
@@ -273,6 +275,7 @@ pub fn run() {
             bestof::bestof_pick,
             agents::create_agent,
             agents::list_agents,
+            history::agent_history,
             agents::remove_agent,
             agents::agent_diff_stats,
             agents::agent_diff,
@@ -328,7 +331,9 @@ pub fn run() {
             budget::set_tz_offset,
             mission::mission_overview,
             terminal::spawn_terminal,
+            terminal::project_terminals,
             terminal::write_terminal,
+            terminal::submit_terminal,
             terminal::trust_accept_terminal,
             terminal::resize_terminal,
             terminal::kill_terminal,

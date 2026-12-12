@@ -39,6 +39,8 @@ export interface MissionAgent extends Agent {
   ask: MissionAsk | null;
   /** Budget par agent du projet, en USD. */
   limitUsd: number | null;
+  /** L'écran de permission d'outil de la CLI attend l'utilisateur. */
+  permission: boolean;
 }
 
 export interface MissionOverview {
