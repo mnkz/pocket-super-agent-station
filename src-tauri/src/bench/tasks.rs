@@ -41,6 +41,10 @@ pub enum Check {
         program: String,
         #[serde(default)]
         args: Vec<String>,
+        /// Programme absent de la machine : la vérification est ignorée (les
+        /// vérifications déclaratives de la tâche restent seules juges).
+        #[serde(default)]
+        optional: bool,
     },
 }
 
@@ -58,7 +62,12 @@ pub struct FakeSpec {
 pub struct Task {
     pub id: String,
     pub title: Title,
+    /// `mechanical` (renommer, doc, format) ou `reasoning` : le levier `routing`
+    /// envoie les tâches mécaniques sur le modèle `light`.
     pub kind: String,
+    /// Jeu de tâches : `mini` (petits dépôts JS) ou `shop` (dépôt réaliste).
+    #[serde(default = "default_suite")]
+    pub suite: String,
     pub prompt: String,
     pub files: Vec<FileSpec>,
     #[serde(default)]
@@ -74,6 +83,10 @@ pub struct Task {
 
 fn default_timeout() -> u64 {
     600
+}
+
+fn default_suite() -> String {
+    "mini".into()
 }
 
 const RAW: &[&str] = &[
@@ -111,6 +124,12 @@ pub fn load_all() -> Result<Vec<Task>, String> {
     let mut out: Vec<Task> = Vec::new();
     for raw in RAW {
         let t = parse_task(raw)?;
+        if out.iter().any(|o| o.id == t.id) {
+            return Err(format!("Identifiant de tâche en double : {}", t.id));
+        }
+        out.push(t);
+    }
+    for t in super::fixture::shop_tasks() {
         if out.iter().any(|o| o.id == t.id) {
             return Err(format!("Identifiant de tâche en double : {}", t.id));
         }
@@ -179,16 +198,22 @@ pub fn validate(task: &Task, dir: &Path, output: &str) -> Validation {
                     failed.push(format!("la réponse ne contient pas « {text} »"));
                 }
             }
-            Check::Command { program, args } => {
-                let ok = std::process::Command::new(program)
+            Check::Command {
+                program,
+                args,
+                optional,
+            } => {
+                let status = std::process::Command::new(program)
                     .args(args)
                     .current_dir(dir)
                     .stdin(std::process::Stdio::null())
                     .stdout(std::process::Stdio::null())
                     .stderr(std::process::Stdio::null())
-                    .status()
-                    .is_ok_and(|s| s.success());
-                if !ok {
+                    .status();
+                let missing = status
+                    .as_ref()
+                    .is_err_and(|e| e.kind() == std::io::ErrorKind::NotFound);
+                if !(*optional && missing) && !status.is_ok_and(|s| s.success()) {
                     failed.push(format!("la commande {program} a échoué"));
                 }
             }
@@ -214,12 +239,17 @@ mod tests {
     #[test]
     fn les_taches_embarquees_se_lisent() {
         let tasks = load_all().unwrap();
-        assert!((3..=5).contains(&tasks.len()));
+        assert_eq!(tasks.len(), 4 + super::super::fixture::shop_tasks().len());
         let ids: Vec<_> = tasks.iter().map(|t| t.id.as_str()).collect();
         assert!(ids.contains(&"fix-bug") && ids.contains(&"code-question"));
         for t in &tasks {
             assert!(!t.prompt.is_empty() && t.est_tokens > 0);
             assert!(!t.title.fr.is_empty() && !t.title.en.is_empty());
+            assert!(
+                matches!(t.kind.as_str(), "mechanical" | "reasoning"),
+                "{}",
+                t.id
+            );
         }
     }
 

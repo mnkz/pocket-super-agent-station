@@ -12,6 +12,7 @@
 
 use super::tasks::{FileSpec, Task};
 use crate::profiles::{self, PermissionMode, Profile, Role};
+use crate::routing::{Routing, Tier};
 use serde::Serialize;
 
 /// Limite de tours du levier `maxTurns` (CLI qui le permettent).
@@ -29,6 +30,7 @@ pub struct RunPlan {
 pub struct Ctx<'a> {
     pub cli: &'a str,
     pub task: &'a Task,
+    pub routing: &'a Routing,
 }
 
 pub struct Lever {
@@ -36,8 +38,8 @@ pub struct Lever {
     pub apply: fn(&Ctx, &mut RunPlan),
 }
 
-/// Leviers de la station. Ajouter une ligne ici suffit à l'inclure dans
-/// la variante `optimized`.
+/// Leviers de la station. Ajouter une ligne ici suffit à l'inclure dans la
+/// variante `routed` (tous les leviers) et, sauf `routing`, dans `optimized`.
 pub const LEVERS: &[Lever] = &[
     Lever {
         id: "concise",
@@ -51,7 +53,14 @@ pub const LEVERS: &[Lever] = &[
         id: "maxTurns",
         apply: max_turns,
     },
+    Lever {
+        id: ROUTING,
+        apply: routing,
+    },
 ];
+
+/// Levier du routage de modèle : réservé à la variante `routed`.
+pub const ROUTING: &str = "routing";
 
 #[derive(Debug, Clone, Serialize)]
 pub struct VariantDef {
@@ -67,6 +76,14 @@ pub fn variants() -> Vec<VariantDef> {
         },
         VariantDef {
             id: "optimized",
+            levers: LEVERS
+                .iter()
+                .map(|l| l.id)
+                .filter(|id| *id != ROUTING)
+                .collect(),
+        },
+        VariantDef {
+            id: "routed",
             levers: LEVERS.iter().map(|l| l.id).collect(),
         },
     ]
@@ -122,13 +139,13 @@ fn base_args(cli: &str, prompt: &str) -> Result<Vec<String>, String> {
 }
 
 /// Plan d'exécution d'une variante pour une tâche et une CLI.
-pub fn plan(variant: &str, cli: &str, task: &Task) -> Result<RunPlan, String> {
+pub fn plan(variant: &str, cli: &str, task: &Task, routing: &Routing) -> Result<RunPlan, String> {
     let mut p = RunPlan {
         cli: cli.to_string(),
         args: base_args(cli, &task.prompt)?,
         files: Vec::new(),
     };
-    let ctx = Ctx { cli, task };
+    let ctx = Ctx { cli, task, routing };
     let def = variants()
         .into_iter()
         .find(|d| d.id == variant)
@@ -194,6 +211,46 @@ fn project_map(ctx: &Ctx, plan: &mut RunPlan) {
     }
 }
 
+/// Modèle `light` de la table pour une tâche mécanique, sinon `None` (modèle
+/// par défaut de la CLI). La CLI factice suit la table de claude.
+pub fn light_model(cli: &str, task: &Task, routing: &Routing) -> Option<String> {
+    if task.kind != "mechanical" {
+        return None;
+    }
+    let cli = if cli == "fake" { "claude" } else { cli };
+    routing.model(cli, Tier::Light)
+}
+
+/// Modèle imposé par une variante (`None` : celui par défaut de la CLI).
+pub fn variant_model(variant: &str, cli: &str, task: &Task, routing: &Routing) -> Option<String> {
+    let routed = variants()
+        .iter()
+        .any(|d| d.id == variant && d.levers.contains(&ROUTING));
+    if routed {
+        light_model(cli, task, routing)
+    } else {
+        None
+    }
+}
+
+fn routing(ctx: &Ctx, plan: &mut RunPlan) {
+    if let Some(m) = light_model(ctx.cli, ctx.task, ctx.routing) {
+        let flag = if matches!(ctx.cli, "claude" | "fake") {
+            "--model"
+        } else {
+            "-m"
+        };
+        plan.args.extend([flag.to_string(), m]);
+    }
+}
+
+/// Modèle demandé dans les arguments d'un plan (`--model X` ou `-m X`).
+pub fn model_in_args(args: &[String]) -> Option<&str> {
+    args.windows(2)
+        .find(|w| w[0] == "--model" || w[0] == "-m")
+        .map(|w| w[1].as_str())
+}
+
 fn max_turns(ctx: &Ctx, plan: &mut RunPlan) {
     if ctx.cli == "grok" {
         plan.args
@@ -231,7 +288,7 @@ mod tests {
     fn baseline_sans_consignes_ni_fichiers() {
         let t = task();
         for cli in ["claude", "codex", "grok"] {
-            let p = plan("baseline", cli, &t).unwrap();
+            let p = plan("baseline", cli, &t, &Routing::default()).unwrap();
             assert!(p.files.is_empty(), "{cli}");
             assert!(!p.args.iter().any(|a| a.contains("developer_instructions")
                 || a == "--append-system-prompt"
@@ -243,7 +300,7 @@ mod tests {
     #[test]
     fn optimized_ajoute_consignes_carte_et_tours() {
         let t = task();
-        let c = plan("optimized", "claude", &t).unwrap();
+        let c = plan("optimized", "claude", &t, &Routing::default()).unwrap();
         let i = c
             .args
             .iter()
@@ -257,7 +314,7 @@ mod tests {
                 .any(|f| f.path == "CLAUDE.md" && f.content.contains("@AGENTS.md"))
         );
 
-        let x = plan("optimized", "codex", &t).unwrap();
+        let x = plan("optimized", "codex", &t, &Routing::default()).unwrap();
         assert!(
             x.args
                 .iter()
@@ -266,7 +323,7 @@ mod tests {
         assert!(!x.args.contains(&"--max-turns".to_string()));
         assert_eq!(x.files.len(), 1);
 
-        let g = plan("optimized", "grok", &t).unwrap();
+        let g = plan("optimized", "grok", &t, &Routing::default()).unwrap();
         let i = g.args.iter().position(|a| a == "--max-turns").unwrap();
         assert_eq!(g.args[i + 1], MAX_TURNS.to_string());
         assert!(g.args.iter().any(|a| a == "--rules"));
@@ -283,8 +340,8 @@ mod tests {
     #[test]
     fn cli_ou_variante_inconnue_refusee() {
         let t = task();
-        assert!(plan("baseline", "vim", &t).is_err());
-        assert!(plan("turbo", "claude", &t).is_err());
+        assert!(plan("baseline", "vim", &t, &Routing::default()).is_err());
+        assert!(plan("turbo", "claude", &t, &Routing::default()).is_err());
     }
 
     #[test]
@@ -294,6 +351,57 @@ mod tests {
             .find(|v| v.id == "optimized")
             .unwrap()
             .levers;
-        assert_eq!(ids.len(), LEVERS.len());
+        // `optimized` = tous les leviers sauf le routage ; `routed` = tous.
+        assert_eq!(ids.len(), LEVERS.len() - 1);
+        assert!(!ids.contains(&ROUTING));
+        let routed = variants().into_iter().find(|v| v.id == "routed").unwrap();
+        assert_eq!(routed.levers.len(), LEVERS.len());
+        assert!(routed.levers.contains(&ROUTING));
+    }
+
+    fn by_id(id: &str) -> Task {
+        load_all()
+            .unwrap()
+            .into_iter()
+            .find(|t| t.id == id)
+            .unwrap()
+    }
+
+    #[test]
+    fn levier_routing_modele_light_pour_le_mecanique_seulement() {
+        let r = Routing::default();
+        let rename = by_id("shop-rename");
+        let bug = by_id("shop-bug");
+        let model = |variant: &str, cli: &str, t: &Task| {
+            let p = plan(variant, cli, t, &r).unwrap();
+            model_in_args(&p.args).map(str::to_string)
+        };
+        assert_eq!(model("routed", "claude", &rename).as_deref(), Some("haiku"));
+        assert_eq!(model("routed", "fake", &rename).as_deref(), Some("haiku"));
+        // Tâche de raisonnement : modèle par défaut de la CLI, aucun drapeau.
+        assert_eq!(model("routed", "claude", &bug), None);
+        // Les autres variantes ne routent jamais.
+        assert_eq!(model("baseline", "claude", &rename), None);
+        assert_eq!(model("optimized", "claude", &rename), None);
+        // La variante routed garde les autres leviers de optimized.
+        let a = plan("optimized", "claude", &rename, &r).unwrap();
+        let b = plan("routed", "claude", &rename, &r).unwrap();
+        assert_eq!(b.files, a.files);
+        assert_eq!(b.args[..a.args.len()], a.args[..]);
+        // Codex sans modèle light dans la table : rien n'est imposé.
+        assert_eq!(model("routed", "codex", &rename), None);
+        let mut custom = Routing::default();
+        custom
+            .0
+            .get_mut("codex")
+            .unwrap()
+            .insert("light".into(), "gpt-6-luna".into());
+        let p = plan("routed", "codex", &rename, &custom).unwrap();
+        assert_eq!(model_in_args(&p.args), Some("gpt-6-luna"));
+        assert_eq!(
+            variant_model("routed", "claude", &rename, &r).as_deref(),
+            Some("haiku")
+        );
+        assert_eq!(variant_model("optimized", "claude", &rename, &r), None);
     }
 }

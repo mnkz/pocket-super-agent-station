@@ -462,7 +462,7 @@
     "name": "Name",
     "cli": "CLI",
     "model": "Model",
-    "modelPlaceholder": "CLI default",
+    "modelPlaceholder": "CLI default, or \"auto\" (routing)",
     "permissions": "Permissions",
     "mode": {
       "ask": "Ask",
@@ -498,7 +498,7 @@
   },
   "bench": {
     "title": "Benchmark",
-    "intro": "The same short tasks run with the raw CLI, then with the station's levers: we compare tokens, time and success.",
+    "intro": "Same tasks run with the raw CLI (baseline), with the station's levers (optimized), then with a light model for mechanical tasks on top (routed): we compare tokens, cost, duration and success.",
     "tasks": "Tasks",
     "clis": "CLIs",
     "variants": "Variants",
@@ -508,12 +508,14 @@
     "rawCli": "raw CLI, no instructions",
     "variant": {
       "baseline": "Baseline",
-      "optimized": "Optimized"
+      "optimized": "Optimized",
+      "routed": "Routed"
     },
     "lever": {
       "concise": "concise instructions",
       "projectMap": "project map",
-      "maxTurns": "turn limit"
+      "maxTurns": "turn limit",
+      "routing": "light model for mechanical tasks"
     },
     "estimate": "Estimate: {{runs}} runs, about {{tokens}} tokens, {{cost}} (rough).",
     "estimateNone": "Pick at least one task, one CLI and one variant.",
@@ -528,16 +530,15 @@
     "statusCancelled": "Cancelled after {{done}} / {{total}} runs",
     "statusError": "Error",
     "run": "Run",
-    "summary": "{{tokens}} tokens, success {{from}} → {{to}}",
-    "summaryNone": "Cannot compare: both variants are needed.",
+    "summaryNone": "Cannot compare: needs the baseline and another variant.",
     "col": {
       "task": "Task",
       "cli": "CLI",
-      "baseline": "Baseline tokens",
-      "optimized": "Optimized tokens",
-      "savings": "Savings",
       "duration": "Duration",
-      "success": "Success"
+      "success": "Success",
+      "variation": "Token change",
+      "tokens": "{{variant}} tokens",
+      "model": "Model"
     },
     "export": "Copy as Markdown",
     "copied": "Markdown table copied",
@@ -546,6 +547,31 @@
     "noResults": "No results yet.",
     "footnote_one": "{{count}} run · tokens = input + output + cache · mean ± std dev when repeated.",
     "footnote_other": "{{count}} runs · tokens = input + output + cache · mean ± std dev when repeated.",
-    "partial": "Partial results, running…"
+    "partial": "Partial results, running…",
+    "suiteMini": "mini",
+    "model": "Model",
+    "variation": "Token change",
+    "variationHint": "Compared with the baseline: less = fewer tokens (green), more = more tokens (red).",
+    "summaryLine": "{{variant}}: {{tokens}} tokens{{cost}}, success {{from}} → {{to}}",
+    "summaryCost": ", cost {{cost}}",
+    "estimateByVariant": "Estimated cost: {{list}}."
+  },
+  "routing": {
+    "title": "Model routing",
+    "hint": "A profile whose model is \"auto\" gets the model of the chosen tier: by the tier parameter of spawn_agent, otherwise from the task text.",
+    "level": "Tier",
+    "tier": {
+      "light": "Light",
+      "standard": "Standard",
+      "heavy": "Heavy"
+    },
+    "badgeHint": "Model tier: {{tier}}",
+    "cliDefault": "CLI default",
+    "cellLabel": "{{cli}} model, {{tier}} tier",
+    "noDefault": "Empty cell = the CLI's default model. Only claude has defaults (haiku, sonnet, opus aliases); fill the table for the other CLIs if you want routing.",
+    "saveFailed": "Could not save",
+    "lightWords": "\"Light\" keywords (mechanical task)",
+    "heavyWords": "\"Heavy\" keywords (design, security, hard bug)",
+    "wordsHint": "Read only. The classifier reads the first line of the task; a heavy word wins, otherwise a light word, otherwise standard. A * marks a word stem."
   }
 }

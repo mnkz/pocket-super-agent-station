@@ -434,13 +434,16 @@ pub fn change_notifier(app: &tauri::AppHandle) -> OnChange {
 /// Ligne de commande du profil d'un agent (None sans profil ni CLI).
 fn agent_launch(
     conn: &rusqlite::Connection,
-    profile_id: Option<i64>,
+    agent: &crate::agents::Agent,
     cli_id: Option<&str>,
+    routing: &crate::routing::Routing,
 ) -> Result<Option<crate::profiles::Launch>, String> {
-    let (Some(pid), Some(cli)) = (profile_id, cli_id) else {
+    let (Some(pid), Some(cli)) = (agent.profile_id, cli_id) else {
         return Ok(None);
     };
-    Ok(crate::profiles::get(conn, pid)?.map(|p| crate::profiles::build_launch(cli, &p)))
+    let tier = agent.tier.as_deref().and_then(crate::routing::Tier::parse);
+    Ok(crate::profiles::get(conn, pid)?
+        .map(|p| crate::profiles::build_launch_routed(cli, &p, tier, routing)))
 }
 
 #[derive(Serialize)]
@@ -449,6 +452,8 @@ pub struct LaunchPreview {
     program: Option<String>,
     args: Vec<String>,
     file: Option<crate::profiles::InstructionsFile>,
+    /// Niveau de modèle de l'agent (profil en `auto`).
+    tier: Option<String>,
 }
 
 /// Ligne de commande qui serait lancée pour un agent, sans rien lancer ni écrire.
@@ -461,8 +466,9 @@ pub async fn agent_launch_preview(
         let db = app.state::<crate::projects::Db>();
         let conn = lock(&db.inner().0)?;
         let agent = crate::agents::get(&conn, agent_id)?;
-        let cfg = crate::settings::load(&conn)?.clis;
-        let launch = agent_launch(&conn, agent.profile_id, agent.cli_id.as_deref())?;
+        let settings = crate::settings::load(&conn)?;
+        let cfg = settings.clis;
+        let launch = agent_launch(&conn, &agent, agent.cli_id.as_deref(), &settings.routing)?;
         let program = agent
             .cli_id
             .as_deref()
@@ -472,6 +478,7 @@ pub async fn agent_launch_preview(
             program,
             args: launch.as_ref().map(|l| l.args.clone()).unwrap_or_default(),
             file: launch.and_then(|l| l.file),
+            tier: agent.tier,
         })
     })
     .await
@@ -493,12 +500,13 @@ pub fn launch(
     let (cwd, cli_id, clis_cfg, mut env, launch, profile) = {
         let db = app.state::<crate::projects::Db>();
         let conn = lock(&db.inner().0)?;
-        let clis_cfg = crate::settings::load(&conn)?.clis;
+        let settings = crate::settings::load(&conn)?;
+        let clis_cfg = settings.clis;
         let (cwd, cli_id, launch, profile) = match agent_id {
             Some(aid) => {
                 let agent = crate::agents::get(&conn, aid)?;
-                let cli_id = cli_id.or(agent.cli_id);
-                let launch = agent_launch(&conn, agent.profile_id, cli_id.as_deref())?;
+                let cli_id = cli_id.or_else(|| agent.cli_id.clone());
+                let launch = agent_launch(&conn, &agent, cli_id.as_deref(), &settings.routing)?;
                 let profile = match agent.profile_id {
                     Some(pid) => crate::profiles::get(&conn, pid)?,
                     None => None,

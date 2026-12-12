@@ -13,6 +13,7 @@ import { useSessions } from "../hooks/useSessions";
 import DiffView from "./DiffView";
 import { profilesRes } from "../hooks/profiles";
 import RoleBadge from "./RoleBadge";
+import TierBadge from "./TierBadge";
 import StatusDot, { visualStatus } from "./StatusDot";
 import ChatPanel from "./ChatPanel";
 
@@ -280,6 +281,7 @@ function ActivityGraph({ project, agentsVersion, onOpenSettings, onOpenTerminal 
                         {profiles.find((p) => p.id === a.profileId) !== undefined && (
                           <RoleBadge role={profiles.find((p) => p.id === a.profileId)?.role ?? "custom"} />
                         )}
+                        {a.tier !== null && <TierBadge tier={a.tier} />}
                         <span className="badge">{a.cliId === null ? t("activity.shell") : (cliNames[a.cliId] ?? a.cliId)}</span>
                         {a.parentAgentId !== null && (
                           <span className="tag" title={t("mcp.child", { name: agents.find((p) => p.id === a.parentAgentId)?.name ?? "" })}>

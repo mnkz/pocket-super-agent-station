@@ -4,6 +4,7 @@
 //! avec des tokens synthétiques (moins nombreux pour `optimized`).
 
 use super::tasks::{Task, write_files};
+use crate::usage::pricing;
 use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
@@ -23,10 +24,14 @@ pub fn default_delay() -> Duration {
     Duration::from_millis(ms)
 }
 
-/// Tokens synthétiques : `optimized` consomme environ 40 % de moins.
+/// Modèle de la CLI factice quand aucun `--model` n'est demandé.
+pub const DEFAULT_MODEL: &str = "claude-sonnet-5-5";
+
+/// Tokens synthétiques : les variantes autres que `baseline` consomment
+/// environ 40 % de moins (le routage change le modèle, pas le nombre de tokens).
 pub fn synthetic_tokens(task: &Task, variant: &str, rep: u32) -> (i64, i64, i64, i64) {
     let base = task.est_tokens as f64 / 10.0;
-    let f = if variant == "optimized" { 0.6 } else { 1.0 };
+    let f = if variant == "baseline" { 1.0 } else { 0.6 };
     let jitter = 1.0 + (rep % 3) as f64 * 0.02;
     let k = base * f * jitter;
     (
@@ -45,6 +50,7 @@ pub fn run(
     dir: &Path,
     cancel: &AtomicBool,
     total: Duration,
+    model: Option<&str>,
 ) -> Result<String, String> {
     let start = Instant::now();
     while start.elapsed() < total {
@@ -58,6 +64,9 @@ pub fn run(
         write_files(dir, &task.fake.solution)?;
     }
     let (i, o, cr, cw) = synthetic_tokens(task, variant, rep);
+    // Alias demandé (`haiku`, …) ou modèle par défaut, nom complet dans la sortie.
+    let full = model.map_or_else(|| DEFAULT_MODEL.to_string(), pricing::resolve_alias);
+    let cost = pricing::cost(&full, i, o, cr, cw).unwrap_or(0.0);
     let answer = if skip {
         "I could not do it.".to_string()
     } else {
@@ -68,7 +77,16 @@ pub fn run(
         "subtype": "success",
         "is_error": false,
         "result": answer,
-        "total_cost_usd": (i + o + cr + cw) as f64 / 1_000_000.0 * 2.0,
+        "total_cost_usd": cost,
+        "modelUsage": {
+            full: {
+                "inputTokens": i,
+                "outputTokens": o,
+                "cacheReadInputTokens": cr,
+                "cacheCreationInputTokens": cw,
+                "costUSD": cost
+            }
+        },
         "usage": {
             "input_tokens": i,
             "output_tokens": o,

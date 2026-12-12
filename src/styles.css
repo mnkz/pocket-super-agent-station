@@ -2513,7 +2513,7 @@ input::placeholder {
   text-align: left;
 }
 .bench-good {
-  color: var(--accent);
+  color: var(--add);
 }
 .bench-est {
   margin-left: auto;
@@ -2532,4 +2532,68 @@ input::placeholder {
 .bench-table th:first-child {
   white-space: normal;
   min-width: 160px;
+}
+
+/* M6.1 : routage des modèles */
+.tier-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 1px 6px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  color: var(--text-dim);
+  font-size: 11px;
+  line-height: 16px;
+  white-space: nowrap;
+}
+.tier-badge--light {
+  color: var(--st-running);
+}
+.tier-badge--heavy {
+  color: var(--accent);
+}
+.routing {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.routing-table td {
+  white-space: nowrap;
+}
+.routing-input {
+  width: 150px;
+  height: 28px;
+  padding: 0 8px;
+  background: var(--surface-1, var(--surface-2));
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+  color: var(--text);
+  font-size: 12px;
+}
+.routing-words {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.routing-words p {
+  margin: 2px 0 0;
+  overflow-wrap: anywhere;
+}
+.bench-bad {
+  color: var(--del);
+}
+.bench-var {
+  margin-right: 8px;
+}
+.bench-model {
+  display: block;
+  font-size: 11px;
+}
+.bench-summary-line {
+  margin: 0 0 4px;
+}
+.routing-table th,
+.routing-table td {
+  text-align: left;
 }

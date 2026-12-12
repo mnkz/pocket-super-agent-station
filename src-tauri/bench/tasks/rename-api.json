@@ -1,7 +1,7 @@
 {
   "id": "rename-api",
   "title": { "fr": "Renommer une API", "en": "Rename an API" },
-  "kind": "refactor",
+  "kind": "mechanical",
   "estTokens": 150000,
   "testCommand": "node test.js",
   "prompt": "Rename the function getUser to fetchUser everywhere in the project: definition, exports, calls and tests.",

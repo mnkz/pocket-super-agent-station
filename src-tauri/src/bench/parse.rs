@@ -24,6 +24,8 @@ pub struct Parsed {
     pub cost_usd: Option<f64>,
     pub text: String,
     pub is_error: bool,
+    /// Modèle principal de la réponse, s'il figure dans la sortie.
+    pub model: Option<String>,
 }
 
 fn num(v: &Value, key: &str) -> Option<i64> {
@@ -68,6 +70,7 @@ fn claude(stdout: &str) -> Parsed {
     });
     Parsed {
         tokens,
+        model: main_model(&res),
         cost_usd: res.get("total_cost_usd").and_then(Value::as_f64),
         text: res
             .get("result")
@@ -79,6 +82,29 @@ fn claude(stdout: &str) -> Parsed {
             .and_then(Value::as_bool)
             .unwrap_or(false),
     }
+}
+
+/// Modèle principal d'un résultat Claude Code : `modelUsage` liste chaque
+/// modèle utilisé (le petit modèle d'arrière-plan aussi) ; on prend celui qui
+/// a coûté le plus, à défaut celui qui a le plus de tokens.
+fn main_model(res: &Value) -> Option<String> {
+    let usage = res.get("modelUsage")?.as_object()?;
+    let weight = |v: &Value| {
+        v.get("costUSD").and_then(Value::as_f64).unwrap_or(0.0) * 1e6
+            + [
+                "inputTokens",
+                "outputTokens",
+                "cacheReadInputTokens",
+                "cacheCreationInputTokens",
+            ]
+            .iter()
+            .filter_map(|k| v.get(k).and_then(Value::as_f64))
+            .sum::<f64>()
+    };
+    usage
+        .iter()
+        .max_by(|a, b| weight(a.1).total_cmp(&weight(b.1)))
+        .map(|(k, _)| k.clone())
 }
 
 /// Codex `exec --json` : un événement par ligne ; `turn.completed` porte
@@ -121,6 +147,7 @@ fn codex(stdout: &str) -> Parsed {
         cost_usd: None,
         text,
         is_error,
+        model: None,
     }
 }
 
@@ -181,6 +208,20 @@ fn generic(stdout: &str) -> Parsed {
         cost_usd: v.get("total_cost_usd").and_then(Value::as_f64),
         text,
         is_error: false,
+        model: first_model(&v),
+    }
+}
+
+/// Premier champ `model` (texte) trouvé dans la sortie, où qu'il soit.
+fn first_model(v: &Value) -> Option<String> {
+    match v {
+        Value::Object(m) => m
+            .get("model")
+            .and_then(Value::as_str)
+            .map(str::to_string)
+            .or_else(|| m.values().find_map(first_model)),
+        Value::Array(a) => a.iter().find_map(first_model),
+        _ => None,
     }
 }
 
@@ -215,6 +256,21 @@ mod tests {
         assert_eq!(p.tokens.unwrap().total(), 334);
         let a = format!(r#"[{{"type":"system"}},{o}]"#);
         assert_eq!(parse("claude", &a).tokens, p.tokens);
+    }
+
+    #[test]
+    fn claude_modele_principal() {
+        let o = r#"{"type":"result","result":"ok","usage":{"input_tokens":1,"output_tokens":1},
+            "modelUsage":{"claude-haiku-4-5":{"inputTokens":50,"outputTokens":5,"costUSD":0.001},
+            "claude-sonnet-5-5":{"inputTokens":900,"outputTokens":80,"costUSD":0.02}}}"#;
+        assert_eq!(
+            parse("claude", o).model.as_deref(),
+            Some("claude-sonnet-5-5")
+        );
+        let none = r#"{"type":"result","result":"ok","usage":{"input_tokens":1}}"#;
+        assert_eq!(parse("claude", none).model, None);
+        let g = r#"{"response":"yo","stats":{"models":{"m":{"tokens":{"prompt":1}}}},"model":"gemini-x"}"#;
+        assert_eq!(parse("gemini", g).model.as_deref(), Some("gemini-x"));
     }
 
     #[test]

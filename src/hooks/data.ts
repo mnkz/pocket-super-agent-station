@@ -22,6 +22,8 @@ export interface Agent {
   profileId: number | null;
   /** Orchestrateur qui a créé cet agent (serveur MCP). */
   parentAgentId: number | null;
+  /** Niveau de modèle choisi par le routage (profil en `auto`), sinon `null`. */
+  tier: "light" | "standard" | "heavy" | null;
 }
 
 export type AuthState = "connected" | "disconnected" | "unknown";
@@ -71,6 +73,8 @@ export interface Settings {
   clis: Record<string, CliSetting>;
   budgets: Record<string, Budget>;
   notifications: Notifications;
+  /** Modèle par CLI et par niveau ; chaîne vide = modèle par défaut de la CLI. */
+  routing: Record<string, Record<"light" | "standard" | "heavy", string>>;
 }
 
 export interface SettingsPatch {
@@ -80,6 +84,7 @@ export interface SettingsPatch {
   /** `null` retire le budget d'un CLI. */
   budgets?: Record<string, Partial<Budget> | null>;
   notifications?: Partial<Notifications>;
+  routing?: Record<string, Partial<Record<"light" | "standard" | "heavy", string>>>;
 }
 
 export interface SessionInfo {

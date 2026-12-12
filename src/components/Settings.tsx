@@ -7,6 +7,7 @@ import {
   Bell,
   FlaskConical,
   FolderOpen,
+  Gauge,
   HardDrive,
   Info,
   Network,
@@ -33,6 +34,7 @@ import { useToast } from "../hooks/useToast";
 import { useMcpInfo } from "../hooks/mcp";
 import DiskPanel from "./DiskPanel";
 import ProfilesPanel from "./ProfilesPanel";
+import RoutingPanel from "./RoutingPanel";
 import StatusDot from "./StatusDot";
 
 const LANGUAGES: readonly LanguageSetting[] = ["system", "fr", "en"];
@@ -510,6 +512,14 @@ function SettingsView({ onClose, section = null }: Props) {
               {t("profiles.title")}
             </h3>
             <ProfilesPanel />
+          </div>
+
+          <div className="settings-block" aria-labelledby="set-routing">
+            <h3 id="set-routing" className="settings-h with-icon">
+              <Gauge size={14} aria-hidden="true" />
+              {t("routing.title")}
+            </h3>
+            <RoutingPanel />
           </div>
 
           <div className="settings-block" aria-labelledby="set-disk">

@@ -37,7 +37,7 @@ function Bench() {
 
   const [taskSel, setTaskSel] = useState<string[] | null>(null);
   const [cliSel, setCliSel] = useState<string[] | null>(null);
-  const [variants, setVariants] = useState<string[]>(["baseline", "optimized"]);
+  const [variants, setVariants] = useState<string[]>(["baseline", "routed"]);
   const [reps, setReps] = useState<number>(1);
   const [fetched, setEstimate] = useState<BenchEstimate | null>(null);
   const [starting, setStarting] = useState<boolean>(false);
@@ -47,7 +47,8 @@ function Bench() {
     () => [...(clis.data ?? []).filter(launchable).map((c) => c.id), ...(list?.fake === true ? [FAKE] : [])],
     [clis.data, list?.fake],
   );
-  const taskIds = taskSel ?? list?.tasks.map((x) => x.id) ?? [];
+  // Par défaut : le dépôt réaliste (suite shop) ; les « mini » restent cochables.
+  const taskIds = taskSel ?? list?.tasks.filter((x) => x.suite !== "mini").map((x) => x.id) ?? [];
   const cliIds = (cliSel ?? available.filter((c) => c !== FAKE).slice(0, 1)).filter((c) => available.includes(c));
   const cliName = (id: string): string => (id === FAKE ? t("bench.fake") : (clis.data?.find((c) => c.id === id)?.name ?? id));
   const taskTitle = (id: string): string => {
@@ -55,7 +56,13 @@ function Bench() {
     return task === undefined ? id : en ? task.title.en : task.title.fr;
   };
   const variantLabel = (id: string): string =>
-    id === "baseline" ? t("bench.variant.baseline") : id === "optimized" ? t("bench.variant.optimized") : id;
+    id === "baseline"
+      ? t("bench.variant.baseline")
+      : id === "optimized"
+        ? t("bench.variant.optimized")
+        : id === "routed"
+          ? t("bench.variant.routed")
+          : id;
   const leverLabel = (id: string): string =>
     id === "concise"
       ? t("bench.lever.concise")
@@ -63,7 +70,9 @@ function Bench() {
         ? t("bench.lever.projectMap")
         : id === "maxTurns"
           ? t("bench.lever.maxTurns")
-          : id;
+          : id === "routing"
+            ? t("bench.lever.routing")
+            : id;
 
   const running = progress?.status === "running" || (run.data?.running ?? null) !== null;
   const ready = taskIds.length > 0 && cliIds.length > 0 && variants.length > 0 && reps >= 1 && reps <= MAX_REPS;
@@ -122,11 +131,19 @@ function Bench() {
   const data = run.data;
   const summary = data?.aggregate.summary;
   const pct = (v: number | null | undefined): string => (v === null || v === undefined ? "—" : `${Math.round(v * 100)} %`);
-  const savings = (v: number | null | undefined): string =>
-    v === null || v === undefined ? "—" : `${v > 0 ? "−" : "+"}${Math.abs(Math.round(v))} %`;
+  /** Variation signée : « −12 % », « +5 % » ; moins de tokens ou de coût = moins. */
+  const variation = (v: number | null | undefined): string => {
+    if (v === null || v === undefined) return "—";
+    const r = Math.round(v);
+    return r < 0 ? `−${Math.abs(r)} %` : r > 0 ? `+${r} %` : "0 %";
+  };
+  const varClass = (v: number | null | undefined): string =>
+    v === null || v === undefined || Math.round(v) === 0 ? "" : v < 0 ? "bench-good" : "bench-bad";
   const secs = (ms: number | undefined): string => (ms === undefined ? "—" : `${new Intl.NumberFormat(lng, { maximumFractionDigits: 1, minimumFractionDigits: 1 }).format(ms / 1000)} s`);
   const tok = (s: BenchStats | undefined): string =>
     s === undefined ? "—" : s.n > 1 ? `${formatTokens(s.tokensMean, lng)} ± ${formatTokens(s.tokensStd, lng)}` : formatTokens(s.tokensMean, lng);
+  const order = data?.aggregate.variantOrder ?? [];
+  const others = order.filter((v) => v !== "baseline");
   const firstError = data?.rows.find((r) => r.error !== "" && r.error !== "cancelled")?.error;
   const stale = running && progress !== null && data?.runId !== progress.runId;
   const hasRows = (data?.rows.length ?? 0) > 0 && !stale;
@@ -151,6 +168,7 @@ function Bench() {
               <label key={x.id} className="bench-check">
                 <input type="checkbox" checked={taskIds.includes(x.id)} onChange={() => setTaskSel(toggle(taskIds, x.id))} />
                 <span>{en ? x.title.en : x.title.fr}</span>
+                {x.suite === "mini" && <span className="tag">{t("bench.suiteMini")}</span>}
                 <span className="muted small mono bench-est">~{formatTokens(x.estTokens, lng)}</span>
               </label>
             ))}
@@ -199,6 +217,14 @@ function Bench() {
                   tokens: formatTokens(estimate.tokens, lng),
                   cost: formatUsd(estimate.usd, lng),
                 })}
+            {estimate !== null && variants.length > 1 && (
+              <span className="muted small bench-per-variant" data-testid="bench-estimate-variants">
+                {" "}
+                {t("bench.estimateByVariant", {
+                  list: variants.map((v) => `${variantLabel(v)} ${formatUsd(estimate.perVariant[v] ?? 0, lng)}`).join(" · "),
+                })}
+              </span>
+            )}
           </p>
           {running ? (
             <button type="button" className="btn btn--soft" onClick={cancel}>
@@ -251,17 +277,29 @@ function Bench() {
         {hasRows && data !== undefined && summary !== undefined ? (
           <div className="dash-card bench-results">
             <div className="dash-card-head">
-              <strong data-testid="bench-summary" className="bench-summary">
-                {summary.tokensSavingsPct === null
-                  ? running
-                    ? t("bench.partial")
-                    : t("bench.summaryNone")
-                  : t("bench.summary", {
-                      tokens: savings(summary.tokensSavingsPct),
-                      from: pct(summary.successBaseline),
-                      to: pct(summary.successOptimized),
-                    })}
-              </strong>
+              <div data-testid="bench-summary" className="bench-summary">
+                {others.length === 0 || others.every((v) => summary.byVariant[v]?.variationPct == null) ? (
+                  <strong>{running ? t("bench.partial") : t("bench.summaryNone")}</strong>
+                ) : (
+                  others.map((v) => {
+                    const vs = summary.byVariant[v];
+                    if (vs === undefined || vs.variationPct === null) return null;
+                    return (
+                      <p key={v} className="bench-summary-line">
+                        <strong>
+                          {t("bench.summaryLine", {
+                            variant: variantLabel(v),
+                            tokens: variation(vs.variationPct),
+                            cost: vs.costVariationPct === null ? "" : t("bench.summaryCost", { cost: variation(vs.costVariationPct) }),
+                            from: pct(summary.successBaseline),
+                            to: pct(vs.successRate),
+                          })}
+                        </strong>
+                      </p>
+                    );
+                  })
+                )}
+              </div>
               <button type="button" className="btn btn--soft" onClick={() => void exportMd()}>
                 <Clipboard size={14} aria-hidden="true" /> {t("bench.export")}
               </button>
@@ -272,30 +310,49 @@ function Bench() {
                 <tr>
                   <th scope="col">{t("bench.col.task")}</th>
                   <th scope="col">{t("bench.col.cli")}</th>
-                  <th scope="col">{t("bench.col.baseline")}</th>
-                  <th scope="col">{t("bench.col.optimized")}</th>
-                  <th scope="col">{t("bench.col.savings")}</th>
+                  {order.map((v) => (
+                    <th key={v} scope="col">
+                      {t("bench.col.tokens", { variant: variantLabel(v) })}
+                    </th>
+                  ))}
+                  <th scope="col" title={t("bench.variationHint")}>
+                    {t("bench.col.variation")}
+                  </th>
                   <th scope="col">{t("bench.col.duration")}</th>
                   <th scope="col">{t("bench.col.success")}</th>
                 </tr>
               </thead>
               <tbody>
                 {data.aggregate.groups.map((g: BenchGroup) => {
-                  const b = g.variants["baseline"];
-                  const o = g.variants["optimized"];
                   return (
                     <tr key={`${g.taskId}-${g.cliId}`}>
                       <th scope="row">{taskTitle(g.taskId)}</th>
                       <td>{cliName(g.cliId)}</td>
-                      <td className="mono">{tok(b)}</td>
-                      <td className="mono">{tok(o)}</td>
-                      <td className={`mono ${g.savingsPct !== null && g.savingsPct > 0 ? "bench-good" : ""}`}>{savings(g.savingsPct)}</td>
+                      {order.map((v) => {
+                        const st = g.variants[v];
+                        return (
+                          <td key={v} className="mono">
+                            {tok(st)}
+                            {st !== undefined && st.models.length > 0 && (
+                              <span className="bench-model muted small" title={t("bench.model")}>
+                                {st.models.join(", ")}
+                              </span>
+                            )}
+                          </td>
+                        );
+                      })}
                       <td className="mono">
-                        {secs(b?.durationMeanMs)} → {secs(o?.durationMeanMs)}
+                        {others.length === 0
+                          ? "—"
+                          : others.map((v) => (
+                              <span key={v} className={`bench-var ${varClass(g.variations[v])}`}>
+                                {others.length > 1 && `${variantLabel(v)} `}
+                                {variation(g.variations[v])}
+                              </span>
+                            ))}
                       </td>
-                      <td className="mono">
-                        {pct(b?.successRate)} → {pct(o?.successRate)}
-                      </td>
+                      <td className="mono">{order.map((v) => secs(g.variants[v]?.durationMeanMs)).join(" → ")}</td>
+                      <td className="mono">{order.map((v) => pct(g.variants[v]?.successRate)).join(" → ")}</td>
                     </tr>
                   );
                 })}

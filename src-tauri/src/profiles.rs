@@ -124,6 +124,8 @@ fn row(r: &rusqlite::Row) -> rusqlite::Result<Profile> {
 struct BuiltinSpec {
     role: Role,
     name: &'static str,
+    /// Modèle d'origine : `None` = modèle par défaut de la CLI.
+    model: Option<&'static str>,
     permission: PermissionMode,
     instructions: &'static str,
 }
@@ -132,17 +134,20 @@ const BUILTINS: [BuiltinSpec; 4] = [
     BuiltinSpec {
         role: Role::Orchestrator,
         name: "Orchestrateur",
+        model: None,
         permission: PermissionMode::Ask,
         instructions: "Tu es l'orchestrateur : tu ne codes pas toi-même.\n\
 - Découpe la demande en tâches fermées : un objectif, les fichiers concernés, un critère de fin, une commande de vérification.\n\
 - Délègue chaque tâche à l'agent adapté (dev, relecteur, testeur), une à la fois, avec un brief court.\n\
 - Vérifie le résultat par une commande (build, test, lint), jamais par relecture complète.\n\
 - Garde les réponses courtes et indique seulement les décisions, blocages et prochaines étapes.\n\
-- Réponds à l'utilisateur et rends compte avec l'outil psas post_message ; pose tes questions avec ask_user.",
+- Réponds à l'utilisateur et rends compte avec l'outil psas post_message ; pose tes questions avec ask_user.\n\
+- Pour les tâches mécaniques, appelle spawn_agent avec tier=light.",
     },
     BuiltinSpec {
         role: Role::Dev,
         name: "Dev",
+        model: Some(crate::routing::AUTO),
         permission: PermissionMode::AutoEdit,
         instructions: "Tu es un développeur : tu implémentes une tâche fermée, rien de plus.\n\
 - Reste dans le périmètre du brief ; si une chose hors périmètre te bloque, arrête-toi et signale-la.\n\
@@ -154,6 +159,7 @@ const BUILTINS: [BuiltinSpec; 4] = [
     BuiltinSpec {
         role: Role::Reviewer,
         name: "Relecteur",
+        model: None,
         permission: PermissionMode::Ask,
         instructions: "Tu es relecteur : tu ne modifies jamais le code.\n\
 - Lis le diff de la branche par rapport à sa base, puis uniquement les fichiers nécessaires.\n\
@@ -165,6 +171,7 @@ const BUILTINS: [BuiltinSpec; 4] = [
     BuiltinSpec {
         role: Role::Tester,
         name: "Testeur",
+        model: None,
         permission: PermissionMode::Ask,
         instructions: "Tu es testeur : tu ne modifies pas le code de l'application.\n\
 - Lance les tests, le build et le lint existants ; essaie les cas limites du changement.\n\
@@ -206,6 +213,8 @@ pub fn init(conn: &Connection, default_cli: &str) -> Result<(), String> {
         reset_builtin(conn, default_cli)?;
     }
     migrate_orchestrator_chat(conn)?;
+    migrate_orchestrator_tier(conn)?;
+    migrate_dev_auto(conn)?;
     Ok(())
 }
 
@@ -245,14 +254,87 @@ fn migrate_orchestrator_chat(conn: &Connection) -> Result<(), String> {
     Ok(())
 }
 
+/// Consigne ajoutée en M6.1 aux consignes de l'orchestrateur intégré.
+const TIER_LINE: &str = "- Pour les tâches mécaniques, appelle spawn_agent avec tier=light.";
+
+/// Migration (M6.1) : l'orchestrateur intégré reçoit la consigne du niveau
+/// `light`, à la fin, une seule fois. Les profils non intégrés ne sont pas touchés.
+fn migrate_orchestrator_tier(conn: &Connection) -> Result<(), String> {
+    let rows: Vec<(i64, String)> = {
+        let mut stmt = conn
+            .prepare(
+                "SELECT id, instructions FROM profiles WHERE builtin = 1 AND role = 'orchestrator'",
+            )
+            .map_err(db_err)?;
+        stmt.query_map([], |r| Ok((r.get(0)?, r.get(1)?)))
+            .map_err(db_err)?
+            .collect::<Result<_, _>>()
+            .map_err(db_err)?
+    };
+    for (id, text) in rows {
+        if text.contains("tier=light") {
+            continue;
+        }
+        let next = if text.trim().is_empty() {
+            TIER_LINE.to_string()
+        } else {
+            format!("{}\n{TIER_LINE}", text.trim_end())
+        };
+        conn.execute(
+            "UPDATE profiles SET instructions = ?1 WHERE id = ?2",
+            params![next, id],
+        )
+        .map_err(db_err)?;
+    }
+    Ok(())
+}
+
+/// Clé (table `settings`) qui marque la migration `dev` vers `auto` comme faite.
+const DEV_AUTO_KEY: &str = "migration.devAuto";
+
+/// Migration douce unique (M6.1) : le profil Dev intégré qui a encore le
+/// modèle d'origine (aucun) passe en `auto`. Ensuite, le choix de l'utilisateur
+/// (y compris remettre un modèle vide) n'est plus modifié.
+fn migrate_dev_auto(conn: &Connection) -> Result<(), String> {
+    conn.execute(
+        "CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT NOT NULL)",
+        [],
+    )
+    .map_err(db_err)?;
+    let done: bool = conn
+        .query_row(
+            "SELECT 1 FROM settings WHERE key = ?1",
+            params![DEV_AUTO_KEY],
+            |_| Ok(true),
+        )
+        .optional()
+        .map_err(db_err)?
+        .unwrap_or(false);
+    if done {
+        return Ok(());
+    }
+    conn.execute(
+        "UPDATE profiles SET model = ?1 WHERE builtin = 1 AND role = 'dev' AND (model IS NULL OR TRIM(model) = '')",
+        params![crate::routing::AUTO],
+    )
+    .map_err(db_err)?;
+    conn.execute(
+        "INSERT INTO settings (key, value) VALUES (?1, 'true')",
+        params![DEV_AUTO_KEY],
+    )
+    .map(|_| ())
+    .map_err(db_err)
+}
+
 fn insert_builtin(conn: &Connection, spec: &BuiltinSpec, cli: &str) -> Result<(), String> {
     conn.execute(
         "INSERT INTO profiles (name, role, cli_id, model, permission_mode, extra_args, instructions, skills, builtin)
-         VALUES (?1, ?2, ?3, NULL, ?4, '[]', ?5, '[]', 1)",
+         VALUES (?1, ?2, ?3, ?4, ?5, '[]', ?6, '[]', 1)",
         params![
             spec.name,
             spec.role.as_str(),
             cli,
+            spec.model,
             spec.permission.as_str(),
             spec.instructions
         ],
@@ -277,11 +359,12 @@ pub fn reset_builtin(conn: &Connection, default_cli: &str) -> Result<(), String>
         match existing {
             Some(id) => {
                 conn.execute(
-                    "UPDATE profiles SET name = ?1, cli_id = ?2, model = NULL, permission_mode = ?3,
-                     extra_args = '[]', instructions = ?4, skills = '[]' WHERE id = ?5",
+                    "UPDATE profiles SET name = ?1, cli_id = ?2, model = ?3, permission_mode = ?4,
+                     extra_args = '[]', instructions = ?5, skills = '[]' WHERE id = ?6",
                     params![
                         spec.name,
                         default_cli,
+                        spec.model,
                         spec.permission.as_str(),
                         spec.instructions,
                         id
@@ -471,7 +554,10 @@ pub fn build_launch(cli_id: &str, p: &Profile) -> Launch {
     let text = compose_instructions(p);
     let mut args: Vec<String> = Vec::new();
     let mut file = None;
-    let model = p.model.as_deref().filter(|m| !m.trim().is_empty());
+    let model = p
+        .model
+        .as_deref()
+        .filter(|m| !m.trim().is_empty() && !crate::routing::is_auto(Some(m)));
     let mode = p.permission_mode;
     match cli_id {
         "claude" => {
@@ -543,6 +629,19 @@ pub fn build_launch(cli_id: &str, p: &Profile) -> Launch {
         _ => args.extend(p.extra_args.iter().cloned()),
     }
     Launch { args, file }
+}
+
+/// Comme `build_launch`, avec le routage : un profil en `auto` reçoit le
+/// modèle du niveau de l'agent (`standard` si inconnu) d'après la table.
+pub fn build_launch_routed(
+    cli_id: &str,
+    p: &Profile,
+    tier: Option<crate::routing::Tier>,
+    routing: &crate::routing::Routing,
+) -> Launch {
+    let mut routed = p.clone();
+    routed.model = crate::routing::effective_model(p.model.as_deref(), tier, cli_id, routing);
+    build_launch(cli_id, &routed)
 }
 
 /// Pose le fichier de consignes dans le worktree (`GEMINI.md`). Il n'est pas
@@ -694,6 +793,89 @@ mod tests {
     }
 
     #[test]
+    fn migration_dev_en_auto_une_seule_fois() {
+        let c = Connection::open_in_memory().unwrap();
+        init(&c, "claude").unwrap();
+        let model = |c: &Connection, role: &str| -> Option<String> {
+            c.query_row(
+                "SELECT model FROM profiles WHERE builtin = 1 AND role = ?1",
+                [role],
+                |r| r.get(0),
+            )
+            .unwrap()
+        };
+        // Installation neuve : dev en auto, orchestrateur sans modèle.
+        assert_eq!(model(&c, "dev").as_deref(), Some("auto"));
+        assert_eq!(model(&c, "orchestrator"), None);
+        // Base ancienne : modèle d'origine (aucun) sans marqueur de migration.
+        c.execute("UPDATE profiles SET model = NULL WHERE role = 'dev'", [])
+            .unwrap();
+        c.execute("DELETE FROM settings WHERE key = 'migration.devAuto'", [])
+            .unwrap();
+        init(&c, "claude").unwrap();
+        assert_eq!(model(&c, "dev").as_deref(), Some("auto"));
+        // Un choix ultérieur de l'utilisateur n'est plus touché.
+        c.execute("UPDATE profiles SET model = NULL WHERE role = 'dev'", [])
+            .unwrap();
+        init(&c, "claude").unwrap();
+        assert_eq!(model(&c, "dev"), None);
+        // Un modèle personnalisé n'est jamais remplacé par la migration.
+        c.execute("UPDATE profiles SET model = 'opus' WHERE role = 'dev'", [])
+            .unwrap();
+        c.execute("DELETE FROM settings WHERE key = 'migration.devAuto'", [])
+            .unwrap();
+        init(&c, "claude").unwrap();
+        assert_eq!(model(&c, "dev").as_deref(), Some("opus"));
+        // L'orchestrateur a reçu la consigne tier=light, une seule fois.
+        let ins: String = c
+            .query_row(
+                "SELECT instructions FROM profiles WHERE role = 'orchestrator'",
+                [],
+                |r| r.get(0),
+            )
+            .unwrap();
+        assert_eq!(ins.matches("tier=light").count(), 1);
+    }
+
+    #[test]
+    fn ligne_avec_auto_et_niveau() {
+        use crate::routing::{Routing, Tier};
+        let routing = Routing::default();
+        let mut p = profile("claude", PermissionMode::AutoEdit);
+        p.model = Some("auto".into());
+        // Sans routage, `auto` ne devient jamais un `--model auto`.
+        assert!(
+            !build_launch("claude", &p)
+                .args
+                .contains(&"--model".to_string())
+        );
+        for (tier, want) in [
+            (Some(Tier::Light), "haiku"),
+            (None, "sonnet"),
+            (Some(Tier::Heavy), "opus"),
+        ] {
+            let l = build_launch_routed("claude", &p, tier, &routing);
+            assert_eq!(l.args[..2], ["--model", want], "{tier:?}");
+        }
+        // CLI sans défaut : modèle par défaut de la CLI.
+        let x = build_launch_routed("codex", &p, Some(Tier::Light), &routing);
+        assert!(!x.args.contains(&"-m".to_string()));
+        // Table remplie par l'utilisateur.
+        let mut custom = Routing::default();
+        custom
+            .0
+            .get_mut("codex")
+            .unwrap()
+            .insert("light".into(), "gpt-6-luna".into());
+        let x = build_launch_routed("codex", &p, Some(Tier::Light), &custom);
+        assert_eq!(x.args[..2], ["-m", "gpt-6-luna"]);
+        // Modèle explicite : jamais remplacé.
+        p.model = Some("m1".into());
+        let l = build_launch_routed("claude", &p, Some(Tier::Light), &routing);
+        assert_eq!(l.args[..2], ["--model", "m1"]);
+    }
+
+    #[test]
     fn seed_quatre_profils_sur_la_cli_par_defaut() {
         let c = conn();
         let v = list(&c).unwrap();
@@ -777,7 +959,8 @@ mod tests {
         assert_eq!(v.len(), 5);
         let d = v.iter().find(|p| p.id == dev).unwrap();
         assert_eq!((d.name.as_str(), d.cli_id.as_str()), ("Dev", "claude"));
-        assert!(d.skills.is_empty() && d.model.is_none());
+        assert!(d.skills.is_empty());
+        assert_eq!(d.model.as_deref(), Some("auto"));
         assert!(v.iter().any(|p| p.id == custom.id && p.name == "Perso"));
         assert!(v.iter().any(|p| p.role == Role::Tester && p.builtin));
     }

@@ -8,6 +8,7 @@ mod git;
 mod mcp;
 mod profiles;
 mod projects;
+mod routing;
 mod settings;
 mod skills;
 mod station;
@@ -136,6 +137,7 @@ pub fn run() {
             profiles::delete_profile,
             profiles::reset_builtin_profiles,
             skills::list_skills,
+            routing::routing_info,
             terminal::agent_launch_preview,
             mcp::mcp_info,
             mcp::mcp_debug_token,

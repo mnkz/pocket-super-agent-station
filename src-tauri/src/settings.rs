@@ -81,6 +81,8 @@ pub struct Settings {
     pub clis: BTreeMap<String, CliSetting>,
     pub budgets: BTreeMap<String, Budget>,
     pub notifications: Notifications,
+    /// Modèle par CLI et par niveau de tâche (M6.1).
+    pub routing: crate::routing::Routing,
 }
 
 impl Settings {
@@ -89,9 +91,10 @@ impl Settings {
         let ids = crate::clis::known_ids();
         self.clis.retain(|k, _| ids.contains(&k.as_str()));
         self.budgets.retain(|k, _| ids.contains(&k.as_str()));
-        for id in ids {
-            self.clis.entry(id.to_string()).or_default();
+        for id in &ids {
+            self.clis.entry((*id).to_string()).or_default();
         }
+        self.routing.normalize(&ids);
         self
     }
 }
@@ -287,6 +290,37 @@ mod tests {
         assert!(!s.notifications.waiting && s.notifications.session_end);
         assert_eq!(s.notifications.waiting_seconds, 5);
         assert!(update(&c, &json!({ "notifications": { "waitingSeconds": -1 } })).is_err());
+    }
+
+    #[test]
+    fn routage_defauts_et_patch() {
+        let c = mem();
+        let r = load(&c).unwrap().routing;
+        assert_eq!(
+            r.model("claude", crate::routing::Tier::Light).as_deref(),
+            Some("haiku")
+        );
+        assert_eq!(r.model("codex", crate::routing::Tier::Light), None);
+        let s = update(
+            &c,
+            &json!({ "routing": { "codex": { "light": "gpt-6-luna" }, "claude": { "heavy": "" } } }),
+        )
+        .unwrap();
+        let t = crate::routing::Tier::Heavy;
+        assert_eq!(s.routing.model("claude", t), None);
+        assert_eq!(
+            s.routing
+                .model("claude", crate::routing::Tier::Light)
+                .as_deref(),
+            Some("haiku")
+        );
+        assert_eq!(
+            s.routing
+                .model("codex", crate::routing::Tier::Light)
+                .as_deref(),
+            Some("gpt-6-luna")
+        );
+        assert_eq!(load(&c).unwrap(), s);
     }
 
     #[test]

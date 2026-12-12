@@ -7,6 +7,7 @@ import { agentsRes, clisRes, projectsRes } from "../hooks/data";
 import { profilesRes } from "../hooks/profiles";
 import { useMcpInfo } from "../hooks/mcp";
 import { RoleIcon } from "./RoleBadge";
+import TierBadge from "./TierBadge";
 import type { SessionInfo } from "../hooks/useSessions";
 
 interface Props {
@@ -47,6 +48,8 @@ function TerminalPanel({ sessions, activeId, onSelect, onClose, closing }: Props
     const pid = s.agentId === null ? undefined : agents.find((a) => a.id === s.agentId)?.profileId;
     return pid == null ? undefined : profiles.find((p) => p.id === pid)?.role;
   };
+
+  const tier = (s: SessionInfo) => (s.agentId === null ? null : (agents.find((a) => a.id === s.agentId)?.tier ?? null));
 
   const maxH = () => Math.max(MIN_H, window.innerHeight - 180);
   const clamp = (h: number) => Math.min(maxH(), Math.max(MIN_H, h));
@@ -105,6 +108,7 @@ function TerminalPanel({ sessions, activeId, onSelect, onClose, closing }: Props
                   <StatusDot status={kind} label={status} />
                   <span className="tab-label">{label(s)}</span>
                   {role(s) !== undefined && <span className="tab-role">{t(`roles.${role(s) ?? "custom"}`)}</span>}
+                  {tier(s) !== null && <TierBadge tier={tier(s) ?? "standard"} />}
                   {role(s) === "orchestrator" && mcp.active && (
                     <span className="tag mcp-badge" title={t("mcp.badgeHint")}>
                       {t("mcp.badge")}

@@ -6,6 +6,7 @@ use super::Grant;
 use crate::agents::{self, Agent};
 use crate::chat;
 use crate::profiles::{self, Role};
+use crate::routing;
 use crate::terminal::{Status, Terminals};
 use rusqlite::Connection;
 use serde_json::{Value, json};
@@ -131,7 +132,8 @@ fn tool_defs() -> Value {
             "inputSchema": {"type": "object", "properties": {
                 "profile": {"type": "string", "description": "Nom (ou identifiant) d'un profil de list_profiles"},
                 "task": {"type": "string", "description": "Brief de la tâche : objectif, fichiers, critère de fin, commande de vérification"},
-                "name": {"type": "string", "description": "Nom de l'agent (par défaut : nom du profil)"}
+                "name": {"type": "string", "description": "Nom de l'agent (par défaut : nom du profil)"},
+                "tier": {"type": "string", "enum": ["light", "standard", "heavy"], "description": "Niveau de modèle, pour un profil dont le modèle est auto : light pour une tâche mécanique (renommer, formater, doc, import, test simple), heavy pour une tâche de fond (architecture, sécurité, bug difficile). Absent : choisi d'après le texte de la tâche."}
             }, "required": ["profile", "task"]}
         },
         {
@@ -283,8 +285,15 @@ fn spawn_agent(host: &dyn Host, grant: Grant, args: &Value) -> ToolResult {
         .map(str::trim)
         .filter(|n| !n.is_empty())
         .unwrap_or(&profile.name);
+    let explicit = match args.get("tier") {
+        None | Some(Value::Null) => None,
+        Some(Value::String(t)) => Some(routing::Tier::parse(t).ok_or_else(|| {
+            format!("Paramètre `tier` invalide : {t} (light, standard ou heavy)")
+        })?),
+        Some(_) => return Err("Paramètre `tier` invalide (texte attendu)".into()),
+    };
     let root = host.worktrees_root()?;
-    let agent = agents::create_child(
+    let mut agent = agents::create_child(
         host.db(),
         &root,
         grant.project_id,
@@ -293,6 +302,14 @@ fn spawn_agent(host: &dyn Host, grant: Grant, args: &Value) -> ToolResult {
         Some(profile.id),
         grant.agent_id,
     )?;
+    // Profil en `auto` : niveau explicite, sinon classé d'après la tâche.
+    if routing::is_auto(profile.model.as_deref()) {
+        let tier = routing::pick_tier(explicit, task);
+        if let Err(e) = agents::set_tier(&*lock(host)?, &mut agent, tier) {
+            let _ = agents::remove(host.db(), agent.id, true);
+            return Err(e);
+        }
+    }
     match host.start_session(&agent, Some(task)) {
         Ok(session) => {
             let meta = chat::agent_started_meta(&agent.name, &profile.name);
@@ -312,6 +329,7 @@ fn spawn_agent(host: &dyn Host, grant: Grant, args: &Value) -> ToolResult {
             Ok(json!({
             "agentId": agent.id, "sessionId": session, "name": agent.name,
             "profile": profile.name, "cli": profile.cli_id, "branch": agent.branch,
+            "tier": agent.tier,
             }))
         }
         Err(e) => {
@@ -925,6 +943,51 @@ mod tests {
         assert_eq!(l[0].agent_id, s["agentId"].as_i64());
         assert_eq!(l[0].meta.as_ref().unwrap()["profile"], "Dev");
         assert!(chat::list(&conn, f.b.project_id).unwrap().is_empty());
+    }
+
+    #[test]
+    fn spawn_agent_choisit_le_niveau_du_modele() {
+        let f = fixture("tier", false);
+        let spawn = |task: &str, tier: Option<&str>| {
+            let mut a = json!({"profile": "Dev", "task": task});
+            if let Some(t) = tier {
+                a["tier"] = json!(t);
+            }
+            // Une place à chaque appel : on ne garde que le dernier agent créé.
+            station::update(
+                &f.host.db.lock().unwrap(),
+                f.a.project_id,
+                &station::SettingsPatch {
+                    max_agents: Some(4),
+                    ..Default::default()
+                },
+            )
+            .unwrap();
+            call(&f, &f.tok_a, "spawn_agent", a)
+        };
+        let (e, s) = spawn("Renomme parse_total en compute_total", None);
+        assert!(!e, "{s}");
+        assert_eq!(s["tier"], "light");
+        // Le paramètre explicite l'emporte sur le classifieur.
+        let (e, s) = spawn("Renomme parse_total en compute_total", Some("heavy"));
+        assert!(!e, "{s}");
+        assert_eq!(s["tier"], "heavy");
+        let conn = f.host.db.lock().unwrap();
+        let a = agents::get(&conn, s["agentId"].as_i64().unwrap()).unwrap();
+        assert_eq!(a.tier.as_deref(), Some("heavy"));
+        let p = profiles::get(&conn, a.profile_id.unwrap())
+            .unwrap()
+            .unwrap();
+        let l = profiles::build_launch_routed(
+            "claude",
+            &p,
+            routing::Tier::parse(a.tier.as_deref().unwrap()),
+            &routing::Routing::default(),
+        );
+        assert_eq!(l.args[..2], ["--model", "opus"]);
+        drop(conn);
+        let (e, _) = spawn("x", Some("enorme"));
+        assert!(e);
     }
 
     #[test]

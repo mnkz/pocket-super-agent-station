@@ -1,7 +1,7 @@
 {
   "id": "code-question",
   "title": { "fr": "Répondre à une question sur le code", "en": "Answer a question about the code" },
-  "kind": "question",
+  "kind": "reasoning",
   "estTokens": 80000,
   "testCommand": "node test.js",
   "prompt": "Which function in this project computes the VAT amount? Answer in one sentence with its exact name and its file. Do not modify any file.",

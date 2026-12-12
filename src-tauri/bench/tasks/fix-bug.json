@@ -1,7 +1,7 @@
 {
   "id": "fix-bug",
   "title": { "fr": "Corriger un bug simple", "en": "Fix a simple bug" },
-  "kind": "fix",
+  "kind": "reasoning",
   "estTokens": 120000,
   "testCommand": "node test.js",
   "prompt": "The function average in src/math.js returns wrong results. Fix it. Do not change test.js.",

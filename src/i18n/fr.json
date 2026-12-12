@@ -462,7 +462,7 @@
     "name": "Nom",
     "cli": "CLI",
     "model": "Modèle",
-    "modelPlaceholder": "Par défaut de la CLI",
+    "modelPlaceholder": "Défaut de la CLI, ou « auto » (routage)",
     "permissions": "Permissions",
     "mode": {
       "ask": "Demander",
@@ -498,7 +498,7 @@
   },
   "bench": {
     "title": "Banc de mesure",
-    "intro": "Mêmes tâches courtes lancées avec la CLI brute puis avec les leviers de la station : on compare tokens, durée et réussite.",
+    "intro": "Mêmes tâches lancées avec la CLI brute (baseline), avec les leviers de la station (optimisé), puis avec en plus un modèle léger pour les tâches mécaniques (routé) : on compare tokens, coût, durée et réussite.",
     "tasks": "Tâches",
     "clis": "CLI",
     "variants": "Variantes",
@@ -508,12 +508,14 @@
     "rawCli": "CLI brute, sans consignes",
     "variant": {
       "baseline": "Baseline",
-      "optimized": "Optimisé"
+      "optimized": "Optimisé",
+      "routed": "Routé"
     },
     "lever": {
       "concise": "consignes concises",
       "projectMap": "carte du projet",
-      "maxTurns": "tours limités"
+      "maxTurns": "tours limités",
+      "routing": "modèle léger pour le mécanique"
     },
     "estimate": "Estimation : {{runs}} exécutions, environ {{tokens}} tokens, {{cost}} (grossier).",
     "estimateNone": "Choisis au moins une tâche, une CLI et une variante.",
@@ -528,16 +530,15 @@
     "statusCancelled": "Annulé après {{done}} / {{total}} exécutions",
     "statusError": "Erreur",
     "run": "Run",
-    "summary": "{{tokens}} de tokens, réussite {{from}} → {{to}}",
-    "summaryNone": "Comparaison impossible : il faut les deux variantes.",
+    "summaryNone": "Comparaison impossible : il faut la baseline et une autre variante.",
     "col": {
       "task": "Tâche",
       "cli": "CLI",
-      "baseline": "Tokens baseline",
-      "optimized": "Tokens optimisé",
-      "savings": "Économie",
       "duration": "Durée",
-      "success": "Réussite"
+      "success": "Réussite",
+      "variation": "Variation des tokens",
+      "tokens": "Tokens {{variant}}",
+      "model": "Modèle"
     },
     "export": "Copier en Markdown",
     "copied": "Tableau Markdown copié",
@@ -546,6 +547,31 @@
     "noResults": "Aucun résultat pour l'instant.",
     "footnote_one": "{{count}} exécution · tokens = entrée + sortie + cache · moyenne ± écart type si plusieurs répétitions.",
     "footnote_other": "{{count}} exécutions · tokens = entrée + sortie + cache · moyenne ± écart type si plusieurs répétitions.",
-    "partial": "Résultats partiels, en cours…"
+    "partial": "Résultats partiels, en cours…",
+    "suiteMini": "mini",
+    "model": "Modèle",
+    "variation": "Variation des tokens",
+    "variationHint": "Par rapport à la baseline : moins = moins de tokens (vert), plus = plus de tokens (rouge).",
+    "summaryLine": "{{variant}} : {{tokens}} de tokens{{cost}}, réussite {{from}} → {{to}}",
+    "summaryCost": ", coût {{cost}}",
+    "estimateByVariant": "Coût estimé : {{list}}."
+  },
+  "routing": {
+    "title": "Routage des modèles",
+    "hint": "Un profil dont le modèle vaut « auto » reçoit le modèle du niveau choisi : par le paramètre tier de spawn_agent, sinon d'après le texte de la tâche.",
+    "level": "Niveau",
+    "tier": {
+      "light": "Léger",
+      "standard": "Standard",
+      "heavy": "Lourd"
+    },
+    "badgeHint": "Niveau de modèle : {{tier}}",
+    "cliDefault": "Défaut de la CLI",
+    "cellLabel": "Modèle {{cli}}, niveau {{tier}}",
+    "noDefault": "Case vide = modèle par défaut de la CLI. Seul claude a des défauts (alias haiku, sonnet, opus) ; pour les autres CLI, remplis la table si tu veux router.",
+    "saveFailed": "Enregistrement impossible",
+    "lightWords": "Mots-clés « léger » (tâche mécanique)",
+    "heavyWords": "Mots-clés « lourd » (conception, sécurité, bug difficile)",
+    "wordsHint": "Lecture seule. Le classifieur lit la première ligne de la tâche ; un mot « lourd » l'emporte, sinon un mot « léger », sinon standard. Un * marque un radical."
   }
 }

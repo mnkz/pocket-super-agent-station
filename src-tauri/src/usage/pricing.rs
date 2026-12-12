@@ -47,6 +47,18 @@ const TABLE: &[(&str, Price)] = &[
     ("gpt-5", p(1.25, 10.0, 0.125, 0.0)),
 ];
 
+/// Nom complet probable d'un alias de modèle de CLI (`haiku`, `sonnet`, `opus`,
+/// `fable` : dernière version connue de la table). Les autres noms sont rendus tels quels.
+pub fn resolve_alias(model: &str) -> String {
+    match model.trim().to_lowercase().as_str() {
+        "haiku" => "claude-haiku-5-5".into(),
+        "sonnet" => "claude-sonnet-5-5".into(),
+        "opus" => "claude-opus-5-5".into(),
+        "fable" => "claude-fable-5-2".into(),
+        _ => model.trim().to_string(),
+    }
+}
+
 pub fn price_for(model: &str) -> Option<Price> {
     let m = model.to_lowercase();
     TABLE.iter().find(|(k, _)| m.contains(k)).map(|(_, p)| *p)
@@ -93,6 +105,14 @@ mod tests {
         assert_eq!(price_for("fable-5-2").unwrap().output, 40.0);
         assert_eq!(price_for("claude-haiku-5-5").unwrap().cache_write, 0.125);
         assert!(price_for("gpt-5-mini").unwrap().input < price_for("gpt-5").unwrap().input);
+    }
+
+    #[test]
+    fn alias_de_cli() {
+        assert_eq!(price_for(&resolve_alias("haiku")).unwrap().input, 0.10);
+        assert_eq!(price_for(&resolve_alias(" Sonnet ")).unwrap().input, 2.0);
+        assert_eq!(price_for(&resolve_alias("opus")).unwrap().input, 4.0);
+        assert_eq!(resolve_alias("gpt-6-luna"), "gpt-6-luna");
     }
 
     #[test]

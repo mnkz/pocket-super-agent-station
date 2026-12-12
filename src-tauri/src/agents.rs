@@ -21,9 +21,12 @@ pub struct Agent {
     pub profile_id: Option<i64>,
     /// Agent orchestrateur qui a créé celui-ci (via le serveur MCP).
     pub parent_agent_id: Option<i64>,
+    /// Niveau de modèle choisi (`light|standard|heavy`) quand le profil est en
+    /// `auto` ; `None` sinon.
+    pub tier: Option<String>,
 }
 
-const COLS: &str = "id, project_id, name, cli_id, branch, base_branch, worktree_path, created_at, profile_id, parent_agent_id";
+const COLS: &str = "id, project_id, name, cli_id, branch, base_branch, worktree_path, created_at, profile_id, parent_agent_id, tier";
 
 fn db_err(e: rusqlite::Error) -> String {
     format!("Base de données : {e}")
@@ -41,6 +44,7 @@ fn row(r: &rusqlite::Row) -> rusqlite::Result<Agent> {
         created_at: r.get(7)?,
         profile_id: r.get(8)?,
         parent_agent_id: r.get(9)?,
+        tier: r.get(10)?,
     })
 }
 
@@ -78,6 +82,15 @@ pub fn init(conn: &Connection) -> Result<(), String> {
         .map_err(db_err)?;
     if !has_parent {
         conn.execute("ALTER TABLE agents ADD COLUMN parent_agent_id INTEGER", [])
+            .map_err(db_err)?;
+    }
+    // Migration : niveau de modèle du routage (M6.1).
+    let has_tier = conn
+        .prepare("SELECT 1 FROM pragma_table_info('agents') WHERE name = 'tier'")
+        .and_then(|mut s| s.exists([]))
+        .map_err(db_err)?;
+    if !has_tier {
+        conn.execute("ALTER TABLE agents ADD COLUMN tier TEXT", [])
             .map_err(db_err)?;
     }
     Ok(())
@@ -181,7 +194,23 @@ pub fn create(
         created_at,
         profile_id,
         parent_agent_id: None,
+        tier: None,
     })
+}
+
+/// Fixe le niveau de modèle d'un agent (profil en `auto`).
+pub fn set_tier(
+    conn: &Connection,
+    agent: &mut Agent,
+    tier: crate::routing::Tier,
+) -> Result<(), String> {
+    conn.execute(
+        "UPDATE agents SET tier = ?1 WHERE id = ?2",
+        params![tier.as_str(), agent.id],
+    )
+    .map_err(db_err)?;
+    agent.tier = Some(tier.as_str().to_string());
+    Ok(())
 }
 
 /// Comme `create`, en rattachant l'agent à son orchestrateur.
@@ -323,14 +352,25 @@ pub async fn create_agent(
         .join("worktrees");
     crate::blocking(move || {
         let db = app.state::<Db>();
-        create(
+        let mut agent = create(
             &db.0,
             &root,
             project_id,
             &name,
             cli_id.as_deref(),
             profile_id,
-        )
+        )?;
+        // Profil en `auto` créé à la main : pas de tâche à classer, niveau standard.
+        let conn = db.0.lock().map_err(|e| e.to_string())?;
+        let auto = match profile_id {
+            Some(pid) => crate::profiles::get(&conn, pid)?
+                .is_some_and(|p| crate::routing::is_auto(p.model.as_deref())),
+            None => false,
+        };
+        if auto {
+            set_tier(&conn, &mut agent, crate::routing::Tier::Standard)?;
+        }
+        Ok(agent)
     })
     .await
 }

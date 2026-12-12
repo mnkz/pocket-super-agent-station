@@ -26,6 +26,8 @@ pub struct BenchResult {
     /// `cli` (sortie JSON), `log` (journaux), `none` ou `fake`.
     pub source: String,
     pub error: String,
+    /// Modèle réellement utilisé (sortie JSON ou journaux), vide si inconnu.
+    pub model: String,
     pub created_at: i64,
 }
 
@@ -56,15 +58,28 @@ pub fn init(conn: &Connection) -> Result<(), String> {
         );
         CREATE INDEX IF NOT EXISTS idx_bench_results_run ON bench_results(run_id);",
     )
-    .map_err(db_err)
+    .map_err(db_err)?;
+    // Migration : modèle utilisé, ajouté en M6.1 (anciennes lignes : inconnu).
+    let has_model = conn
+        .prepare("SELECT 1 FROM pragma_table_info('bench_results') WHERE name = 'model'")
+        .and_then(|mut s| s.exists([]))
+        .map_err(db_err)?;
+    if !has_model {
+        conn.execute(
+            "ALTER TABLE bench_results ADD COLUMN model TEXT NOT NULL DEFAULT ''",
+            [],
+        )
+        .map_err(db_err)?;
+    }
+    Ok(())
 }
 
 /// Enregistre une ligne et renvoie son identifiant.
 pub fn insert(conn: &Connection, r: &BenchResult) -> Result<i64, String> {
     conn.execute(
         "INSERT INTO bench_results (run_id, task_id, cli_id, variant, rep, input, output,
-            cache_read, cache_write, cost_usd, duration_ms, success, detail, source, error, created_at)
-         VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,?14,?15,?16)",
+            cache_read, cache_write, cost_usd, duration_ms, success, detail, source, error, created_at, model)
+         VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,?14,?15,?16,?17)",
         params![
             r.run_id,
             r.task_id,
@@ -81,7 +96,8 @@ pub fn insert(conn: &Connection, r: &BenchResult) -> Result<i64, String> {
             r.detail,
             r.source,
             r.error,
-            r.created_at
+            r.created_at,
+            r.model
         ],
     )
     .map_err(db_err)?;
@@ -92,7 +108,7 @@ pub fn load(conn: &Connection, run_id: i64) -> Result<Vec<BenchResult>, String> 
     let mut stmt = conn
         .prepare(
             "SELECT id, run_id, task_id, cli_id, variant, rep, input, output, cache_read,
-                    cache_write, cost_usd, duration_ms, success, detail, source, error, created_at
+                    cache_write, cost_usd, duration_ms, success, detail, source, error, created_at, model
              FROM bench_results WHERE run_id = ?1 ORDER BY id",
         )
         .map_err(db_err)?;
@@ -118,6 +134,7 @@ pub fn load(conn: &Connection, run_id: i64) -> Result<Vec<BenchResult>, String> 
             source: r.get(14)?,
             error: r.get(15)?,
             created_at: r.get(16)?,
+            model: r.get(17)?,
         })
     })
     .map_err(db_err)?
@@ -159,8 +176,29 @@ mod tests {
             detail: String::new(),
             source: "cli".into(),
             error: String::new(),
+            model: "claude-haiku".into(),
             created_at: 5,
         }
+    }
+
+    #[test]
+    fn migration_ajoute_la_colonne_modele() {
+        let c = Connection::open_in_memory().unwrap();
+        c.execute_batch(
+            "CREATE TABLE bench_results (id INTEGER PRIMARY KEY, run_id INTEGER NOT NULL,
+             task_id TEXT NOT NULL, cli_id TEXT NOT NULL, variant TEXT NOT NULL, rep INTEGER NOT NULL,
+             input INTEGER NOT NULL, output INTEGER NOT NULL, cache_read INTEGER NOT NULL,
+             cache_write INTEGER NOT NULL, cost_usd REAL, duration_ms INTEGER NOT NULL,
+             success INTEGER NOT NULL, detail TEXT NOT NULL, source TEXT NOT NULL,
+             error TEXT NOT NULL, created_at INTEGER NOT NULL);
+             INSERT INTO bench_results VALUES (1, 9, 't', 'claude', 'baseline', 1, 5, 5, 0, 0,
+             NULL, 10, 1, '', 'cli', '', 3);",
+        )
+        .unwrap();
+        init(&c).unwrap();
+        init(&c).unwrap();
+        let rows = load(&c, 9).unwrap();
+        assert_eq!((rows.len(), rows[0].model.as_str()), (1, ""));
     }
 
     #[test]
@@ -176,6 +214,7 @@ mod tests {
         assert_eq!(rows[1].variant, "optimized");
         assert!(!rows[1].success && rows[0].success);
         assert_eq!(rows[0].tokens, 100);
+        assert_eq!(rows[0].model, "claude-haiku");
         assert_eq!(run_ids(&c).unwrap(), vec![20, 10]);
     }
 }

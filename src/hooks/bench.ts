@@ -7,6 +7,8 @@ export interface BenchTaskInfo {
   id: string;
   title: { fr: string; en: string };
   kind: string;
+  /** `mini` (petits dépôts) ou `shop` (dépôt réaliste). */
+  suite: string;
   estTokens: number;
 }
 
@@ -40,6 +42,8 @@ export interface BenchRow {
   detail: string;
   source: string;
   error: string;
+  /** Modèle réellement utilisé, vide si inconnu. */
+  model: string;
   createdAt: number;
 }
 
@@ -50,24 +54,34 @@ export interface BenchStats {
   durationMeanMs: number;
   successes: number;
   successRate: number;
+  costMean: number | null;
+  models: string[];
 }
 
 export interface BenchGroup {
   taskId: string;
   cliId: string;
   variants: Record<string, BenchStats | undefined>;
-  savingsPct: number | null;
+  /** Variation signée des tokens par rapport à la baseline, en % (moins = moins de tokens). */
+  variations: Record<string, number | undefined>;
+}
+
+export interface BenchVariantSummary {
+  tokens: number;
+  baselineTokens: number;
+  variationPct: number | null;
+  cost: number | null;
+  baselineCost: number | null;
+  costVariationPct: number | null;
+  durationMs: number;
+  baselineDurationMs: number;
+  successRate: number | null;
 }
 
 export interface BenchSummary {
   runs: number;
-  tokensBaseline: number;
-  tokensOptimized: number;
-  tokensSavingsPct: number | null;
-  durationBaselineMs: number;
-  durationOptimizedMs: number;
   successBaseline: number | null;
-  successOptimized: number | null;
+  byVariant: Record<string, BenchVariantSummary | undefined>;
 }
 
 export interface BenchRun {
@@ -75,7 +89,7 @@ export interface BenchRun {
   runs: number[];
   running: number | null;
   rows: BenchRow[];
-  aggregate: { groups: BenchGroup[]; summary: BenchSummary };
+  aggregate: { groups: BenchGroup[]; summary: BenchSummary; variantOrder: string[] };
 }
 
 export interface BenchEstimate {
@@ -83,6 +97,8 @@ export interface BenchEstimate {
   tokens: number;
   usd: number;
   perCli: { cliId: string; runs: number; tokens: number; usd: number }[];
+  /** Coût estimé par variante. */
+  perVariant: Record<string, number>;
 }
 
 export interface BenchProgress {

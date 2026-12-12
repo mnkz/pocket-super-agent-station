@@ -7,6 +7,8 @@
 //! explicite. Les tests et l'E2E utilisent la CLI factice (`fake`, debug).
 
 mod fake;
+mod fixture;
+mod fixture_files;
 mod parse;
 mod process;
 pub mod stats;
@@ -15,7 +17,8 @@ mod tasks;
 mod variants;
 
 use crate::projects::Db;
-use crate::usage::{self, ingest, paths};
+use crate::routing::{Routing, Tier};
+use crate::usage::{self, ingest, paths, pricing};
 use parse::Tokens;
 use rusqlite::Connection;
 use serde::Serialize;
@@ -76,6 +79,8 @@ pub struct Cfg {
     pub db_path: PathBuf,
     pub home: Option<PathBuf>,
     pub fake_delay: Duration,
+    /// Table de routage des modèles (réglages), pour la variante `routed`.
+    pub routing: Routing,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -161,6 +166,43 @@ fn log_tokens(cfg: &Cfg, cli: &str, dir: &Path, since_ms: i64) -> Option<Tokens>
     None
 }
 
+/// Modèle le plus utilisé dans les journaux de la CLI pour ce dossier de run.
+fn log_model(cfg: &Cfg, cli: &str, dir: &Path, since_ms: i64) -> Option<String> {
+    let home = cfg.home.as_ref()?;
+    let mut conn = Connection::open(&cfg.db_path).ok()?;
+    conn.busy_timeout(Duration::from_secs(5)).ok()?;
+    let _ = ingest::scan(&mut conn, &ingest::Roots::from_home(home), since_ms - 5_000);
+    let rows: Vec<(String, String, i64)> = conn
+        .prepare(
+            "SELECT cwd, model, input + output + cache_read + cache_write
+             FROM usage_events WHERE cli_id = ?1 AND ts >= ?2 AND model <> ''",
+        )
+        .and_then(|mut s| {
+            s.query_map(rusqlite::params![cli, since_ms - 5_000], |r| {
+                Ok((r.get(0)?, r.get(1)?, r.get(2)?))
+            })?
+            .collect::<Result<_, _>>()
+        })
+        .ok()?;
+    main_model_under(&rows, dir)
+}
+
+/// Modèle qui pèse le plus (tokens) parmi les événements du dossier du run.
+fn main_model_under(rows: &[(String, String, i64)], dir: &Path) -> Option<String> {
+    let ci = cfg!(windows);
+    let base = paths::normalize_with(&dir.to_string_lossy(), ci);
+    let mut weight: BTreeMap<&str, i64> = BTreeMap::new();
+    for (cwd, model, tokens) in rows {
+        if paths::is_under(&paths::normalize_with(cwd, ci), &base) {
+            *weight.entry(model.as_str()).or_default() += tokens;
+        }
+    }
+    weight
+        .into_iter()
+        .max_by_key(|(_, w)| *w)
+        .map(|(m, _)| m.to_string())
+}
+
 /// Exécute une ligne du banc : fixture, plan, CLI, mesures, validation.
 pub fn execute(job: &Job, task: &Task, cfg: &Cfg, cancel: &AtomicBool) -> BenchResult {
     let dir = cfg.root.join(format!(
@@ -185,10 +227,11 @@ pub fn execute(job: &Job, task: &Task, cfg: &Cfg, cancel: &AtomicBool) -> BenchR
         detail: String::new(),
         source: "none".into(),
         error: String::new(),
+        model: String::new(),
         created_at: ingest::now_ms(),
     };
     let plan = tasks::generate(task, &dir)
-        .and_then(|()| variants::plan(&job.variant, &job.cli, task))
+        .and_then(|()| variants::plan(&job.variant, &job.cli, task, &cfg.routing))
         .and_then(|p| tasks::write_files(&dir, &p.files).map(|()| p));
     let plan = match plan {
         Ok(p) => p,
@@ -197,12 +240,21 @@ pub fn execute(job: &Job, task: &Task, cfg: &Cfg, cancel: &AtomicBool) -> BenchR
             return res;
         }
     };
+    let requested = variants::model_in_args(&plan.args).map(str::to_string);
     let started = Instant::now();
     let start_ms = ingest::now_ms();
     let outcome: Result<(String, String), String> = if job.cli == fake::FAKE_ID {
         if fake::enabled() {
-            fake::run(task, &job.variant, job.rep, &dir, cancel, cfg.fake_delay)
-                .map(|s| (s, String::new()))
+            fake::run(
+                task,
+                &job.variant,
+                job.rep,
+                &dir,
+                cancel,
+                cfg.fake_delay,
+                requested.as_deref(),
+            )
+            .map(|s| (s, String::new()))
         } else {
             Err("CLI factice réservée au mode debug".into())
         }
@@ -263,6 +315,17 @@ pub fn execute(job: &Job, task: &Task, cfg: &Cfg, cancel: &AtomicBool) -> BenchR
         res.tokens = t.total();
     }
     res.cost_usd = parsed.cost_usd;
+    // Modèle réellement utilisé : sortie JSON, sinon journaux, sinon celui qu'on a demandé.
+    res.model = parsed
+        .model
+        .clone()
+        .or_else(|| {
+            (usage::SUPPORTED.contains(&job.cli.as_str()) && res.error != "cancelled")
+                .then(|| log_model(cfg, &job.cli, &dir, start_ms))
+                .flatten()
+        })
+        .or(requested)
+        .unwrap_or_default();
     let v = tasks::validate(task, &dir, &format!("{}\n{}", parsed.text, stdout));
     res.success = v.ok;
     res.detail = v.failed.join("\n");
@@ -330,7 +393,8 @@ pub fn run_all(
 
 // ---- Estimation ----
 
-/// Prix moyen grossier en $ par million de tokens (cache compris).
+/// Prix moyen grossier en $ par million de tokens (cache compris), pour une
+/// CLI dont on ne connaît pas le modèle.
 fn blended_price(cli: &str) -> f64 {
     match cli {
         "claude" => 2.0,
@@ -339,6 +403,29 @@ fn blended_price(cli: &str) -> f64 {
         "grok" => 2.0,
         _ => 0.0,
     }
+}
+
+/// Répartition des tokens d'une exécution, calée sur les runs réels de claude
+/// (surtout du cache lu) : entrée, sortie, cache lu, cache écrit.
+const MIX: (f64, f64, f64, f64) = (0.08, 0.07, 0.75, 0.10);
+
+/// Prix en $ par million de tokens d'un modèle (alias de CLI compris), `None`
+/// si la table de prix ne le connaît pas.
+fn model_price(model: &str) -> Option<f64> {
+    let p = pricing::price_for(&pricing::resolve_alias(model))?;
+    Some(MIX.0 * p.input + MIX.1 * p.output + MIX.2 * p.cache_read + MIX.3 * p.cache_write)
+}
+
+/// Prix d'une exécution : modèle imposé par la variante, sinon modèle du niveau
+/// `standard` de la table (hypothèse : la CLI utilise son modèle courant),
+/// sinon prix moyen de la CLI.
+fn run_price(cli: &str, forced: Option<&str>, routing: &Routing) -> f64 {
+    let table_cli = if cli == fake::FAKE_ID { "claude" } else { cli };
+    forced
+        .map(str::to_string)
+        .or_else(|| routing.model(table_cli, Tier::Standard))
+        .and_then(|m| model_price(&m))
+        .unwrap_or_else(|| blended_price(cli))
 }
 
 #[derive(Debug, Clone, Serialize, PartialEq)]
@@ -357,20 +444,43 @@ pub struct Estimate {
     pub tokens: u64,
     pub usd: f64,
     pub per_cli: Vec<CliEstimate>,
+    /// Coût estimé par variante, tous CLI confondus.
+    pub per_variant: BTreeMap<String, f64>,
 }
 
-pub fn estimate(tasks: &[&Task], clis: &[String], variants: usize, reps: u32) -> Estimate {
-    let per_task: u64 = tasks.iter().map(|t| t.est_tokens).sum();
-    let runs_per_cli = tasks.len() * variants * reps as usize;
+pub fn estimate(
+    tasks: &[&Task],
+    clis: &[String],
+    variants: &[String],
+    reps: u32,
+    routing: &Routing,
+) -> Estimate {
+    let mut per_variant: BTreeMap<String, f64> = BTreeMap::new();
     let per_cli: Vec<CliEstimate> = clis
         .iter()
         .map(|c| {
-            let tokens = per_task * variants as u64 * u64::from(reps);
+            let mut usd = 0.0;
+            let mut tokens = 0u64;
+            for v in variants {
+                for t in tasks {
+                    let forced = variants::variant_model(v, c, t, routing);
+                    let n = t.est_tokens * u64::from(reps);
+                    let cost = n as f64 / 1_000_000.0
+                        * if c == fake::FAKE_ID {
+                            0.0
+                        } else {
+                            run_price(c, forced.as_deref(), routing)
+                        };
+                    tokens += n;
+                    usd += cost;
+                    *per_variant.entry(v.clone()).or_default() += cost;
+                }
+            }
             CliEstimate {
                 cli_id: c.clone(),
-                runs: runs_per_cli,
+                runs: tasks.len() * variants.len() * reps as usize,
                 tokens,
-                usd: tokens as f64 / 1_000_000.0 * blended_price(c),
+                usd,
             }
         })
         .collect();
@@ -379,6 +489,7 @@ pub fn estimate(tasks: &[&Task], clis: &[String], variants: usize, reps: u32) ->
         tokens: per_cli.iter().map(|c| c.tokens).sum(),
         usd: per_cli.iter().map(|c| c.usd).sum(),
         per_cli,
+        per_variant,
     }
 }
 
@@ -390,6 +501,8 @@ pub struct TaskInfo {
     id: String,
     title: tasks::Title,
     kind: String,
+    /// `mini` (petits dépôts) ou `shop` (dépôt réaliste).
+    suite: String,
     est_tokens: u64,
 }
 
@@ -411,6 +524,7 @@ pub fn bench_list_tasks() -> Result<TaskList, String> {
                 id: t.id,
                 title: t.title,
                 kind: t.kind,
+                suite: t.suite,
                 est_tokens: t.est_tokens,
             })
             .collect(),
@@ -448,6 +562,7 @@ fn check_inputs(clis: &[String], variants: &[String], reps: u32) -> Result<(), S
 
 #[tauri::command]
 pub fn bench_estimate(
+    app: tauri::AppHandle,
     clis: Vec<String>,
     variants: Vec<String>,
     reps: u32,
@@ -456,7 +571,12 @@ pub fn bench_estimate(
     check_inputs(&clis, &variants, reps)?;
     let tasks = select_tasks(tasks::load_all()?, &task_ids)?;
     let refs: Vec<&Task> = tasks.iter().collect();
-    Ok(estimate(&refs, &clis, variants.len(), reps))
+    let routing = {
+        let db = app.state::<Db>();
+        let conn = db.0.lock().map_err(|e| e.to_string())?;
+        crate::settings::load(&conn)?.routing
+    };
+    Ok(estimate(&refs, &clis, &variants, reps, &routing))
 }
 
 #[tauri::command]
@@ -513,6 +633,7 @@ fn start(
         db_path: data.join("psas.db"),
         home: app.path().home_dir().ok(),
         fake_delay: fake::default_delay(),
+        routing: settings.routing.clone(),
     };
     std::fs::create_dir_all(&cfg.root).map_err(|e| format!("Dossier du banc : {e}"))?;
     let idx: Vec<usize> = (0..tasks.len()).collect();
@@ -664,6 +785,7 @@ mod tests {
             db_path: PathBuf::new(),
             home: None,
             fake_delay: Duration::from_millis(delay_ms),
+            routing: Routing::default(),
         }
     }
 
@@ -717,9 +839,10 @@ mod tests {
         assert!(!rows[2].success && rows[3].success);
         assert!(rows[1].tokens < rows[0].tokens);
         let agg = stats::aggregate(&rows);
-        assert!(agg.summary.tokens_savings_pct.unwrap() > 30.0);
+        let o = &agg.summary.by_variant["optimized"];
+        assert!(o.variation_pct.unwrap() < -30.0);
         assert_eq!(agg.summary.success_baseline, Some(0.5));
-        assert_eq!(agg.summary.success_optimized, Some(1.0));
+        assert_eq!(o.success_rate, Some(1.0));
         // Dossiers de travail : un par ligne, carte du projet seulement en optimized.
         assert!(!root.join("fix-bug-fake-baseline-1/AGENTS.md").exists());
         assert!(root.join("fix-bug-fake-optimized-1/AGENTS.md").is_file());
@@ -832,15 +955,136 @@ mod tests {
     }
 
     #[test]
-    fn estimation_grossiere() {
+    fn estimation_tient_compte_du_modele() {
         let all = tasks::load_all().unwrap();
         let refs: Vec<&Task> = all.iter().collect();
-        let e = estimate(&refs, &names(&["claude", "fake"]), 2, 3);
+        let r = Routing::default();
+        let e = estimate(
+            &refs,
+            &names(&["claude", "fake"]),
+            &names(&["baseline", "optimized"]),
+            3,
+            &r,
+        );
         assert_eq!(e.runs, all.len() * 2 * 3 * 2);
         let per_task: u64 = all.iter().map(|t| t.est_tokens).sum();
         assert_eq!(e.tokens, per_task * 2 * 3 * 2);
         assert!(e.usd > 0.0);
         assert_eq!(e.per_cli[1].usd, 0.0);
+        // `routed` coûte moins que `baseline` : les tâches mécaniques passent sur haiku.
+        let shop: Vec<&Task> = all.iter().filter(|t| t.suite == "shop").collect();
+        let e = estimate(
+            &shop,
+            &names(&["claude"]),
+            &names(&["baseline", "optimized", "routed"]),
+            3,
+            &r,
+        );
+        let (b, o, rt) = (
+            e.per_variant["baseline"],
+            e.per_variant["optimized"],
+            e.per_variant["routed"],
+        );
+        assert_eq!(b, o, "optimized ne change pas le modèle");
+        assert!(rt < b && rt > 0.0, "{rt} {b}");
+        // Sans modèle light dans la table, routed = baseline.
+        let mut none = Routing::default();
+        none.0
+            .get_mut("claude")
+            .unwrap()
+            .insert("light".into(), String::new());
+        let e = estimate(
+            &shop,
+            &names(&["claude"]),
+            &names(&["baseline", "routed"]),
+            1,
+            &none,
+        );
+        assert_eq!(e.per_variant["baseline"], e.per_variant["routed"]);
+    }
+
+    #[test]
+    fn run_routed_enregistre_le_modele_et_le_cout() {
+        let all = tasks::load_all().unwrap();
+        let idx = |id: &str| all.iter().position(|t| t.id == id).unwrap();
+        let jobs = build_jobs(
+            &[idx("shop-rename"), idx("shop-bug")],
+            &names(&["fake"]),
+            &names(&["baseline", "optimized", "routed"]),
+            1,
+        );
+        let c = Connection::open_in_memory().unwrap();
+        store::init(&c).unwrap();
+        let root = tmp("routed");
+        let status = run_all(
+            &all,
+            &jobs,
+            &cfg(root.clone(), 0),
+            &AtomicBool::new(false),
+            &|r| store::insert(&c, r),
+            &|_| {},
+        );
+        assert_eq!(status, "done");
+        let rows = store::load(&c, 7).unwrap();
+        let model = |task: &str, variant: &str| {
+            rows.iter()
+                .find(|r| r.task_id == task && r.variant == variant)
+                .unwrap()
+        };
+        // Mécanique : haiku seulement en routed ; raisonnement : modèle par défaut.
+        assert_eq!(model("shop-rename", "routed").model, "claude-haiku-5-5");
+        assert_eq!(model("shop-rename", "baseline").model, fake::DEFAULT_MODEL);
+        assert_eq!(model("shop-rename", "optimized").model, fake::DEFAULT_MODEL);
+        assert_eq!(model("shop-bug", "routed").model, fake::DEFAULT_MODEL);
+        // Même nombre de tokens, coût bien plus bas sur le modèle léger.
+        let (rt, op) = (
+            model("shop-rename", "routed"),
+            model("shop-rename", "optimized"),
+        );
+        assert_eq!(rt.tokens, op.tokens);
+        assert!(rt.cost_usd.unwrap() < op.cost_usd.unwrap() / 5.0);
+        assert!(
+            rows.iter().all(|r| r.success),
+            "{:?}",
+            rows.iter().map(|r| &r.detail).collect::<Vec<_>>()
+        );
+        // Le plan routed a posé `--model haiku` ; la carte du projet est présente.
+        assert!(root.join("shop-rename-fake-routed-1/AGENTS.md").is_file());
+        let agg = stats::aggregate(&rows);
+        assert_eq!(agg.variant_order, ["baseline", "optimized", "routed"]);
+        let g = agg
+            .groups
+            .iter()
+            .find(|g| g.task_id == "shop-rename")
+            .unwrap();
+        assert_eq!(g.variants["routed"].models, ["claude-haiku-5-5"]);
+        assert!(agg.summary.by_variant["routed"].cost_variation_pct.unwrap() < -50.0);
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn modele_principal_des_journaux() {
+        let dir = Path::new("C:/data/bench/1/shop-rename-claude-routed-1");
+        let rows: Vec<(String, String, i64)> = vec![
+            (
+                dir.to_string_lossy().into_owned(),
+                "claude-haiku-5-5".into(),
+                900,
+            ),
+            (
+                dir.to_string_lossy().into_owned(),
+                "claude-sonnet-5-5".into(),
+                100,
+            ),
+            ("C:/autre".into(), "claude-opus-5-5".into(), 99_999),
+        ];
+        if cfg!(windows) {
+            assert_eq!(
+                main_model_under(&rows, dir).as_deref(),
+                Some("claude-haiku-5-5")
+            );
+        }
+        assert_eq!(main_model_under(&rows[2..], dir), None);
     }
 
     #[test]
