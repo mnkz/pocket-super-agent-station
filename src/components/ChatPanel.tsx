@@ -12,6 +12,7 @@ import {
   PanelLeftOpen,
   Play,
   Send,
+  ShieldCheck,
   Square,
   SquareTerminal,
   Trash2,
@@ -48,6 +49,7 @@ const EVENT_ICONS: Record<string, LucideIcon> = {
   budget: Wallet,
   lesson: Lightbulb,
   review: MessageSquareText,
+  trust: ShieldCheck,
 };
 
 const CANCEL_KEYS = {
@@ -82,6 +84,8 @@ function EventLine({ m, onSelectAgent }: { m: ChatMessage; onSelectAgent: (id: n
       limit: formatUsd(m.meta?.limitUsd ?? 0, i18n.language),
       scope: t(m.meta?.scope === "day" ? "budget.scopeDay" : "budget.scopeAgent"),
     });
+  } else if (m.kind === "trust") {
+    label = t(m.meta?.auto === true ? "chat.event.trust" : "chat.event.trustManual", { name });
   } else if (m.kind === "lesson") {
     label = t("chat.event.lesson", { name: name ?? "", text: m.meta?.text ?? m.text });
   } else if (m.kind === "review") {

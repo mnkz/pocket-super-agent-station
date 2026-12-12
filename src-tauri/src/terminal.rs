@@ -36,6 +36,19 @@ pub struct SessionInfo {
     pub stopped: bool,
     /// Raison de l'arrêt volontaire (`budget`), sinon `None`.
     pub stop_reason: Option<String>,
+    /// L'écran de confiance de la CLI attend la décision de l'utilisateur.
+    pub trust_pending: bool,
+}
+
+/// Notification d'un événement de l'écran de confiance (appelée hors verrou).
+pub type OnTrust = Arc<dyn Fn(crate::trust::Event) + Send + Sync>;
+
+/// Surveillance de l'écran de confiance d'une session.
+struct TrustSlot {
+    watch: crate::trust::Watch,
+    notify: OnTrust,
+    sessions: Arc<Mutex<HashMap<u32, Session>>>,
+    id: u32,
 }
 
 struct Session {
@@ -49,6 +62,8 @@ struct Session {
     urls: crate::preview::UrlScanner,
     /// Masque les valeurs de secrets de la sortie (M10.1).
     masker: crate::secrets::Masker,
+    /// Écran de confiance : surveillance du début de sortie, saisies retenues.
+    trust: Option<TrustSlot>,
 }
 
 impl Session {
@@ -81,6 +96,51 @@ impl Session {
         if let Some(sub) = &self.subscriber {
             sub(text);
         }
+        if let Some(slot) = &mut self.trust {
+            let out = slot.watch.feed(text, crate::usage::ingest::now_ms());
+            self.apply_trust(out);
+        }
+    }
+
+    /// Exécute ce que `trust::Watch` demande : touches (dans un fil, avec une
+    /// pause entre chacune), saisies retenues, notifications (hors verrou).
+    fn apply_trust(&mut self, out: crate::trust::Out) {
+        let Some(slot) = &self.trust else { return };
+        self.info.trust_pending = slot.watch.is_waiting();
+        let (notify, sessions, id, delay) = (
+            slot.notify.clone(),
+            slot.sessions.clone(),
+            slot.id,
+            slot.watch.key_delay_ms,
+        );
+        if !out.flush.is_empty()
+            && let Some(w) = self.writer.as_mut()
+        {
+            for data in &out.flush {
+                let _ = w.write_all(data.as_bytes()).and_then(|_| w.flush());
+            }
+            self.silence.input(crate::usage::ingest::now_ms());
+        }
+        if out.keys.is_empty() && out.events.is_empty() {
+            return;
+        }
+        let (keys, events) = (out.keys, out.events);
+        thread::spawn(move || {
+            for (i, key) in keys.iter().enumerate() {
+                if i > 0 {
+                    thread::sleep(Duration::from_millis(delay));
+                }
+                if let Ok(mut m) = sessions.lock()
+                    && let Some(s) = m.get_mut(&id)
+                    && let Some(w) = s.writer.as_mut()
+                {
+                    let _ = w.write_all(key.as_bytes()).and_then(|_| w.flush());
+                }
+            }
+            for e in events {
+                notify(e);
+            }
+        });
     }
 }
 
@@ -329,6 +389,7 @@ impl Terminals {
                         ended_at: None,
                         stopped: false,
                         stop_reason: None,
+                        trust_pending: false,
                     },
                     writer: Some(writer),
                     master: Some(pair.master),
@@ -338,6 +399,7 @@ impl Terminals {
                     silence: crate::alerts::Silence::default(),
                     urls: crate::preview::UrlScanner::default(),
                     masker: crate::secrets::Masker::new(masks),
+                    trust: None,
                 },
             );
             id
@@ -426,6 +488,7 @@ impl Terminals {
                         ended_at: None,
                         stopped: false,
                         stop_reason: None,
+                        trust_pending: false,
                     },
                     writer: Some(Box::new(ChannelWriter(tx))),
                     master: None,
@@ -435,6 +498,7 @@ impl Terminals {
                     silence: crate::alerts::Silence::default(),
                     urls: crate::preview::UrlScanner::default(),
                     masker: crate::secrets::Masker::default(),
+                    trust: None,
                 },
             );
             id
@@ -536,7 +600,40 @@ impl Terminals {
         Ok(())
     }
 
+    /// Écrit une saisie de l'app (brief, chat, retours de revue, `send_input`).
+    /// Tant que l'écran de confiance de la CLI n'est pas réglé, la saisie est
+    /// retenue puis envoyée quand la CLI est prête : un Entrée sur cet écran
+    /// choisirait « Non » et fermerait la session.
     pub fn write(&self, id: u32, data: &str) -> Result<(), String> {
+        let mut m = lock(&self.sessions)?;
+        let s = m.get_mut(&id).ok_or("Session de terminal inconnue")?;
+        if s.writer.is_none() {
+            return Err("Session terminée".into());
+        }
+        if let Some(slot) = &mut s.trust
+            && slot.watch.hold(data)
+        {
+            return Ok(());
+        }
+        let w = s.writer.as_mut().ok_or("Session terminée")?;
+        s.silence.input(crate::usage::ingest::now_ms());
+        w.write_all(data.as_bytes())
+            .and_then(|_| w.flush())
+            .map_err(|e| e.to_string())
+    }
+
+    /// Saisie de l'utilisateur dans le terminal : jamais retenue (il voit
+    /// l'écran) ; Entrée sur l'écran de confiance le règle à sa façon.
+    pub fn write_user(&self, id: u32, data: &str) -> Result<(), String> {
+        {
+            let mut m = lock(&self.sessions)?;
+            if let Some(s) = m.get_mut(&id)
+                && let Some(slot) = &mut s.trust
+            {
+                let out = slot.watch.user_input(data, crate::usage::ingest::now_ms());
+                s.apply_trust(out);
+            }
+        }
         let mut m = lock(&self.sessions)?;
         let s = m.get_mut(&id).ok_or("Session de terminal inconnue")?;
         let w = s.writer.as_mut().ok_or("Session terminée")?;
@@ -544,6 +641,88 @@ impl Terminals {
         w.write_all(data.as_bytes())
             .and_then(|_| w.flush())
             .map_err(|e| e.to_string())
+    }
+
+    /// Surveille l'écran de confiance de la session (adaptateur `[trust]`).
+    /// `auto` : l'app l'accepte seule (réglage du projet). Le début de sortie
+    /// déjà reçu est relu, puis une horloge termine la surveillance.
+    pub fn watch_trust(
+        &self,
+        id: u32,
+        cfg: &crate::adapters::Trust,
+        auto: bool,
+        notify: OnTrust,
+    ) -> Result<(), String> {
+        let now = crate::usage::ingest::now_ms();
+        {
+            let mut m = lock(&self.sessions)?;
+            let s = m.get_mut(&id).ok_or("Session de terminal inconnue")?;
+            if s.trust.is_some() || s.info.status != Status::Running {
+                return Ok(());
+            }
+            s.trust = Some(TrustSlot {
+                watch: crate::trust::Watch::new(cfg, auto, now),
+                notify,
+                sessions: self.sessions.clone(),
+                id,
+            });
+            let past = s.buffer.clone();
+            if !past.is_empty() {
+                let out = s
+                    .trust
+                    .as_mut()
+                    .map(|t| t.watch.feed(&past, now))
+                    .unwrap_or_default();
+                s.apply_trust(out);
+            }
+        }
+        let sessions = self.sessions.clone();
+        thread::spawn(move || {
+            loop {
+                thread::sleep(Duration::from_millis(150));
+                let Ok(mut m) = sessions.lock() else { return };
+                let Some(s) = m.get_mut(&id) else { return };
+                if s.info.status != Status::Running {
+                    return;
+                }
+                let Some(slot) = &mut s.trust else { return };
+                let out = slot.watch.tick(crate::usage::ingest::now_ms());
+                let ready = slot.watch.state() == crate::trust::State::Ready;
+                s.apply_trust(out);
+                if ready {
+                    return;
+                }
+            }
+        });
+        Ok(())
+    }
+
+    /// Bouton « Faire confiance au dépôt » : envoie les touches d'acceptation.
+    pub fn trust_accept(&self, id: u32) -> Result<(), String> {
+        let mut m = lock(&self.sessions)?;
+        let s = m.get_mut(&id).ok_or("Session de terminal inconnue")?;
+        let Some(slot) = &mut s.trust else {
+            return Err("Aucun écran de confiance pour cette session".into());
+        };
+        if !slot.watch.is_waiting() {
+            return Err("La CLI n'attend pas de confirmation de confiance".into());
+        }
+        let out = slot.watch.user_accept(crate::usage::ingest::now_ms());
+        s.apply_trust(out);
+        Ok(())
+    }
+
+    /// Saisies de l'app encore retenues (tests, diagnostic).
+    #[cfg(test)]
+    fn held(&self, id: u32) -> usize {
+        self.sessions
+            .lock()
+            .ok()
+            .and_then(|m| {
+                m.get(&id)
+                    .and_then(|s| s.trust.as_ref().map(|t| t.watch.queued()))
+            })
+            .unwrap_or(0)
     }
 
     /// Sessions d'agents en cours dont le silence vient de dépasser `threshold_ms`.
@@ -759,7 +938,7 @@ fn launch_with(
     resume_task: Option<&str>,
 ) -> Result<u32, String> {
     let root = app.path().app_data_dir().map_err(|e| e.to_string())?;
-    let (cwd, cli_id, clis_cfg, mut env, launch, profile, secrets) = {
+    let (cwd, cli_id, clis_cfg, mut env, launch, profile, secrets, trust_auto) = {
         let db = app.state::<crate::projects::Db>();
         let conn = lock(&db.inner().0)?;
         let settings = crate::settings::load(&conn)?;
@@ -791,8 +970,17 @@ fn launch_with(
         // Coffre de secrets : injectés dans l'env du terminal, jamais écrits dans un fichier.
         let secrets = crate::secrets::resolve(&conn, &crate::secrets::default_store(), project_id)?;
         env.extend(secrets.iter().cloned());
-        (cwd, cli_id, clis_cfg, env, launch, profile, secrets)
+        let trust_auto = crate::station::load(&conn, project_id)
+            .map(|s| s.trust_repo)
+            .unwrap_or(false);
+        (
+            cwd, cli_id, clis_cfg, env, launch, profile, secrets, trust_auto,
+        )
     };
+    let trust_cfg = cli_id
+        .as_deref()
+        .and_then(crate::adapters::get)
+        .and_then(|a| a.trust.as_ref());
     let program = match &cli_id {
         Some(id) => Some(
             crate::clis::cli_path(id, &clis_cfg)
@@ -840,7 +1028,8 @@ fn launch_with(
         Some(task) => crate::resume::compose(cli_id.as_deref(), base_args, mcp_args, task).0,
         None => crate::mcp::compose_args(cli_id.as_deref(), base_args, mcp_args, prompt),
     };
-    app.state::<Terminals>().spawn_masked(
+    let terminals = app.state::<Terminals>();
+    let sid = terminals.spawn_masked(
         project_id,
         agent_id,
         cli_id,
@@ -852,7 +1041,59 @@ fn launch_with(
         cols,
         rows,
         change_notifier(app),
+    )?;
+    // Écran de confiance de la CLI : détecté (et accepté si le projet l'autorise)
+    // avant que l'app n'écrive quoi que ce soit dans le terminal.
+    if let Some(cfg) = trust_cfg {
+        terminals.watch_trust(
+            sid,
+            cfg,
+            trust_auto,
+            trust_notifier(app, project_id, agent_id),
+        )?;
+    }
+    Ok(sid)
+}
+
+/// Réaction de l'app aux événements de l'écran de confiance d'une session.
+fn trust_notifier(app: &tauri::AppHandle, project_id: i64, agent_id: Option<i64>) -> OnTrust {
+    let app = app.clone();
+    Arc::new(move |ev| {
+        let _ = app.emit("sessions-changed", ());
+        match (ev, agent_id) {
+            (crate::trust::Event::Needed, Some(aid)) => crate::alerts::trust_alert(&app, aid),
+            (crate::trust::Event::Accepted { auto }, aid) => {
+                log_trust(&app, project_id, aid, auto);
+            }
+            _ => {}
+        }
+    })
+}
+
+/// Journalise l'acceptation de l'écran de confiance dans le chat du projet.
+fn log_trust(app: &tauri::AppHandle, project_id: i64, agent_id: Option<i64>, auto: bool) {
+    let db = app.state::<crate::projects::Db>();
+    let Ok(conn) = lock(&db.inner().0) else {
+        return;
+    };
+    let name = agent_id
+        .and_then(|a| crate::agents::get(&conn, a).ok())
+        .map(|a| a.name)
+        .unwrap_or_default();
+    let meta = serde_json::json!({ "name": name, "auto": auto });
+    if crate::chat::add(
+        &conn,
+        project_id,
+        crate::chat::ROLE_EVENT,
+        &name,
+        agent_id,
+        crate::chat::KIND_TRUST,
+        Some(&meta),
     )
+    .is_ok()
+    {
+        let _ = app.emit("chat-changed", project_id);
+    }
 }
 
 #[tauri::command]
@@ -897,7 +1138,13 @@ pub fn write_terminal(
     id: u32,
     data: String,
 ) -> Result<(), String> {
-    terminals.write(id, &data)
+    terminals.write_user(id, &data)
+}
+
+/// Bouton « Faire confiance au dépôt » : accepte l'écran de confiance de la CLI.
+#[tauri::command]
+pub fn trust_accept_terminal(terminals: tauri::State<Terminals>, id: u32) -> Result<(), String> {
+    terminals.trust_accept(id)
 }
 
 #[tauri::command]
@@ -1081,5 +1328,130 @@ mod tests {
         assert_eq!(t.list().len(), 1);
         let none: OnChange = Arc::new(|| {});
         t.close(a, &none).unwrap();
+    }
+
+    fn trust_cfg() -> crate::adapters::Trust {
+        crate::adapters::Trust {
+            detect: vec!["Is this a project you created or one you trust".into()],
+            accept: vec!["\r".into()],
+            key_delay_ms: 10,
+            settle_ms: 700,
+            window_ms: 5000,
+        }
+    }
+
+    /// Attend (en répondant à la requête de curseur de ConPTY) que `cond` soit vraie.
+    fn wait_for(t: &Terminals, id: u32, what: &str, cond: impl Fn(&str) -> bool) -> String {
+        let mut answered = false;
+        for _ in 0..400 {
+            let out = replay(t, id);
+            if !answered && out.contains("\x1b[6n") {
+                let _ = t.write_user(id, "\x1b[1;1R");
+                answered = true;
+            }
+            if cond(&out) {
+                return out;
+            }
+            thread::sleep(Duration::from_millis(25));
+        }
+        panic!("{what} : pas vu dans {:?}", replay(t, id));
+    }
+
+    // Programme factice : affiche l'écran de confiance, lit une ligne (le choix),
+    // affiche une invite, lit une seconde ligne (le brief) puis termine.
+    #[cfg(windows)]
+    const FAKE_CLI: &str = "echo Quick safety check: Is this a project you created or one you trust? & set /p CHOIX= & echo CHOIX-RECU & echo INVITE-PRETE & set /p BRIEF= & echo BRIEF-RECU & exit 0";
+
+    #[cfg(windows)]
+    #[test]
+    fn confiance_acceptee_seule_le_brief_part_apres() {
+        let t = Terminals::default();
+        let id = start(&t, Some(31), FAKE_CLI);
+        let events = Arc::new(Mutex::new(Vec::new()));
+        let ev = events.clone();
+        t.watch_trust(
+            id,
+            &trust_cfg(),
+            true,
+            Arc::new(move |e| ev.lock().unwrap().push(e)),
+        )
+        .unwrap();
+        // Le brief de l'app arrive trop tôt : il est retenu.
+        t.write(id, "mon brief\r").unwrap();
+        assert_eq!(t.held(id), 1);
+        wait_for(&t, id, "choix reçu", |o| o.contains("CHOIX-RECU"));
+        let out = wait_for(&t, id, "brief reçu", |o| o.contains("BRIEF-RECU"));
+        // Le brief n'est parti qu'après l'invite.
+        assert!(out.find("INVITE-PRETE").unwrap() < out.find("BRIEF-RECU").unwrap());
+        let events = events.lock().unwrap().clone();
+        assert!(events.contains(&crate::trust::Event::Accepted { auto: true }));
+        assert!(!events.contains(&crate::trust::Event::Needed));
+        assert!(
+            events
+                .iter()
+                .any(|e| matches!(e, crate::trust::Event::Ready { flushed: 1 }))
+        );
+        wait_exit(&t, id);
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn confiance_demandee_puis_bouton() {
+        let t = Terminals::default();
+        let id = start(&t, Some(32), FAKE_CLI);
+        let events = Arc::new(Mutex::new(Vec::new()));
+        let ev = events.clone();
+        t.watch_trust(
+            id,
+            &trust_cfg(),
+            false,
+            Arc::new(move |e| ev.lock().unwrap().push(e)),
+        )
+        .unwrap();
+        wait_for(&t, id, "écran", |o| o.contains("one you trust"));
+        let pending = || {
+            t.list()
+                .iter()
+                .any(|s| s.session_id == id && s.trust_pending)
+        };
+        for _ in 0..200 {
+            if pending() {
+                break;
+            }
+            thread::sleep(Duration::from_millis(10));
+        }
+        assert!(pending());
+        t.write(id, "mon brief\r").unwrap();
+        assert_eq!(t.held(id), 1);
+        // Rien n'a été envoyé à la CLI tant que l'utilisateur n'a pas décidé.
+        thread::sleep(Duration::from_millis(1200));
+        assert!(!replay(&t, id).contains("CHOIX-RECU"));
+        assert_eq!(t.held(id), 1);
+        t.trust_accept(id).unwrap();
+        assert!(!t.list().iter().any(|s| s.trust_pending));
+        wait_for(&t, id, "brief reçu", |o| o.contains("BRIEF-RECU"));
+        assert!(
+            events
+                .lock()
+                .unwrap()
+                .contains(&crate::trust::Event::Needed)
+        );
+        assert!(t.trust_accept(id).is_err());
+        wait_exit(&t, id);
+    }
+
+    #[test]
+    fn sans_surveillance_l_ecriture_est_directe() {
+        let t = Terminals::default();
+        let script = if cfg!(windows) {
+            "ping -n 4 127.0.0.1 >nul"
+        } else {
+            "sleep 3"
+        };
+        let id = start(&t, Some(33), script);
+        t.write(id, "x").unwrap();
+        assert_eq!(t.held(id), 0);
+        let none: OnChange = Arc::new(|| {});
+        t.close(id, &none).unwrap();
     }
 }

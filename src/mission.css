@@ -91,7 +91,8 @@
   border: 1px solid var(--border);
   border-radius: var(--radius-lg);
 }
-.mc-card--waiting {
+.mc-card--waiting,
+.mc-card--trust {
   border-color: var(--accent);
 }
 .mc-card--failed {
@@ -127,6 +128,7 @@
 .mc-state--running {
   color: var(--st-running);
 }
+.mc-state--trust,
 .mc-state--waiting {
   color: var(--accent-strong);
 }

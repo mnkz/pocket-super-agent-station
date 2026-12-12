@@ -43,6 +43,8 @@ pub enum AlertKind {
     Conflict,
     /// Rapport de nuit prêt (mode nuit).
     Night,
+    /// L'écran de confiance de la CLI attend la décision de l'utilisateur.
+    Trust,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -505,6 +507,32 @@ pub fn conflict_alert(app: &tauri::AppHandle, agent_id: i64, a: &str, b: &str, f
     );
 }
 
+fn msg_trust(l: Lang, agent: &str) -> String {
+    match l {
+        Lang::Fr => format!("{agent} attend ta confiance : autoriser le dépôt pour la CLI ?"),
+        Lang::En => {
+            format!("{agent} is waiting for your trust: allow this repository for the CLI?")
+        }
+    }
+}
+
+/// L'écran de confiance de la CLI d'un agent attend l'utilisateur : alerte
+/// toujours émise (l'agent est bloqué tant qu'il n'a pas répondu).
+pub fn trust_alert(app: &tauri::AppHandle, agent_id: i64) {
+    let Some((conn, s)) = open_conn(app) else {
+        return;
+    };
+    let name = agent_name(&conn, agent_id);
+    dispatch(
+        app,
+        AlertKind::Trust,
+        Some(agent_id),
+        &name,
+        msg_trust(lang_of(s.language), &name),
+        false,
+    );
+}
+
 /// Alerte de budget (80 % ou 100 %) : toujours émise, c'est un réglage explicite.
 #[allow(clippy::too_many_arguments)]
 pub fn budget_alert(
@@ -800,6 +828,7 @@ mod tests {
             ended_at: None,
             stopped: false,
             stop_reason: None,
+            trust_pending: false,
         }
     }
 

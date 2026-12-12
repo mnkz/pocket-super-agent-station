@@ -453,6 +453,7 @@ mod tests {
             ended_at: None,
             stopped: false,
             stop_reason: None,
+            trust_pending: false,
         }
     }
 

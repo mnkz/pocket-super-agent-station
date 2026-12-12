@@ -33,6 +33,8 @@ pub const KIND_BUDGET: &str = "budget";
 pub const KIND_LESSON: &str = "lesson";
 /// Retours de revue envoyés à un agent, ou remarques d'un relecteur reçues.
 pub const KIND_REVIEW: &str = "review";
+/// Écran de confiance de la CLI accepté (automatiquement ou par l'utilisateur).
+pub const KIND_TRUST: &str = "trust";
 
 #[derive(Debug, Clone, Serialize, PartialEq)]
 #[serde(rename_all = "camelCase")]

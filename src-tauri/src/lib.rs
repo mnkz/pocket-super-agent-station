@@ -39,6 +39,7 @@ mod statusline;
 mod taskgraph;
 mod terminal;
 mod toast;
+mod trust;
 mod update;
 mod usage;
 
@@ -327,6 +328,7 @@ pub fn run() {
             mission::mission_overview,
             terminal::spawn_terminal,
             terminal::write_terminal,
+            terminal::trust_accept_terminal,
             terminal::resize_terminal,
             terminal::kill_terminal,
             terminal::attach_terminal,

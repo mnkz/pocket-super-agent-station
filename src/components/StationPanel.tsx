@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import { ChevronDown, ChevronRight, Container, Copy, HardDrive, Wallet } from "lucide-react";
+import { ChevronDown, ChevronRight, Container, Copy, HardDrive, ShieldCheck, Wallet } from "lucide-react";
 import DiskPanel from "./DiskPanel";
 import SecretsSection from "./SecretsSection";
 import { agentsRes } from "../hooks/data";
@@ -249,6 +249,30 @@ function StationPanel({ projectId }: Props) {
                   </div>
                 </div>
                 <p className="muted small">{s.budgetMode === "stop" ? t("budget.modeStopHint") : t("budget.modeWarnHint")}</p>
+              </div>
+              <div className="station-trust" data-testid="station-trust">
+                <h3 className="usage-h with-icon">
+                  <ShieldCheck size={14} aria-hidden="true" />
+                  {t("station.trustTitle")}
+                </h3>
+                <div className="field field--narrow budget-field">
+                  <span>{t("station.trustLabel")}</span>
+                  <div className="seg" role="group" aria-label={t("station.trustLabel")}>
+                    {([false, true] as const).map((v) => (
+                      <button
+                        key={String(v)}
+                        type="button"
+                        aria-pressed={s.trustRepo === v}
+                        disabled={saving}
+                        data-testid={`trust-repo-${v ? "on" : "off"}`}
+                        onClick={() => void save({ trustRepo: v })}
+                      >
+                        {t(v ? "trust.on" : "trust.off")}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+                <p className="muted small">{t("station.trustHint")}</p>
               </div>
               <div className="station-disk">
                 <h3 className="usage-h with-icon">

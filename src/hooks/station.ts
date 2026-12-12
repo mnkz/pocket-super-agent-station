@@ -23,6 +23,8 @@ export interface StationSettings {
   dayBudgetUsd: number | null;
   budgetMode: "warn" | "stop";
   autonomy: Autonomy;
+  /** Accepte seul l'écran de confiance des CLI dans les worktrees. */
+  trustRepo: boolean;
 }
 
 export interface StationPatch {
@@ -34,6 +36,7 @@ export interface StationPatch {
   agentBudgetUsd?: number;
   dayBudgetUsd?: number;
   budgetMode?: "warn" | "stop";
+  trustRepo?: boolean;
 }
 
 export interface EnvVar {

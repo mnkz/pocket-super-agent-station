@@ -189,6 +189,38 @@ impl Effort {
     }
 }
 
+/// Écran « faire confiance à ce dossier » : motifs reconnus dans la sortie
+/// (comparés sans ANSI, sans espaces ni casse) et touches qui l'acceptent.
+/// Aucun fichier de la CLI n'est écrit : on passe par son écran.
+#[derive(Debug, Clone, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Trust {
+    pub detect: Vec<String>,
+    pub accept: Vec<String>,
+    /// Pause entre deux touches.
+    #[serde(default = "default_key_delay")]
+    pub key_delay_ms: u64,
+    /// Silence qui suit l'acceptation (ou le démarrage sans écran) avant de
+    /// considérer la CLI prête et d'envoyer le brief retenu.
+    #[serde(default = "default_settle")]
+    pub settle_ms: u64,
+    /// Durée maximale de surveillance du démarrage.
+    #[serde(default = "default_window")]
+    pub window_ms: u64,
+}
+
+fn default_key_delay() -> u64 {
+    200
+}
+
+fn default_settle() -> u64 {
+    1500
+}
+
+fn default_window() -> u64 {
+    8000
+}
+
 #[derive(Debug, Clone, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Adapter {
@@ -219,6 +251,8 @@ pub struct Adapter {
     pub lean: Lean,
     #[serde(default)]
     pub effort: Effort,
+    /// Écran de confiance de la CLI au premier lancement dans un dossier.
+    pub trust: Option<Trust>,
 }
 
 fn default_version_args() -> Vec<String> {
@@ -452,6 +486,14 @@ pub fn validate(a: &Adapter) -> Vec<(String, String)> {
         && r.args.is_empty()
     {
         err("resume.args", "liste vide".into());
+    }
+    if let Some(t) = &a.trust {
+        if t.detect.iter().all(|d| d.trim().is_empty()) {
+            err("trust.detect", "au moins un motif de texte attendu".into());
+        }
+        if t.accept.is_empty() {
+            err("trust.accept", "liste vide".into());
+        }
     }
     if let Some(h) = &a.headless {
         let n = h.args.iter().filter(|x| x.contains("{prompt}")).count();
@@ -724,6 +766,10 @@ pub const TEMPLATE: &str = r##"# Nouvel adaptateur de CLI d'agent. Décommentez 
 #
 # [mcp]                           # {url}, {token} ; vide = aucune injection
 # args = []
+#
+# [trust]                         # écran « faire confiance à ce dossier » de la CLI
+# detect = ["Do you trust this folder"]   # textes reconnus dans la sortie (sans ANSI, sans casse ni espaces)
+# accept = ["\u001b[B", "\r"]     # touches envoyées pour accepter
 "##;
 
 /// Crée un modèle commenté dans le dossier et retourne son chemin.
@@ -947,5 +993,16 @@ full_auto = ["--yolo"]
         assert!(t.is_file());
         assert!(load_dir(&d).is_empty());
         let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn claude_et_codex_declarent_leur_ecran_de_confiance() {
+        let c = get("claude").unwrap().trust.as_ref().unwrap();
+        assert_eq!(c.accept, ["\u{1b}[B", "\r"]);
+        assert!(c.detect.iter().any(|d| d.contains("project you created")));
+        let x = get("codex").unwrap().trust.as_ref().unwrap();
+        assert_eq!(x.accept, ["\r"]);
+        assert!(get("grok").unwrap().trust.is_none());
+        assert!(validate(get("claude").unwrap()).is_empty());
     }
 }

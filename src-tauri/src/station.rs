@@ -98,6 +98,9 @@ pub struct StationSettings {
     pub budget_mode: crate::budget::BudgetMode,
     /// Préréglage d'autonomie des agents du projet.
     pub autonomy: crate::profiles::Autonomy,
+    /// Faire confiance au dépôt pour les CLI : l'écran de confiance des
+    /// worktrees est accepté par l'app (désactivé par défaut).
+    pub trust_repo: bool,
 }
 
 impl Default for StationSettings {
@@ -111,6 +114,7 @@ impl Default for StationSettings {
             day_budget_usd: None,
             budget_mode: crate::budget::BudgetMode::Warn,
             autonomy: crate::profiles::Autonomy::default(),
+            trust_repo: false,
         }
     }
 }
@@ -127,6 +131,7 @@ pub struct SettingsPatch {
     pub day_budget_usd: Option<f64>,
     pub budget_mode: Option<crate::budget::BudgetMode>,
     pub autonomy: Option<crate::profiles::Autonomy>,
+    pub trust_repo: Option<bool>,
 }
 
 /// Une variable injectée. `reason` est un code (`node.shared`, `port`…) que
@@ -279,6 +284,9 @@ pub fn update(
     }
     if let Some(a) = patch.autonomy {
         s.autonomy = a;
+    }
+    if let Some(v) = patch.trust_repo {
+        s.trust_repo = v;
     }
     // « Autonome » n'existe qu'avec l'isolation de station.
     if s.autonomy == crate::profiles::Autonomy::Autonomous && !s.isolation {
@@ -543,6 +551,30 @@ mod tests {
 
     fn get<'a>(v: &'a [EnvVar], name: &str) -> Option<&'a EnvVar> {
         v.iter().find(|e| e.name == name)
+    }
+
+    #[test]
+    fn confiance_du_depot_desactivee_par_defaut_et_par_projet() {
+        let (c, ids) = setup(2);
+        assert!(!load(&c, ids[0]).unwrap().trust_repo);
+        let patch = SettingsPatch {
+            trust_repo: Some(true),
+            ..Default::default()
+        };
+        assert!(update(&c, ids[0], &patch).unwrap().trust_repo);
+        assert!(load(&c, ids[0]).unwrap().trust_repo);
+        // L'autre projet n'est pas touché, et un patch vide garde le réglage.
+        assert!(!load(&c, ids[1]).unwrap().trust_repo);
+        assert!(
+            update(&c, ids[0], &SettingsPatch::default())
+                .unwrap()
+                .trust_repo
+        );
+        let off = SettingsPatch {
+            trust_repo: Some(false),
+            ..Default::default()
+        };
+        assert!(!update(&c, ids[0], &off).unwrap().trust_repo);
     }
 
     #[test]

@@ -69,6 +69,12 @@ Style: be concise. No preamble, no recap of what you did beyond a few lines: fil
 Safety: stay inside the repository, never commit or push unless asked, never run destructive commands, ask before anything irreversible.
 '''
 
+# Écran de confiance d'une nouvelle worktree (« Quick safety check… Yes, I trust
+# this folder ») : « No, exit » est préselectionné, donc flèche bas puis Entrée.
+[trust]
+detect = ["Is this a project you created or one you trust", "Yes, I trust this folder"]
+accept = ["\u001b[B", "\r"]
+
 # Effort de raisonnement par niveau d'agent (`--effort`) : vide = défaut de la CLI.
 [effort]
 flag = "--effort"

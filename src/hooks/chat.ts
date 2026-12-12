@@ -2,7 +2,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { createResource } from "./resource";
 
 export type ChatRole = "user" | "orchestrator" | "event";
-export type ChatKind = "" | "ask" | "started" | "done" | "failed" | "stopped" | "budget" | "lesson" | "review";
+export type ChatKind = "" | "ask" | "started" | "done" | "failed" | "stopped" | "budget" | "lesson" | "review" | "trust";
 
 export interface ChatMeta {
   name?: string | null;
@@ -21,6 +21,8 @@ export interface ChatMeta {
   spentUsd?: number;
   limitUsd?: number;
   scope?: "agent" | "day";
+  /** Écran de confiance : accepté par le réglage du projet (sinon par l'utilisateur). */
+  auto?: boolean;
   /** Demande d'un agent : réponses courtes proposées. */
   options?: string[];
   diff?: { filesChanged: number; insertions: number; deletions: number } | null;

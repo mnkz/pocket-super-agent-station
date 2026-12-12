@@ -37,7 +37,8 @@ pub struct MissionAgent {
     #[serde(flatten)]
     pub agent: Agent,
     pub project_name: String,
-    /// `running`, `waiting` (attend une réponse), `interrupted`, `done`,
+    /// `running`, `waiting` (attend une réponse), `trust` (attend ta confiance
+    /// pour le dépôt), `interrupted`, `done`,
     /// `failed`, `stopped`, `queued` (relecteur en attente) ou `idle`.
     pub state: &'static str,
     pub session_id: Option<u32>,
@@ -132,6 +133,8 @@ pub struct SessionFacts {
     pub exit_code: Option<u32>,
     pub stopped: bool,
     pub idle_ms: Option<i64>,
+    /// L'écran de confiance de la CLI attend l'utilisateur.
+    pub trust_pending: bool,
 }
 
 pub struct StateInput<'a> {
@@ -150,6 +153,7 @@ pub fn state_of(i: &StateInput) -> &'static str {
         _ => {}
     }
     match i.session {
+        Some(s) if s.running && s.trust_pending => "trust",
         Some(s) if s.running => {
             let silent = s.idle_ms.is_some_and(|ms| ms >= i.waiting_ms);
             if i.ask_pending || silent {
@@ -231,6 +235,7 @@ pub fn overview(
                 exit_code: s.exit_code,
                 stopped: s.stopped,
                 idle_ms: terminals.idle_ms(s.session_id, now),
+                trust_pending: s.trust_pending,
             });
             let ask = asks.get(&a.id).cloned();
             let state = state_of(&StateInput {
@@ -268,7 +273,7 @@ pub fn overview(
     }
     let active = out
         .iter()
-        .filter(|a| matches!(a.state, "running" | "waiting"))
+        .filter(|a| matches!(a.state, "running" | "waiting" | "trust"))
         .count();
     let pending_asks = out.iter().filter(|a| a.ask.is_some()).count();
     Ok(MissionOverview {
@@ -316,6 +321,7 @@ mod tests {
             exit_code: None,
             stopped: false,
             idle_ms: idle,
+            trust_pending: false,
         }
     }
 
@@ -349,11 +355,16 @@ mod tests {
         let mut asked = input(Some(run(Some(10))), None);
         asked.ask_pending = true;
         assert_eq!(state_of(&asked), "waiting");
+        // L'écran de confiance l'emporte sur le silence et sur une question.
+        let mut trust = run(Some(45_000));
+        trust.trust_pending = true;
+        assert_eq!(state_of(&input(Some(trust), None)), "trust");
         let ended = |code, stopped| SessionFacts {
             running: false,
             exit_code: code,
             stopped,
             idle_ms: None,
+            trust_pending: false,
         };
         assert_eq!(state_of(&input(Some(ended(Some(0), false)), None)), "done");
         assert_eq!(

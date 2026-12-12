@@ -121,6 +121,8 @@ export interface SessionInfo {
   stopped: boolean;
   /** Raison de l'arrêt volontaire (`budget`). */
   stopReason: string | null;
+  /** L'écran de confiance de la CLI attend la décision de l'utilisateur. */
+  trustPending: boolean;
 }
 
 /** Liste des projets (clé unique). */

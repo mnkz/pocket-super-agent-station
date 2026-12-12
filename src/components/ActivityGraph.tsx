@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { useTranslation } from "react-i18next";
-import { Activity, AlertTriangle, Ban, Columns2, FolderGit2, GitBranch, GitMerge, Globe, Hourglass, RotateCcw, ScanSearch } from "lucide-react";
+import { Activity, AlertTriangle, Ban, Columns2, FolderGit2, GitBranch, GitMerge, Globe, Hourglass, RotateCcw, ScanSearch, ShieldCheck, ShieldQuestion } from "lucide-react";
 import { agentsRes, clisRes, type Agent } from "../hooks/data";
 import { byAgentRes, sumTotals, totalTokens, type Totals } from "../hooks/usage";
 import { formatTokens, formatUsd } from "../format";
@@ -19,6 +19,7 @@ import BestOfPanel from "./BestOfPanel";
 import NightPanel from "./NightPanel";
 import TaskGraphPanel from "./TaskGraphPanel";
 import { stationRes } from "../hooks/station";
+import { useTrust } from "../hooks/trust";
 import { useSessions } from "../hooks/useSessions";
 import { useIntent } from "../hooks/intents";
 import DiffView from "./DiffView";
@@ -322,6 +323,7 @@ function ActivityGraph({ project, agentsVersion, onOpenSettings, onOpenTerminal 
   }, [projectId]);
 
   const resume = useResume(projectId, agents);
+  const trust = useTrust();
   // Palette de commandes et mission control.
   useIntent("resumeAll", projectId, () => void resume.all());
   useIntent("diff", projectId, (i) => setSelected(i.agentId));
@@ -452,6 +454,7 @@ function ActivityGraph({ project, agentsVersion, onOpenSettings, onOpenTerminal 
     const cliName =
       a.cliId === null ? t("activity.shell") : a.cliId === DEMO_CLI ? t("demo.cliName") : (cliNames[a.cliId] ?? a.cliId);
     const authorName = a.reviewOf === null ? "" : nameOf(a.reviewOf);
+    const trustSession: SessionInfo | undefined = sessions.filter((x) => x.agentId === a.id && x.status === "running" && x.trustPending)[0];
     const classes = ["node", "node--agent", `node--${status}`];
     if (chief) classes.push("node--chief");
     if (waiting) classes.push("node--waiting");
@@ -490,6 +493,11 @@ function ActivityGraph({ project, agentsVersion, onOpenSettings, onOpenTerminal 
               {role !== undefined && !chief && <RoleBadge role={role} />}
               {a.tier !== null && <TierBadge tier={a.tier} />}
               {a.cliId !== null && a.cliId !== DEMO_CLI && autonomy !== undefined && <AutonomyBadge autonomy={autonomy} />}
+              {trustSession !== undefined && (
+                <span className="tag tag--waiting" title={t("trust.hint")} data-testid="trust-tag" data-agent={a.id}>
+                  <ShieldQuestion size={11} aria-hidden="true" /> {t("trust.tag")}
+                </span>
+              )}
               {waiting && (
                 <span className="tag tag--waiting" data-testid="review-waiting">
                   {t("conflicts.waitingTag")}
@@ -564,6 +572,19 @@ function ActivityGraph({ project, agentsVersion, onOpenSettings, onOpenTerminal 
             >
               <RotateCcw size={13} aria-hidden="true" /> {t("resume.one")}
               {!a.resumeNative && <span className="tag">{t("resume.fallbackTag")}</span>}
+            </button>
+          )}
+          {trustSession !== undefined && (
+            <button
+              type="button"
+              className="btn btn--sm btn--primary node-resume"
+              title={t("trust.hint")}
+              data-testid="trust-accept"
+              data-agent={a.id}
+              disabled={trust.busy}
+              onClick={() => void trust.accept(a.projectId, trustSession.sessionId)}
+            >
+              <ShieldCheck size={13} aria-hidden="true" /> {t("trust.button")}
             </button>
           )}
           {previews.has(a.id) && (

@@ -1381,6 +1381,7 @@ mod tests {
             ended_at: Some(160),
             stopped: false,
             stop_reason: None,
+            trust_pending: false,
         };
         assert_eq!(state_of(Some(&s)), (STATE_DONE, Some(60)));
         s.exit_code = Some(1);

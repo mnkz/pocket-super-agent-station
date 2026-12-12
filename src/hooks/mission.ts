@@ -7,6 +7,7 @@ import { createResource } from "./resource";
 export type MissionState =
   | "running"
   | "waiting"
+  | "trust"
   | "interrupted"
   | "done"
   | "failed"
@@ -52,6 +53,7 @@ export const missionRes = createResource<"all", MissionOverview>(() => invoke<Mi
 
 /** Ordre d'urgence : ce qui attend l'utilisateur d'abord. */
 export const STATE_ORDER: readonly MissionState[] = [
+  "trust",
   "waiting",
   "running",
   "interrupted",

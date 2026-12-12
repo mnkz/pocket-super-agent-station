@@ -18,8 +18,10 @@ import {
   LayoutGrid,
   Loader2,
   MessageSquareMore,
+  ShieldQuestion,
   RotateCcw,
   Send,
+  ShieldCheck,
   Square,
   SquareTerminal,
   Timer,
@@ -39,6 +41,7 @@ import { formatDuration, formatTokens, formatUsd } from "../format";
 import { useShares, useTodayShare, type Share } from "../hooks/share";
 import CostShare, { TodayCost } from "./CostShare";
 import RoleBadge from "./RoleBadge";
+import { useTrust } from "../hooks/trust";
 
 interface Props {
   onOpenTerminal: (sessionId: number) => void;
@@ -51,6 +54,7 @@ type SortKey = "state" | "cost" | "duration";
 const STATE_ICON: Record<MissionState, LucideIcon> = {
   running: Loader2,
   waiting: CircleHelp,
+  trust: ShieldQuestion,
   interrupted: CircleDashed,
   done: CircleCheck,
   failed: CircleX,
@@ -64,7 +68,7 @@ const SORTS: readonly SortKey[] = ["state", "cost", "duration"];
 /** Durée de la dernière session : en cours jusqu'à maintenant, sinon jusqu'à sa fin. */
 export function durationMs(a: MissionAgent, now: number): number | null {
   if (a.startedAt === null) return null;
-  const end = a.state === "running" || a.state === "waiting" ? now : (a.endedAt ?? now);
+  const end = a.state === "running" || a.state === "waiting" || a.state === "trust" ? now : (a.endedAt ?? now);
   return Math.max(0, end - a.startedAt);
 }
 
@@ -103,9 +107,10 @@ function AgentCard({ a, now, cliName, model, role, wasteHigh, share, busy, onOpe
   const { t, i18n } = useTranslation();
   const lng = i18n.language;
   const [reply, setReply] = useState<string>("");
+  const trust = useTrust();
   const dur = durationMs(a, now);
   const pct = budgetPct(a);
-  const running = a.state === "running" || a.state === "waiting";
+  const running = a.state === "running" || a.state === "waiting" || a.state === "trust";
   const submit = (e: FormEvent) => {
     e.preventDefault();
     if (reply.trim() === "") return;
@@ -237,6 +242,19 @@ function AgentCard({ a, now, cliName, model, role, wasteHigh, share, busy, onOpe
           >
             <Square size={13} aria-hidden="true" />
             {t("mission.stop")}
+          </button>
+        )}
+        {a.state === "trust" && a.sessionId !== null && (
+          <button
+            type="button"
+            className="btn btn--sm btn--primary"
+            data-testid={`mc-trust-${a.id}`}
+            title={t("trust.hint")}
+            disabled={busy || trust.busy}
+            onClick={() => void trust.accept(a.projectId, a.sessionId ?? 0)}
+          >
+            <ShieldCheck size={13} aria-hidden="true" />
+            {t("trust.button")}
           </button>
         )}
         {a.state === "interrupted" && a.reviewState === null && (
