@@ -1,4 +1,10 @@
 {
+  "ctx": {
+    "cut": "Cut",
+    "copy": "Copy",
+    "paste": "Paste",
+    "selectAll": "Select all"
+  },
   "titlebar": {
     "minimize": "Minimize",
     "maximize": "Maximize",

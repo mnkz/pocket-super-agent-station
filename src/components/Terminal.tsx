@@ -1,4 +1,5 @@
 import { useEffect, useRef } from "react";
+import { registerTerminal } from "../native";
 import { Channel, invoke } from "@tauri-apps/api/core";
 import { Terminal as XTerm } from "@xterm/xterm";
 import { FitAddon } from "@xterm/addon-fit";
@@ -80,7 +81,14 @@ function Terminal({ sessionId, active }: Props) {
     const observer = new ResizeObserver(doFit);
     observer.observe(el);
 
+    const unregister = registerTerminal(el.closest<HTMLElement>(".xterm-host") ?? el, {
+      getSelection: () => term.getSelection(),
+      paste: (text) => term.paste(text),
+      selectAll: () => term.selectAll(),
+    });
+
     return () => {
+      unregister();
       observer.disconnect();
       input.dispose();
       term.dispose();
