@@ -3,7 +3,6 @@
 //! principal ni à `~/.claude`.
 
 use crate::agents::{self, Agent};
-use crate::git;
 use crate::projects::Db;
 use crate::skills_lib;
 use rusqlite::{Connection, params};
@@ -16,30 +15,20 @@ pub fn supports_cli(cli_id: Option<&str>) -> bool {
     cli_id == Some("claude")
 }
 
-/// Ajoute `pattern` à `info/exclude` du dépôt (partagé par les worktrees :
-/// git n'en lit pas d'autre), sans doublon.
-fn exclude(wt: &Path, pattern: &str) -> Result<(), String> {
-    let rel = git::run(wt, &["rev-parse", "--git-path", "info/exclude"])?;
-    let rel = PathBuf::from(rel.trim());
-    let path = if rel.is_absolute() { rel } else { wt.join(rel) };
-    let before = std::fs::read_to_string(&path).unwrap_or_default();
-    if before.lines().any(|l| l.trim() == pattern) {
-        return Ok(());
-    }
-    if let Some(dir) = path.parent() {
-        std::fs::create_dir_all(dir).map_err(|e| format!("Exclusion git : {e}"))?;
-    }
-    let sep = if before.is_empty() || before.ends_with('\n') {
-        ""
-    } else {
-        "\n"
+/// Fait ignorer tout le dossier de la skill par git, sans état partagé : un
+/// `.gitignore` commençant par `*` dans le dossier lui-même (il s'ignore aussi).
+/// Un `.gitignore` déjà fourni par la skill est conservé, `*` en première ligne.
+fn ignore_dir(dir: &Path) -> Result<(), String> {
+    let path = dir.join(".gitignore");
+    let body = match std::fs::read_to_string(&path) {
+        Ok(old) => format!("*\n{old}"),
+        Err(_) => "*\n".to_string(),
     };
-    std::fs::write(&path, format!("{before}{sep}{pattern}\n"))
-        .map_err(|e| format!("Exclusion git : {e}"))
+    std::fs::write(&path, body).map_err(|e| format!("Exclusion git : {e}"))
 }
 
 /// Copie la skill (marqueur `.psas-skill` compris) dans le worktree et
-/// l'exclut du suivi git : elle ne pollue jamais les changements de l'agent.
+/// l'ignore dans git : elle ne pollue jamais les changements de l'agent.
 pub fn attach(
     lib: &Path,
     wt: &Path,
@@ -49,7 +38,7 @@ pub fn attach(
     skill: &str,
 ) -> Result<PathBuf, String> {
     let dest = skills_lib::activate_checked(lib, wt, now, owner, repo, skill, false)?.0;
-    exclude(wt, &format!("/.claude/skills/{skill}/"))?;
+    ignore_dir(&dest)?;
     Ok(dest)
 }
 
@@ -168,6 +157,7 @@ pub async fn skills_lib_try(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::git;
     use crate::git::test_util::temp_repo;
     use crate::projects;
 
@@ -188,6 +178,8 @@ mod tests {
         let wt = std::env::temp_dir().join(format!("psas-try-wt-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&wt);
         git::worktree_add(&repo, &wt, "psas/try", "HEAD").unwrap();
+        let ex_path = repo.join(".git/info/exclude");
+        let ex_before = std::fs::read_to_string(&ex_path).unwrap_or_default();
         let dest = attach(&lib, &wt, 1, "o", "r", "demo").unwrap();
         assert!(dest.join("SKILL.md").is_file());
         assert!(dest.join("scripts/a.sh").is_file());
@@ -198,10 +190,16 @@ mod tests {
         // Dépôt principal : aucune copie.
         assert!(!repo.join(".claude").exists());
         assert_eq!(git::run(&repo, &["status", "--porcelain"]).unwrap(), "");
-        // Idempotent : pas de doublon dans l'exclusion.
+        // État partagé intact.
+        assert_eq!(
+            std::fs::read_to_string(&ex_path).unwrap_or_default(),
+            ex_before
+        );
+        // Idempotent après réactivation (le dossier est remplacé).
         attach(&lib, &wt, 2, "o", "r", "demo").unwrap();
-        let ex = std::fs::read_to_string(repo.join(".git/info/exclude")).unwrap();
-        assert_eq!(ex.matches("/.claude/skills/demo/").count(), 1);
+        let gi = std::fs::read_to_string(dest.join(".gitignore")).unwrap();
+        assert_eq!(gi, "*\n");
+        assert_eq!(git::run(&wt, &["status", "--porcelain"]).unwrap(), "");
     }
 
     #[test]
