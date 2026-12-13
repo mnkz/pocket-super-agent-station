@@ -47,7 +47,7 @@ pub fn definition() -> RecommendedPack {
     RecommendedPack {
         id: "recommended",
         levers: vec!["lean", "effort", "routing"],
-        suite: "bench-7x2",
+        suite: "shop",
         cost_vs_baseline_pct: -92,
         success_ok: 14,
         success_total: 14,
