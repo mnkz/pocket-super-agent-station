@@ -16,9 +16,9 @@
   --text-dim: #a1a1a6;
   --text-faint: #85858b;
 
-  --accent: #f5a524;
-  --accent-strong: #ffb93d;
-  --accent-soft: rgba(245, 165, 36, 0.1);
+  --accent: #FF7A00;
+  --accent-strong: #FF9433;
+  --accent-soft: rgba(255, 122, 0, 0.1);
   --on-accent: #1a1200;
 
   --st-running: #4cc38a;
@@ -3594,10 +3594,10 @@ button.dl-gutter:hover {
   border-radius: 8px;
   color: var(--accent-strong);
   background: var(--accent-soft);
-  border: 1px solid rgba(245, 165, 36, 0.35);
+  border: 1px solid rgba(255, 122, 0, 0.35);
 }
 .node--chief {
-  border-color: rgba(245, 165, 36, 0.4);
+  border-color: rgba(255, 122, 0, 0.4);
   background: color-mix(in srgb, var(--surface-2) 90%, var(--accent));
 }
 .node--chief .node-name {
@@ -3652,7 +3652,7 @@ button.dl-gutter:hover {
 }
 .node--waiting {
   border-style: dashed;
-  border-color: rgba(245, 165, 36, 0.45);
+  border-color: rgba(255, 122, 0, 0.45);
 }
 .node--cancelled {
   border-style: dashed;
@@ -3853,16 +3853,16 @@ button.dl-gutter:hover {
 
 /* ===== Reprise après crash (M8.3) ===== */
 .dot--interrupted {
-  background: var(--st-warn, #f5a524);
+  background: var(--st-warn, #FF7A00);
 }
 .edge--interrupted {
-  stroke: var(--st-warn, #f5a524);
+  stroke: var(--st-warn, #FF7A00);
   stroke-dasharray: 2 5;
   opacity: 0.7;
 }
 .node--interrupted {
   border-style: dashed;
-  border-color: rgba(245, 165, 36, 0.6);
+  border-color: rgba(255, 122, 0, 0.6);
   /* Zone réservée au bouton « Reprendre » : il ne recouvre plus les lignes de consommation. */
   padding-bottom: 48px;
 }
@@ -3878,9 +3878,9 @@ button.dl-gutter:hover {
   gap: 12px;
   margin: 0 0 10px;
   padding: 10px 14px;
-  border: 1px solid rgba(245, 165, 36, 0.5);
+  border: 1px solid rgba(255, 122, 0, 0.5);
   border-radius: 8px;
-  background: rgba(245, 165, 36, 0.1);
+  background: rgba(255, 122, 0, 0.1);
   color: var(--text);
 }
 .resume-text {

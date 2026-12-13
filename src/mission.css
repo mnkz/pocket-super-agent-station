@@ -100,7 +100,7 @@
 }
 .mc-card--interrupted {
   border-style: dashed;
-  border-color: rgba(245, 165, 36, 0.6);
+  border-color: rgba(255, 122, 0, 0.6);
 }
 .mc-card-top {
   display: flex;
