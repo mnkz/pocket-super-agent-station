@@ -4536,3 +4536,140 @@ button.dl-gutter:hover {
   align-items: center;
   gap: 6px;
 }
+
+/* Page Économies */
+.statusbar-savings {
+  color: var(--text);
+}
+.savings {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  padding: 16px 20px;
+  overflow: auto;
+  min-height: 0;
+}
+.savings-head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.savings-head h2 {
+  margin: 0;
+}
+.savings-ranges {
+  display: flex;
+  gap: 4px;
+  margin-left: auto;
+}
+.savings-ranges .btn[aria-pressed="true"] {
+  background: var(--accent-soft);
+  color: var(--accent-strong);
+}
+.savings-tiles {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+.savings-block h3 {
+  margin: 0 0 8px;
+  font-size: 14px;
+}
+.savings-split {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+  gap: 16px;
+}
+.savings-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13px;
+}
+.savings-table th,
+.savings-table td {
+  padding: 6px 8px;
+  text-align: left;
+  vertical-align: top;
+  border-bottom: 1px solid var(--border);
+}
+.savings-table th {
+  color: var(--text-faint);
+  font-weight: 500;
+}
+.savings-chart {
+  display: flex;
+  align-items: flex-end;
+  gap: 4px;
+  height: 140px;
+}
+.savings-col {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  justify-content: flex-end;
+}
+.savings-bars {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+}
+.savings-spent {
+  background: var(--accent);
+  min-height: 1px;
+}
+.savings-avoided {
+  background: var(--st-running);
+  opacity: 0.45;
+}
+.savings-day {
+  text-align: center;
+  font-size: 10px;
+  overflow: hidden;
+  white-space: nowrap;
+}
+.savings-legend {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.savings-key {
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  margin-left: 8px;
+}
+.savings-key--spent {
+  background: var(--accent);
+}
+.savings-key--avoided {
+  background: var(--st-running);
+  opacity: 0.45;
+}
+.tag--off {
+  background: var(--surface-3);
+  color: var(--text-faint);
+}
+.infotip {
+  position: relative;
+  display: inline-flex;
+}
+.infotip-pop {
+  position: absolute;
+  top: 100%;
+  left: 0;
+  z-index: 20;
+  width: 340px;
+  max-width: 80vw;
+  padding: 10px 12px;
+  background: var(--surface-3);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+}
+.infotip-pop[hidden] {
+  display: none;
+}
+.infotip-pop p {
+  margin: 0 0 6px;
+}

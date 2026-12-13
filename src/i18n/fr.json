@@ -723,7 +723,13 @@
     "reason": "Raison",
     "running_one": "{{count}} agent en cours",
     "running_other": "{{count}} agents en cours",
-    "cost": "Coût du jour"
+    "cost": "Coût du jour",
+    "savings": "Aujourd'hui : {{quota}} · {{pct}}",
+    "savingsQuotaNone": "quota inconnu",
+    "savingsPct": "−{{pct}} % vs CLI brute",
+    "savingsNone": "économies : estimation indisponible",
+    "savingsOpen": "Voir où sont faites les économies",
+    "savingsQuota": "{{pct}} du quota"
   },
   "roles": {
     "orchestrator": "Orchestrateur",
@@ -1762,5 +1768,82 @@
     "hint": "Afficher ce terminal",
     "port": "Port local détecté",
     "noOutput": "Aucune sortie"
+  },
+  "savings": {
+    "title": "Économies",
+    "back": "Retour",
+    "loading": "Calcul en cours",
+    "failed": "Économies indisponibles",
+    "intro": "Ce que l'activité a coûté, et ce qu'elle aurait coûté avec la CLI brute (sans les réglages d'économie). Les coûts sont mesurés ; ce qui est évité est une estimation.",
+    "range": {
+      "label": "Période",
+      "today": "Aujourd'hui",
+      "7d": "7 jours",
+      "30d": "30 jours"
+    },
+    "tile": {
+      "quota": "Quota consommé",
+      "quotaHint": "estimation, quota de la semaine",
+      "quotaNone": "inconnu sur cette période",
+      "spent": "Dépensé",
+      "partial": "Certains modèles n'ont pas de prix connu",
+      "avoided": "Évité (estimation)",
+      "avoidedHint": "−{{pct}} % vs CLI brute"
+    },
+    "estimate": {
+      "ok": "estimation",
+      "noLevers": "aucun réglage d'économie actif",
+      "notEnoughData": "pas assez d'activité pour estimer"
+    },
+    "chart": {
+      "title": "Jour par jour",
+      "label": "Dépenses et économies estimées par jour",
+      "spent": "Dépensé",
+      "avoided": "Évité (estimation)",
+      "day": "{{day}} : {{spent}} dépensés, ≈ {{avoided}} évités"
+    },
+    "levers": {
+      "title": "Réglage par réglage",
+      "setting": "Réglage",
+      "what": "Ce qu'il fait",
+      "gain": "Gain",
+      "benchGain": "−{{pct}} % du coût brut"
+    },
+    "lever": {
+      "lean": {
+        "name": "Contexte allégé",
+        "what": "Coupe ce que la CLI relit à chaque tour sans en avoir besoin."
+      },
+      "effort": {
+        "name": "Raisonnement adapté",
+        "what": "Réfléchit moins sur les tâches simples, plus sur les difficiles."
+      },
+      "routing": {
+        "name": "Modèle adapté à la tâche",
+        "what": "Confie les tâches légères à un modèle léger, les autres à un modèle plus fort."
+      },
+      "compact": {
+        "name": "Compacteur de sorties",
+        "what": "Résume les longues sorties d'outils avant qu'elles n'arrivent à l'agent."
+      }
+    },
+    "on": "actif",
+    "off": "inactif",
+    "notMeasured": "pas encore mesuré",
+    "byProject": "Par projet",
+    "byAgent": "Par agent",
+    "other": "Hors agent / hors projet",
+    "noData": "Aucune activité sur cette période.",
+    "col": {
+      "name": "Nom",
+      "spent": "Dépensé",
+      "avoided": "Évité (estim.)"
+    },
+    "method": {
+      "label": "Comment c'est calculé",
+      "measured": "Mesuré : le coût réel vient des journaux des CLI et des tarifs connus. Le quota est le pourcentage de la semaine donné par la CLI, réparti selon la part de coût de la période (jusqu'à 7 jours).",
+      "estimate": "Estimé : pour les sessions Claude lancées par un agent de la station, coût réel ÷ rapport mesuré au banc (0,020 $ contre 0,254 $ par tâche avec les réglages du pack Recommandé). Le reste compte comme sans économie.",
+      "limits": "Limites : banc de 7 tâches, une seule CLI ; l'état actuel des réglages est supposé valable sur toute la période ; le compacteur n'a pas encore de gain mesuré. Sans assez d'activité, rien n'est estimé."
+    }
   }
 }

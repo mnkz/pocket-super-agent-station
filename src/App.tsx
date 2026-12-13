@@ -5,6 +5,7 @@ import { FlaskConical, GitFork, LayoutDashboard, LayoutGrid, Library, Settings a
 import { LANG_STORAGE_KEY, resolveLanguage } from "./i18n";
 import Projects, { type Project } from "./components/Projects";
 import StatusBar from "./components/StatusBar";
+import Savings from "./components/Savings";
 import SettingsView from "./components/Settings";
 import SettingsNav, {
   SETTINGS_CAT_STORAGE_KEY,
@@ -51,6 +52,7 @@ function App() {
   const [showClis, setShowClis] = useState<boolean>(false);
   const [showMission, setShowMission] = useState<boolean>(false);
   const [showSkills, setShowSkills] = useState<boolean>(false);
+  const [showSavings, setShowSavings] = useState<boolean>(false);
   const [settingsSection, setSettingsSection] = useState<string | null>(null);
   const [settingsCat, setSettingsCat] = useState<SettingsCategoryId>(() => {
     const saved = localStorage.getItem(SETTINGS_CAT_STORAGE_KEY);
@@ -154,6 +156,7 @@ function App() {
       setShowClis(false);
       setShowMission(false);
       setShowSkills(false);
+      setShowSavings(false);
     };
     return {
       home: () => {
@@ -235,6 +238,7 @@ function App() {
               setShowClis(false);
               setShowMission(false);
               setShowSkills(false);
+              setShowSavings(false);
             }}
           >
             <LayoutDashboard size={14} aria-hidden="true" /> {t("nav.home")}
@@ -249,6 +253,7 @@ function App() {
               setShowClis(false);
               setShowMission(false);
               setShowSkills(false);
+              setShowSavings(false);
             }}
           >
             <FlaskConical size={14} aria-hidden="true" /> {t("nav.bench")}
@@ -283,6 +288,7 @@ function App() {
               setShowClis(false);
               setShowMission(false);
               setShowSkills(false);
+              setShowSavings(false);
             }}
             active={!home}
             onActivate={setActiveId}
@@ -340,6 +346,8 @@ function App() {
                 }
               }}
             />
+          ) : showSavings ? (
+            <Savings onClose={() => setShowSavings(false)} />
           ) : showMission ? (
             <MissionControl onOpenTerminal={setActiveId} onOpenProject={nav.project} />
           ) : showSkills ? (
@@ -369,6 +377,10 @@ function App() {
       <StatusBar
         sessions={sessions}
         onOpenCliSettings={() => openSettingsAt("set-clis")}
+        onOpenSavings={() => {
+          setShowSettings(false);
+          setShowSavings(true);
+        }}
       />
     </div>
   );

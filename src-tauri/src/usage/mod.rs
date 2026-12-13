@@ -23,6 +23,7 @@ pub mod paths;
 pub mod pricing;
 pub mod query;
 pub mod quota;
+pub mod savings;
 pub mod share;
 pub mod store;
 pub mod time;

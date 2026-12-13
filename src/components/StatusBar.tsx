@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Bot, RefreshCw, Rocket, Wallet } from "lucide-react";
+import { Bot, PiggyBank, RefreshCw, Rocket, Wallet } from "lucide-react";
 import { clisRes, type CliInfo } from "../hooks/data";
 import { useToast } from "../hooks/useToast";
 import { periodKey, quotaRes, summaryRes, type QuotaStatus } from "../hooks/usage";
@@ -12,16 +12,18 @@ import StatusDot from "./StatusDot";
 import { gaugeLevel } from "./QuotaGauges";
 import { paceTip } from "./PaceLines";
 import { paceRes } from "../hooks/live";
+import { savingsRes } from "../hooks/savings";
 
 interface Props {
   sessions: SessionInfo[];
   onOpenCliSettings: () => void;
+  onOpenSavings: () => void;
 }
 
 const shortName = (c: CliInfo): string => c.name.split(" ")[0] ?? c.name;
 
 /** Fine barre de statut : détection des CLI d'agents, agents en cours et coût du jour. */
-function StatusBar({ sessions, onOpenCliSettings }: Props) {
+function StatusBar({ sessions, onOpenCliSettings, onOpenSavings }: Props) {
   const { t, i18n } = useTranslation();
   const toast = useToast();
   const { data, loading, error } = clisRes.use("all");
@@ -29,6 +31,7 @@ function StatusBar({ sessions, onOpenCliSettings }: Props) {
   const quotas = quotaRes.use("all").data;
   const paces = paceRes.use("all").data;
   const todayShare = useTodayShare(null);
+  const savings = savingsRes.use("today").data;
   const [refreshing, setRefreshing] = useState<boolean>(false);
   const busy = loading || refreshing;
   const running = sessions.filter((s) => s.status === "running").length;
@@ -126,6 +129,31 @@ function StatusBar({ sessions, onOpenCliSettings }: Props) {
             <span className="dot dot--running" aria-hidden="true" />
             {t("statusbar.running", { count: running })}
           </span>
+        )}
+        {savings !== undefined && (
+          <button
+            type="button"
+            className="statusbar-item statusbar-savings"
+            data-testid="statusbar-savings"
+            title={t("statusbar.savingsOpen")}
+            onClick={onOpenSavings}
+          >
+            <PiggyBank size={14} aria-hidden="true" />
+            <span>
+              {t("statusbar.savings", {
+                quota:
+                  savings.quotaPercent === null
+                    ? t("statusbar.savingsQuotaNone")
+                    : t("statusbar.savingsQuota", {
+                        pct: `${savings.quotaPercent > 0 && savings.quotaPercent < 1 ? "<1" : Math.round(savings.quotaPercent)} %`,
+                      }),
+                pct:
+                  savings.estimate === "ok" && savings.avoidedPct !== null
+                    ? t("statusbar.savingsPct", { pct: Math.round(savings.avoidedPct) })
+                    : t("statusbar.savingsNone"),
+              })}
+            </span>
+          </button>
         )}
         {today !== undefined && (
           <span className="statusbar-stat mono" title={t("statusbar.cost")}>

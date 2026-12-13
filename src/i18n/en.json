@@ -723,7 +723,13 @@
     "reason": "Reason",
     "running_one": "{{count}} agent running",
     "running_other": "{{count}} agents running",
-    "cost": "Today's cost"
+    "cost": "Today's cost",
+    "savings": "Today: {{quota}} · {{pct}}",
+    "savingsQuotaNone": "quota unknown",
+    "savingsPct": "−{{pct}}% vs raw CLI",
+    "savingsNone": "savings: no estimate",
+    "savingsOpen": "See where the savings come from",
+    "savingsQuota": "{{pct}} of quota"
   },
   "roles": {
     "orchestrator": "Orchestrator",
@@ -1762,5 +1768,82 @@
     "hint": "Show this terminal",
     "port": "Detected local port",
     "noOutput": "No output"
+  },
+  "savings": {
+    "title": "Savings",
+    "back": "Back",
+    "loading": "Computing",
+    "failed": "Savings unavailable",
+    "intro": "What the activity cost, and what it would have cost with the raw CLI (without the saving settings). Costs are measured; what is avoided is an estimate.",
+    "range": {
+      "label": "Period",
+      "today": "Today",
+      "7d": "7 days",
+      "30d": "30 days"
+    },
+    "tile": {
+      "quota": "Quota used",
+      "quotaHint": "estimate, weekly quota",
+      "quotaNone": "unknown for this period",
+      "spent": "Spent",
+      "partial": "Some models have no known price",
+      "avoided": "Avoided (estimate)",
+      "avoidedHint": "−{{pct}}% vs raw CLI"
+    },
+    "estimate": {
+      "ok": "estimate",
+      "noLevers": "no saving setting is on",
+      "notEnoughData": "not enough activity to estimate"
+    },
+    "chart": {
+      "title": "Day by day",
+      "label": "Spending and estimated savings per day",
+      "spent": "Spent",
+      "avoided": "Avoided (estimate)",
+      "day": "{{day}}: {{spent}} spent, ≈ {{avoided}} avoided"
+    },
+    "levers": {
+      "title": "Setting by setting",
+      "setting": "Setting",
+      "what": "What it does",
+      "gain": "Gain",
+      "benchGain": "−{{pct}}% of raw cost"
+    },
+    "lever": {
+      "lean": {
+        "name": "Lean context",
+        "what": "Cuts what the CLI rereads every turn without needing it."
+      },
+      "effort": {
+        "name": "Adapted reasoning",
+        "what": "Thinks less on simple tasks, more on hard ones."
+      },
+      "routing": {
+        "name": "Model matched to the task",
+        "what": "Gives light tasks to a light model and the rest to a stronger one."
+      },
+      "compact": {
+        "name": "Output compactor",
+        "what": "Summarizes long tool outputs before they reach the agent."
+      }
+    },
+    "on": "on",
+    "off": "off",
+    "notMeasured": "not measured yet",
+    "byProject": "By project",
+    "byAgent": "By agent",
+    "other": "No agent / no project",
+    "noData": "No activity in this period.",
+    "col": {
+      "name": "Name",
+      "spent": "Spent",
+      "avoided": "Avoided (est.)"
+    },
+    "method": {
+      "label": "How this is computed",
+      "measured": "Measured: the real cost comes from the CLI logs and known prices. The quota is the weekly percentage reported by the CLI, split by the period's share of cost (up to 7 days).",
+      "estimate": "Estimated: for Claude sessions started by a station agent, real cost ÷ the ratio measured on the bench ($0.020 vs $0.254 per task with the Recommended pack settings). Everything else counts as no saving.",
+      "limits": "Limits: 7-task bench, one CLI only; the current settings are assumed to apply over the whole period; the compactor has no measured gain yet. Without enough activity, nothing is estimated."
+    }
   }
 }

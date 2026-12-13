@@ -326,6 +326,7 @@ pub fn run() {
             usage::share::usage_share_today,
             usage::by_cli::usage_by_cli,
             usage::dashboard::dashboard_summary,
+            usage::savings::savings_summary,
             alerts::list_alerts,
             rules::rules_get,
             rules::rules_save,
