@@ -37,6 +37,14 @@ A light desktop app (Tauri 2, Rust core, React UI), native on Windows. It drives
 </tr>
 </table>
 
+## Under the hood
+
+<img src="docs/media/under-the-hood.png" alt="Under the hood: you, the app window, the Rust core, the local MCP server, per-project stations and per-agent worktrees, the real CLIs" width="100%">
+
+- You talk to the app window; a Rust core launches the real CLIs in pseudo-terminals, each agent in its own git worktree on a `psas/` branch.
+- Each project has a station: package and model caches (isolated, shared or off), temp folder and ports. Agents of a project share the repository, the database and the quota; worktree, branch, ports and session stay private.
+- A local server on `127.0.0.1` receives the agents' MCP calls, the live cost and the quota. Secrets stay in the system vault. More in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
+
 ## Why it's different
 
 - **Token savings, measured and on by default.** Agents start with a minimal context, and with an effort and a model chosen from the level of the task. On our benchmark (7 tasks, 133 real runs on Claude Code) this cuts the cost per task by 92%, with every success criterion still met. See [Benchmark](#benchmark).

@@ -37,6 +37,14 @@ Une app desktop légère (Tauri 2, cœur en Rust, interface React), native sous 
 </tr>
 </table>
 
+## Sous le capot
+
+<img src="docs/media/under-the-hood.png" alt="Sous le capot : vous, la fenêtre de l'app, le cœur Rust, le serveur MCP local, les stations par projet et les worktrees par agent, les vraies CLI" width="100%">
+
+- Vous parlez à la fenêtre de l'app ; un cœur Rust lance les vraies CLI dans des pseudo-terminaux, chaque agent dans son propre worktree git sur une branche `psas/`.
+- Chaque projet a une station : caches de paquets et de modèles (isolés, partagés ou désactivés), dossier temporaire et ports. Les agents d'un projet partagent le dépôt, la base et le quota ; worktree, branche, ports et session restent privés.
+- Un serveur local sur `127.0.0.1` reçoit les appels MCP des agents, le coût en direct et le quota. Les secrets restent dans le coffre du système. Détails dans [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) (en anglais).
+
 ## Pourquoi c'est différent
 
 - **Économie de tokens mesurée, appliquée par défaut.** Les agents démarrent avec un contexte minimal, et avec un effort et un modèle choisis selon le niveau de la tâche. Sur notre banc (7 tâches, 133 exécutions réelles sur Claude Code), le coût par tâche baisse de 92 %, tous les critères de réussite restant respectés. Voir [Banc de mesure](#banc-de-mesure).

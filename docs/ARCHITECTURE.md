@@ -2,10 +2,126 @@
 
 Pocket Super Agent Station is a Tauri 2 desktop app. The Rust core does the work; the React UI only displays state and sends commands. Everything runs on the user's machine.
 
+- [Under the hood](#under-the-hood)
 - [Overview](#overview)
 - [Life of an agent](#life-of-an-agent)
 - [The orchestrator and MCP delegation](#the-orchestrator-and-mcp-delegation)
 - [Where the code lives](#where-the-code-lives)
+
+## Under the hood
+
+![Under the hood](media/under-the-hood.png)
+
+```mermaid
+flowchart TB
+    subgraph USER["User"]
+        ME(["You<br/>ask, approve, review, merge"])
+    end
+    subgraph APP["App (React webview)"]
+        UI["Projects, task graph, chat,<br/>terminals, Mission control,<br/>diff and review, bench, settings"]
+    end
+    subgraph CORE["Rust core (src-tauri/src)"]
+        CMD["Commands and events<br/>lib.rs, mission.rs, chat.rs"]
+        DB[("SQLite<br/>projects, agents, history,<br/>usage, quotas, bench")]
+        PTY["PTY sessions (ConPTY)<br/>terminal.rs"]
+        AD["Adapters TOML<br/>adapters.rs"]
+        LEAN["Minimal context, effort,<br/>tier routing<br/>lean.rs, routing.rs"]
+        TR["Trust screen<br/>trust.rs"]
+        AG["Agents and worktrees<br/>agents.rs, git.rs"]
+        ST["Station env<br/>station.rs, dedup.rs"]
+        MODES["Task graph, best-of-N,<br/>night, resume<br/>taskgraph, bestof, night, resume"]
+        REV["Review, conflicts<br/>diff_comments.rs, conflicts.rs"]
+        USE["Usage and budget<br/>usage/, budget.rs, alerts.rs"]
+        MASK["Secret masking in output<br/>secrets.rs"]
+    end
+    subgraph SRV["Local server (127.0.0.1)"]
+        MCP["MCP /mcp<br/>bearer token per role"]
+        OTLP["OTLP /v1/metrics<br/>live cost"]
+        SL["statusLine /psas/statusline<br/>5 h and weekly quota"]
+    end
+    subgraph COMP["Compartments"]
+        subgraph PROJ["Per project: station"]
+            CFG["Cache modes: Isolated, Shared, Off<br/>node, python, models, XDG, temp<br/>port block, max agents"]
+            SHP["Shared by its agents<br/>git repo, SQLite, quota, chat"]
+        end
+        subgraph AGENTS["Per agent: isolated"]
+            A1["Worktree + branch psas/name-id<br/>own ports, own PTY"]
+            A2["Worktree + branch psas/name-id<br/>own ports, own PTY"]
+        end
+        GSH[("app_data/shared/<br/>Shared caches, hardlink dedup")]
+    end
+    subgraph EXT["External CLIs"]
+        C1["Claude Code"]
+        C2["Codex"]
+        C3["Antigravity agy"]
+        C4["Grok CLI"]
+        LOGS[("Local usage logs<br/>read only")]
+    end
+    SEC["Vault (system credential manager),<br/>secret scanner, audit, autonomy modes"]
+
+    ME --> UI
+    UI -->|"invoke"| CMD
+    CMD -.->|"events"| UI
+    CMD --> AG
+    CMD --> DB
+    AD --> PTY
+    LEAN --> PTY
+    TR --> PTY
+    AG --> A1
+    AG --> A2
+    ST --> CFG
+    CFG -.-> GSH
+    A1 --> PTY
+    A2 --> PTY
+    PTY ==>|"cwd, env, flags"| C1
+    PTY ==> C2
+    C1 -.->|"writes"| LOGS
+    LOGS -.-> USE
+    C1 ==>|"MCP calls"| MCP
+    C2 ==> MCP
+    C3 ==> MCP
+    C1 -.->|"metrics"| OTLP
+    C1 -.->|"quota"| SL
+    MCP -.->|"state"| CMD
+    OTLP -.-> USE
+    SL -.-> USE
+    MODES --> AG
+    REV --> AG
+    MASK -.-> PTY
+    SEC -.-> CORE
+
+    classDef isolated fill:#2a1647,stroke:#a44bff,color:#fbefe0
+    classDef shared fill:#3a2a10,stroke:#ffb347,color:#fbefe0
+    classDef mcp fill:#3a0f26,stroke:#ff2e88,color:#fbefe0
+    class A1,A2,CFG isolated
+    class SHP,GSH shared
+    class MCP mcp
+    linkStyle default stroke:#9a86b0
+```
+
+Violet boxes are isolated, amber boxes are shared, and the magenta box is the MCP entry point. Thick arrows start a CLI or call into the server, dashed arrows carry data or events.
+
+| Resource | Scope | Where |
+|---|---|---|
+| Git worktree and working files | Isolated per agent | `<app_data>/worktrees/<project>/<name>-<id>` |
+| Branch | Isolated per agent | `psas/<name>-<id>` |
+| Ports | Isolated per agent (4 each, from a block of 20 per project) | `PORT`, `PSAS_PORTS` |
+| Terminal session | Isolated per agent | one PTY per agent |
+| Git repository (`.git`, base branch) | Shared by the agents of a project | the project folder |
+| SQLite database, chat thread | Shared by the agents of a project | one local file |
+| Quota and budgets | Shared by the agents of a project | `budget.rs`, `usage/` |
+| Node, Python, model, XDG caches, temp | Per mode: Isolated = one folder per project, Shared = one folder for all projects, Off = not injected | `<app_data>/stations/<id>/` or `<app_data>/shared/` |
+| Same files in shared caches | One copy on disk (hardlinks) | `dedup.rs` |
+
+Defaults: Node, Python and model caches are Shared; XDG caches and temp are Isolated. Note that all agents of a project use the same cache or temp folder of that project: isolation between agents is about the worktree, the branch, the ports and the session.
+
+- **User.** You give a request in the chat or load a PRD, answer questions, read the diff and merge. Nothing is merged without you.
+- **App.** The React webview only displays state and sends commands. It holds no business logic.
+- **Rust core.** One process owns the database, the PTY sessions, the git worktrees and the adapters. It adds the CLI flags (minimal context, effort, model from the tier classifier), accepts the trust screen, masks vault secrets in the output and reads the CLIs' local logs for usage.
+- **Local server.** Bound to `127.0.0.1`. MCP tools depend on the role of the token (orchestrator, worker, reviewer). OTLP carries metrics only, never prompts. The statusLine relay carries the real quota percentages.
+- **Compartments.** Each project has a station (cache modes, port block, maximum agents) and each agent a worktree. See the table above.
+- **External CLIs.** Claude Code, Codex, Antigravity and Grok run as real processes. They talk to their providers themselves; the app does not proxy them.
+- **Security.** Secrets live in the system credential manager, are injected as environment variables and masked in output. The scanner checks diffs before merges made by the app, the audit reads skills and MCP servers without running them, and autonomy modes set the permission level.
 
 ## Overview
 
