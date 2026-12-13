@@ -512,3 +512,24 @@
   cursor: pointer;
   margin: 12px 0 8px;
 }
+.packs-reco-tools .infotip-pop {
+  left: auto;
+  right: 0;
+}
+.packs-evaluated {
+  margin: 6px 0;
+}
+.packs-evaluated li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin: 4px 0;
+}
+.packs-evaluated ul {
+  padding-left: 18px;
+}
+.packs-tip.infotip-pop {
+  background: var(--surface-3);
+  box-shadow: 0 6px 18px rgb(0 0 0 / 40%);
+}

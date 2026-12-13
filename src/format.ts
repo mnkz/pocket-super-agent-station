@@ -18,6 +18,8 @@ export function formatBytes(n: number, lng: string): string {
     value /= 1024;
     i += 1;
   }
+  // L'unité « byte » en anglais s'écrit « byte » : on force « B » pour les octets.
+  if (i === 0) return `${new Intl.NumberFormat(lng, { maximumFractionDigits: 0 }).format(value)} B`;
   return new Intl.NumberFormat(lng, {
     style: "unit",
     unit: BYTE_UNITS[i],
@@ -35,6 +37,12 @@ export function formatUsd(n: number, lng: string): string {
     minimumFractionDigits: digits,
     maximumFractionDigits: digits,
   }).format(n);
+}
+
+/** Jour court sans heure, ex. « 12/12/2026 ». Entrée `AAAA-MM-JJ`. */
+export function formatDay(iso: string, lng: string): string {
+  const [y = 1970, m = 1, d = 1] = iso.split("-").map(Number);
+  return new Intl.DateTimeFormat(lng, { dateStyle: "short" }).format(new Date(y, m - 1, d));
 }
 
 export function formatDateTime(ms: number, lng: string): string {

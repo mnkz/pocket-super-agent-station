@@ -36,9 +36,11 @@ import {
   type SettingsPatch,
   type UpdateStatus,
 } from "../hooks/data";
+import { resolveLanguage } from "../i18n";
 import { errMsg } from "../hooks/resource";
 import { useToast } from "../hooks/useToast";
 import { useMcpInfo } from "../hooks/mcp";
+import InfoTip from "./InfoTip";
 import DiskPanel from "./DiskPanel";
 import ProfilesPanel from "./ProfilesPanel";
 import RoutingPanel from "./RoutingPanel";
@@ -47,6 +49,64 @@ import StatusDot from "./StatusDot";
 import { demoRes, startDemo, stopDemo } from "../hooks/demo";
 
 const LANGUAGES: readonly LanguageSetting[] = ["system", "fr", "en"];
+
+/** Compacteur de sorties d'outils : désactivé par défaut, pas encore validé au banc. */
+function CompactSettings({ enabled, thresholdBytes }: { enabled: boolean; thresholdBytes: number }) {
+  const { t } = useTranslation();
+  const toast = useToast();
+  const [kb, setKb] = useState<string>(String(Math.round(thresholdBytes / 1024)));
+  const fail = (err: unknown) => toast.error(`${t("settings.saveFailed")} : ${errMsg(err)}`);
+  const commit = () => {
+    const n = Number(kb);
+    if (!Number.isFinite(n) || n < 1) {
+      setKb(String(Math.round(thresholdBytes / 1024)));
+      return;
+    }
+    if (Math.round(n * 1024) !== thresholdBytes) {
+      void updateSettings({ compact: { thresholdBytes: Math.round(n * 1024) } }).catch(fail);
+    }
+  };
+  return (
+    <div className="settings-block" aria-labelledby="set-compact">
+      <h3 id="set-compact" className="settings-h with-icon">
+        <Gauge size={14} aria-hidden="true" />
+        {t("compact.title")}
+        <InfoTip label={t("compact.infoLabel")}>
+          <p>{t("compact.info")}</p>
+        </InfoTip>
+      </h3>
+      <ul className="notif-list">
+        <li className="notif-row">
+          <span>{t("compact.enable")}</span>
+          <label className="switch">
+            <input
+              type="checkbox"
+              role="switch"
+              checked={enabled}
+              aria-label={t("compact.enable")}
+              data-testid="compact-switch"
+              onChange={(e) => void updateSettings({ compact: { enabled: e.target.checked } }).catch(fail)}
+            />
+            <span className="switch-track" aria-hidden="true" />
+          </label>
+        </li>
+        <li className="notif-row">
+          <span>{t("compact.threshold")}</span>
+          <input
+            type="number"
+            min={1}
+            className="input"
+            value={kb}
+            aria-label={t("compact.threshold")}
+            data-testid="compact-threshold"
+            onChange={(e) => setKb(e.target.value)}
+            onBlur={commit}
+          />
+        </li>
+      </ul>
+    </div>
+  );
+}
 
 interface BudgetProps {
   cli: CliInfo;
@@ -419,7 +479,7 @@ function GuidePanel({ onOnboarding, onDemoChanged }: Pick<Props, "onOnboarding" 
 }
 
 function SettingsView({ category, section = null, onOnboarding, onDemoChanged }: Props) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const mcp = useMcpInfo();
   const toast = useToast();
   const settings = settingsRes.use("all");
@@ -482,7 +542,7 @@ function SettingsView({ category, section = null, onOnboarding, onDemoChanged }:
     setLangSaving(true);
     try {
       await updateSettings({ language });
-      toast.success(t("settings.saved"));
+      toast.success(i18n.t("settings.saved", { lng: resolveLanguage(language) }));
     } catch (e) {
       toast.error(`${t("settings.saveFailed")} : ${errMsg(e)}`);
     } finally {
@@ -634,6 +694,8 @@ function SettingsView({ category, section = null, onOnboarding, onDemoChanged }:
             <RoutingPanel />
           </div>
           )}
+
+          {show("set-compact") && <CompactSettings enabled={data.compact.enabled} thresholdBytes={data.compact.thresholdBytes} />}
 
           {show("set-proofs") && <Proofs />}
 

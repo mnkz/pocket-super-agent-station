@@ -1,3 +1,4 @@
+import type { TFunction } from "i18next";
 import { useTranslation } from "react-i18next";
 import { formatReset } from "../format";
 import type { CliInfo } from "../hooks/data";
@@ -30,15 +31,22 @@ interface Props {
   quota: QuotaStatus;
 }
 
-function windowLabel(w: QuotaWindow, t: (k: "clis.quota.window.5h" | "clis.quota.window.week") => string): string | null {
+type WindowT = TFunction;
+
+function windowLabel(w: QuotaWindow, t: WindowT): string | null {
   if (w.label === "5h" || w.windowMinutes === 300) return t("clis.quota.window.5h");
   if (w.label === "week" || w.windowMinutes === 10080) return t("clis.quota.window.week");
   return null;
 }
 
 /** Libellé court d'une fenêtre : `5 h`, `7 j`, ou sa durée en jours ou heures. */
-export function quotaWindowLabel(w: QuotaWindow, t: (k: "clis.quota.window.5h" | "clis.quota.window.week") => string): string {
-  return windowLabel(w, t) ?? (w.windowMinutes >= 1440 ? `${Math.round(w.windowMinutes / 1440)} j` : `${Math.round(w.windowMinutes / 60)} h`);
+export function quotaWindowLabel(w: QuotaWindow, t: WindowT): string {
+  return (
+    windowLabel(w, t) ??
+    (w.windowMinutes >= 1440
+      ? t("clis.quota.window.days", { count: Math.round(w.windowMinutes / 1440) })
+      : t("clis.quota.window.hours", { count: Math.round(w.windowMinutes / 60) }))
+  );
 }
 
 function QuotaGauges({ cliName, quota }: Props) {

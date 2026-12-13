@@ -159,7 +159,9 @@
       "window": {
         "5h": "5 h",
         "week": "Semaine",
-        "min": "{{count}} min"
+        "min": "{{count}} min",
+        "days": "{{count}} j",
+        "hours": "{{count}} h"
       },
       "resets": "remise à zéro {{when}}",
       "stale": "ancien",
@@ -168,7 +170,7 @@
     }
   },
   "dashboard": {
-    "title": "Accueil",
+    "title": "Tableau de bord",
     "loading": "Chargement du tableau de bord",
     "failed": "Tableau de bord indisponible",
     "retry": "Réessayer",
@@ -491,6 +493,7 @@
         "advanced": "mcp serveur local otel télémétrie reprise automatique",
         "about": "version dossier données mise à jour démarrage",
         "vault": "coffre secrets clés jetons variables environnement historique refus projets autorisés",
+        "compact": "compacteur sorties compact outils taille seuil git log économie",
         "proofs": "preuves banc mesure benchmark coût économie réglage run"
       }
     }
@@ -1268,7 +1271,7 @@
       "agents": "Agents",
       "language": "Langue"
     },
-    "home": "Accueil",
+    "home": "Tableau de bord",
     "mission": "Mission control",
     "bench": "Banc",
     "skills": "Aller aux skills",
@@ -1672,18 +1675,45 @@
     "topCli": "{{cli}} en tête",
     "demoHint": "Pourcentage fictif de la démo (quota simulé de {{usd}})"
   },
+  "compact": {
+    "title": "Compacteur de sorties",
+    "infoLabel": "À propos du compacteur de sorties",
+    "info": "Réduit les grosses sorties d'outils avant qu'elles n'entrent dans le contexte (ex. git log 56 Ko → 1,7 Ko). Pas encore validé au banc : désactivé par défaut.",
+    "enable": "Compacter les grosses sorties d'outils",
+    "threshold": "Seuil (Ko) : en dessous, la sortie reste intacte"
+  },
   "recommended": {
     "title": "Recommandé",
     "builtin": "Intégré, aucun téléchargement",
     "summary": "Les réglages d'économie validés au banc, déjà actifs : tu codes, la station s'occupe du reste.",
     "switchLabel": "Activer le pack Recommandé",
     "infoLabel": "Pourquoi ce pack est recommandé",
-    "why": "Sélectionné parce que : −{{pct}} % de coût par tâche sur le banc, réussite {{ok}}/{{total}}, mesuré le {{date}}.",
-    "run": "Run {{run}}, suite {{suite}}. Contient :",
+    "why": "Mesuré sur {{suite}} : −{{pct}} % de coût par tâche face à la CLI brute, réussite {{ok}}/{{total}}, le {{date}}.",
+    "suite": {
+      "shop": "notre suite de {{tasks}} tâches",
+      "ponytail": "la suite ponytail ({{tasks}} tâches)"
+    },
     "lever": {
       "lean": "Contexte allégé, skills gardées",
       "effort": "Raisonnement adapté à la taille de la tâche",
       "routing": "Modèle Haiku / Sonnet / Opus adapté à la tâche"
+    },
+    "evaluated": {
+      "title": "Évalués, non retenus",
+      "why": "Pourquoi : {{name}}",
+      "on": "Mesuré le {{date}}.",
+      "name": {
+        "ponytail": "Consigne ponytail (MIT)",
+        "compactor": "Compacteur de sorties"
+      },
+      "verdict": {
+        "rejected": "Non retenue",
+        "unmeasured": "Pas encore mesuré"
+      },
+      "reason": {
+        "ponytail": "Sur la CLI brute elle fait gagner 31 % (0,32 $ au lieu de 0,46 $ par tâche, 19/19 sur la suite ponytail). Avec nos réglages, aucun gain : 0,095 $ au lieu de 0,085 $ par tâche, même réussite (19/19).",
+        "compactor": "Réduit les grosses sorties d'outils (ex. git log 56 Ko → 1,7 Ko hors ligne) ; activable dans Paramètres, en attente d'une mesure sur des tâches à grosses sorties."
+      }
     },
     "onNote": "Actif sur les profils Claude intégrés. Tes réglages personnalisés ne sont jamais modifiés.",
     "offNote": "Désactivé : les profils Claude intégrés utilisent les réglages bruts de la CLI.",
@@ -2056,6 +2086,7 @@
     "usedByNone": "aucun agent pour l’instant"
   },
   "spec": {
+    "idle": "Prochaine demande moyenne ou grosse : une spec sera rédigée et soumise à ta validation.",
     "title": "Spec",
     "toggle": "Afficher ou masquer la spec",
     "why": "Pourquoi une spec ?",

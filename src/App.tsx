@@ -220,7 +220,7 @@ function App() {
           <button
             type="button"
             className="nav-btn nav-btn--top"
-            aria-pressed={home && !showSettings}
+            aria-pressed={home && !showSettings && !showSavings}
             data-testid="nav-home"
             onClick={nav.home}
           >
@@ -229,7 +229,7 @@ function App() {
           <button
             type="button"
             className="nav-btn nav-btn--top"
-            aria-pressed={section === "projects" && !showSettings}
+            aria-pressed={section === "projects" && !showSettings && !showSavings}
             aria-keyshortcuts="Control+M"
             title={t("nav.projectsHint")}
             data-testid="nav-projects"
@@ -245,7 +245,7 @@ function App() {
           <button
             type="button"
             className="nav-btn nav-btn--top"
-            aria-pressed={section === "skills" && !showSettings}
+            aria-pressed={section === "skills" && !showSettings && !showSavings}
             data-testid="nav-skills"
             onClick={nav.skills}
           >
@@ -261,7 +261,7 @@ function App() {
               setSection("projects");
               setShowSavings(false);
             }}
-            active={section === "projects"}
+            active={section === "projects" && !showSavings}
             onActivate={setActiveId}
             onAgentsChanged={onAgentsChanged}
           />

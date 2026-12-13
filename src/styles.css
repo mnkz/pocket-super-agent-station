@@ -4759,3 +4759,60 @@ button.dl-gutter:hover {
 .spec-doc li > input[type="checkbox"] {
   margin-right: 6px;
 }
+.savings-plot {
+  display: flex;
+  gap: 8px;
+}
+.savings-plot .savings-chart {
+  flex: 1;
+  min-width: 0;
+}
+.savings-axis {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  height: 140px;
+  text-align: right;
+  white-space: nowrap;
+}
+.savings-stack {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  min-height: 1px;
+}
+.savings-val {
+  position: absolute;
+  bottom: 100%;
+  left: 0;
+  right: 0;
+  text-align: center;
+  font-size: 10px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.savings-badge {
+  margin-left: 6px;
+}
+@media (max-width: 1000px) {
+  .graph-minimap {
+    display: none;
+  }
+}
+/* Fenêtre étroite : la barre d'état se tasse au lieu de déborder. */
+.statusbar {
+  overflow: hidden;
+}
+.statusbar-clis {
+  flex-shrink: 0;
+}
+.statusbar-right {
+  overflow: hidden;
+  justify-content: flex-end;
+}
+@media (max-width: 1000px) {
+  .statusbar-stat {
+    display: none;
+  }
+}

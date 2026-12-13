@@ -226,6 +226,7 @@ pub fn assemble(f: Facts) -> Backstage {
         },
     ];
     let pack = crate::recommended::definition();
+    let proof = pack.primary();
     Backstage {
         agent_id: f.agent.id,
         agent_name: f.agent.name.clone(),
@@ -253,10 +254,10 @@ pub fn assemble(f: Facts) -> Backstage {
         cost_usd: f.cost_usd,
         quota_percent: f.quota.as_ref().map(|q| q.1),
         quota_label: f.quota.map(|q| q.0),
-        pack_cost_pct: pack.cost_vs_baseline_pct,
-        pack_ok: pack.success_ok,
-        pack_total: pack.success_total,
-        pack_date: pack.measured_on,
+        pack_cost_pct: proof.cost_vs_baseline_pct,
+        pack_ok: proof.success_ok,
+        pack_total: proof.success_total,
+        pack_date: proof.measured_on,
         args: f.record.args,
     }
 }

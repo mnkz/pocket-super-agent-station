@@ -22,6 +22,12 @@ function DayChart({ daily, lng }: { daily: readonly DaySavings[]; lng: string })
   const { t } = useTranslation();
   const max = Math.max(0.0001, ...daily.map((d) => d.costUsd + d.avoidedUsd));
   return (
+    <div className="savings-plot">
+      <div className="savings-axis small muted mono" aria-hidden="true">
+        <span>{formatUsd(max, lng)}</span>
+        <span>{formatUsd(max / 2, lng)}</span>
+        <span>{formatUsd(0, lng)}</span>
+      </div>
     <div className="savings-chart" role="img" aria-label={t("savings.chart.label")}>
       {daily.map((d) => (
         <div
@@ -34,12 +40,18 @@ function DayChart({ daily, lng }: { daily: readonly DaySavings[]; lng: string })
           })}
         >
           <div className="savings-bars">
-            <span className="savings-avoided" style={{ height: `${(d.avoidedUsd / max) * 100}%` }} />
-            <span className="savings-spent" style={{ height: `${(d.costUsd / max) * 100}%` }} />
+            <div className="savings-stack" style={{ height: `${((d.costUsd + d.avoidedUsd) / max) * 100}%` }}>
+              {daily.length <= 10 && (
+                <span className="savings-val small mono">{formatUsd(d.costUsd + d.avoidedUsd, lng)}</span>
+              )}
+              <span className="savings-avoided" style={{ flex: d.avoidedUsd }} />
+              <span className="savings-spent" style={{ flex: d.costUsd }} />
+            </div>
           </div>
           <span className="savings-day small muted">{d.day.slice(5)}</span>
         </div>
       ))}
+    </div>
     </div>
   );
 }
@@ -131,8 +143,8 @@ function Body({ s, lng }: { s: SavingsSummary; lng: string }) {
             {s.levers.map((l) => (
               <tr key={l.id}>
                 <td>
-                  {t(`savings.lever.${l.id}.name`)}
-                  <span className={l.active ? "tag" : "tag tag--off"}> {l.active ? t("savings.on") : t("savings.off")}</span>
+                  {t(`savings.lever.${l.id}.name`)}{" "}
+                  <span className={l.active ? "tag savings-badge" : "tag tag--off savings-badge"}>{l.active ? t("savings.on") : t("savings.off")}</span>
                 </td>
                 <td>{t(`savings.lever.${l.id}.what`)}</td>
                 <td>

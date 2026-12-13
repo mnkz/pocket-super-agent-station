@@ -1,5 +1,5 @@
 import { useTranslation } from "react-i18next";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Link2, Loader2, RefreshCw, Trash2, Undo2 } from "lucide-react";
 import { diskKey, diskRes, useCleanup, useDedup } from "../hooks/disk";
 import { formatBytes } from "../format";
@@ -13,6 +13,12 @@ interface Props {
 function DiskPanel({ projectId }: Props) {
   const { t, i18n } = useTranslation();
   const disk = diskRes.use(diskKey(projectId));
+  // Recalcul à l'ouverture : le cache en mémoire peut dater d'avant l'ajout des projets.
+  const { reload } = disk;
+  useEffect(() => {
+    void reload();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [projectId]);
   const cleanup = useCleanup(projectId);
   const dedup = useDedup();
   const [confirming, setConfirming] = useState<boolean>(false);

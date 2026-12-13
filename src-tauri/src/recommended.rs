@@ -21,6 +21,32 @@ pub struct ExtraSkill {
     pub skill: String,
 }
 
+/// Une preuve mesurée au banc : une suite de tâches, comparée à la CLI brute.
+#[derive(Debug, Clone, Serialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct Proof {
+    /// Identifiant de la suite (traduit côté interface).
+    pub suite: &'static str,
+    pub tasks: u32,
+    /// Variation du coût par tâche face à la CLI brute, en pourcent (négatif = moins cher).
+    pub cost_vs_baseline_pct: i32,
+    pub success_ok: u32,
+    pub success_total: u32,
+    pub measured_on: &'static str,
+}
+
+/// Réglage ou consigne évalué mais non retenu dans le pack.
+#[derive(Debug, Clone, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct Evaluated {
+    /// Identifiant (traduit côté interface).
+    pub name: &'static str,
+    /// `rejected` ou `unmeasured`.
+    pub verdict: &'static str,
+    pub reason: &'static str,
+    pub measured_on: Option<&'static str>,
+}
+
 /// Définition (données) du pack recommandé et de sa justification mesurée.
 #[derive(Debug, Clone, Serialize, PartialEq)]
 #[serde(rename_all = "camelCase")]
@@ -28,18 +54,21 @@ pub struct RecommendedPack {
     pub id: &'static str,
     /// Leviers intégrés (identifiants, traduits côté interface).
     pub levers: Vec<&'static str>,
-    /// Suite de tâches du banc.
-    pub suite: &'static str,
-    /// Variation du coût par tâche face à la baseline, en pourcent (négatif = moins cher).
-    pub cost_vs_baseline_pct: i32,
-    pub success_ok: u32,
-    pub success_total: u32,
-    pub measured_on: &'static str,
-    pub run_id: &'static str,
+    /// Preuves mesurées, de la plus ancienne à la plus récente.
+    pub proofs: Vec<Proof>,
+    /// Évalués, non retenus.
+    pub evaluated: Vec<Evaluated>,
     /// Skills externes optionnelles : vide pour l'instant.
     pub extra_skills: Vec<ExtraSkill>,
     /// Vrai si le pack télécharge quelque chose : l'UI doit alors confirmer.
     pub needs_download_confirm: bool,
+}
+
+impl RecommendedPack {
+    /// Preuve de référence (première suite mesurée) pour les estimations d'économie.
+    pub fn primary(&self) -> &Proof {
+        &self.proofs[0]
+    }
 }
 
 pub fn definition() -> RecommendedPack {
@@ -47,12 +76,38 @@ pub fn definition() -> RecommendedPack {
     RecommendedPack {
         id: "recommended",
         levers: vec!["lean", "effort", "routing"],
-        suite: "shop",
-        cost_vs_baseline_pct: -92,
-        success_ok: 14,
-        success_total: 14,
-        measured_on: "2026-12-12",
-        run_id: "run-5",
+        proofs: vec![
+            Proof {
+                suite: "shop",
+                tasks: 7,
+                cost_vs_baseline_pct: -92,
+                success_ok: 14,
+                success_total: 14,
+                measured_on: "2026-12-12",
+            },
+            Proof {
+                suite: "ponytail",
+                tasks: 19,
+                cost_vs_baseline_pct: -81,
+                success_ok: 19,
+                success_total: 19,
+                measured_on: "2026-12-13",
+            },
+        ],
+        evaluated: vec![
+            Evaluated {
+                name: "ponytail",
+                verdict: "rejected",
+                reason: "ponytail",
+                measured_on: Some("2026-12-13"),
+            },
+            Evaluated {
+                name: "compactor",
+                verdict: "unmeasured",
+                reason: "compactor",
+                measured_on: None,
+            },
+        ],
         needs_download_confirm: !extra_skills.is_empty(),
         extra_skills,
     }
@@ -258,6 +313,8 @@ mod tests {
         assert!(d.extra_skills.is_empty());
         assert!(!d.needs_download_confirm);
         assert_eq!(d.levers.len(), 3);
+        assert_eq!(d.proofs.len(), 2);
+        assert_eq!(d.evaluated.len(), 2);
     }
 
     #[test]

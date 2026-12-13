@@ -159,7 +159,9 @@
       "window": {
         "5h": "5 h",
         "week": "Week",
-        "min": "{{count}} min"
+        "min": "{{count}} min",
+        "days": "{{count}} d",
+        "hours": "{{count}} h"
       },
       "resets": "resets {{when}}",
       "stale": "stale",
@@ -168,7 +170,7 @@
     }
   },
   "dashboard": {
-    "title": "Home",
+    "title": "Dashboard",
     "loading": "Loading dashboard",
     "failed": "Dashboard unavailable",
     "retry": "Retry",
@@ -491,6 +493,7 @@
         "advanced": "mcp local server otel telemetry auto resume",
         "about": "version folder data update startup",
         "vault": "vault secrets keys tokens environment variables history denials allowed projects",
+        "compact": "output compactor compact outputs tools size threshold git log savings",
         "proofs": "proofs bench measure benchmark cost saving setting run"
       }
     }
@@ -1268,7 +1271,7 @@
       "agents": "Agents",
       "language": "Language"
     },
-    "home": "Home",
+    "home": "Dashboard",
     "mission": "Mission control",
     "bench": "Bench",
     "skills": "Go to skills",
@@ -1672,18 +1675,45 @@
     "topCli": "{{cli}} leads",
     "demoHint": "Fictional demo percentage (simulated quota of {{usd}})"
   },
+  "compact": {
+    "title": "Output compactor",
+    "infoLabel": "About the output compactor",
+    "info": "Shrinks large tool outputs before they enter the context (e.g. git log 56 KB → 1.7 KB). Not yet validated on the bench: off by default.",
+    "enable": "Compact large tool outputs",
+    "threshold": "Threshold (KB): below it, the output is left untouched"
+  },
   "recommended": {
     "title": "Recommended",
     "builtin": "Built in, no download",
     "summary": "The savings settings validated on the bench, already on: you code, the station does the rest.",
     "switchLabel": "Enable the Recommended pack",
     "infoLabel": "Why this pack is recommended",
-    "why": "Selected because: -{{pct}}% cost per task on the bench, {{ok}}/{{total}} success, measured on {{date}}.",
-    "run": "Run {{run}}, suite {{suite}}. Contains:",
+    "why": "Measured on {{suite}}: -{{pct}}% cost per task vs the raw CLI, {{ok}}/{{total}} success, on {{date}}.",
+    "suite": {
+      "shop": "our {{tasks}}-task suite",
+      "ponytail": "the ponytail suite ({{tasks}} tasks)"
+    },
     "lever": {
       "lean": "Lean context, skills kept",
       "effort": "Reasoning matched to the task size",
       "routing": "Haiku / Sonnet / Opus model matched to the task"
+    },
+    "evaluated": {
+      "title": "Evaluated, not kept",
+      "why": "Why: {{name}}",
+      "on": "Measured on {{date}}.",
+      "name": {
+        "ponytail": "ponytail prompt (MIT)",
+        "compactor": "Output compactor"
+      },
+      "verdict": {
+        "rejected": "Not kept",
+        "unmeasured": "Not measured yet"
+      },
+      "reason": {
+        "ponytail": "On the raw CLI it saves 31% ($0.32 instead of $0.46 per task, 19/19 on the ponytail suite). With our settings, no gain: $0.095 instead of $0.085 per task, same success (19/19).",
+        "compactor": "Shrinks large tool outputs (e.g. git log 56 KB → 1.7 KB offline); can be enabled in Settings, waiting for a measurement on tasks with large outputs."
+      }
     },
     "onNote": "On for the built-in Claude profiles. Your own custom settings are never changed.",
     "offNote": "Off: the built-in Claude profiles use the CLI's raw settings.",
@@ -2056,6 +2086,7 @@
     "usedByNone": "no agent yet"
   },
   "spec": {
+    "idle": "Next medium or large request: a spec will be written and submitted for your approval.",
     "title": "Spec",
     "toggle": "Show or hide the spec",
     "why": "Why a spec?",

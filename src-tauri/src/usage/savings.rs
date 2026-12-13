@@ -111,7 +111,11 @@ pub struct Config {
 
 impl Config {
     pub fn new(pack_enabled: bool, compact_enabled: bool) -> Self {
-        let pct = f64::from(crate::recommended::definition().cost_vs_baseline_pct);
+        let pct = f64::from(
+            crate::recommended::definition()
+                .primary()
+                .cost_vs_baseline_pct,
+        );
         Self {
             pack_enabled,
             compact_enabled,

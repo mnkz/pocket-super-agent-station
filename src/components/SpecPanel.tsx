@@ -13,6 +13,7 @@ import {
   type SpecStage,
   type SpecView,
 } from "../hooks/spec";
+import { stationRes } from "../hooks/station";
 import InfoTip from "./InfoTip";
 import Markdown from "./Markdown";
 
@@ -38,6 +39,7 @@ function SpecPanel({ projectId }: Props) {
   const [comment, setComment] = useState<string>("");
   const [picked, setPicked] = useState<DocKey | null>(null);
   const spec = specRes.use(projectId).data ?? null;
+  const specFirst = stationRes.use(projectId).data?.specFirst === true;
 
   useEffect(() => {
     const reload = () => void specRes.reload(projectId);
@@ -45,7 +47,16 @@ function SpecPanel({ projectId }: Props) {
     return () => offs.forEach((o) => void o.then((f) => f()));
   }, [projectId]);
 
-  if (spec === null) return null;
+  if (spec === null) {
+    if (!specFirst) return null;
+    return (
+      <section className="usage spec spec-idle" aria-label={t("spec.title")} data-testid="spec-panel-idle">
+        <p className="muted small">
+          <FileText size={14} aria-hidden="true" /> {t("spec.idle")}
+        </p>
+      </section>
+    );
+  }
 
   const act = async (fn: () => Promise<void>, ok: string) => {
     setBusy(true);

@@ -1,4 +1,4 @@
-import { useId, useState, type ReactElement } from "react";
+import { useState, type ReactElement } from "react";
 import { ask } from "@tauri-apps/plugin-dialog";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { useTranslation } from "react-i18next";
@@ -7,7 +7,6 @@ import {
   Download,
   ExternalLink,
   Gamepad2,
-  Info,
   ListChecks,
   Megaphone,
   PackageCheck,
@@ -18,6 +17,8 @@ import {
   Star,
   TriangleAlert,
 } from "lucide-react";
+import { formatDay } from "../format";
+import InfoTip from "./InfoTip";
 import { errMsg } from "../hooks/resource";
 import { useToast } from "../hooks/useToast";
 import { projectsRes } from "../hooks/data";
@@ -283,12 +284,10 @@ function ComboCard({
 
 /** Pack « Recommandé » : leviers intégrés, un seul interrupteur, justification mesurée en infobulle. */
 function RecommendedCard() {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const toast = useToast();
   const st = recommendedRes.use("all");
-  const [open, setOpen] = useState<boolean>(false);
   const [busy, setBusy] = useState<boolean>(false);
-  const tipId = useId();
   const data = st.data;
   if (data === undefined) return null;
   const { pack, enabled } = data;
@@ -315,23 +314,29 @@ function RecommendedCard() {
         <strong>{t("recommended.title")}</strong>
         <span className="packs-reco-tools">
           <span className="tag">{t("recommended.builtin")}</span>
-          <button
-            type="button"
-            className="btn btn--ghost btn--sm packs-info"
-            data-testid="recommended-info"
-            aria-label={t("recommended.infoLabel")}
-            aria-expanded={open}
-            aria-describedby={tipId}
-            onClick={() => setOpen((v) => !v)}
-            onBlur={() => setOpen(false)}
-            onMouseEnter={() => setOpen(true)}
-            onMouseLeave={() => setOpen(false)}
-            onKeyDown={(e) => {
-              if (e.key === "Escape") setOpen(false);
-            }}
-          >
-            <Info size={14} aria-hidden="true" />
-          </button>
+          <InfoTip label={t("recommended.infoLabel")} testId="recommended-info">
+            {pack.proofs.map((p) => (
+              <p key={p.suite} data-testid="recommended-tip">
+                {t("recommended.why", {
+                  suite: t(`recommended.suite.${p.suite}`, { tasks: p.tasks }),
+                  pct: Math.abs(p.costVsBaselinePct),
+                  ok: p.successOk,
+                  total: p.successTotal,
+                  date: formatDay(p.measuredOn, i18n.language),
+                })}
+              </p>
+            ))}
+            <ul>
+              {pack.levers.map((l) => (
+                <li key={l}>{t(`recommended.lever.${l}`)}</li>
+              ))}
+              {pack.extraSkills.map((s) => (
+                <li key={`${s.repo}/${s.skill}`} className="mono">
+                  {s.repo}/{s.skill}
+                </li>
+              ))}
+            </ul>
+          </InfoTip>
           <label className="switch">
             <input
               type="checkbox"
@@ -347,32 +352,30 @@ function RecommendedCard() {
         </span>
       </header>
       <p className="small">{t("recommended.summary")}</p>
-      <div id={tipId} role="tooltip" className="packs-tip small" hidden={!open} data-testid="recommended-tip">
-        <p>
-          {t("recommended.why", {
-            pct: Math.abs(pack.costVsBaselinePct),
-            ok: pack.successOk,
-            total: pack.successTotal,
-            date: pack.measuredOn,
-          })}
-        </p>
-        <p className="muted">{t("recommended.run", { run: pack.runId, suite: pack.suite })}</p>
-        <ul>
-          {pack.levers.map((l) => (
-            <li key={l}>{t(`recommended.lever.${l}`)}</li>
-          ))}
-          {pack.extraSkills.map((s) => (
-            <li key={`${s.repo}/${s.skill}`} className="mono">
-              {s.repo}/{s.skill}
-            </li>
-          ))}
-        </ul>
-      </div>
       <ul className="packs-reco-levers small muted">
         {pack.levers.map((l) => (
           <li key={l}>{t(`recommended.lever.${l}`)}</li>
         ))}
       </ul>
+      <details className="packs-evaluated" data-testid="recommended-evaluated">
+        <summary className="small">{t("recommended.evaluated.title")}</summary>
+        <ul className="small">
+          {pack.evaluated.map((e) => (
+            <li key={e.name}>
+              <strong>{t(`recommended.evaluated.name.${e.name}`)}</strong>{" "}
+              <span className="tag">{t(`recommended.evaluated.verdict.${e.verdict}`)}</span>
+              <InfoTip label={t("recommended.evaluated.why", { name: t(`recommended.evaluated.name.${e.name}`) })}>
+                <p>{t(`recommended.evaluated.reason.${e.reason}`)}</p>
+                {e.measuredOn !== null && (
+                  <p className="muted">
+                    {t("recommended.evaluated.on", { date: formatDay(e.measuredOn, i18n.language) })}
+                  </p>
+                )}
+              </InfoTip>
+            </li>
+          ))}
+        </ul>
+      </details>
       <p className="muted small">{enabled ? t("recommended.onNote") : t("recommended.offNote")}</p>
     </article>
   );

@@ -346,15 +346,27 @@ export function exclusionError(e: unknown): { rule: string; active: string[]; wa
   return { rule, active: active.split(",").filter((x) => x !== ""), wanted };
 }
 
-export interface RecommendedPack {
-  id: string;
-  levers: ("lean" | "effort" | "routing")[];
-  suite: string;
+export interface RecommendedProof {
+  suite: "shop" | "ponytail";
+  tasks: number;
   costVsBaselinePct: number;
   successOk: number;
   successTotal: number;
   measuredOn: string;
-  runId: string;
+}
+
+export interface RecommendedEvaluated {
+  name: "ponytail" | "compactor";
+  verdict: "rejected" | "unmeasured";
+  reason: "ponytail" | "compactor";
+  measuredOn: string | null;
+}
+
+export interface RecommendedPack {
+  id: string;
+  levers: ("lean" | "effort" | "routing")[];
+  proofs: RecommendedProof[];
+  evaluated: RecommendedEvaluated[];
   extraSkills: { repo: string; skill: string }[];
   needsDownloadConfirm: boolean;
 }

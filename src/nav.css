@@ -112,3 +112,18 @@
 .proofs-advanced-body {
   margin-top: 12px;
 }
+/* Lancer un run (avancé) : colonnes empilées dans la largeur des Paramètres. */
+.proofs-advanced-body .bench-form {
+  grid-template-columns: minmax(0, 1fr);
+}
+.proofs-advanced-body .bench-check {
+  flex-wrap: wrap;
+}
+.proofs-advanced-body .bench-check > span:first-of-type {
+  flex: 1 1 12ch;
+  min-width: 0;
+}
+.proofs-advanced-body .bench-est {
+  margin-left: auto;
+  white-space: nowrap;
+}

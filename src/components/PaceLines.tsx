@@ -9,7 +9,9 @@ type T = TFunction;
 export function paceWindowName(w: WindowPace, t: T): string {
   if (w.label === "5h" || w.windowMinutes === 300) return t("clis.quota.window.5h");
   if (w.label === "week" || w.windowMinutes === 10080) return t("clis.quota.window.week");
-  return w.windowMinutes >= 1440 ? `${Math.round(w.windowMinutes / 1440)} j` : `${Math.round(w.windowMinutes / 60)} h`;
+  return w.windowMinutes >= 1440
+    ? t("clis.quota.window.days", { count: Math.round(w.windowMinutes / 1440) })
+    : t("clis.quota.window.hours", { count: Math.round(w.windowMinutes / 60) });
 }
 
 /** « au rythme actuel : épuisé vers 15 h 40 » ; vide sans consommation récente. */

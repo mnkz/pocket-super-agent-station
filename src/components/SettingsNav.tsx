@@ -1,5 +1,5 @@
 import type { ParseKeys } from "i18next";
-import { useRef, type KeyboardEvent } from "react";
+import { useEffect, useRef, type KeyboardEvent } from "react";
 import { useTranslation } from "react-i18next";
 import {
   ArrowLeft,
@@ -58,7 +58,10 @@ export const SETTINGS_CATEGORIES: readonly SettingsCategory[] = [
   {
     id: "routing",
     icon: Gauge,
-    blocks: [{ id: "set-routing", kw: "settings.nav.kw.routing", title: "routing.title" }],
+    blocks: [
+      { id: "set-routing", kw: "settings.nav.kw.routing", title: "routing.title" },
+      { id: "set-compact", kw: "settings.nav.kw.compact", title: "compact.title" },
+    ],
   },
   {
     id: "data",
@@ -119,6 +122,13 @@ export default function SettingsNav({ category, query, onQuery, onSelect, onBack
     );
     return { cat: c, label, blocks, show: q === "" ? true : blocks.length > 0 };
   }).filter((e) => e.show);
+
+  // La recherche change de catégorie si l'affichée n'est plus dans les résultats.
+  const firstHit = entries[0]?.cat.id;
+  const currentHit = entries.some((e) => e.cat.id === category);
+  useEffect(() => {
+    if (q !== "" && firstHit !== undefined && !currentHit) onSelect(firstHit, null);
+  }, [q, firstHit, currentHit, onSelect]);
 
   const items = (): HTMLButtonElement[] =>
     Array.from(listRef.current?.querySelectorAll<HTMLButtonElement>("button[data-nav]") ?? []);
