@@ -28,14 +28,23 @@ use tauri::Manager;
 pub const USER_AGENT: &str = "pocket-super-agent-station";
 const API: &str = "https://api.github.com";
 const RAW: &str = "https://raw.githubusercontent.com";
+const CODELOAD: &str = "https://codeload.github.com";
 const TOPICS: [&str; 3] = ["claude-skills", "agent-skills", "claude-code-skills"];
 const SEARCH_TTL: i64 = 3_600;
 const DETAIL_TTL: i64 = 86_400;
 const MAX_CACHE_ENTRIES: usize = 80;
 const MAX_TEXT: usize = 300_000;
-const MAX_FILES: usize = 200;
-const MAX_FILE_BYTES: usize = 2 * 1024 * 1024;
-const MAX_TOTAL_BYTES: usize = 20 * 1024 * 1024;
+/// Plafonds d'un skill installé (archive téléchargée en une requête).
+pub const MAX_FILES: usize = 5_000;
+pub const MAX_FILE_BYTES: usize = 20 * 1024 * 1024;
+pub const MAX_TOTAL_BYTES: u64 = 150 * 1024 * 1024;
+/// Archive du dépôt entier (compressée) ; au-delà, on ne la lit pas.
+pub const MAX_ARCHIVE_BYTES: u64 = 250 * 1024 * 1024;
+/// Au-delà de l'un de ces seuils, l'UI demande confirmation avant d'installer.
+pub const BIG_FILES: usize = 500;
+pub const BIG_BYTES: u64 = 10 * 1024 * 1024;
+/// Corps maximal d'une réponse JSON ou texte.
+const MAX_BODY: u64 = 4 * 1024 * 1024 + 2048;
 const MAX_SKILLS: usize = 200;
 /// Marqueur posé dans chaque copie activée par la station.
 pub const MARKER: &str = ".psas-skill";
@@ -128,15 +137,36 @@ pub struct Resp {
     pub reset: Option<i64>,
 }
 
+/// Réponse en flux (archives volumineuses).
+pub struct Stream {
+    pub status: u16,
+    /// Taille annoncée par le serveur, si connue.
+    pub length: Option<u64>,
+    pub reader: Box<dyn std::io::Read>,
+}
+
 pub trait Http {
     fn get(&self, url: &str, accept: &str, token: Option<&str>) -> Result<Resp, String>;
+
+    /// Ouvre une réponse en flux, sans jeton. Par défaut : `get` en mémoire.
+    fn open(&self, url: &str, accept: &str) -> Result<Stream, String> {
+        let r = self.get(url, accept, None)?;
+        Ok(Stream {
+            status: r.status,
+            length: Some(r.body.len() as u64),
+            reader: Box::new(std::io::Cursor::new(r.body)),
+        })
+    }
 }
 
 /// Hôtes autorisés : rien d'autre n'est jamais contacté.
 pub fn allowed_url(url: &str) -> bool {
     url.strip_prefix("https://").is_some_and(|rest| {
         let host = rest.split(['/', '?', '#']).next().unwrap_or("");
-        host == "api.github.com" || host == "raw.githubusercontent.com"
+        matches!(
+            host,
+            "api.github.com" | "raw.githubusercontent.com" | "codeload.github.com"
+        )
     })
 }
 
@@ -160,6 +190,10 @@ pub fn request_headers(
 pub struct UreqHttp;
 
 impl Http for UreqHttp {
+    fn open(&self, url: &str, accept: &str) -> Result<Stream, String> {
+        Self::open_stream(url, accept)
+    }
+
     fn get(&self, url: &str, accept: &str, token: Option<&str>) -> Result<Resp, String> {
         if !allowed_url(url) {
             return Err("Hôte non autorisé".into());
@@ -187,7 +221,7 @@ impl Http for UreqHttp {
         let body = resp
             .body_mut()
             .with_config()
-            .limit((MAX_FILE_BYTES + 1024) as u64 * 2)
+            .limit(MAX_BODY)
             .read_to_vec()
             .map_err(|e| format!("OFFLINE:{e}"))?;
         Ok(Resp {
@@ -195,6 +229,37 @@ impl Http for UreqHttp {
             body,
             remaining,
             reset,
+        })
+    }
+}
+
+impl UreqHttp {
+    fn open_stream(url: &str, accept: &str) -> Result<Stream, String> {
+        if !allowed_url(url) {
+            return Err("Hôte non autorisé".into());
+        }
+        let agent: ureq::Agent = ureq::Agent::config_builder()
+            .user_agent(USER_AGENT)
+            .http_status_as_error(false)
+            .timeout_connect(Some(Duration::from_secs(20)))
+            .timeout_global(Some(Duration::from_secs(900)))
+            .build()
+            .into();
+        let mut req = agent.get(url);
+        for (k, v) in request_headers(url, accept, None) {
+            req = req.header(k, v);
+        }
+        let resp = req.call().map_err(|e| format!("OFFLINE:{e}"))?;
+        let status = resp.status().as_u16();
+        let length = resp
+            .headers()
+            .get("content-length")
+            .and_then(|v| v.to_str().ok())
+            .and_then(|v| v.trim().parse::<u64>().ok());
+        Ok(Stream {
+            status,
+            length,
+            reader: Box::new(resp.into_body().into_reader()),
         })
     }
 }
@@ -480,6 +545,12 @@ pub struct SkillRef {
     pub dir: String,
     /// Dernier élément du dossier (nom du dépôt pour la racine).
     pub folder: String,
+    /// Fichiers qui seront installés (hors `.git`, `node_modules`, fichiers système).
+    #[serde(default)]
+    pub files: usize,
+    /// Taille de ces fichiers, en octets.
+    #[serde(default)]
+    pub bytes: u64,
 }
 
 /// Dossiers contenant un `SKILL.md`.
@@ -499,9 +570,26 @@ pub fn skill_dirs(tree: &TreeData, repo: &str) -> Vec<SkillRef> {
                 .next()
                 .filter(|s| !s.is_empty())
                 .unwrap_or(repo);
+            let prefix = if dir.is_empty() {
+                String::new()
+            } else {
+                format!("{dir}/")
+            };
+            let (mut files, mut bytes) = (0usize, 0u64);
+            for g in &tree.files {
+                if let Some(rel) = g.path.strip_prefix(&prefix)
+                    && !ignored_path(rel)
+                    && safe_rel(rel)
+                {
+                    files += 1;
+                    bytes += g.size;
+                }
+            }
             Some(SkillRef {
                 dir: dir.to_string(),
                 folder: folder.to_string(),
+                files,
+                bytes,
             })
         })
         .collect();
@@ -579,9 +667,30 @@ pub(crate) fn tree(
     repo: &str,
     force: bool,
 ) -> Result<Cached<TreeData>, String> {
-    let key = format!("tree:v1:{owner}/{repo}");
+    tree_at(http, token, cache_path, now, owner, repo, "HEAD", force)
+}
+
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn tree_at(
+    http: &dyn Http,
+    token: Option<&str>,
+    cache_path: &Path,
+    now: i64,
+    owner: &str,
+    repo: &str,
+    git_ref: &str,
+    force: bool,
+) -> Result<Cached<TreeData>, String> {
+    let key = if git_ref == "HEAD" {
+        format!("tree:v1:{owner}/{repo}")
+    } else {
+        format!("tree:v1:{owner}/{repo}@{git_ref}")
+    };
     cached(cache_path, &key, DETAIL_TTL, now, force, || {
-        let url = format!("{API}/repos/{owner}/{repo}/git/trees/HEAD?recursive=1");
+        let url = format!(
+            "{API}/repos/{owner}/{repo}/git/trees/{}?recursive=1",
+            enc(git_ref)
+        );
         Ok(parse_tree(&get_json(http, &url, token)?))
     })
 }
@@ -604,7 +713,7 @@ pub fn detail(
     force: bool,
 ) -> Result<Cached<Detail>, String> {
     check_repo(owner, repo)?;
-    let key = format!("detail:v1:{owner}/{repo}");
+    let key = format!("detail:v2:{owner}/{repo}");
     cached(cache_path, &key, DETAIL_TTL, now, force, || {
         let t = tree(http, token, cache_path, now, owner, repo, force)?.value;
         let mut readme = None;
@@ -740,7 +849,389 @@ pub struct InstalledSkill {
     pub skipped: usize,
 }
 
-/// Télécharge le dossier d'un skill dans la bibliothèque locale.
+// ------------------------------------------------------------ Archive tar.gz
+
+/// Progression d'une installation (événement `skills-lib-progress`).
+#[derive(Debug, Clone, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct Progress {
+    /// Octets de l'archive déjà lus.
+    pub bytes: u64,
+    /// Taille de l'archive si le serveur l'annonce.
+    pub total: Option<u64>,
+    /// Fichiers déjà écrits.
+    pub files: usize,
+}
+
+/// Lecteur qui compte les octets lus et refuse d'aller au-delà du plafond.
+struct Counting<R> {
+    inner: R,
+    bytes: std::rc::Rc<std::cell::Cell<u64>>,
+    over: std::rc::Rc<std::cell::Cell<bool>>,
+}
+
+impl<R: std::io::Read> std::io::Read for Counting<R> {
+    fn read(&mut self, buf: &mut [u8]) -> std::io::Result<usize> {
+        let n = self.inner.read(buf)?;
+        self.bytes.set(self.bytes.get() + n as u64);
+        if self.bytes.get() > MAX_ARCHIVE_BYTES {
+            self.over.set(true);
+            return Err(std::io::Error::other("archive trop volumineuse"));
+        }
+        Ok(n)
+    }
+}
+
+/// Fichiers jamais copiés : métadonnées git, dépendances, fichiers système.
+pub fn ignored_path(rel: &str) -> bool {
+    rel.split('/').any(|c| {
+        matches!(c, ".git" | "node_modules")
+            || c.eq_ignore_ascii_case(".ds_store")
+            || c.eq_ignore_ascii_case("thumbs.db")
+            || c.eq_ignore_ascii_case("desktop.ini")
+            || c.starts_with("._")
+    })
+}
+
+/// Chemin d'archive hostile : absolu, lecteur Windows ou `..`.
+fn hostile_path(raw: &str) -> bool {
+    let p = raw.replace('\\', "/");
+    p.starts_with('/') || p.as_bytes().get(1) == Some(&b':') || p.split('/').any(|c| c == "..")
+}
+
+#[derive(Debug, Default, PartialEq, Eq)]
+pub struct Extracted {
+    /// Par cible : fichiers écrits.
+    pub files: Vec<usize>,
+    /// Par cible : octets écrits.
+    pub bytes: Vec<u64>,
+    /// Par cible : fichiers ignorés (nom non sûr).
+    pub skipped: Vec<usize>,
+}
+
+fn io_err(what: &str, e: std::io::Error) -> String {
+    format!("{what} : {e}")
+}
+
+/// Extrait en flux, d'une archive `tar.gz` GitHub, les dossiers demandés.
+/// `targets` : (dossier dans le dépôt, destination). Un fichier va dans la cible
+/// la plus profonde qui le contient. Refuse `..`, chemins absolus, liens
+/// symboliques et physiques ; applique les plafonds par skill.
+pub fn extract_skills<R: std::io::Read>(
+    reader: R,
+    total_len: Option<u64>,
+    targets: &[(String, PathBuf)],
+    progress: &mut dyn FnMut(Progress),
+) -> Result<Extracted, String> {
+    use std::io::Read;
+    let bytes = std::rc::Rc::new(std::cell::Cell::new(0u64));
+    let over = std::rc::Rc::new(std::cell::Cell::new(false));
+    let counting = Counting {
+        inner: reader,
+        bytes: bytes.clone(),
+        over: over.clone(),
+    };
+    let mut archive = tar::Archive::new(flate2::read::GzDecoder::new(counting));
+    let mut out = Extracted {
+        files: vec![0; targets.len()],
+        bytes: vec![0; targets.len()],
+        skipped: vec![0; targets.len()],
+    };
+    let big = |over: &std::rc::Rc<std::cell::Cell<bool>>, e: std::io::Error| {
+        if over.get() {
+            format!("ARCHIVE_TOO_BIG:{MAX_ARCHIVE_BYTES}:{MAX_ARCHIVE_BYTES}")
+        } else {
+            format!("ARCHIVE_INVALID:{e}")
+        }
+    };
+    let mut last = std::time::Instant::now();
+    let entries = archive.entries().map_err(|e| big(&over, e))?;
+    for entry in entries {
+        let mut entry = entry.map_err(|e| big(&over, e))?;
+        let kind = entry.header().entry_type();
+        if kind.is_pax_global_extensions() || kind.is_pax_local_extensions() {
+            continue;
+        }
+        let raw = String::from_utf8_lossy(&entry.path_bytes()).into_owned();
+        if hostile_path(&raw) {
+            return Err(format!("UNSAFE_ARCHIVE:{raw}"));
+        }
+        let raw = raw.replace('\\', "/");
+        // Premier composant : dossier racine `<dépôt>-<sha>/`.
+        let Some((_, rel)) = raw.trim_end_matches('/').split_once('/') else {
+            continue;
+        };
+        let best = targets
+            .iter()
+            .enumerate()
+            .filter(|(_, (d, _))| d.is_empty() || rel.starts_with(&format!("{d}/")))
+            .max_by_key(|(_, (d, _))| d.len());
+        if last.elapsed() >= Duration::from_millis(150) {
+            last = std::time::Instant::now();
+            progress(Progress {
+                bytes: bytes.get(),
+                total: total_len,
+                files: out.files.iter().sum(),
+            });
+        }
+        let Some((i, (dir, dest_root))) = best else {
+            continue;
+        };
+        if kind.is_symlink() || kind.is_hard_link() {
+            return Err(format!("UNSAFE_ARCHIVE:{raw}"));
+        }
+        if !kind.is_file() {
+            continue;
+        }
+        let inner = if dir.is_empty() {
+            rel
+        } else {
+            &rel[dir.len() + 1..]
+        };
+        if ignored_path(inner) {
+            continue;
+        }
+        if !safe_rel(inner) {
+            out.skipped[i] += 1;
+            continue;
+        }
+        let size = entry.header().size().map_err(|e| big(&over, e))?;
+        if size > MAX_FILE_BYTES as u64 {
+            return Err(format!("FILE_TOO_BIG:{inner}:{MAX_FILE_BYTES}"));
+        }
+        if out.files[i] + 1 > MAX_FILES {
+            return Err(format!("TOO_MANY_FILES:{}:{MAX_FILES}", out.files[i] + 1));
+        }
+        if out.bytes[i] + size > MAX_TOTAL_BYTES {
+            return Err(format!("TOO_BIG:{}:{MAX_TOTAL_BYTES}", out.bytes[i] + size));
+        }
+        let dest = dest_root.join(inner);
+        if let Some(d) = dest.parent() {
+            std::fs::create_dir_all(d).map_err(|e| io_err("Création du dossier", e))?;
+        }
+        let mut f = std::fs::File::create(&dest).map_err(|e| io_err(inner, e))?;
+        let n = std::io::copy(&mut (&mut entry).take(size), &mut f).map_err(|e| {
+            if over.get() {
+                big(&over, e)
+            } else {
+                io_err(inner, e)
+            }
+        })?;
+        out.files[i] += 1;
+        out.bytes[i] += n;
+    }
+    for (_, d) in targets {
+        if !d.join("SKILL.md").is_file() {
+            return Err("NO_SKILL_MD".into());
+        }
+    }
+    progress(Progress {
+        bytes: bytes.get(),
+        total: total_len,
+        files: out.files.iter().sum(),
+    });
+    Ok(out)
+}
+
+/// Référence git acceptable (branche, tag, `HEAD`) : pas d'option, pas de `..`.
+pub fn valid_ref(r: &str) -> bool {
+    !r.is_empty()
+        && r.len() <= 100
+        && !r.starts_with(['-', '/', '.'])
+        && !r.ends_with(['/', '.'])
+        && !r.contains("..")
+        && !r.contains("//")
+        && r.chars()
+            .all(|c| c.is_ascii_alphanumeric() || matches!(c, '-' | '_' | '.' | '/'))
+}
+
+/// Cible saisie par l'utilisateur : `owner/repo`, URL de dépôt, de dossier ou
+/// de `SKILL.md`.
+#[derive(Debug, Clone, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct Target {
+    pub owner: String,
+    pub repo: String,
+    pub git_ref: String,
+    /// Dossier voulu dans le dépôt ("" = tout le dépôt).
+    pub path: String,
+}
+
+pub fn parse_target(input: &str) -> Result<Target, String> {
+    let bad = || "BAD_TARGET".to_string();
+    let s = input.trim();
+    let s = s.split(['?', '#']).next().unwrap_or("");
+    let s = s
+        .strip_prefix("https://")
+        .or_else(|| s.strip_prefix("http://"))
+        .map_or(s, |r| r);
+    let s = match s.split_once('/') {
+        Some((host, rest)) if host.contains('.') => {
+            if !matches!(host, "github.com" | "www.github.com") {
+                return Err(bad());
+            }
+            rest
+        }
+        _ => s,
+    };
+    let s = s.trim_matches('/');
+    let parts: Vec<&str> = s.split('/').collect();
+    if parts.len() < 2 {
+        return Err(bad());
+    }
+    let owner = parts[0];
+    let repo = parts[1].strip_suffix(".git").unwrap_or(parts[1]);
+    if !valid_part(owner) || !valid_part(repo) {
+        return Err(bad());
+    }
+    let (git_ref, mut path): (String, Vec<&str>) = match parts.get(2) {
+        None => ("HEAD".into(), Vec::new()),
+        Some(&("tree" | "blob")) if parts.len() >= 4 => (parts[3].to_string(), parts[4..].to_vec()),
+        Some(_) => return Err(bad()),
+    };
+    if !valid_ref(&git_ref) {
+        return Err(bad());
+    }
+    if path.last() == Some(&"SKILL.md") {
+        path.pop();
+    }
+    if path.iter().any(|c| c.is_empty() || *c == "." || *c == "..") {
+        return Err(bad());
+    }
+    Ok(Target {
+        owner: owner.into(),
+        repo: repo.into(),
+        git_ref,
+        path: path.join("/"),
+    })
+}
+
+/// Skills du dépôt situés sous `path` ("" = tous).
+pub fn skills_under(skills: Vec<SkillRef>, path: &str) -> Vec<SkillRef> {
+    skills
+        .into_iter()
+        .filter(|s| path.is_empty() || s.dir == path || s.dir.starts_with(&format!("{path}/")))
+        .collect()
+}
+
+/// Plafonds vérifiés d'après l'arbre git avant de télécharger quoi que ce soit.
+fn preflight(s: &SkillRef) -> Result<(), String> {
+    if s.files > MAX_FILES {
+        return Err(format!("TOO_MANY_FILES:{}:{MAX_FILES}", s.files));
+    }
+    if s.bytes > MAX_TOTAL_BYTES {
+        return Err(format!("TOO_BIG:{}:{MAX_TOTAL_BYTES}", s.bytes));
+    }
+    Ok(())
+}
+
+/// Installe un ou plusieurs skills d'un dépôt dans la bibliothèque locale, avec
+/// une seule archive téléchargée.
+#[allow(clippy::too_many_arguments)]
+pub fn install_many(
+    http: &dyn Http,
+    token: Option<&str>,
+    lib: &Path,
+    now: i64,
+    owner: &str,
+    repo: &str,
+    git_ref: &str,
+    dirs: &[String],
+    progress: &mut dyn FnMut(Progress),
+) -> Result<Vec<InstalledSkill>, String> {
+    check_repo(owner, repo)?;
+    if !valid_ref(git_ref) {
+        return Err("BAD_TARGET".into());
+    }
+    if dirs.is_empty() {
+        return Err("Aucun skill choisi".into());
+    }
+    let cache = cache_file_in(lib);
+    let t = tree_at(http, token, &cache, now, owner, repo, git_ref, false)?.value;
+    let all = skill_dirs(&t, repo);
+    let mut chosen: Vec<SkillRef> = Vec::new();
+    for d in dirs {
+        let s = all
+            .iter()
+            .find(|s| &s.dir == d)
+            .ok_or("Skill introuvable dans le dépôt")?;
+        if !valid_part(&s.folder) {
+            return Err(format!("Nom de skill non utilisable : {}", s.folder));
+        }
+        if chosen.iter().any(|c| c.folder == s.folder) {
+            return Err(format!("Deux skills portent le même nom : {}", s.folder));
+        }
+        preflight(s)?;
+        chosen.push(s.clone());
+    }
+    let parent = lib.join(owner).join(repo);
+    std::fs::create_dir_all(&parent).map_err(|e| format!("Création du dossier : {e}"))?;
+    let tmps: Vec<PathBuf> = chosen
+        .iter()
+        .map(|s| parent.join(format!(".tmp-{}-{}", s.folder, std::process::id())))
+        .collect();
+    let cleanup = |tmps: &[PathBuf]| {
+        for t in tmps {
+            let _ = std::fs::remove_dir_all(t);
+        }
+    };
+    cleanup(&tmps);
+    let url = format!("{CODELOAD}/{owner}/{repo}/tar.gz/{}", enc_path(git_ref));
+    let stream = http.open(&url, "application/x-gzip")?;
+    let run = || -> Result<Extracted, String> {
+        match stream.status {
+            200 => {}
+            404 => return Err("NOT_FOUND".into()),
+            429 => return Err("RATE_LIMIT:0".into()),
+            s => return Err(format!("HTTP:{s}")),
+        }
+        if let Some(len) = stream.length
+            && len > MAX_ARCHIVE_BYTES
+        {
+            return Err(format!("ARCHIVE_TOO_BIG:{len}:{MAX_ARCHIVE_BYTES}"));
+        }
+        let targets: Vec<(String, PathBuf)> = chosen
+            .iter()
+            .zip(&tmps)
+            .map(|(s, t)| (s.dir.clone(), t.clone()))
+            .collect();
+        extract_skills(stream.reader, stream.length, &targets, progress)
+    };
+    let extracted = match run() {
+        Ok(e) => e,
+        Err(e) => {
+            cleanup(&tmps);
+            return Err(e);
+        }
+    };
+    let mut out = Vec::new();
+    for (i, s) in chosen.iter().enumerate() {
+        let dest = skill_dir(lib, owner, repo, &s.folder);
+        let _ = std::fs::remove_dir_all(&dest);
+        std::fs::rename(&tmps[i], &dest).map_err(|e| {
+            cleanup(&tmps);
+            format!("Installation : {e}")
+        })?;
+        let meta = Meta {
+            owner: owner.into(),
+            repo: repo.into(),
+            dir: s.dir.clone(),
+            installed_at: now,
+        };
+        std::fs::write(
+            meta_path(lib, owner, repo, &s.folder),
+            serde_json::to_string(&meta).map_err(|e| e.to_string())?,
+        )
+        .map_err(|e| format!("Écriture des métadonnées : {e}"))?;
+        let mut one =
+            read_installed_one(lib, owner, repo, &s.folder).ok_or("Installation incomplète")?;
+        one.skipped = extracted.skipped[i];
+        out.push(one);
+    }
+    Ok(out)
+}
+
+/// Télécharge le dossier d'un skill (branche par défaut) dans la bibliothèque.
 pub fn install(
     http: &dyn Http,
     token: Option<&str>,
@@ -750,89 +1241,19 @@ pub fn install(
     repo: &str,
     dir: &str,
 ) -> Result<InstalledSkill, String> {
-    check_repo(owner, repo)?;
-    let cache = cache_file_in(lib);
-    let t = tree(http, token, &cache, now, owner, repo, false)?.value;
-    let sref = skill_dirs(&t, repo)
-        .into_iter()
-        .find(|s| s.dir == dir)
-        .ok_or("Skill introuvable dans le dépôt")?;
-    if !valid_part(&sref.folder) {
-        return Err(format!("Nom de skill non utilisable : {}", sref.folder));
-    }
-    let prefix = if dir.is_empty() {
-        String::new()
-    } else {
-        format!("{dir}/")
-    };
-    let mut files: Vec<(&TreeFile, String)> = Vec::new();
-    let mut skipped = 0;
-    for f in &t.files {
-        let Some(rel) = f.path.strip_prefix(&prefix) else {
-            continue;
-        };
-        if !safe_rel(rel) || f.size as usize > MAX_FILE_BYTES {
-            skipped += 1;
-            continue;
-        }
-        files.push((f, rel.to_string()));
-    }
-    if files.len() > MAX_FILES {
-        return Err(format!("Trop de fichiers dans ce skill (max {MAX_FILES})"));
-    }
-    if files.iter().map(|(f, _)| f.size as usize).sum::<usize>() > MAX_TOTAL_BYTES {
-        return Err("Skill trop volumineux (20 Mo max)".into());
-    }
-    let parent = lib.join(owner).join(repo);
-    std::fs::create_dir_all(&parent).map_err(|e| format!("Création du dossier : {e}"))?;
-    let tmp = parent.join(format!(".tmp-{}-{}", sref.folder, std::process::id()));
-    let _ = std::fs::remove_dir_all(&tmp);
-    let result = (|| -> Result<(), String> {
-        for (f, rel) in &files {
-            let url = format!("{RAW}/{owner}/{repo}/HEAD/{}", enc_path(&f.path));
-            let r = http.get(&url, "application/octet-stream", None)?;
-            if r.status != 200 {
-                return Err(status_error(&r));
-            }
-            if r.body.len() > MAX_FILE_BYTES {
-                return Err(format!("Fichier trop volumineux : {rel}"));
-            }
-            let dest = tmp.join(rel);
-            if let Some(d) = dest.parent() {
-                std::fs::create_dir_all(d).map_err(|e| format!("Création du dossier : {e}"))?;
-            }
-            std::fs::write(&dest, &r.body).map_err(|e| format!("Écriture de {rel} : {e}"))?;
-        }
-        if !tmp.join("SKILL.md").is_file() {
-            return Err("SKILL.md manquant".into());
-        }
-        Ok(())
-    })();
-    if let Err(e) = result {
-        let _ = std::fs::remove_dir_all(&tmp);
-        return Err(e);
-    }
-    let dest = skill_dir(lib, owner, repo, &sref.folder);
-    let _ = std::fs::remove_dir_all(&dest);
-    std::fs::rename(&tmp, &dest).map_err(|e| {
-        let _ = std::fs::remove_dir_all(&tmp);
-        format!("Installation : {e}")
-    })?;
-    let meta = Meta {
-        owner: owner.into(),
-        repo: repo.into(),
-        dir: dir.into(),
-        installed_at: now,
-    };
-    std::fs::write(
-        meta_path(lib, owner, repo, &sref.folder),
-        serde_json::to_string(&meta).map_err(|e| e.to_string())?,
-    )
-    .map_err(|e| format!("Écriture des métadonnées : {e}"))?;
-    let mut out =
-        read_installed_one(lib, owner, repo, &sref.folder).ok_or("Installation incomplète")?;
-    out.skipped = skipped;
-    Ok(out)
+    install_many(
+        http,
+        token,
+        lib,
+        now,
+        owner,
+        repo,
+        "HEAD",
+        &[dir.to_string()],
+        &mut |_| {},
+    )?
+    .pop()
+    .ok_or_else(|| "Installation incomplète".to_string())
 }
 
 fn cache_file_in(lib: &Path) -> PathBuf {
@@ -1325,27 +1746,111 @@ pub struct InstallResult {
 }
 
 #[tauri::command]
+pub async fn skills_lib_target(input: String) -> Result<Target, String> {
+    parse_target(&input)
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Inspect {
+    pub skills: Vec<SkillRef>,
+    pub truncated: bool,
+    /// Seuils de confirmation pour un gros skill.
+    pub big_files: usize,
+    pub big_bytes: u64,
+}
+
+/// Skills d'un dépôt (arbre git, mis en cache) avec taille et nombre de fichiers.
+#[tauri::command]
+pub async fn skills_lib_inspect(
+    app: tauri::AppHandle,
+    owner: String,
+    repo: String,
+    git_ref: Option<String>,
+    path: Option<String>,
+) -> Result<Inspect, String> {
+    crate::blocking(move || {
+        require_enabled(&app)?;
+        check_repo(&owner, &repo)?;
+        let git_ref = git_ref.unwrap_or_else(|| "HEAD".into());
+        if !valid_ref(&git_ref) {
+            return Err("BAD_TARGET".into());
+        }
+        let token = get_token(&crate::secrets::default_store());
+        let lib = library_root(&app_root(&app)?);
+        let t = tree_at(
+            &UreqHttp,
+            token.as_deref(),
+            &cache_file_in(&lib),
+            now_secs(),
+            &owner,
+            &repo,
+            &git_ref,
+            false,
+        )?
+        .value;
+        Ok(Inspect {
+            skills: skills_under(skill_dirs(&t, &repo), path.as_deref().unwrap_or("")),
+            truncated: t.truncated,
+            big_files: BIG_FILES,
+            big_bytes: BIG_BYTES,
+        })
+    })
+    .await
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct ProgressEvent<'a> {
+    owner: &'a str,
+    repo: &'a str,
+    #[serde(flatten)]
+    progress: Progress,
+}
+
+#[tauri::command]
 pub async fn skills_lib_install(
     app: tauri::AppHandle,
     owner: String,
     repo: String,
-    dir: String,
-) -> Result<InstallResult, String> {
+    git_ref: Option<String>,
+    dirs: Vec<String>,
+) -> Result<Vec<InstallResult>, String> {
+    use tauri::Emitter;
     crate::blocking(move || {
         require_enabled(&app)?;
         let token = get_token(&crate::secrets::default_store());
         let lib = library_root(&app_root(&app)?);
-        let skill = install(
+        let git_ref = git_ref.unwrap_or_else(|| "HEAD".into());
+        let (o, r) = (owner.clone(), repo.clone());
+        let skills = install_many(
             &UreqHttp,
             token.as_deref(),
             &lib,
             now_secs(),
             &owner,
             &repo,
-            &dir,
+            &git_ref,
+            &dirs,
+            &mut |progress| {
+                let _ = app.emit(
+                    "skills-lib-progress",
+                    ProgressEvent {
+                        owner: &o,
+                        repo: &r,
+                        progress,
+                    },
+                );
+            },
         )?;
-        let audit = crate::audit::audit_skill_dir(Path::new(&skill.dir), &skill.name, "library");
-        Ok(InstallResult { skill, audit })
+        Ok(skills
+            .into_iter()
+            .map(|skill| {
+                let audit =
+                    crate::audit::audit_skill_dir(Path::new(&skill.dir), &skill.name, "library");
+                InstallResult { skill, audit }
+            })
+            .collect())
     })
     .await
 }
@@ -1498,9 +2003,13 @@ mod tests {
     }
 
     impl Fake {
-        fn route(mut self, url_part: &str, status: u16, body: &str) -> Self {
+        fn route(self, url_part: &str, status: u16, body: &str) -> Self {
+            self.route_bytes(url_part, status, body.as_bytes())
+        }
+
+        fn route_bytes(mut self, url_part: &str, status: u16, body: &[u8]) -> Self {
             self.routes
-                .insert(url_part.to_string(), (status, body.as_bytes().to_vec()));
+                .insert(url_part.to_string(), (status, body.to_vec()));
             self
         }
     }
@@ -1534,6 +2043,51 @@ mod tests {
                 }),
             }
         }
+    }
+
+    /// Archive `tar.gz` construite en mémoire, avec le dossier racine de GitHub.
+    /// `kind` : b'0' fichier, b'5' dossier, b'2' lien symbolique, b'1' lien physique.
+    fn targz_raw(entries: &[(&str, u8, &[u8])]) -> Vec<u8> {
+        let mut tar_bytes = Vec::new();
+        {
+            let mut b = tar::Builder::new(&mut tar_bytes);
+            for (path, kind, data) in entries {
+                let mut h = tar::Header::new_gnu();
+                // Écriture directe du nom : `set_path` refuserait `..`.
+                let name = &mut h.as_old_mut().name;
+                name[..path.len()].copy_from_slice(path.as_bytes());
+                if *kind == b'2' || *kind == b'1' {
+                    let ln = &mut h.as_old_mut().linkname;
+                    ln[..data.len()].copy_from_slice(data);
+                    h.set_size(0);
+                } else {
+                    h.set_size(if *kind == b'5' { 0 } else { data.len() as u64 });
+                }
+                h.set_mode(0o644);
+                h.as_old_mut().linkname[..0].fill(0);
+                h.set_entry_type(tar::EntryType::new(*kind));
+                h.set_cksum();
+                let body: &[u8] = if *kind == b'0' { data } else { &[] };
+                b.append(&h, body).unwrap();
+            }
+            b.finish().unwrap();
+        }
+        use std::io::Write;
+        let mut gz = flate2::write::GzEncoder::new(Vec::new(), flate2::Compression::fast());
+        gz.write_all(&tar_bytes).unwrap();
+        gz.finish().unwrap()
+    }
+
+    fn targz(files: &[(&str, &[u8])]) -> Vec<u8> {
+        let mut all: Vec<(String, u8, &[u8])> = vec![("tools-abc123/".into(), b'5', &[][..])];
+        all.extend(
+            files
+                .iter()
+                .map(|(p, d)| (format!("tools-abc123/{p}"), b'0', *d)),
+        );
+        let refs: Vec<(&str, u8, &[u8])> =
+            all.iter().map(|(p, k, d)| (p.as_str(), *k, *d)).collect();
+        targz_raw(&refs)
     }
 
     fn search_json(items: &[(&str, &str, u64)]) -> String {
@@ -1601,7 +2155,9 @@ mod tests {
             skill_dirs(&root, "mon-repo"),
             vec![SkillRef {
                 dir: String::new(),
-                folder: "mon-repo".into()
+                folder: "mon-repo".into(),
+                files: 1,
+                bytes: 1,
             }]
         );
     }
@@ -1663,13 +2219,14 @@ mod tests {
     }
 
     #[test]
-    fn seuls_deux_hotes_sont_autorises() {
+    fn seuls_trois_hotes_sont_autorises() {
         assert!(allowed_url(
             "https://api.github.com/search/repositories?q=a"
         ));
         assert!(allowed_url(
             "https://raw.githubusercontent.com/a/b/HEAD/x.md"
         ));
+        assert!(allowed_url("https://codeload.github.com/a/b/tar.gz/HEAD"));
         for bad in [
             "http://api.github.com/x",
             "https://github.com/a/b",
@@ -1892,15 +2449,31 @@ mod tests {
 
     // ---- installation, activation, désactivation
 
+    fn archive_pdf() -> Vec<u8> {
+        targz(&[
+            ("README.md", b"hello"),
+            ("skills/pdf/SKILL.md", SKILL_MD.as_bytes()),
+            ("skills/pdf/scripts/run.py", b"print('x')"),
+            ("skills/pdf/bad:name.txt", b"x"),
+            ("skills/pdf/.DS_Store", b"x"),
+            ("skills/pdf/node_modules/a/b.js", b"x"),
+            ("skills/pdf/.git/config", b"x"),
+            ("skills/pdfplus/SKILL.md", b"---\nname: pdfplus\n---\n"),
+            ("autre/SKILL.md", b"---\nname: autre\n---\n"),
+        ])
+    }
+
     fn installed_fixture(root: &Path) -> (PathBuf, PathBuf, Fake) {
         let lib = root.join("data").join("skills-library");
         let home = root.join("home");
         std::fs::create_dir_all(&home).unwrap();
         let http = Fake::default()
             .route("git/trees/HEAD", 200, TREE)
-            .route("/skills/pdf/SKILL.md", 200, SKILL_MD)
-            .route("/skills/pdf/scripts/run.py", 200, "print('x')")
-            .route("/skills/pdfplus/SKILL.md", 200, "---\nname: pdfplus\n---\n");
+            .route_bytes(
+                "codeload.github.com/acme/tools/tar.gz/HEAD",
+                200,
+                &archive_pdf(),
+            );
         (lib, home, http)
     }
 
@@ -1916,7 +2489,11 @@ mod tests {
         assert!(dir.join("SKILL.md").is_file());
         assert!(dir.join("scripts").join("run.py").is_file());
         assert!(!dir.join("..").join("evil.txt").exists());
-        assert_eq!(s.skipped, 1, "le chemin `..` est ignoré");
+        assert_eq!(s.skipped, 1, "le nom `bad:name.txt` est ignoré");
+        assert!(!dir.join(".DS_Store").exists());
+        assert!(!dir.join("node_modules").exists());
+        assert!(!dir.join(".git").exists());
+        assert!(!lib.join("acme").join("tools").join("pdfplus").exists());
         // Aucun dossier temporaire ne reste ; les données restent sous la bibliothèque.
         assert!(
             std::fs::read_dir(lib.join("acme").join("tools"))
@@ -1924,20 +2501,22 @@ mod tests {
                 .flatten()
                 .all(|e| !e.file_name().to_string_lossy().starts_with(".tmp"))
         );
-        // Le jeton n'est pas envoyé au téléchargement brut.
-        assert!(
-            http.log
-                .borrow()
-                .iter()
-                .filter(|(u, _, _)| u.starts_with(RAW))
-                .all(|(_, _, t)| t.is_none())
-        );
+        // Une seule archive, sans jeton.
+        let log = http.log.borrow();
+        let dl: Vec<_> = log
+            .iter()
+            .filter(|(u, _, _)| u.starts_with(CODELOAD))
+            .collect();
+        assert_eq!(dl.len(), 1);
+        assert!(dl.iter().all(|(_, _, t)| t.is_none()));
+        assert!(log.iter().all(|(u, _, _)| !u.starts_with(RAW)));
+        drop(log);
         // Dossier absent de l'arbre ou dépôt invalide : refusé.
         assert!(install(&http, None, &lib, 1, "acme", "tools", "skills/inconnu").is_err());
         assert!(install(&http, None, &lib, 1, "..", "tools", "skills/pdf").is_err());
         // Échec réseau : rien de laissé.
         let cassé = Fake::default().route("git/trees/HEAD", 200, TREE).route(
-            "/skills/pdfplus/SKILL.md",
+            "codeload.github.com",
             500,
             "",
         );
@@ -2060,5 +2639,349 @@ mod tests {
         assert!(effective_clis(true, true).contains(&"codex".to_string()));
         assert_eq!(effective_clis(true, false), ["claude"]);
         let _ = std::fs::remove_dir_all(&root);
+    }
+
+    // ---- archive tar.gz
+
+    fn targets(dirs: &[&str], root: &Path) -> Vec<(String, PathBuf)> {
+        dirs.iter()
+            .map(|d| (d.to_string(), root.join(d.replace('/', "_"))))
+            .collect()
+    }
+
+    fn run(data: Vec<u8>, dirs: &[&str], root: &Path) -> Result<Extracted, String> {
+        extract_skills(
+            std::io::Cursor::new(data),
+            None,
+            &targets(dirs, root),
+            &mut |_| {},
+        )
+    }
+
+    #[test]
+    fn extrait_seulement_le_bon_sous_dossier() {
+        let root = tmp("extract");
+        let r = run(archive_pdf(), &["skills/pdf"], &root).unwrap();
+        let d = root.join("skills_pdf");
+        assert!(d.join("SKILL.md").is_file());
+        assert!(d.join("scripts").join("run.py").is_file());
+        assert!(!d.join("README.md").exists());
+        assert!(!root.join("skills_pdfplus").exists());
+        assert_eq!(r.files, vec![2]);
+        assert_eq!(r.skipped, vec![1]);
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn plusieurs_skills_en_une_archive() {
+        let root = tmp("multi");
+        let r = run(
+            archive_pdf(),
+            &["skills/pdf", "skills/pdfplus", "autre"],
+            &root,
+        )
+        .unwrap();
+        assert_eq!(r.files, vec![2, 1, 1]);
+        assert!(root.join("skills_pdfplus").join("SKILL.md").is_file());
+        // Le préfixe « skills/pdf » ne capte pas « skills/pdfplus ».
+        assert!(
+            !root
+                .join("skills_pdf")
+                .join("SKILL.md")
+                .to_string_lossy()
+                .is_empty()
+        );
+        assert!(!root.join("skills_pdf").join("plus").exists());
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn racine_du_depot_comme_skill() {
+        let root = tmp("rootskill");
+        let data = targz(&[
+            ("SKILL.md", b"---\nname: x\n---\n"),
+            ("a/b.md", b"b"),
+            (".git/HEAD", b"x"),
+        ]);
+        let r = run(data, &[""], &root).unwrap();
+        assert_eq!(r.files, vec![2]);
+        assert!(
+            root.join("_").join("a").join("b.md").is_file()
+                || root.join("").join("a").join("b.md").is_file()
+        );
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn anti_zip_slip_et_liens() {
+        let root = tmp("slip");
+        let ok = ("tools-abc/skills/pdf/SKILL.md", b'0', &b"x"[..]);
+        for bad in [
+            ("tools-abc/skills/pdf/../../evil.txt", b'0', &b"x"[..]),
+            ("/etc/passwd", b'0', &b"x"[..]),
+            ("tools-abc/skills/pdf/a/../../../x", b'0', &b"x"[..]),
+            ("C:/win/x", b'0', &b"x"[..]),
+            ("tools-abc/skills/pdf/lien", b'2', &b"/etc/passwd"[..]),
+            (
+                "tools-abc/skills/pdf/dur",
+                b'1',
+                &b"tools-abc/skills/pdf/SKILL.md"[..],
+            ),
+        ] {
+            let e = run(targz_raw(&[ok, bad]), &["skills/pdf"], &root).unwrap_err();
+            assert!(e.starts_with("UNSAFE_ARCHIVE:"), "{} -> {e}", bad.0);
+        }
+        assert!(!root.join("evil.txt").exists());
+        assert!(!root.parent().unwrap().join("evil.txt").exists());
+        // Un lien hors du skill choisi ne gêne pas.
+        let hors = ("tools-abc/autre/lien", b'2', &b"x"[..]);
+        assert!(run(targz_raw(&[ok, hors]), &["skills/pdf"], &root).is_ok());
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn plafonds_et_messages_chiffres() {
+        // Constantes de plafond.
+        assert_eq!(MAX_FILES, 5_000);
+        assert_eq!(MAX_FILE_BYTES, 20 * 1024 * 1024);
+        assert_eq!(MAX_TOTAL_BYTES, 150 * 1024 * 1024);
+        assert!(MAX_ARCHIVE_BYTES > MAX_TOTAL_BYTES);
+        let root = tmp("limits");
+        // Trop de fichiers.
+        let many: Vec<(String, &[u8])> = (0..MAX_FILES + 1)
+            .map(|i| (format!("s/f{i}.txt"), &b"x"[..]))
+            .collect();
+        let refs: Vec<(&str, &[u8])> = many.iter().map(|(p, d)| (p.as_str(), *d)).collect();
+        let mut with_md = refs.clone();
+        with_md.push(("s/SKILL.md", b"x"));
+        let e = run(targz(&with_md), &["s"], &root).unwrap_err();
+        assert_eq!(e, format!("TOO_MANY_FILES:{}:{MAX_FILES}", MAX_FILES + 1));
+        // Fichier trop gros.
+        let big = vec![b'a'; MAX_FILE_BYTES + 1];
+        let e = run(
+            targz(&[("s/SKILL.md", b"x"), ("s/gros.bin", &big)]),
+            &["s"],
+            &root,
+        )
+        .unwrap_err();
+        assert_eq!(e, format!("FILE_TOO_BIG:gros.bin:{MAX_FILE_BYTES}"));
+        // Fichier à la limite : accepté.
+        let edge = vec![b'a'; MAX_FILE_BYTES];
+        assert!(
+            run(
+                targz(&[("s/SKILL.md", b"x"), ("s/ok.bin", &edge)]),
+                &["s"],
+                &root
+            )
+            .is_ok()
+        );
+        // Total trop gros (8 fichiers de 20 Mo : 160 Mo).
+        let files: Vec<(String, &[u8])> =
+            (0..8).map(|i| (format!("s/{i}.bin"), &edge[..])).collect();
+        let mut refs: Vec<(&str, &[u8])> = files.iter().map(|(p, d)| (p.as_str(), *d)).collect();
+        refs.push(("s/SKILL.md", b"x"));
+        let e = run(targz(&refs), &["s"], &root).unwrap_err();
+        assert!(e.starts_with("TOO_BIG:"), "{e}");
+        assert!(e.ends_with(&format!(":{MAX_TOTAL_BYTES}")));
+        // Sans SKILL.md, archive illisible.
+        let _ = std::fs::remove_dir_all(root.join("s"));
+        assert_eq!(
+            run(targz(&[("s/a.txt", b"x")]), &["s"], &root).unwrap_err(),
+            "NO_SKILL_MD"
+        );
+        let e = run(b"pas une archive".to_vec(), &["s"], &root).unwrap_err();
+        assert!(e.starts_with("ARCHIVE_INVALID:"), "{e}");
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn plafond_de_l_archive_telechargee() {
+        // Lecteur qui dépasse le plafond sans rien allouer.
+        struct Endless;
+        impl std::io::Read for Endless {
+            fn read(&mut self, buf: &mut [u8]) -> std::io::Result<usize> {
+                buf.fill(0x1f);
+                Ok(buf.len())
+            }
+        }
+        let root = tmp("archive-cap");
+        let e = extract_skills(Endless, None, &targets(&["s"], &root), &mut |_| {}).unwrap_err();
+        assert!(
+            e.starts_with("ARCHIVE_INVALID:") || e.starts_with("ARCHIVE_TOO_BIG:"),
+            "{e}"
+        );
+        // Taille annoncée trop grande : refus avant lecture.
+        struct Big;
+        impl Http for Big {
+            fn get(&self, _: &str, _: &str, _: Option<&str>) -> Result<Resp, String> {
+                Ok(Resp {
+                    status: 200,
+                    body: br#"{"tree":[{"path":"s/SKILL.md","type":"blob","size":1}]}"#.to_vec(),
+                    remaining: None,
+                    reset: None,
+                })
+            }
+            fn open(&self, _: &str, _: &str) -> Result<Stream, String> {
+                Ok(Stream {
+                    status: 200,
+                    length: Some(MAX_ARCHIVE_BYTES + 1),
+                    reader: Box::new(std::io::empty()),
+                })
+            }
+        }
+        let lib = root.join("lib");
+        let e = install_many(
+            &Big,
+            None,
+            &lib,
+            1,
+            "a",
+            "b",
+            "HEAD",
+            &["s".into()],
+            &mut |_| {},
+        )
+        .unwrap_err();
+        assert_eq!(
+            e,
+            format!(
+                "ARCHIVE_TOO_BIG:{}:{MAX_ARCHIVE_BYTES}",
+                MAX_ARCHIVE_BYTES + 1
+            )
+        );
+        assert!(!lib.join("a").join("b").join("s").exists());
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn preflight_depuis_l_arbre_donne_les_chiffres() {
+        let tree = format!(
+            r#"{{"tree":[{{"path":"s/SKILL.md","type":"blob","size":1}},{{"path":"s/g.bin","type":"blob","size":{}}}]}}"#,
+            MAX_TOTAL_BYTES + 5
+        );
+        let http = Fake::default().route("git/trees/HEAD", 200, &tree);
+        let root = tmp("preflight");
+        let e = install_many(
+            &http,
+            None,
+            &root,
+            1,
+            "a",
+            "b",
+            "HEAD",
+            &["s".into()],
+            &mut |_| {},
+        )
+        .unwrap_err();
+        assert_eq!(
+            e,
+            format!("TOO_BIG:{}:{MAX_TOTAL_BYTES}", MAX_TOTAL_BYTES + 6)
+        );
+        assert!(
+            http.log
+                .borrow()
+                .iter()
+                .all(|(u, _, _)| !u.starts_with(CODELOAD))
+        );
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn statistiques_par_skill_et_ignores() {
+        let t = TreeData {
+            files: [
+                "s/SKILL.md",
+                "s/a/b.md",
+                "s/.git/x",
+                "s/node_modules/y",
+                "s/.DS_Store",
+                "o/SKILL.md",
+            ]
+            .iter()
+            .map(|p| TreeFile {
+                path: (*p).into(),
+                size: 10,
+            })
+            .collect(),
+            truncated: false,
+        };
+        let d = skill_dirs(&t, "r");
+        assert_eq!((d[0].dir.as_str(), d[0].files, d[0].bytes), ("o", 1, 10));
+        assert_eq!((d[1].dir.as_str(), d[1].files, d[1].bytes), ("s", 2, 20));
+    }
+
+    #[test]
+    fn saisie_github_sous_toutes_ses_formes() {
+        let t = |o: &str, r: &str, g: &str, p: &str| Target {
+            owner: o.into(),
+            repo: r.into(),
+            git_ref: g.into(),
+            path: p.into(),
+        };
+        assert_eq!(
+            parse_target("leonxlnx/taste-skill").unwrap(),
+            t("leonxlnx", "taste-skill", "HEAD", "")
+        );
+        assert_eq!(
+            parse_target("  https://github.com/leonxlnx/taste-skill/  ").unwrap(),
+            t("leonxlnx", "taste-skill", "HEAD", "")
+        );
+        assert_eq!(
+            parse_target("github.com/a/b.git").unwrap(),
+            t("a", "b", "HEAD", "")
+        );
+        assert_eq!(
+            parse_target("https://github.com/a/b/tree/main/skills/pdf").unwrap(),
+            t("a", "b", "main", "skills/pdf")
+        );
+        assert_eq!(
+            parse_target("https://github.com/a/b/blob/v1.2/skills/pdf/SKILL.md?plain=1#L3")
+                .unwrap(),
+            t("a", "b", "v1.2", "skills/pdf")
+        );
+        assert_eq!(
+            parse_target("https://github.com/a/b/tree/main").unwrap(),
+            t("a", "b", "main", "")
+        );
+        for bad in [
+            "",
+            "a",
+            "https://gitlab.com/a/b",
+            "https://evil.com/github.com/a/b",
+            "a/..",
+            "../b",
+            "https://github.com/a/b/issues/3",
+            "a/b/tree/--upload-pack/x",
+            "a/b/tree/main/../x",
+            "a b/c",
+        ] {
+            assert_eq!(parse_target(bad).unwrap_err(), "BAD_TARGET", "{bad}");
+        }
+        let s = |d: &str| SkillRef {
+            dir: d.into(),
+            folder: "x".into(),
+            files: 0,
+            bytes: 0,
+        };
+        let all = vec![s("skills/pdf"), s("skills/pdfplus"), s("other")];
+        let under: Vec<_> = skills_under(all.clone(), "skills/pdf")
+            .into_iter()
+            .map(|x| x.dir)
+            .collect();
+        assert_eq!(under, ["skills/pdf"]);
+        assert_eq!(skills_under(all.clone(), "skills").len(), 2);
+        assert_eq!(skills_under(all, "").len(), 3);
+    }
+
+    #[test]
+    fn references_git_valides() {
+        for ok in ["HEAD", "main", "v1.2.3", "feature/x"] {
+            assert!(valid_ref(ok), "{ok}");
+        }
+        for bad in [
+            "", "-x", "/a", "a/", "a..b", "a//b", ".hidden", "a b", "a;b",
+        ] {
+            assert!(!valid_ref(bad), "{bad}");
+        }
     }
 }

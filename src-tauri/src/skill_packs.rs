@@ -960,9 +960,26 @@ mod tests {
                 {"path":"skills/planning-with-files/SKILL.md","type":"blob","size":40}]}"#
                 .to_vec(),
         );
+        let md = b"---\nname: planning-with-files\ndescription: plan\n---\n# Plan\n";
+        let mut tar_bytes = Vec::new();
+        {
+            let mut b = tar::Builder::new(&mut tar_bytes);
+            let mut h = tar::Header::new_gnu();
+            h.set_size(md.len() as u64);
+            h.set_mode(0o644);
+            b.append_data(
+                &mut h,
+                "planning-with-files-abc/skills/planning-with-files/SKILL.md",
+                &md[..],
+            )
+            .unwrap();
+            b.finish().unwrap();
+        }
+        let mut gz = flate2::write::GzEncoder::new(Vec::new(), flate2::Compression::fast());
+        std::io::Write::write_all(&mut gz, &tar_bytes).unwrap();
         routes.insert(
-            "skills/planning-with-files/SKILL.md".to_string(),
-            b"---\nname: planning-with-files\ndescription: plan\n---\n# Plan\n".to_vec(),
+            "codeload.github.com/OthmanAdi/planning-with-files/tar.gz".to_string(),
+            gz.finish().unwrap(),
         );
         let d = data();
         let pack = d

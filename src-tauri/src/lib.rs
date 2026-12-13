@@ -242,6 +242,8 @@ pub fn run() {
             skills_lib::skills_lib_detail,
             skills_lib::skills_lib_skill_doc,
             skills_lib::skills_lib_install,
+            skills_lib::skills_lib_target,
+            skills_lib::skills_lib_inspect,
             skills_lib::skills_lib_installed,
             skills_lib::skills_lib_audit,
             skills_lib::skills_lib_activate,
