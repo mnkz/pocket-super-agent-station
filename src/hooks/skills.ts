@@ -1,4 +1,5 @@
 import { invoke } from "@tauri-apps/api/core";
+import { listen } from "@tauri-apps/api/event";
 import { createResource, errMsg } from "./resource";
 import type { AuditItem } from "./audit";
 import type { FileDiff } from "./rules";
@@ -38,6 +39,34 @@ export interface SearchResult {
 export interface SkillRef {
   dir: string;
   folder: string;
+  /** Fichiers qui seront installés. */
+  files: number;
+  /** Taille de ces fichiers (octets). */
+  bytes: number;
+}
+
+/** Cible saisie dans « Ajouter depuis GitHub » (analysée côté Rust). */
+export interface InstallTarget {
+  owner: string;
+  repo: string;
+  gitRef: string;
+  path: string;
+}
+
+export interface InspectResult {
+  skills: SkillRef[];
+  truncated: boolean;
+  /** Seuils au-delà desquels l'installation demande confirmation. */
+  bigFiles: number;
+  bigBytes: number;
+}
+
+export interface InstallProgress {
+  owner: string;
+  repo: string;
+  bytes: number;
+  total: number | null;
+  files: number;
 }
 
 export interface RepoDetail {
@@ -109,11 +138,37 @@ export const repoDetail = (owner: string, repo: string, refresh: boolean): Promi
 export const skillDoc = (owner: string, repo: string, dir: string): Promise<Cached<SkillDoc>> =>
   invoke<Cached<SkillDoc>>("skills_lib_skill_doc", { owner, repo, dir });
 
-export const installSkill = async (owner: string, repo: string, dir: string): Promise<InstallResult> => {
-  const r = await invoke<InstallResult>("skills_lib_install", { owner, repo, dir });
-  await installedRes.reload("all");
-  return r;
+export const parseTarget = (input: string): Promise<InstallTarget> =>
+  invoke<InstallTarget>("skills_lib_target", { input });
+
+export const inspectRepo = (target: InstallTarget): Promise<InspectResult> =>
+  invoke<InspectResult>("skills_lib_inspect", {
+    owner: target.owner,
+    repo: target.repo,
+    gitRef: target.gitRef,
+    path: target.path,
+  });
+
+/** Installe un ou plusieurs skills d'un dépôt (une seule archive téléchargée). */
+export const installSkills = async (
+  target: Pick<InstallTarget, "owner" | "repo" | "gitRef">,
+  dirs: string[],
+): Promise<InstallResult[]> => {
+  try {
+    return await invoke<InstallResult[]>("skills_lib_install", {
+      owner: target.owner,
+      repo: target.repo,
+      gitRef: target.gitRef,
+      dirs,
+    });
+  } finally {
+    await installedRes.reload("all");
+  }
 };
+
+/** Écoute la progression d'une installation ; renvoie la fonction d'arrêt. */
+export const onInstallProgress = (cb: (p: InstallProgress) => void): Promise<() => void> =>
+  listen<InstallProgress>("skills-lib-progress", (e) => cb(e.payload));
 
 export const auditInstalled = (owner: string, repo: string, skill: string): Promise<AuditItem> =>
   invoke<AuditItem>("skills_lib_audit", { owner, repo, skill });

@@ -3,6 +3,7 @@ import { ask } from "@tauri-apps/plugin-dialog";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { useTranslation } from "react-i18next";
 import {
+  Check,
   Download,
   ExternalLink,
   Library,
@@ -17,6 +18,7 @@ import "../skills.css";
 import Markdown from "./Markdown";
 import SkillsLibSettings from "./SkillsLibSettings";
 import SkillPacks from "./SkillPacks";
+import SkillInstall from "./SkillInstall";
 import InfoTip from "./InfoTip";
 import { profilesRes } from "../hooks/profiles";
 import { libErrorText } from "./libErrorText";
@@ -28,9 +30,9 @@ import {
   activateSkill,
   auditInstalled,
   deactivateSkill,
-  installSkill,
   installedRes,
   libConfigRes,
+  parseTarget,
   removeSkill,
   repoDetail,
   searchRepos,
@@ -39,6 +41,7 @@ import {
   takePendingQuery,
   type Cached,
   type InstalledSkill,
+  type InstallTarget,
   type RepoDetail,
   type RepoInfo,
   type Scope,
@@ -247,7 +250,7 @@ export function InstalledCard({ s }: { s: InstalledSkill }) {
   );
 }
 
-function RepoDetailPane({ repo, onChanged }: { repo: RepoInfo; onChanged: () => void }) {
+function RepoDetailPane({ repo, currentProjectId }: { repo: RepoInfo; currentProjectId: number | null }) {
   const { t } = useTranslation();
   const toast = useToast();
   const installed = installedRes.use("all").data ?? [];
@@ -257,7 +260,7 @@ function RepoDetailPane({ repo, onChanged }: { repo: RepoInfo; onChanged: () => 
   const key = `${repo.fullName}#${refresh}`;
   const [dir, setDir] = useState<string | null>(null);
   const [doc, setDoc] = useState<{ key: string; data: SkillDoc | null; error: string } | null>(null);
-  const [installing, setInstalling] = useState<boolean>(false);
+  const [flowDir, setFlowDir] = useState<string | null>(null);
 
   useEffect(() => {
     let alive = true;
@@ -301,20 +304,6 @@ function RepoDetailPane({ repo, onChanged }: { repo: RepoInfo; onChanged: () => 
     current === null
       ? undefined
       : installed.find((i) => i.owner === repo.owner && i.repo === repo.name && i.skill === current.folder);
-
-  const install = async () => {
-    if (current === null) return;
-    setInstalling(true);
-    try {
-      await installSkill(repo.owner, repo.name, current.dir);
-      toast.success(t("skillsLib.installedOk", { name: current.folder }));
-      onChanged();
-    } catch (e) {
-      toast.error(`${t("skillsLib.installFailed")} : ${libErrorText(t, e)}`);
-    } finally {
-      setInstalling(false);
-    }
-  };
 
   return (
     <div className="skills-detail" data-testid="skills-detail">
@@ -397,9 +386,9 @@ function RepoDetailPane({ repo, onChanged }: { repo: RepoInfo; onChanged: () => 
                       <button
                         type="button"
                         className="btn btn--primary btn--sm"
-                        disabled={installing}
+                        disabled={flowDir === current.dir}
                         data-testid="skills-install"
-                        onClick={() => void install()}
+                        onClick={() => setFlowDir(current.dir)}
                       >
                         <Download size={14} aria-hidden="true" /> {t("skillsLib.install")}
                       </button>
@@ -407,6 +396,13 @@ function RepoDetailPane({ repo, onChanged }: { repo: RepoInfo; onChanged: () => 
                       <span className="tag tag--live">{t("skillsLib.installedTag")}</span>
                     )}
                   </div>
+                  {flowDir === current.dir && (
+                    <SkillInstall
+                      target={{ owner: repo.owner, repo: repo.name, gitRef: "HEAD", path: current.dir }}
+                      currentProjectId={currentProjectId}
+                      onClose={() => setFlowDir(null)}
+                    />
+                  )}
                   {installedOne !== undefined && <InstalledCard s={installedOne} />}
                   <Markdown text={shownDoc.data.markdown} owner={repo.owner} repo={repo.name} />
                 </>
@@ -440,6 +436,10 @@ function Skills({ currentProjectId = null }: { currentProjectId?: number | null 
   const [sort, setSort] = useState<Sort>("stars");
   const [selected, setSelected] = useState<string | null>(null);
   const [stars, setStars] = useState<string | null>(null);
+  const [gh, setGh] = useState<string>("");
+  const [ghErr, setGhErr] = useState<string>("");
+  const [ghFlow, setGhFlow] = useState<{ target: InstallTarget; n: number } | null>(null);
+  const [cardFlow, setCardFlow] = useState<string | null>(null);
   const enabled = cfg?.enabled === true;
   const minStars = cfg?.minStars ?? 50;
 
@@ -470,6 +470,16 @@ function Skills({ currentProjectId = null }: { currentProjectId?: number | null 
   }, [res, req.n, sort]);
   const repo = repos.find((r) => r.fullName === selected) ?? null;
 
+  const submitGh = () => {
+    if (gh.trim() === "") return;
+    setGhErr("");
+    parseTarget(gh)
+      .then((target) => setGhFlow((f) => ({ target, n: (f?.n ?? 0) + 1 })))
+      .catch((e: unknown) => {
+        setGhFlow(null);
+        setGhErr(libErrorText(t, e));
+      });
+  };
   const submit = (refresh: boolean) => setReq((r) => ({ text: text.trim(), refresh, n: r.n + 1 }));
   const commitStars = () => {
     if (stars === null) return;
@@ -519,6 +529,43 @@ function Skills({ currentProjectId = null }: { currentProjectId?: number | null 
         </div>
       ) : (
         <>
+          <form
+            className="skills-github"
+            data-testid="skills-github"
+            onSubmit={(e) => {
+              e.preventDefault();
+              submitGh();
+            }}
+          >
+            <label className="field skills-github-text">
+              <span>{t("skillsLib.github")}</span>
+              <input
+                type="text"
+                value={gh}
+                spellCheck={false}
+                autoComplete="off"
+                placeholder={t("skillsLib.githubPlaceholder")}
+                data-testid="skills-github-input"
+                onChange={(e) => setGh(e.target.value)}
+              />
+            </label>
+            <button type="submit" className="btn btn--primary" disabled={gh.trim() === ""} data-testid="skills-github-btn">
+              <Download size={14} aria-hidden="true" /> {t("skillsLib.installShort")}
+            </button>
+          </form>
+          {ghErr !== "" && (
+            <p role="alert" className="alert" data-testid="skills-github-error">
+              {ghErr}
+            </p>
+          )}
+          {ghFlow !== null && (
+            <SkillInstall
+              key={ghFlow.n}
+              target={ghFlow.target}
+              currentProjectId={currentProjectId}
+              onClose={() => setGhFlow(null)}
+            />
+          )}
           <form
             className="skills-search"
             onSubmit={(e) => {
@@ -590,32 +637,65 @@ function Skills({ currentProjectId = null }: { currentProjectId?: number | null 
               {!loading && repos.length === 0 && res.error === "" && (
                 <li className="muted small">{t("skillsLib.noRepos")}</li>
               )}
-              {repos.map((r) => (
-                <li key={r.fullName}>
-                  <button
-                    type="button"
-                    className="skills-repo"
-                    aria-current={r.fullName === selected}
-                    data-testid="skills-repo"
-                    data-repo={r.fullName}
-                    onClick={() => setSelected(r.fullName)}
-                  >
-                    <span className="skills-repo-top">
-                      <span className="skills-repo-name mono">{r.fullName}</span>
-                      <span className="skills-stars" data-testid="skills-repo-stars">
-                        <Star size={12} aria-hidden="true" /> {r.stars.toLocaleString()}
+              {repos.map((r) => {
+                const mine = installed.filter((i) => i.owner === r.owner && i.repo === r.name);
+                const state = mine.some((i) => i.activeGlobal || i.activeProjects.length > 0)
+                  ? "active"
+                  : mine.length > 0
+                    ? "installed"
+                    : "none";
+                return (
+                  <li key={r.fullName} className="skills-repo-item">
+                    <button
+                      type="button"
+                      className="skills-repo"
+                      aria-current={r.fullName === selected}
+                      data-testid="skills-repo"
+                      data-repo={r.fullName}
+                      onClick={() => setSelected(r.fullName)}
+                    >
+                      <span className="skills-repo-top">
+                        <span className="skills-repo-name mono">{r.fullName}</span>
+                        <span className="skills-stars" data-testid="skills-repo-stars">
+                          <Star size={12} aria-hidden="true" /> {r.stars.toLocaleString()}
+                        </span>
                       </span>
-                    </span>
-                    <span className="skills-repo-desc small">{r.description === "" ? t("skillsLib.noDescription") : r.description}</span>
-                    <span className="muted small">{t("skillsLib.updated", { date: fmtDate(r.updatedAt) })}</span>
-                  </button>
-                </li>
-              ))}
+                      <span className="skills-repo-desc small">{r.description === "" ? t("skillsLib.noDescription") : r.description}</span>
+                      <span className="muted small">{t("skillsLib.updated", { date: fmtDate(r.updatedAt) })}</span>
+                    </button>
+                    <div className="skills-repo-actions" data-testid="skills-repo-actions" data-state={state}>
+                      {state === "none" ? (
+                        <button
+                          type="button"
+                          className="btn btn--soft btn--sm"
+                          disabled={cardFlow === r.fullName}
+                          data-testid="skills-card-install"
+                          onClick={() => setCardFlow(r.fullName)}
+                        >
+                          <Download size={14} aria-hidden="true" /> {t("skillsLib.installShort")}
+                        </button>
+                      ) : (
+                        <span className="tag tag--live" data-testid="skills-card-state">
+                          <Check size={12} aria-hidden="true" />{" "}
+                          {state === "active" ? t("skillsLib.stateActive") : t("skillsLib.stateInstalled")}
+                        </span>
+                      )}
+                    </div>
+                    {cardFlow === r.fullName && (
+                      <SkillInstall
+                        target={{ owner: r.owner, repo: r.name, gitRef: "HEAD", path: "" }}
+                        currentProjectId={currentProjectId}
+                        onClose={() => setCardFlow(null)}
+                      />
+                    )}
+                  </li>
+                );
+              })}
             </ul>
             {repo === null ? (
               <div className="skills-detail skills-detail--empty muted">{t("skillsLib.pick")}</div>
             ) : (
-              <RepoDetailPane key={repo.fullName} repo={repo} onChanged={() => undefined} />
+              <RepoDetailPane key={repo.fullName} repo={repo} currentProjectId={currentProjectId} />
             )}
           </div>
           <details className="skills-settings-fold">
