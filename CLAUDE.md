@@ -16,6 +16,10 @@ App desktop Tauri 2 : cœur Rust (`src-tauri/`), interface React + TS + Vite (`s
 - Petits commits, un par tâche. Mettre `docs/internal/STATE.md` à jour à la fin de chaque tâche.
 - Charger une skill seulement quand la tâche en a besoin, une fois.
 
+## Tests et lancements de l'app
+- Toujours une instance séparée : build debug (`pnpm tauri build --debug --no-bundle` ou `pnpm tauri dev`) avec `PSAS_INSTANCE=<nom>`. `PSAS_INSTANCE` n'existe qu'en debug : un build release lancé pour un test écrit dans la base principale de l'utilisateur, à ne jamais faire.
+- La version installée de l'utilisateur utilise la base principale : ne jamais la lancer ni l'arrêter pour un test.
+
 ## Conventions
 - Rust : `cargo fmt` + `cargo clippy -q -- -D warnings` avant commit. Logique métier en Rust, l'UI ne fait qu'afficher.
 - TS : strict, pas de `any`. Textes d'interface dans les fichiers i18n (fr, en), jamais en dur.

@@ -23,6 +23,15 @@ export default function BackstagePanel({ agentId, onClose, refreshKey = 0 }: Pro
   const [data, setData] = useState<Backstage | null>(null);
   const [error, setError] = useState<string | null>(null);
 
+  // Échap ferme le panneau même si le focus est resté sur le bouton d'ouverture.
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") onClose();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [onClose]);
+
   useEffect(() => {
     let alive = true;
     agentBackstage(agentId)
@@ -154,9 +163,11 @@ export default function BackstagePanel({ agentId, onClose, refreshKey = 0 }: Pro
             <span className="mono">{data.secrets.length > 0 ? data.secrets.join(", ") : t("backstage.none")}</span>
             {data.secrets.length > 0 && <span className="muted"> ({t("backstage.namesOnly")})</span>}
           </p>
-          <p className="small">
-            {t("backstage.autonomy")} : <strong>{t(`backstage.permission.${data.permissionMode}` as "backstage.permission.ask")}</strong>
-          </p>
+          {data.permissionMode !== "" && (
+            <p className="small">
+              {t("backstage.autonomy")} : <strong>{t(`backstage.permission.${data.permissionMode}` as "backstage.permission.ask")}</strong>
+            </p>
+          )}
         </li>
 
         <li className="backstage-step" data-testid="backstage-cost">
