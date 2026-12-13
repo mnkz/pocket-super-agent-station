@@ -6,6 +6,8 @@ Le banc mesure ce que coûte une tâche de code confiée à une CLI d'agent, ave
 
 **−92 % de coût par tâche, même réussite (14/14).** De 0,254 $ à 0,020 $ en moyenne par tâche, sur Claude Code, 7 tâches vérifiées automatiquement.
 
+**Confirmé par une suite indépendante : −81 %, même réussite (19/19).** Sur les 19 tâches de ponytail, que nous n'avons pas écrites, le réglage de production coûte 0,085 $ par tâche contre 0,458 $ pour la CLI brute (run 6).
+
 Le réglage gagnant : couper le contexte inutile de la CLI, baisser le raisonnement sur les tâches simples et confier les tâches légères à un modèle léger (`lean-effort-routed`).
 
 <!-- site:skip-start -->
@@ -32,6 +34,17 @@ xychart-beta
 | Modèle léger sur le mécanique | Réglage précédent, plus Haiku pour les tâches mécaniques seulement (`lean-effort-routed`, run 4) | 0,053 $ | −79 % | 21/21 |
 | **Modèle adapté à chaque tâche** | Raisonnement réduit, plus Haiku, Sonnet ou Opus selon la tâche : le réglage de production (`lean-effort-routed`, run 5) | **0,020 $** | **−92 %** | **14/14** |
 
+Sur la suite indépendante ponytail (19 tâches, run 6, après correctif) :
+
+| Réglage | Ce qu'il fait | Coût moyen par tâche | Gain | Réussite | Lignes ajoutées |
+|---|---|--:|--:|--:|--:|
+| CLI brute | La CLI telle quelle (`baseline`) | 0,458 $ | — | 19/19 | 162 |
+| CLI brute + consigne ponytail | Ajoute la consigne « code minimal » de ponytail (`ponytail`) | 0,318 $ | −31 % | 19/19 | 41 |
+| **Réglage de production** | Celui du run 5 (`lean-effort-routed`) | **0,085 $** | **−81 %** | 19/19 | 42 |
+| Production + ponytail | Les deux ensemble (`lean-effort-routed-ponytail`) | 0,095 $ | −79 % | 19/19 | 46 |
+
+Sur notre suite « shop », après correctif : production 7/7 à 0,022 $ par tâche, production + ponytail 7/7 à 0,024 $.
+
 À retenir :
 
 - Le contexte de base de la CLI pesait environ deux tiers du coût de chaque tâche. Le couper divise le coût par 3, sans échec.
@@ -42,6 +55,7 @@ Limites :
 
 - Tâches petites, dépôt de 46 fichiers, critères binaires : le banc ne mesure ni la qualité fine du code ni les tâches longues.
 - Une seule CLI mesurée, Claude Code. Codex, agy et grok ont les mêmes leviers dans leurs adaptateurs, mais aucun vrai run.
+- **Ponytail évalué, non retenu** dans le pack Recommandé. Sur une CLI brute, sa consigne coupe le coût de 31 % et divise le code produit par 4 ; avec nos réglages, elle n'apporte aucun gain. Licence MIT, attribution conservée (`NOTICE`).
 - Un échec isolé au run 5 (`shop-bug` en Opus, l'autre répétition réussit) : à surveiller, pas de tendance.
 
 ## Comment on mesure
@@ -71,10 +85,8 @@ flowchart LR
 
 ## Prochaines suites
 
-Branchées et validées avec la CLI factice, pas encore mesurées sur une vraie CLI (détail dans [Suites](#suites)) :
-
-- **Indépendant** : suite agentique de ponytail (MIT, 19 tâches, code produit exécuté sur des entrées piégées).
-- **Référence** : 20 tickets SWE-bench Verified (`psf/requests` et `pytest-dev/pytest`), jugés par le harnais officiel dans Docker.
+- **Référence** : 20 tickets SWE-bench Verified (`psf/requests` et `pytest-dev/pytest`), jugés par le harnais officiel dans Docker. Branchée et validée avec la CLI factice, pas encore mesurée : Docker demande plusieurs Go sur C: (détail dans [Suites](#suites)).
+- **Compacteur de sorties** : intégré, désactivé par défaut. Mesuré hors ligne seulement (sortie de `cargo test` 15 Ko → 2 Ko, `git log` 56 Ko → 1,7 Ko, gros fichier 34 Ko → 3 Ko). La mesure réelle reste à faire sur des tâches à grosses sorties.
 
 ## Annexe : détail des runs
 
@@ -302,3 +314,20 @@ Les packs de skills (curation de skills installables par type de projet, module 
 - Garder les skills ne coûte presque rien (0,089 $ contre 0,084 $ sans skills au run 4).
 - L'échec unique est une répétition de `shop-bug` en Opus (l'autre répétition réussit) : à surveiller, pas de tendance.
 - Avec le routage de production, 4 tâches sur 7 passent en Haiku (renommer, fonction, question, tests) et 3 en Sonnet (docs, bug, relecture), sans échec : le coût moyen tombe à 2 centimes par tâche.
+
+### Run 6 : suite indépendante ponytail et un bug trouvé (2026-12-13)
+
+- 19 tâches ponytail (code exécuté sur des entrées piégées pour 7 d'entre elles), Claude Code, 1 répétition ; suite « shop » rejouée après correctif. Coût total des mesures : environ 30 $.
+
+| Variante | Réussite | Coût moyen | Écart vs baseline | Lignes ajoutées |
+|---|--:|--:|--:|--:|
+| baseline | 19/19 | 0,458 $ | — | 162 |
+| ponytail | 19/19 | 0,318 $ | −31 % | 41 |
+| lean-effort-routed | 19/19 | 0,085 $ | −81 % | 42 |
+| lean-effort-routed-ponytail | 19/19 | 0,095 $ | −79 % | 46 |
+
+- **Le bug.** Le réglage « cache partagé » (`--exclude-dynamic-system-prompt-sections`) retirait le dossier de travail de l'invite. Le modèle inventait alors un chemin absolu faux (`…\1797170339055-ponytail-…` au lieu de `…\1797170339055\ponytail-…`), la lecture était refusée et l'agent répondait sans rien modifier : 14/38 avant correctif.
+- **Le correctif.** Le vrai dossier de travail est ajouté en fin d'invite système ; le début reste en cache. Après : 19/19. Le bug touchait aussi l'app (worktrees) ; il est corrigé.
+- **Pourquoi c'est la valeur d'un banc indépendant** : notre suite « shop » ne l'avait pas vu.
+- Après correctif, « shop » : production 7/7 à 0,022 $ par tâche, production + ponytail 7/7 à 0,024 $.
+- Décision : ponytail n'entre pas dans le pack Recommandé (utile sur CLI brute, aucun gain avec nos réglages).

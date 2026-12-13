@@ -104,6 +104,7 @@ Latest real runs (Claude Code, 7 tasks, 133 real runs in total):
 - Reference (CLI as is): $0.254 per task.
 - Minimal context alone: **-65% to -67%**, no failure.
 - Default setting (minimal context, effort and model by task level): **$0.020 per task, -92%, 14/14**.
+- Independent suite (ponytail, 19 tasks): **-81%**, 19/19, same success. Ponytail evaluated, not adopted: it helps a raw CLI (-31%) but adds nothing on top of our settings.
 - Limits: small tasks, binary criteria, a single CLI measured (Claude Code). An earlier run with one repetition showed no saving; it is kept in the benchmark file.
 
 <p align="center"><img src="docs/media/shot-bench.png" alt="Benchmark view: cost per task, reference against the default setting (demo data)" width="100%"><br><sub>Benchmark view: cost per task, reference against the default setting (demo data)</sub></p>

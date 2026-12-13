@@ -104,6 +104,7 @@ Derniers vrais runs (Claude Code, 7 tâches, 133 exécutions réelles au total) 
 - Référence (CLI telle quelle) : 0,254 $ par tâche.
 - Contexte minimal seul : **−65 % à −67 %**, sans échec.
 - Réglage par défaut (contexte minimal, effort et modèle selon le niveau de la tâche) : **0,020 $ par tâche, −92 %, 14/14**.
+- Suite indépendante (ponytail, 19 tâches) : **−81 %**, 19/19, même réussite. Ponytail évalué, non retenu : utile sur une CLI brute (−31 %), sans gain avec nos réglages.
 - Limites : tâches petites, critères binaires, une seule CLI mesurée (Claude Code). Un premier run à une répétition ne montrait aucune économie ; il reste dans le fichier du banc.
 
 <p align="center"><img src="docs/media/shot-bench.png" alt="Page du banc : coût par tâche, référence contre réglage par défaut (données de démonstration)" width="100%"><br><sub>Page du banc : coût par tâche, référence contre réglage par défaut (données de démonstration)</sub></p>
