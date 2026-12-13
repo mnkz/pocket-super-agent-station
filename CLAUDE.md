@@ -1,6 +1,6 @@
 # Pocket Super Agent Station
 
-App desktop Tauri 2 : cœur Rust (`src-tauri/`), interface React + TS + Vite (`src/`). Plan et jalons : `docs/PRD.md`. État courant : `docs/STATE.md`.
+App desktop Tauri 2 : cœur Rust (`src-tauri/`), interface React + TS + Vite (`src/`). Plan et jalons : `docs/internal/PRD.md`. État courant : `docs/internal/STATE.md`.
 
 ## Rôles
 - **Orchestrateur (Opus)** : découpe, brief, vérifie, commite. Ne code pas lui-même, sauf pour une retouche de moins de 10 lignes.
@@ -13,7 +13,7 @@ App desktop Tauri 2 : cœur Rust (`src-tauri/`), interface React + TS + Vite (`s
 - La vérification se fait par commande (build, test, lint), pas par relecture.
 - Un brief = un objectif, les fichiers concernés, le critère de fin et la commande de vérification.
 - Rapport de `dev` en 15 lignes max : fichiers touchés, commande de vérif et résultat, blocages.
-- Petits commits, un par tâche. Mettre `docs/STATE.md` à jour à la fin de chaque tâche.
+- Petits commits, un par tâche. Mettre `docs/internal/STATE.md` à jour à la fin de chaque tâche.
 - Charger une skill seulement quand la tâche en a besoin, une fois.
 
 ## Conventions

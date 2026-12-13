@@ -27,7 +27,7 @@ Bloop, the company behind Vibe Kanban, shut down on 2026-04-10. The Vibe Kanban 
 ## Steps
 
 1. Finish or merge the tasks still open in Vibe Kanban. Its branches stay in your repo; we do not import them.
-2. Install Pocket Super Agent Station from source (see the [README](../../README.md#install)).
+2. Install Pocket Super Agent Station (installer or from source, see the [README](../../README.md#install)).
 3. Add your repo as a project. Check that your agent CLIs appear as detected and logged in.
 4. Set the maximum number of agents for the project (1 to 4) and choose the cache mode per family (isolated or shared).
 5. Create one agent per task, with a profile. Its terminal opens in a fresh worktree.

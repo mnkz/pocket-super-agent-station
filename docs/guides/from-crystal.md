@@ -28,7 +28,7 @@ What we add on top of worktrees: per-project caches, temp folder and ports, a di
 ## Steps
 
 1. Merge or close the sessions still open in Crystal. Their branches stay in your repo; we do not import them.
-2. Install Pocket Super Agent Station from source (see the [README](../../README.md#install)).
+2. Install Pocket Super Agent Station (installer or from source, see the [README](../../README.md#install)).
 3. Add each repo as a project. Check that your agent CLIs appear as detected and logged in.
 4. Review the built-in profiles (orchestrator, dev, reviewer, tester) and set the CLI and model you want for each.
 5. Create one agent per task. Its terminal opens in a fresh worktree.

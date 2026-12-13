@@ -8,7 +8,7 @@
 
 <h1 align="center">Pocket Super Agent Station</h1>
 
-<p align="center"><strong>Run the coding-agent CLIs you already use, in parallel, on all your projects, and see what each task costs.</strong></p>
+<p align="center"><strong>Orchestrate Claude Code, Codex, Antigravity and Grok from one desktop app: each agent isolated, every token measured, 92% less cost per task on our benchmark.</strong></p>
 
 <p align="center"><a href="README.fr.md">Version française</a></p>
 
@@ -22,9 +22,7 @@
   <img src="docs/media/demo.gif" alt="Demo: creating agents, graph, history, cost in %" width="880">
 </p>
 
-> Provisional name. Pre-alpha: no release binaries yet. Build from source.
-
-A light desktop app (Tauri 2, Rust core, React UI). It drives Claude Code, Codex, Antigravity (`agy`) and Grok CLI. Each agent works in its own git worktree, inside a project "station" with its own caches, temp folder and ports.
+A light desktop app (Tauri 2, Rust core, React UI), native on Windows. It drives Claude Code, Codex, Antigravity (`agy`) and Grok CLI. Each agent works in its own git worktree, inside a project "station" with its own caches, temp folder and ports. Architecture: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md). All the docs: [docs/README.md](docs/README.md).
 
 ## Screenshots (demo data)
 
@@ -39,16 +37,18 @@ A light desktop app (Tauri 2, Rust core, React UI). It drives Claude Code, Codex
 </tr>
 </table>
 
-## Why
+## Why it's different
 
-- Parallel agents scatter dependencies, multi-GB caches, temp files and ports across your machine. Worktrees isolate the code, not the environment.
-- Quotas run out and you do not know where they went.
-- Each CLI has its own flags and habits. You rebuild your workflow for every project.
-- Native Windows support is rare in this category. Several tools require macOS or tmux.
+- **Token savings, measured and on by default.** Agents start with a minimal context, and with an effort and a model chosen from the level of the task. On our benchmark (7 tasks, 133 real runs on Claude Code) this cuts the cost per task by 92%, with every success criterion still met. See [Benchmark](#benchmark).
+- **One orchestrator, several CLIs.** An orchestrator agent delegates work to Claude Code, Codex, Antigravity and Grok through a local MCP server. On top of that: cross review between CLIs, best-of-N on several CLIs, a task graph imported from a PRD, and a night mode that starts at the next quota reset.
+- **Every agent isolated.** Its own git worktree and its own station: caches, temp folder, dependencies and ports are kept apart, so parallel agents neither collide nor fill your disk.
+- **Cost as a share of your real quota, not in dollars.** Sessions launched by the app report the real 5 hour and weekly quota use of your plan. The percentage comes first, the dollar estimate next to it.
+- **You see everything.** Live activity graph, a history of every request and every agent (deleted ones too), integrated terminals, mission control.
+- **Secure and local.** Secrets are masked in terminals and kept in the system credential vault, skills and MCP servers are audited before install, autonomy presets set what an agent may do, and no data leaves your machine.
 
 ## What works today
 
-Everything below is implemented and tested end to end on Windows. Known gaps are listed in [docs/STATE.md](docs/STATE.md) (in French).
+Everything below is implemented and tested end to end on Windows. Known gaps are listed in [docs/internal/STATE.md](docs/internal/STATE.md) (in French).
 
 | Area | What it does |
 |---|---|
@@ -65,7 +65,7 @@ Everything below is implemented and tested end to end on Windows. Known gaps are
 | MCP orchestrator | A local MCP server (HTTP on 127.0.0.1, one token per orchestrator, scoped to its project). Tools: `spawn_agent`, `list_agents`, `get_status`, `read_result`, `send_input`, `stop_agent` and more. Injected automatically for Claude Code and Codex. |
 | Chat | Talk to the orchestrator. It answers through MCP (`post_message`, `ask_user`). Agent start, finish and failure appear in the thread. |
 | Dashboard | Tokens per CLI over 7 or 30 days, commits, top projects, quotas and disk. |
-| Benchmark | Fixed tasks run with the raw CLI (`baseline`) and with the station's levers (`optimized`). Compares tokens, time and success rate. Markdown export. |
+| Benchmark | Fixed tasks run with the raw CLI and with each lever of the station (minimal context, effort, model routing, short prompt). Compares cost, tokens, time and success rate. Markdown export. |
 | Trust screens | The "trust this folder" screen of each CLI is detected and handled per project. Input is held until the CLI is ready. |
 | Task completion | Agents launched automatically call `task_done`, then their session closes. Hand-launched agents are never closed. |
 | History | Every agent of a project, even deleted ones, grouped by request, with duration, result and cost. |
@@ -74,9 +74,24 @@ Everything below is implemented and tested end to end on Windows. Known gaps are
 | Effort and context per profile | A profile sets the reasoning effort and a minimal context (`--strict-mcp-config`, built-in tools only), by default by task level. |
 | Languages | English and French interface. |
 
-## Measured, not promised
+## Benchmark
 
-Every token-saving claim must pass the built-in benchmark first. Latest real runs (Claude Code, 7 tasks, success criteria checked automatically, 133 real runs in total):
+Every token-saving claim must pass the built-in benchmark first. It copies a fixed test repository for each run, launches the CLI in headless mode with the flags of each variant (read from declarative TOML adapters), collects tokens and cost, then checks success automatically. Rust core, Tauri 2, SQLite.
+
+```mermaid
+flowchart TD
+    A["Task suite<br/>7 tasks, fixture repository"] --> B["Matrix<br/>CLI × variant × repetition"]
+    B --> C["Fresh copy of the repository<br/>for each run"]
+    C --> D["CLI launched in headless mode<br/>variant flags from the TOML adapter"]
+    D --> E["Tokens collected<br/>CLI JSON output, else local logs"]
+    E --> F["Automatic success criterion<br/>tests, text search, mutations"]
+    F --> G[("SQLite")]
+    G --> H["Statistics<br/>mean, deviation, cost"]
+    H --> I["Benchmark view in the app"]
+    H --> J["Public page"]
+```
+
+Latest real runs (Claude Code, 7 tasks, 133 real runs in total):
 
 - Reference (CLI as is): $0.254 per task.
 - Minimal context alone: **-65% to -67%**, no failure.
@@ -85,7 +100,7 @@ Every token-saving claim must pass the built-in benchmark first. Latest real run
 
 <p align="center"><img src="docs/media/shot-bench.png" alt="Benchmark view: cost per task, reference against the default setting (demo data)" width="100%"><br><sub>Benchmark view: cost per task, reference against the default setting (demo data)</sub></p>
 
-Report: [docs/REPORT-2026-12.md](docs/REPORT-2026-12.md). Full numbers and limits: [docs/BENCH.md](docs/BENCH.md) (in French).
+How it works (pipeline, variants and their flags, task routing, the 7 tasks), full numbers and limits: [docs/BENCH.md](docs/BENCH.md) (in French). Report: [docs/reports/2026-12-en.md](docs/reports/2026-12-en.md).
 
 ## How it saves tokens
 
@@ -93,15 +108,15 @@ Report: [docs/REPORT-2026-12.md](docs/REPORT-2026-12.md). Full numbers and limit
 - **Level of the task.** Light tasks go to Haiku with low effort, standard ones to Sonnet with medium effort, heavy ones to Opus. With minimal context: -92%.
 - **End of task.** Agents launched automatically call `task_done` and their session closes.
 
-Today this applies to Claude Code agents; Codex, agy and grok have no equivalent yet. Details and limits: [docs/REPORT-2026-12.md](docs/REPORT-2026-12.md).
+Today this applies to Claude Code agents; Codex, agy and grok have no equivalent yet. Details and limits: [docs/reports/2026-12-en.md](docs/reports/2026-12-en.md).
 
 ## How it compares
 
-Facts come from our market notes of 2026-12-11 ([docs/IDEES-TOP1.md](docs/IDEES-TOP1.md), in French). "To verify" means our notes do not cover it. Corrections are welcome.
+Facts come from our market notes of 2026-12-11 ([docs/internal/IDEES-TOP1.md](docs/internal/IDEES-TOP1.md), in French). "To verify" means our notes do not cover it. Corrections are welcome.
 
 | Tool | Form | Windows | Agent CLIs | Cost in $ | Environment isolation | Where it is ahead of us |
 |---|---|---|---|---|---|---|
-| **This project** | Desktop (Tauri), pre-alpha | Yes (only platform tested) | Claude Code, Codex, Antigravity (agy), Grok CLI | Claude Code and Codex, from local logs | Caches, temp, ports, env vars per station. No process sandbox. | — |
+| **This project** | Desktop (Tauri) | Yes (only platform tested) | Claude Code, Codex, Antigravity (agy), Grok CLI | Claude Code and Codex, from local logs | Caches, temp, ports, env vars per station. No process sandbox. | — |
 | **Orca** | Desktop + mobile, Electron, MIT | Yes (also macOS, Linux) | 10+ | No (tracks quotas and reset time) | No | More CLIs, SSH, built-in browser, mobile app, Slack/Linear/GitHub bots |
 | **Conductor** | Desktop, closed source | No (macOS only) | To verify | No | Ports only (`CONDUCTOR_PORT`) | Setup script per workspace, comments on the diff |
 | **Claude Squad** | Terminal UI, AGPL | Requires tmux | Claude, Codex, Gemini, Aider, Amp | No | To verify | Very light, Aider and Amp support |
@@ -109,6 +124,18 @@ Facts come from our market notes of 2026-12-11 ([docs/IDEES-TOP1.md](docs/IDEES-
 | **Emdash Classic** | Desktop, Apache-2.0 | Yes (also macOS, Linux) | 9 detected | Announced for its cloud version only | To verify | SSH/SFTP with keychain, more CLIs. Now in maintenance mode. |
 
 ## Install
+
+### Windows installer (per-user, no admin rights)
+
+Download the installer (`*-setup.exe`) from the [latest release](https://github.com/mnkz/pocket-super-agent-station/releases/latest), or run one line in PowerShell:
+
+```powershell
+irm https://raw.githubusercontent.com/mnkz/pocket-super-agent-station/main/scripts/install.ps1 | iex
+```
+
+The script ([scripts/install.ps1](scripts/install.ps1)) downloads the latest NSIS installer from the GitHub release, checks its SHA-256 against the `SHA256SUMS` file published in the release, then installs it for the current user. Read it before piping it into `iex`. The installer has no Authenticode certificate, so Windows SmartScreen may warn on first install ("More info", then "Run anyway").
+
+You also need at least one agent CLI installed and logged in (Claude Code, Codex, Antigravity or Grok CLI) and Git on the PATH.
 
 ### From source (Windows)
 
@@ -120,21 +147,13 @@ Prerequisites:
 - At least one agent CLI installed and logged in: Claude Code, Codex, Antigravity (agy) or Grok CLI.
 
 ```sh
-git clone <this-repo-url>
+git clone https://github.com/mnkz/pocket-super-agent-station.git
 cd pocket-super-agent-station
 pnpm install
 pnpm tauri dev
 ```
 
 Debug builds include a fake CLI, so you can try the benchmark without spending quota.
-
-### One line (Windows, per-user, no admin rights)
-
-```powershell
-irm https://raw.githubusercontent.com/mnkz/pocket-super-agent-station/main/scripts/install.ps1 | iex
-```
-
-The script ([scripts/install.ps1](scripts/install.ps1)) downloads the latest NSIS installer from the GitHub release, checks its SHA-256 against the `SHA256SUMS` file published in the release, then installs it for the current user. Read it before piping it into `iex`. The installer has no Authenticode certificate, so Windows SmartScreen may warn on first install ("More info", then "Run anyway").
 
 ### Package managers
 
@@ -150,7 +169,7 @@ The measured benchmark ([docs/BENCH.md](docs/BENCH.md)) can be published as a st
 
 ## Roadmap
 
-Next milestones: token savings (M6), review and merge (M7), orchestration (M8), UX (M9), security (M10), ecosystem (M11), growth (M12). Details: [docs/ROADMAP.md](docs/ROADMAP.md) (in French).
+Milestones M0 to M14 are done (see [docs/ROADMAP.md](docs/ROADMAP.md), in French). Next: benchmark runs on Codex, agy and Grok, the same savings for those CLIs, winget and Scoop packages, macOS and Linux builds.
 
 ## Migration guides
 
@@ -176,7 +195,7 @@ The project is young. Issues, bug reports and corrections to the comparison tabl
 - UI text goes in the i18n files (English and French), never hard-coded.
 - TypeScript is strict, no `any`.
 - Before a pull request: `pnpm lint`, `pnpm build`, then in `src-tauri/`: `cargo fmt --check`, `cargo clippy -- -D warnings`, `cargo test`. The CI workflow is manual for now, so run these locally.
-- Plan and milestones: [docs/PRD.md](docs/PRD.md). Current state: [docs/STATE.md](docs/STATE.md). Both in French.
+- Plan and milestones: [docs/internal/PRD.md](docs/internal/PRD.md). Current state: [docs/internal/STATE.md](docs/internal/STATE.md). Both in French.
 
 ## License
 

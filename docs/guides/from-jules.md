@@ -27,7 +27,7 @@ If you want to stay with Google models, Antigravity (`agy`, which replaced Gemin
 ## Steps
 
 1. Before 2026-12-31, merge or close your open Jules tasks and keep any pull requests it created. Export options for Jules data: to verify.
-2. Install Pocket Super Agent Station from source (see the [README](../../README.md#install)).
+2. Install Pocket Super Agent Station (installer or from source, see the [README](../../README.md#install)).
 3. Install and log in to at least one agent CLI. The app shows it in the status bar.
 4. Add your repo as a project. Set the maximum number of agents.
 5. Open the chat and describe the work. The orchestrator starts agents through the station's MCP server (Claude Code and Codex as orchestrators).

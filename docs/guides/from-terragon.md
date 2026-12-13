@@ -26,7 +26,7 @@ Our notes only record the closure. How Terragon worked (cloud or local, which ag
 ## Steps
 
 1. Recover any branches or pull requests Terragon left on your repos. Nothing can be imported from Terragon.
-2. Install Pocket Super Agent Station from source (see the [README](../../README.md#install)).
+2. Install Pocket Super Agent Station (installer or from source, see the [README](../../README.md#install)).
 3. Install and log in to at least one agent CLI. The app detects it.
 4. Add your repo as a project and create an agent per task, or describe the work in the chat and let the orchestrator start agents.
 5. Watch the usage panel: tokens and cost come from the local logs of Claude Code and Codex.

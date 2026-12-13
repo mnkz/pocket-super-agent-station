@@ -22,7 +22,12 @@ const src = resolve(process.argv[2] ?? `${root}/docs/BENCH.md`);
 const outDir = resolve(process.argv[3] ?? `${root}/site`);
 const REPO = "https://github.com/mnkz/pocket-super-agent-station";
 
-const md = readFileSync(src, "utf8").replace(/\r\n/g, "\n");
+// Les passages entre `<!-- site:skip-start -->` et `<!-- site:skip-end -->`
+// (explications et schémas Mermaid) ne vont pas sur la page : ils restent
+// dans docs/BENCH.md, lu sur GitHub.
+const md = readFileSync(src, "utf8")
+  .replace(/\r\n/g, "\n")
+  .replace(/<!-- site:skip-start -->[\s\S]*?<!-- site:skip-end -->\n?/g, "");
 
 const LOCAL_PATH = /[A-Za-z]:[\\/]|\/Users\/|\/home\/|\\Users\\/;
 if (LOCAL_PATH.test(md)) throw new Error("Chemin local détecté dans la source : publication refusée.");
@@ -51,6 +56,7 @@ for (let i = 0; i < lines.length; i++) {
     titled = true;
   }
   else if ((m = /^## (.+)/.exec(l))) body.push(`<h2>${inline(m[1])}</h2>`);
+  else if ((m = /^#{3,4} (.+)/.exec(l))) body.push(`<h3>${inline(m[1])}</h3>`);
   else if (/^\|/.test(l) && /^\|?\s*:?-{2,}/.test(lines[i + 1] ?? "")) {
     const head = cells(l);
     const align = cells(lines[i + 1]).map((c) => (c.endsWith(":") ? "r" : "l"));
@@ -94,6 +100,7 @@ body{margin:0;background:var(--bg);color:var(--text);font:15px/1.6 "Segoe UI Var
 .brand h1{font:600 30px/1.1 Bahnschrift,"Segoe UI",sans-serif;letter-spacing:.05em;text-transform:uppercase;margin:0}
 main{max-width:960px;margin:0 auto;padding:36px 20px 64px}
 h2{font:600 17px Bahnschrift,"Segoe UI",sans-serif;letter-spacing:.04em;margin:32px 0 10px;padding-top:8px;border-top:1px solid var(--border)}
+h3{font:600 15px Bahnschrift,"Segoe UI",sans-serif;margin:22px 0 6px;color:var(--text)}
 h2::before{content:"";display:inline-block;width:8px;height:8px;margin-right:10px;background:linear-gradient(135deg,var(--accent),var(--mag));border-radius:2px}
 .doc-title{font:600 24px Bahnschrift,"Segoe UI",sans-serif;margin:0 0 8px}
 p,li{color:var(--dim)}
@@ -115,7 +122,7 @@ footer{margin-top:40px;color:var(--dim);font-size:13px}
 <main>
 <h1 class="doc-title">${esc(title)}</h1>
 ${body.join("\n")}
-<footer>Données agrégées, sans chemin local ni contenu de conversation. Généré depuis <code>${esc(src.endsWith("BENCH.md") ? "docs/BENCH.md" : "un export du banc")}</code>. <a href="${REPO}">Code source (MIT)</a>. <a href="${REPO}/blob/main/docs/RAPPORT-2026-12.md">Rapport de décembre 2026</a>.</footer>
+<footer>Données agrégées, sans chemin local ni contenu de conversation. Généré depuis <code>${esc(src.endsWith("BENCH.md") ? "docs/BENCH.md" : "un export du banc")}</code> (méthode et schémas : <a href="${REPO}/blob/main/docs/BENCH.md">docs/BENCH.md</a>).<a href="${REPO}">Code source (MIT)</a>. <a href="${REPO}/blob/main/docs/reports/2026-12-fr.md">Rapport de décembre 2026</a>.</footer>
 </main>
 </body>
 </html>
