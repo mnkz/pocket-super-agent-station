@@ -1,4 +1,4 @@
-import { useState, type ReactElement } from "react";
+import { useId, useState, type ReactElement } from "react";
 import { ask } from "@tauri-apps/plugin-dialog";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { useTranslation } from "react-i18next";
@@ -7,6 +7,7 @@ import {
   Download,
   ExternalLink,
   Gamepad2,
+  Info,
   ListChecks,
   Megaphone,
   PackageCheck,
@@ -27,7 +28,9 @@ import {
   installPack,
   libConfigRes,
   packsRes,
+  recommendedRes,
   setLibConfig,
+  setRecommended,
   type ComboInfo,
   type PackCatalog,
   type PackInfo,
@@ -278,6 +281,103 @@ function ComboCard({
   );
 }
 
+/** Pack « Recommandé » : leviers intégrés, un seul interrupteur, justification mesurée en infobulle. */
+function RecommendedCard() {
+  const { t } = useTranslation();
+  const toast = useToast();
+  const st = recommendedRes.use("all");
+  const [open, setOpen] = useState<boolean>(false);
+  const [busy, setBusy] = useState<boolean>(false);
+  const tipId = useId();
+  const data = st.data;
+  if (data === undefined) return null;
+  const { pack, enabled } = data;
+
+  const toggle = async (next: boolean) => {
+    if (busy) return;
+    setBusy(true);
+    try {
+      if (next && pack.needsDownloadConfirm) {
+        const names = pack.extraSkills.map((s) => `${s.repo}/${s.skill}`).join(", ");
+        if (!(await ask(t("recommended.confirmDownload", { names }), { kind: "warning" }))) return;
+      }
+      await setRecommended(next);
+    } catch (e) {
+      toast.error(errMsg(e));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <article className="packs-card packs-recommended" data-testid="pack-recommended" data-enabled={enabled}>
+      <header className="packs-card-head">
+        <strong>{t("recommended.title")}</strong>
+        <span className="packs-reco-tools">
+          <span className="tag">{t("recommended.builtin")}</span>
+          <button
+            type="button"
+            className="btn btn--ghost btn--sm packs-info"
+            data-testid="recommended-info"
+            aria-label={t("recommended.infoLabel")}
+            aria-expanded={open}
+            aria-describedby={tipId}
+            onClick={() => setOpen((v) => !v)}
+            onBlur={() => setOpen(false)}
+            onMouseEnter={() => setOpen(true)}
+            onMouseLeave={() => setOpen(false)}
+            onKeyDown={(e) => {
+              if (e.key === "Escape") setOpen(false);
+            }}
+          >
+            <Info size={14} aria-hidden="true" />
+          </button>
+          <label className="switch">
+            <input
+              type="checkbox"
+              role="switch"
+              checked={enabled}
+              disabled={busy}
+              data-testid="recommended-switch"
+              aria-label={t("recommended.switchLabel")}
+              onChange={(e) => void toggle(e.target.checked)}
+            />
+            <span className="switch-track" aria-hidden="true" />
+          </label>
+        </span>
+      </header>
+      <p className="small">{t("recommended.summary")}</p>
+      <div id={tipId} role="tooltip" className="packs-tip small" hidden={!open} data-testid="recommended-tip">
+        <p>
+          {t("recommended.why", {
+            pct: Math.abs(pack.costVsBaselinePct),
+            ok: pack.successOk,
+            total: pack.successTotal,
+            date: pack.measuredOn,
+          })}
+        </p>
+        <p className="muted">{t("recommended.run", { run: pack.runId, suite: pack.suite })}</p>
+        <ul>
+          {pack.levers.map((l) => (
+            <li key={l}>{t(`recommended.lever.${l}`)}</li>
+          ))}
+          {pack.extraSkills.map((s) => (
+            <li key={`${s.repo}/${s.skill}`} className="mono">
+              {s.repo}/{s.skill}
+            </li>
+          ))}
+        </ul>
+      </div>
+      <ul className="packs-reco-levers small muted">
+        {pack.levers.map((l) => (
+          <li key={l}>{t(`recommended.lever.${l}`)}</li>
+        ))}
+      </ul>
+      <p className="muted small">{enabled ? t("recommended.onNote") : t("recommended.offNote")}</p>
+    </article>
+  );
+}
+
 /** Onglet « Packs » : combos de skills et packs par catégorie (données embarquées, sans réseau). */
 function SkillPacks({ currentProjectId = null }: { currentProjectId?: number | null }) {
   const { t, i18n } = useTranslation();
@@ -304,6 +404,9 @@ function SkillPacks({ currentProjectId = null }: { currentProjectId?: number | n
 
   return (
     <div className="packs" data-testid="skills-packs">
+      <RecommendedCard />
+      <details className="packs-advanced" data-testid="packs-advanced">
+        <summary className="usage-h">{t("recommended.advanced")}</summary>
       <p className="muted small">{t("packs.intro", { date: catalog.curatedAt })}</p>
       {!catalog.onlineEnabled && (
         <p className="alert alert--warn small" data-testid="packs-offline">
@@ -379,6 +482,7 @@ function SkillPacks({ currentProjectId = null }: { currentProjectId?: number | n
           </li>
         ))}
       </ul>
+      </details>
     </div>
   );
 }

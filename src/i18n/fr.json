@@ -1527,6 +1527,24 @@
     "topCli": "{{cli}} en tête",
     "demoHint": "Pourcentage fictif de la démo (quota simulé de {{usd}})"
   },
+  "recommended": {
+    "title": "Recommandé",
+    "builtin": "Intégré, aucun téléchargement",
+    "summary": "Les réglages d'économie validés au banc, déjà actifs : tu codes, la station s'occupe du reste.",
+    "switchLabel": "Activer le pack Recommandé",
+    "infoLabel": "Pourquoi ce pack est recommandé",
+    "why": "Sélectionné parce que : −{{pct}} % de coût par tâche sur le banc, réussite {{ok}}/{{total}}, mesuré le {{date}}.",
+    "run": "Run {{run}}, suite {{suite}}. Contient :",
+    "lever": {
+      "lean": "Contexte allégé, skills gardées",
+      "effort": "Effort de raisonnement adapté au niveau de la tâche",
+      "routing": "Routage Haiku / Sonnet / Opus selon la tâche"
+    },
+    "onNote": "Actif sur les profils Claude intégrés. Tes réglages personnalisés ne sont jamais modifiés.",
+    "offNote": "Désactivé : les profils Claude intégrés utilisent les réglages bruts de la CLI.",
+    "confirmDownload": "Ce pack veut télécharger des skills externes : {{names}}. Continuer ?",
+    "advanced": "Avancé : combos, packs et règles"
+  },
   "packs": {
     "tab": "Packs",
     "intro": "Combos de skills les plus cités (curation du {{date}}), installables en un clic : téléchargement, audit obligatoire puis activation. Les données s'affichent sans réseau.",

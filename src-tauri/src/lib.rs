@@ -26,6 +26,7 @@ mod preview;
 mod profiles;
 mod project_types;
 mod projects;
+mod recommended;
 mod resume;
 mod routing;
 mod rules;
@@ -237,6 +238,8 @@ pub fn run() {
             skills_lib::skills_lib_activate,
             skills_lib::skills_lib_deactivate,
             skills_lib::skills_lib_remove,
+            recommended::recommended_pack,
+            recommended::recommended_pack_set,
             skill_packs::skill_packs_list,
             skill_packs::skill_pack_install,
             project_types::project_types_list,

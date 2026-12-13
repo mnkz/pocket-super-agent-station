@@ -345,3 +345,31 @@ export function exclusionError(e: unknown): { rule: string; active: string[]; wa
   const [rule = "", active = "", wanted = ""] = arg.split(":");
   return { rule, active: active.split(",").filter((x) => x !== ""), wanted };
 }
+
+export interface RecommendedPack {
+  id: string;
+  levers: ("lean" | "effort" | "routing")[];
+  suite: string;
+  costVsBaselinePct: number;
+  successOk: number;
+  successTotal: number;
+  measuredOn: string;
+  runId: string;
+  extraSkills: { repo: string; skill: string }[];
+  needsDownloadConfirm: boolean;
+}
+
+export interface RecommendedState {
+  pack: RecommendedPack;
+  enabled: boolean;
+}
+
+export const recommendedRes = createResource<"all", RecommendedState>(() =>
+  invoke<RecommendedState>("recommended_pack"),
+);
+
+export const setRecommended = async (enabled: boolean): Promise<RecommendedState> => {
+  const st = await invoke<RecommendedState>("recommended_pack_set", { enabled });
+  await recommendedRes.reload("all");
+  return st;
+};

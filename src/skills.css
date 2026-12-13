@@ -485,3 +485,30 @@
 .packs-combo > .btn {
   margin-top: auto;
 }
+
+.packs-recommended {
+  position: relative;
+  margin-bottom: 12px;
+}
+.packs-reco-tools {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+.packs-tip {
+  padding: 8px 10px;
+  border: 1px solid var(--border, currentColor);
+  border-radius: 8px;
+  background: var(--surface, transparent);
+}
+.packs-tip[hidden] {
+  display: none;
+}
+.packs-reco-levers {
+  margin: 4px 0;
+  padding-left: 18px;
+}
+.packs-advanced > summary {
+  cursor: pointer;
+  margin: 12px 0 8px;
+}

@@ -1527,6 +1527,24 @@
     "topCli": "{{cli}} leads",
     "demoHint": "Fictional demo percentage (simulated quota of {{usd}})"
   },
+  "recommended": {
+    "title": "Recommended",
+    "builtin": "Built in, no download",
+    "summary": "The savings settings validated on the bench, already on: you code, the station does the rest.",
+    "switchLabel": "Enable the Recommended pack",
+    "infoLabel": "Why this pack is recommended",
+    "why": "Selected because: -{{pct}}% cost per task on the bench, {{ok}}/{{total}} success, measured on {{date}}.",
+    "run": "Run {{run}}, suite {{suite}}. Contains:",
+    "lever": {
+      "lean": "Lean context, skills kept",
+      "effort": "Reasoning effort matched to the task level",
+      "routing": "Haiku / Sonnet / Opus routing by task"
+    },
+    "onNote": "On for the built-in Claude profiles. Your own custom settings are never changed.",
+    "offNote": "Off: the built-in Claude profiles use the CLI's raw settings.",
+    "confirmDownload": "This pack wants to download external skills: {{names}}. Continue?",
+    "advanced": "Advanced: combos, packs and rules"
+  },
   "packs": {
     "tab": "Packs",
     "intro": "The most cited skill combos (curated {{date}}), installable in one click: download, mandatory audit, then activation. Data shows without any network.",
