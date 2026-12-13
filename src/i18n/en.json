@@ -820,6 +820,7 @@
     "dev": "Dev",
     "reviewer": "Reviewer",
     "tester": "Tester",
+    "researcher": "Researcher",
     "custom": "Custom"
   },
   "profiles": {
@@ -1015,7 +1016,8 @@
         "orchestrator": "Orchestrator",
         "dev": "Dev",
         "reviewer": "Reviewer",
-        "tester": "Tester"
+        "tester": "Tester",
+        "researcher": "Researcher"
       },
       "tier": {
         "light": "Small",
@@ -1742,7 +1744,8 @@
       "orchestrator": "Orchestrator",
       "dev": "Developer",
       "reviewer": "Reviewer",
-      "tester": "Tester"
+      "tester": "Tester",
+      "researcher": "Researcher"
     },
     "tier": {
       "light": "small",

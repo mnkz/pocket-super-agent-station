@@ -556,7 +556,7 @@ mod tests {
     fn migration_active_lean_et_effort_sur_les_profils_integres() {
         let c = migration_db();
         let ids = builtin_ids(&c);
-        assert_eq!(ids.len(), 4);
+        assert_eq!(ids.len(), 5);
         // Un profil personnalisé (non intégré) ne change pas.
         c.execute(
             "INSERT INTO profiles (name, role, cli_id, permission_mode, builtin)

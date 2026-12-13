@@ -16,6 +16,7 @@ pub enum Role {
     Dev,
     Reviewer,
     Tester,
+    Researcher,
     Custom,
 }
 
@@ -26,6 +27,7 @@ impl Role {
             Role::Dev => "dev",
             Role::Reviewer => "reviewer",
             Role::Tester => "tester",
+            Role::Researcher => "researcher",
             Role::Custom => "custom",
         }
     }
@@ -35,6 +37,7 @@ impl Role {
             "dev" => Role::Dev,
             "reviewer" => Role::Reviewer,
             "tester" => Role::Tester,
+            "researcher" => Role::Researcher,
             _ => Role::Custom,
         }
     }
@@ -198,21 +201,46 @@ macro_rules! review_line {
 }
 const REVIEW_LINE: &str = review_line!();
 
-const BUILTINS: [BuiltinSpec; 4] = [
-    BuiltinSpec {
-        role: Role::Orchestrator,
-        name: "Orchestrateur",
-        model: None,
-        claude_model: Some("sonnet"),
-        permission: PermissionMode::Ask,
-        instructions: concat!(
-            "Tu es l'orchestrateur : tu ne codes pas toi-même.\n\
+/// Consignes du chercheur intégré.
+const RESEARCHER_INSTRUCTIONS: &str = "Tu es chercheur : tu cherches (web, documentation, code) et tu rends un rapport sourcé, tu ne modifies pas le code.\n\
+- Cite chaque source avec son lien ; distingue les faits des avis.\n\
+- Ne copie pas de gros blocs de contenu : résume et renvoie au lien.\n\
+- N'écris aucun fichier, sauf un fichier de notes si le brief le demande.\n\
+- Rends un rapport de 20 lignes maximum : réponse d'abord, puis sources, puis ce qui reste incertain.";
+
+/// Consignes de l'orchestrateur intégré avant la version « plan et parallèle ».
+const OLD_ORCHESTRATOR_INSTRUCTIONS: &str = concat!(
+    "Tu es l'orchestrateur : tu ne codes pas toi-même.\n\
 - Découpe la demande en tâches fermées : un objectif, les fichiers concernés, un critère de fin, une commande de vérification.\n\
 - Délègue chaque tâche à l'agent adapté (dev, relecteur, testeur), une à la fois, avec un brief court.\n\
 - Vérifie le résultat par une commande (build, test, lint), jamais par relecture complète.\n\
 - Garde les réponses courtes et indique seulement les décisions, blocages et prochaines étapes.\n\
 - Réponds à l'utilisateur et rends compte avec l'outil psas post_message ; pose tes questions avec ask_user.\n\
 - Pour les tâches mécaniques, appelle spawn_agent avec tier=light.",
+    "\n",
+    lesson_line!()
+);
+
+const BUILTINS: [BuiltinSpec; 5] = [
+    BuiltinSpec {
+        role: Role::Orchestrator,
+        name: "Orchestrateur",
+        model: None,
+        claude_model: Some("opus"),
+        permission: PermissionMode::Ask,
+        instructions: concat!(
+            "Tu es l'orchestrateur : tu ne codes pas toi-même.\n\
+- Découpe la demande en tâches fermées : un objectif, les fichiers concernés, un critère de fin, une commande de vérification.\n\
+- Demande simple, un seul livrable : un seul agent.\n\
+- Deux livrables indépendants ou plus : écris d'abord le plan (tâches et dépendances) avec post_message, puis lance en parallèle, avec spawn_agent, toutes les tâches prêtes. Lance chaque suivante dès que ses dépendances sont terminées (get_status, read_result). Si spawn_agent répond « Limite atteinte », attends la fin d'un agent puis relance.\n\
+- Un agent = un livrable, jamais un agent fourre-tout. N éléments similaires à produire = N tâches parallèles.\n\
+- Choisis le niveau tâche par tâche : tier=light pour le mécanique ou une recherche simple, tier=standard par défaut, tier=heavy pour une conception difficile. Choisis aussi le rôle : chercheur, dev, relecteur, testeur.\n\
+- Recherche ou collecte d'infos : un chercheur, avant les tâches qui en dépendent ; recopie son rapport dans leur brief.\n\
+- Après les dev, lance un relecteur sur l'ensemble si le changement est conséquent.\n\
+- Exemple : un site avec 3 animations indépendantes et une page qui les réunit = T1 chercheur (références), T2 T3 T4 dev en parallèle (une animation chacun, après T1), T5 dev (la page, après T2 T3 T4), T6 relecteur (l'ensemble, après T5).\n\
+- Vérifie le résultat par une commande (build, test, lint), jamais par relecture complète.\n\
+- Garde les réponses courtes et indique seulement les décisions, blocages et prochaines étapes.\n\
+- Réponds à l'utilisateur et rends compte avec l'outil psas post_message ; pose tes questions avec ask_user.",
             "\n",
             lesson_line!()
         ),
@@ -269,6 +297,14 @@ const BUILTINS: [BuiltinSpec; 4] = [
             lesson_line!()
         ),
     },
+    BuiltinSpec {
+        role: Role::Researcher,
+        name: "Chercheur",
+        model: Some(crate::routing::AUTO),
+        claude_model: None,
+        permission: PermissionMode::Ask,
+        instructions: RESEARCHER_INSTRUCTIONS,
+    },
 ];
 
 /// Consignes du profil intégré d'un rôle (utilisées aussi par le banc).
@@ -308,6 +344,8 @@ pub fn init(conn: &Connection, default_cli: &str) -> Result<(), String> {
     migrate_balanced_models(conn)?;
     migrate_lesson_line(conn)?;
     migrate_review_line(conn)?;
+    migrate_orchestrator_plan(conn)?;
+    migrate_researcher(conn, default_cli)?;
     // La CLI Gemini a été remplacée par Antigravity (`agy`).
     conn.execute(
         "UPDATE profiles SET cli_id = 'agy' WHERE cli_id = 'gemini'",
@@ -584,6 +622,115 @@ fn migrate_review_line(conn: &Connection) -> Result<(), String> {
     .map_err(db_err)
 }
 
+/// Clé (table `settings`) qui marque la migration « plan et parallèle » comme faite.
+const ORCH_PLAN_KEY: &str = "migration.orchestratorPlan";
+
+/// Migration douce unique : l'orchestrateur intégré dont les consignes sont
+/// encore exactement les anciennes reçoit les nouvelles ; s'il est de plus sur
+/// claude avec le modèle `sonnet`, il passe à `opus`. Un profil modifié par
+/// l'utilisateur n'est pas touché.
+fn migrate_orchestrator_plan(conn: &Connection) -> Result<(), String> {
+    conn.execute(
+        "CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT NOT NULL)",
+        [],
+    )
+    .map_err(db_err)?;
+    let done: bool = conn
+        .query_row(
+            "SELECT 1 FROM settings WHERE key = ?1",
+            params![ORCH_PLAN_KEY],
+            |_| Ok(true),
+        )
+        .optional()
+        .map_err(db_err)?
+        .unwrap_or(false);
+    if done {
+        return Ok(());
+    }
+    let Some(spec) = BUILTINS.iter().find(|b| b.role == Role::Orchestrator) else {
+        return Ok(());
+    };
+    let rows: Vec<(i64, String, Option<String>, String)> = {
+        let mut stmt = conn
+            .prepare(
+                "SELECT id, cli_id, model, instructions FROM profiles WHERE builtin = 1 AND role = 'orchestrator'",
+            )
+            .map_err(db_err)?;
+        stmt.query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)))
+            .map_err(db_err)?
+            .collect::<Result<_, _>>()
+            .map_err(db_err)?
+    };
+    for (id, cli, model, text) in rows {
+        if text != OLD_ORCHESTRATOR_INSTRUCTIONS {
+            continue;
+        }
+        let next_model = if cli == "claude" && model.as_deref() == Some("sonnet") {
+            spec.claude_model.map(str::to_string)
+        } else {
+            model
+        };
+        conn.execute(
+            "UPDATE profiles SET instructions = ?1, model = ?2 WHERE id = ?3",
+            params![spec.instructions, next_model, id],
+        )
+        .map_err(db_err)?;
+    }
+    conn.execute(
+        "INSERT INTO settings (key, value) VALUES (?1, 'true')",
+        params![ORCH_PLAN_KEY],
+    )
+    .map(|_| ())
+    .map_err(db_err)
+}
+
+/// Clé (table `settings`) qui marque l'ajout du profil Chercheur comme fait.
+const RESEARCHER_KEY: &str = "migration.researcherProfile";
+
+/// Migration douce unique : une base existante reçoit le profil Chercheur
+/// intégré (sur la CLI du Dev intégré, sinon la CLI par défaut). Les autres
+/// profils ne sont pas touchés.
+fn migrate_researcher(conn: &Connection, default_cli: &str) -> Result<(), String> {
+    let done: bool = conn
+        .query_row(
+            "SELECT 1 FROM settings WHERE key = ?1",
+            params![RESEARCHER_KEY],
+            |_| Ok(true),
+        )
+        .optional()
+        .map_err(db_err)?
+        .unwrap_or(false);
+    if done {
+        return Ok(());
+    }
+    let has: bool = conn
+        .query_row(
+            "SELECT 1 FROM profiles WHERE builtin = 1 AND role = 'researcher'",
+            [],
+            |_| Ok(true),
+        )
+        .optional()
+        .map_err(db_err)?
+        .unwrap_or(false);
+    if !has && let Some(spec) = BUILTINS.iter().find(|b| b.role == Role::Researcher) {
+        let cli: Option<String> = conn
+            .query_row(
+                "SELECT cli_id FROM profiles WHERE builtin = 1 AND role = 'dev' ORDER BY id LIMIT 1",
+                [],
+                |r| r.get(0),
+            )
+            .optional()
+            .map_err(db_err)?;
+        insert_builtin(conn, spec, cli.as_deref().unwrap_or(default_cli))?;
+    }
+    conn.execute(
+        "INSERT INTO settings (key, value) VALUES (?1, 'true')",
+        params![RESEARCHER_KEY],
+    )
+    .map(|_| ())
+    .map_err(db_err)
+}
+
 fn insert_builtin(conn: &Connection, spec: &BuiltinSpec, cli: &str) -> Result<(), String> {
     conn.execute(
         "INSERT INTO profiles (name, role, cli_id, model, permission_mode, extra_args, instructions, skills, builtin)
@@ -601,7 +748,7 @@ fn insert_builtin(conn: &Connection, spec: &BuiltinSpec, cli: &str) -> Result<()
     .map_err(db_err)
 }
 
-/// Recrée les 4 profils intégrés : ceux qui existent sont remis à leur état
+/// Recrée les profils intégrés : ceux qui existent sont remis à leur état
 /// d'origine (CLI par défaut comprise), les manquants sont recréés. Les
 /// profils personnalisés ne sont pas touchés.
 pub fn reset_builtin(conn: &Connection, default_cli: &str) -> Result<(), String> {
@@ -1178,7 +1325,7 @@ mod tests {
         };
         // Installation neuve : dev en auto, orchestrateur en sonnet (Équilibré).
         assert_eq!(model(&c, "dev").as_deref(), Some("auto"));
-        assert_eq!(model(&c, "orchestrator").as_deref(), Some("sonnet"));
+        assert_eq!(model(&c, "orchestrator").as_deref(), Some("opus"));
         // Base ancienne : modèle d'origine (aucun) sans marqueur de migration.
         c.execute("UPDATE profiles SET model = NULL WHERE role = 'dev'", [])
             .unwrap();
@@ -1260,7 +1407,7 @@ mod tests {
             .unwrap()
         };
         // Graine neuve sur claude : modèles équilibrés d'emblée.
-        assert_eq!(model(&c, "orchestrator").as_deref(), Some("sonnet"));
+        assert_eq!(model(&c, "orchestrator").as_deref(), Some("opus"));
         assert_eq!(model(&c, "reviewer").as_deref(), Some("sonnet"));
         assert_eq!(model(&c, "tester").as_deref(), Some("haiku"));
         assert_eq!(model(&c, "dev").as_deref(), Some("auto"));
@@ -1278,7 +1425,7 @@ mod tests {
         )
         .unwrap();
         init(&c, "claude").unwrap();
-        assert_eq!(model(&c, "orchestrator").as_deref(), Some("sonnet"));
+        assert_eq!(model(&c, "orchestrator").as_deref(), Some("opus"));
         assert_eq!(model(&c, "tester").as_deref(), Some("haiku"));
         assert_eq!(model(&c, "reviewer").as_deref(), Some("opus"));
         // Idempotente : un modèle vidé ensuite n'est plus réécrit.
@@ -1294,7 +1441,7 @@ mod tests {
         init(&c, "codex").unwrap();
         let n: i64 = c
             .query_row(
-                "SELECT COUNT(*) FROM profiles WHERE role != 'dev' AND model IS NOT NULL",
+                "SELECT COUNT(*) FROM profiles WHERE role NOT IN ('dev', 'researcher') AND model IS NOT NULL",
                 [],
                 |r| r.get(0),
             )
@@ -1302,23 +1449,129 @@ mod tests {
         assert_eq!(n, 0);
     }
 
+    fn orchestrateur(c: &Connection) -> Profile {
+        list(c)
+            .unwrap()
+            .into_iter()
+            .find(|p| p.role == Role::Orchestrator)
+            .unwrap()
+    }
+
     #[test]
-    fn seed_quatre_profils_sur_la_cli_par_defaut() {
+    fn consignes_orchestrateur_plan_et_parallele() {
+        let t = builtin_instructions(Role::Orchestrator).unwrap();
+        assert!(t.contains("plan") && t.contains("parallèle"));
+        assert!(t.contains("chercheur") && t.contains("relecteur"));
+        assert!(t.contains("tier=light") && t.contains("post_message"));
+        assert!(!t.contains("une à la fois"));
+    }
+
+    #[test]
+    fn migration_orchestrateur_vers_opus_seulement_si_non_modifie() {
+        let rewind = |c: &Connection| {
+            c.execute("DELETE FROM settings WHERE key = ?1", [ORCH_PLAN_KEY])
+                .unwrap();
+        };
+        // Non modifié : anciennes consignes et sonnet -> nouvelles consignes et opus.
+        let c = Connection::open_in_memory().unwrap();
+        init(&c, "claude").unwrap();
+        rewind(&c);
+        c.execute(
+            "UPDATE profiles SET model = 'sonnet', instructions = ?1 WHERE role = 'orchestrator'",
+            [OLD_ORCHESTRATOR_INSTRUCTIONS],
+        )
+        .unwrap();
+        init(&c, "claude").unwrap();
+        let o = orchestrateur(&c);
+        assert_eq!(o.model.as_deref(), Some("opus"));
+        assert_eq!(
+            o.instructions,
+            builtin_instructions(Role::Orchestrator).unwrap()
+        );
+        // Consignes modifiées : rien ne change.
+        rewind(&c);
+        c.execute(
+            "UPDATE profiles SET model = 'sonnet', instructions = 'à moi' WHERE role = 'orchestrator'",
+            [],
+        )
+        .unwrap();
+        init(&c, "claude").unwrap();
+        let o = orchestrateur(&c);
+        assert_eq!(o.model.as_deref(), Some("sonnet"));
+        assert!(o.instructions.starts_with("à moi") && !o.instructions.contains("parallèle"));
+        // Modèle choisi par l'utilisateur : conservé, consignes mises à jour.
+        rewind(&c);
+        c.execute(
+            "UPDATE profiles SET model = 'haiku', instructions = ?1 WHERE role = 'orchestrator'",
+            [OLD_ORCHESTRATOR_INSTRUCTIONS],
+        )
+        .unwrap();
+        init(&c, "claude").unwrap();
+        let o = orchestrateur(&c);
+        assert_eq!(o.model.as_deref(), Some("haiku"));
+        assert!(o.instructions.contains("parallèle"));
+        // Idempotente : les autres migrations ne réécrivent pas les nouvelles consignes.
+        init(&c, "claude").unwrap();
+        assert_eq!(
+            orchestrateur(&c).instructions,
+            builtin_instructions(Role::Orchestrator).unwrap()
+        );
+    }
+
+    #[test]
+    fn migration_ajoute_le_chercheur_sans_toucher_les_autres() {
+        let c = Connection::open_in_memory().unwrap();
+        init(&c, "claude").unwrap();
+        c.execute("DELETE FROM profiles WHERE role = 'researcher'", [])
+            .unwrap();
+        c.execute("DELETE FROM settings WHERE key = ?1", [RESEARCHER_KEY])
+            .unwrap();
+        c.execute(
+            "UPDATE profiles SET name = 'Mon dev' WHERE role = 'dev'",
+            [],
+        )
+        .unwrap();
+        init(&c, "codex").unwrap();
+        let v = list(&c).unwrap();
+        assert_eq!(v.len(), 5);
+        let r = v.iter().find(|p| p.role == Role::Researcher).unwrap();
+        assert!(r.builtin);
+        assert_eq!(
+            (r.name.as_str(), r.cli_id.as_str()),
+            ("Chercheur", "claude")
+        );
+        assert_eq!(r.permission_mode, PermissionMode::Ask);
+        assert_eq!(r.model.as_deref(), Some("auto"));
+        assert!(r.instructions.contains("20 lignes"));
+        assert!(v.iter().any(|p| p.name == "Mon dev"));
+        // Une seule fois.
+        init(&c, "claude").unwrap();
+        assert_eq!(list(&c).unwrap().len(), 5);
+    }
+
+    #[test]
+    fn seed_cinq_profils_sur_la_cli_par_defaut() {
         let c = conn();
         let v = list(&c).unwrap();
-        assert_eq!(v.len(), 4);
+        assert_eq!(v.len(), 5);
         assert!(v.iter().all(|p| p.builtin && p.cli_id == "codex"));
         let roles: Vec<Role> = v.iter().map(|p| p.role).collect();
         assert_eq!(
             roles,
-            vec![Role::Orchestrator, Role::Dev, Role::Reviewer, Role::Tester]
+            vec![
+                Role::Orchestrator,
+                Role::Dev,
+                Role::Reviewer,
+                Role::Tester,
+                Role::Researcher
+            ]
         );
         let reviewer = v.iter().find(|p| p.role == Role::Reviewer).unwrap();
         assert_eq!(reviewer.permission_mode, PermissionMode::Ask);
         assert!(reviewer.instructions.contains("ne modifies jamais"));
         // Un second init ne recrée rien.
         init(&c, "claude").unwrap();
-        assert_eq!(list(&c).unwrap().len(), 4);
+        assert_eq!(list(&c).unwrap().len(), 5);
     }
 
     #[test]
@@ -1336,7 +1589,7 @@ mod tests {
         let q = save(&c, &upd).unwrap();
         assert_eq!((q.name.as_str(), q.model.clone()), ("Renommé", None));
         assert!(q.skills.is_empty());
-        assert_eq!(list(&c).unwrap().len(), 5);
+        assert_eq!(list(&c).unwrap().len(), 6);
         // Un agent lié perd son profil à la suppression.
         c.execute(
             "INSERT INTO projects (name, path, added_at) VALUES ('x', 'y', 0)",
@@ -1383,7 +1636,7 @@ mod tests {
             .unwrap();
         reset_builtin(&c, "claude").unwrap();
         let v = list(&c).unwrap();
-        assert_eq!(v.len(), 5);
+        assert_eq!(v.len(), 6);
         let d = v.iter().find(|p| p.id == dev).unwrap();
         assert_eq!((d.name.as_str(), d.cli_id.as_str()), ("Dev", "claude"));
         assert!(d.skills.is_empty());

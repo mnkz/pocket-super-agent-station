@@ -350,7 +350,7 @@ fn role_allows(role: Role, tool: &str) -> bool {
                 | "get_status"
                 | "read_result"
         ),
-        Role::Dev | Role::Custom => matches!(
+        Role::Dev | Role::Researcher | Role::Custom => matches!(
             tool,
             "post_message"
                 | "ask_user"
@@ -384,6 +384,7 @@ fn role_str(r: Role) -> &'static str {
         Role::Dev => "dev",
         Role::Reviewer => "reviewer",
         Role::Tester => "tester",
+        Role::Researcher => "researcher",
         Role::Custom => "custom",
     }
 }
@@ -1562,6 +1563,27 @@ mod tests {
         assert_eq!(l[0].agent_id, s["agentId"].as_i64());
         assert_eq!(l[0].meta.as_ref().unwrap()["profile"], "Dev");
         assert!(chat::list(&conn, f.b.project_id).unwrap().is_empty());
+    }
+
+    #[test]
+    fn spawn_agent_accepte_le_role_chercheur() {
+        let f = fixture("chercheur", false);
+        let (e, r) = call(
+            &f,
+            &f.tok_a,
+            "spawn_agent",
+            json!({"profile": "Chercheur", "task": "Trouve la doc", "tier": "light"}),
+        );
+        assert!(!e, "{r}");
+        assert_eq!(r["profile"], "Chercheur");
+        assert_eq!(r["tier"], "light");
+        let (_, l) = call(&f, &f.tok_a, "list_profiles", json!({}));
+        assert!(
+            l.as_array()
+                .unwrap()
+                .iter()
+                .any(|p| p["role"] == "researcher")
+        );
     }
 
     #[test]

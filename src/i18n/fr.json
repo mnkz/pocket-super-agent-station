@@ -820,6 +820,7 @@
     "dev": "Dev",
     "reviewer": "Relecteur",
     "tester": "Testeur",
+    "researcher": "Chercheur",
     "custom": "Perso"
   },
   "profiles": {
@@ -1015,7 +1016,8 @@
         "orchestrator": "Orchestrateur",
         "dev": "Dev",
         "reviewer": "Relecteur",
-        "tester": "Testeur"
+        "tester": "Testeur",
+        "researcher": "Chercheur"
       },
       "tier": {
         "light": "Petite",
@@ -1742,7 +1744,8 @@
       "orchestrator": "Orchestrateur",
       "dev": "Développeur",
       "reviewer": "Relecteur",
-      "tester": "Testeur"
+      "tester": "Testeur",
+      "researcher": "Chercheur"
     },
     "tier": {
       "light": "petite",
