@@ -65,8 +65,9 @@ minimal_args = ["--strict-mcp-config", "--disable-slash-commands", "--tools", "R
 bare_args = ["--bare"]
 cache_args = ["--exclude-dynamic-system-prompt-sections"]
 # Sans les sections dynamiques, claude ne reçoit plus le dossier de travail et
-# devine un chemin absolu faux : consigne statique (aucun chemin, cache partagé).
-cache_note = "Your working directory is the current directory. Use paths relative to it (e.g. `src/app.py`), never guess an absolute path."
+# devine un chemin absolu faux (Read exige un chemin absolu) : la consigne donne
+# le vrai dossier (`{cwd}`), placée en dernier pour garder le préfixe en cache.
+cache_note = "Working directory: {cwd}. Every file path you use must start with this directory."
 cache_note_args = ["--append-system-prompt", "{text}"]
 prompt_args = ["--system-prompt-file", "{file}"]
 project_file_args = ["--append-system-prompt-file", "{file}"]

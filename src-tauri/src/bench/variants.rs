@@ -38,6 +38,18 @@ pub struct Ctx<'a> {
     pub compact_db: Option<&'a std::path::Path>,
 }
 
+/// Ajoute la consigne du dossier de travail réel, en dernier dans l'ajout à
+/// l'invite système (le préfixe commun reste en cache).
+fn cache_note_last(ctx: &Ctx, plan: &mut RunPlan, cwd: &std::path::Path) {
+    if let Some(l) = lean_of(ctx.cli)
+        && !l.cache_args.is_empty()
+        && !l.cache_note.is_empty()
+    {
+        let note = crate::lean::cache_note_for(&l.cache_note, cwd);
+        append_prompt(plan, l, &note);
+    }
+}
+
 pub struct Lever {
     pub id: &'static str,
     pub apply: fn(&Ctx, &mut RunPlan),
@@ -140,6 +152,8 @@ const COMPACT_SETTINGS: &str = ".psas-compact-settings.json";
 
 /// Fichier posé dans le dépôt de test pour le levier `ponytail`.
 const PONYTAIL_FILE: &str = ".psas-ponytail.md";
+#[cfg(test)]
+const TEST_DIR: &str = "C:\\w\\run";
 
 /// Levier du routage de modèle : réservé à la variante `routed`.
 pub const ROUTING: &str = "routing";
@@ -276,7 +290,15 @@ fn adapter_of(cli: &str) -> Option<&'static crate::adapters::Adapter> {
 /// Plan d'exécution d'une variante pour une tâche et une CLI.
 #[cfg(test)]
 pub fn plan(variant: &str, cli: &str, task: &Task, routing: &Routing) -> Result<RunPlan, String> {
-    plan_full(variant, cli, task, routing, None, None)
+    plan_full(
+        variant,
+        cli,
+        task,
+        routing,
+        None,
+        None,
+        Some(std::path::Path::new(TEST_DIR)),
+    )
 }
 
 /// Une variante utilise-t-elle le levier `ponytail` (donc son texte) ?
@@ -307,7 +329,15 @@ pub fn plan_with(
     routing: &Routing,
     ponytail: Option<&str>,
 ) -> Result<RunPlan, String> {
-    plan_full(variant, cli, task, routing, ponytail, None)
+    plan_full(
+        variant,
+        cli,
+        task,
+        routing,
+        ponytail,
+        None,
+        Some(std::path::Path::new(TEST_DIR)),
+    )
 }
 
 /// Comme `plan_with`, avec la base absolue du levier `compact`.
@@ -318,6 +348,7 @@ pub fn plan_full(
     routing: &Routing,
     ponytail: Option<&str>,
     compact_db: Option<&std::path::Path>,
+    work_dir: Option<&std::path::Path>,
 ) -> Result<RunPlan, String> {
     let mut p = RunPlan {
         cli: cli.to_string(),
@@ -339,10 +370,13 @@ pub fn plan_full(
     if def.levers.contains(&PONYTAIL) && ponytail.is_none() {
         return Err("Texte du levier ponytail absent".into());
     }
-    for id in def.levers {
-        if let Some(l) = LEVERS.iter().find(|l| l.id == id) {
+    for id in &def.levers {
+        if let Some(l) = LEVERS.iter().find(|l| l.id == *id) {
             (l.apply)(&ctx, &mut p);
         }
+    }
+    if let (true, Some(dir)) = (def.levers.contains(&SHARED_CACHE), work_dir) {
+        cache_note_last(&ctx, &mut p, dir);
     }
     if let Some(m) = fixed_model(variant, cli, routing)
         && let Some(flag) = adapter_of(cli).and_then(|a| a.model.flag.clone())
@@ -443,10 +477,8 @@ fn bare(ctx: &Ctx, plan: &mut RunPlan) {
 
 fn shared_cache(ctx: &Ctx, plan: &mut RunPlan) {
     if let Some(l) = lean_of(ctx.cli) {
+        // La consigne du dossier de travail est ajoutée en dernier (`plan_full`).
         plan.args.extend(l.cache_args.iter().cloned());
-        if !l.cache_args.is_empty() && !l.cache_note.is_empty() {
-            append_prompt(plan, l, &l.cache_note);
-        }
     }
 }
 
@@ -869,7 +901,8 @@ mod tests {
     ];
     const CACHE: &str = "--exclude-dynamic-system-prompt-sections";
     const NOTE_FLAG: &str = "--append-system-prompt-file";
-    const NOTE: &str = "Your working directory is the current directory. Use paths relative to it (e.g. `src/app.py`), never guess an absolute path.";
+    const NOTE: &str =
+        "Working directory: C:\\w\\run. Every file path you use must start with this directory.";
 
     #[test]
     fn variantes_de_contexte_garde_les_anciennes() {
@@ -917,11 +950,11 @@ mod tests {
         // Le prompt reste en tête (`--tools` est variadique).
         let p = plan("lean", "claude", &t, &Routing::default()).unwrap();
         assert_eq!(p.args[0], t.prompt);
-        // Consigne statique du dossier de travail, sans chemin (cache partagé).
+        // Consigne du dossier de travail réel.
         assert_eq!(p.files.len(), 1);
         assert_eq!(p.files[0].path, PONYTAIL_FILE);
         assert_eq!(p.files[0].content, NOTE);
-        assert!(!p.files[0].content.contains(":\\") && !p.files[0].content.contains(":/"));
+        assert!(p.files[0].content.contains(TEST_DIR));
     }
 
     #[test]
@@ -1051,6 +1084,7 @@ mod tests {
             &Routing::default(),
             None,
             Some(&db),
+            Some(std::path::Path::new(TEST_DIR)),
         )
         .unwrap();
         let f = p
@@ -1095,7 +1129,7 @@ mod tests {
         )
         .unwrap();
         assert_eq!(c.files.len(), 1);
-        assert_eq!(c.files[0].content, format!("{NOTE}\n\nREGLES"));
+        assert_eq!(c.files[0].content, format!("REGLES\n\n{NOTE}"));
         assert_eq!(c.args.iter().filter(|a| *a == NOTE_FLAG).count(), 1);
         let i = p
             .args

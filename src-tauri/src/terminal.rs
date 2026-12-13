@@ -1101,10 +1101,12 @@ pub(crate) fn agent_launch(
             let file =
                 crate::lean::project_context_file(std::path::Path::new(&agent.worktree_path));
             let has_env = |n: &str| std::env::var(n).is_ok_and(|v| !v.trim().is_empty());
-            launch
-                .args
-                .extend(crate::lean::launch_args(cli, &ctx, tier, &has_env, file.as_deref()).0);
-            crate::lean::fold_append_prompts(cli, &mut launch.args);
+            let cwd = std::path::Path::new(&agent.worktree_path);
+            launch.args.extend(
+                crate::lean::launch_args_in(cli, &ctx, tier, &has_env, file.as_deref(), Some(cwd))
+                    .0,
+            );
+            crate::lean::fold_append_prompts(cli, cwd, &mut launch.args);
         }
         launch
     }))

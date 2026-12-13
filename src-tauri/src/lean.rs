@@ -237,12 +237,48 @@ pub fn project_context_file(dir: &Path) -> Option<PathBuf> {
 /// Drapeaux ajoutés au lancement d'un agent. `has_env` dit si la variable
 /// exigée par `bare` est définie ; `project_file` est le contexte du projet.
 /// Retourne les arguments et le mode réellement appliqué (`bare` → `lean` sans clé).
+#[cfg(test)]
 pub fn launch_args(
     cli_id: &str,
     ctx: &ProfileContext,
     tier: Option<Tier>,
     has_env: &dyn Fn(&str) -> bool,
     project_file: Option<&Path>,
+) -> (Vec<String>, ContextMode) {
+    launch_args_in(cli_id, ctx, tier, has_env, project_file, None)
+}
+
+/// Chemin du dossier de travail pour la consigne : canonique si possible, sans
+/// préfixe `\\?\`, antislashs sous Windows.
+pub fn clean_dir(dir: &Path) -> String {
+    let p = std::fs::canonicalize(dir).unwrap_or_else(|_| dir.to_path_buf());
+    let s = p.to_string_lossy().into_owned();
+    let s = if let Some(r) = s.strip_prefix(r"\\?\UNC\") {
+        format!(r"\\{r}")
+    } else {
+        s.strip_prefix(r"\\?\").unwrap_or(&s).to_string()
+    };
+    if cfg!(windows) {
+        s.replace('/', "\\")
+    } else {
+        s
+    }
+}
+
+/// Consigne de cache avec le vrai dossier de travail (`{cwd}`).
+pub fn cache_note_for(note: &str, cwd: &Path) -> String {
+    note.replace("{cwd}", &clean_dir(cwd))
+}
+
+/// Comme `launch_args`, avec le dossier de travail de l'agent : la consigne de
+/// cache (qui l'indique) n'est ajoutée que s'il est connu.
+pub fn launch_args_in(
+    cli_id: &str,
+    ctx: &ProfileContext,
+    tier: Option<Tier>,
+    has_env: &dyn Fn(&str) -> bool,
+    project_file: Option<&Path>,
+    cwd: Option<&Path>,
 ) -> (Vec<String>, ContextMode) {
     let mut args: Vec<String> = Vec::new();
     let Some(a) = crate::adapters::get(cli_id) else {
@@ -279,12 +315,13 @@ pub fn launch_args(
         }
         if !a.lean.cache_args.is_empty() {
             args.extend(a.lean.cache_args.iter().cloned());
-            if !a.lean.cache_note.is_empty() {
+            if let (false, Some(cwd)) = (a.lean.cache_note.is_empty(), cwd) {
+                let note = cache_note_for(&a.lean.cache_note, cwd);
                 args.extend(
                     a.lean
                         .cache_note_args
                         .iter()
-                        .map(|x| x.replace("{text}", &a.lean.cache_note)),
+                        .map(|x| x.replace("{text}", &note)),
                 );
             }
         }
@@ -300,14 +337,15 @@ pub fn launch_args(
 /// consignes du profil et le contexte du projet (`--bare`) : la CLI n'accepte
 /// pas forcément plusieurs ajouts ni le mélange texte/fichier. Sans consigne de
 /// cache dans les arguments, ne change rien.
-pub fn fold_append_prompts(cli_id: &str, args: &mut Vec<String>) {
+pub fn fold_append_prompts(cli_id: &str, cwd: &Path, args: &mut Vec<String>) {
     let Some(a) = crate::adapters::get(cli_id) else {
         return;
     };
-    let (Some(inline), note) = (a.lean.cache_note_args.first(), &a.lean.cache_note) else {
+    let Some(inline) = a.lean.cache_note_args.first() else {
         return;
     };
-    if note.is_empty() || !args.windows(2).any(|w| w[0] == *inline && w[1] == *note) {
+    let note = &cache_note_for(&a.lean.cache_note, cwd);
+    if a.lean.cache_note.is_empty() || !args.windows(2).any(|w| w[0] == *inline && w[1] == *note) {
         return;
     }
     let file_flag = a.lean.project_file_args.first();
@@ -354,15 +392,30 @@ pub fn fold_append_prompts(cli_id: &str, args: &mut Vec<String>) {
 mod tests {
     use super::*;
 
-    const NOTE: &str = "Your working directory is the current directory. Use paths relative to it (e.g. `src/app.py`), never guess an absolute path.";
+    const NOTE: &str =
+        "Working directory: C:\\w\\run. Every file path you use must start with this directory.";
+
+    fn wd() -> &'static Path {
+        Path::new("C:\\w\\run")
+    }
 
     #[test]
-    fn consigne_de_cache_sans_chemin() {
+    fn consigne_de_cache_avec_le_chemin_reel() {
         let n = &crate::adapters::get("claude").unwrap().lean.cache_note;
-        assert_eq!(n, NOTE);
-        for bad in [":\\", ":/", "/home", "worktrees", "\\"] {
-            assert!(!n.contains(bad), "{bad}");
-        }
+        assert!(n.contains("{cwd}"));
+        assert_eq!(cache_note_for(n, wd()), NOTE);
+        assert_eq!(clean_dir(Path::new(r"\\?\C:\a/b")), r"C:\a\b");
+        // Consigne en dernier, chemin réel présent.
+        let ctx = ProfileContext {
+            profile_id: 1,
+            context: ContextMode::Lean,
+            effort_by_tier: false,
+        };
+        let mut args = launch_args_in("claude", &ctx, None, &|_| true, None, Some(wd())).0;
+        args.extend(["--append-system-prompt".into(), "Profil.".into()]);
+        fold_append_prompts("claude", wd(), &mut args);
+        let v = args.last().unwrap();
+        assert!(v.contains("C:\\w\\run") && v.ends_with(NOTE), "{v}");
     }
 
     #[test]
@@ -372,7 +425,7 @@ mod tests {
             .map(|s| s.to_string())
             .collect();
         args.extend(["--append-system-prompt".into(), NOTE.into()]);
-        fold_append_prompts("claude", &mut args);
+        fold_append_prompts("claude", wd(), &mut args);
         assert_eq!(
             args,
             [
@@ -382,7 +435,7 @@ mod tests {
             ]
         );
         let mut seul: Vec<String> = vec!["--append-system-prompt".into(), "Profil.".into()];
-        fold_append_prompts("claude", &mut seul);
+        fold_append_prompts("claude", wd(), &mut seul);
         assert_eq!(seul, ["--append-system-prompt", "Profil."]);
     }
 
@@ -445,8 +498,6 @@ mod tests {
                 "--tools",
                 "Read,Edit,Write,Bash,Grep,Glob",
                 "--exclude-dynamic-system-prompt-sections",
-                "--append-system-prompt",
-                NOTE
             ]
         );
         // Skills gardées ; `--tools` ne vise que les outils intégrés : aucun
@@ -480,8 +531,6 @@ mod tests {
                 "--tools",
                 "Read,Edit,Write,Bash,Grep,Glob",
                 "--exclude-dynamic-system-prompt-sections",
-                "--append-system-prompt",
-                NOTE
             ]
         );
     }

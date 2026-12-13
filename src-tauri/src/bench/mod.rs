@@ -306,6 +306,7 @@ pub fn execute(job: &Job, task: &Task, cfg: &Cfg, cancel: &AtomicBool) -> BenchR
         &cfg.routing,
         pony.as_deref(),
         Some(&cfg.root.join("compact.db")),
+        Some(&dir),
     )
     .and_then(|p| tasks::write_files(&dir, &p.files).map(|()| p))
     .and_then(|p| {
