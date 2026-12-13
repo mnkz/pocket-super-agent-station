@@ -1,4 +1,5 @@
 import { useState } from "react";
+import InfoTip from "./InfoTip";
 import { useTranslation } from "react-i18next";
 import { Loader2 } from "lucide-react";
 import { clisRes, settingsRes, updateSettings } from "../hooks/data";
@@ -81,7 +82,9 @@ function RoutingPanel() {
 
   return (
     <div className="routing">
-      <p className="muted small">{t("routing.hint")}</p>
+      <p className="muted small">
+        {t("routing.hint")} <InfoTip>{t("infotip.routing")}</InfoTip>
+      </p>
       {table === undefined ? (
         <span className="skeleton skeleton-line" />
       ) : (

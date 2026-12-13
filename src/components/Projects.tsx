@@ -128,7 +128,7 @@ function Projects({ sessions, selectedId, onSelect, onOpen, active, onActivate, 
       <div className="section-head">
         <h2 className="section-title with-icon">
           <FolderGit2 size={16} aria-hidden="true" />
-          {t("projects.title")}
+          {t("nav.myProjects")}
         </h2>
         <button
           type="button"

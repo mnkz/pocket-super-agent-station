@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
+import InfoTip from "./InfoTip";
 import { invoke } from "@tauri-apps/api/core";
 import { ask } from "@tauri-apps/plugin-dialog";
 import { useTranslation } from "react-i18next";
@@ -27,7 +28,7 @@ function toggle<T>(list: readonly T[], v: T): T[] {
   return list.includes(v) ? list.filter((x) => x !== v) : [...list, v];
 }
 
-function Bench() {
+function Bench({ embedded = false }: { embedded?: boolean }) {
   const { t, i18n } = useTranslation();
   const toast = useToast();
   const lng = i18n.language;
@@ -203,12 +204,14 @@ function Bench() {
 
   return (
     <section className="dash bench" aria-label={t("bench.title")}>
-      <header className="dash-head">
-        <h2 className="dash-title with-icon">
-          <FlaskConical size={18} aria-hidden="true" />
-          {t("bench.title")}
-        </h2>
-      </header>
+      {!embedded && (
+        <header className="dash-head">
+          <h2 className="dash-title with-icon">
+            <FlaskConical size={18} aria-hidden="true" />
+            {t("bench.title")}
+          </h2>
+        </header>
+      )}
       <p className="muted small bench-intro">{t("bench.intro")}</p>
 
       <div className="dash-body">
@@ -253,7 +256,9 @@ function Bench() {
             ))}
           </fieldset>
           <fieldset className="bench-set" disabled={running}>
-            <legend>{t("bench.variants")}</legend>
+            <legend>
+              {t("bench.variants")} <InfoTip>{t("infotip.settings")}</InfoTip>
+            </legend>
             {list?.variants.map((v) => (
               <div key={v.id} className="bench-variant">
               <label className="bench-check">
@@ -271,7 +276,9 @@ function Bench() {
               </button>
             )}
             <label className="bench-check bench-reps">
-              <span>{t("bench.reps")}</span>
+              <span>
+                {t("bench.reps")} <InfoTip>{t("infotip.reps")}</InfoTip>
+              </span>
               <input
                 type="number"
                 min={1}
@@ -282,7 +289,9 @@ function Bench() {
               />
             </label>
             <label className="bench-check bench-reps">
-              <span>{t("bench.quotaCap")}</span>
+              <span>
+                {t("bench.quotaCap")} <InfoTip>{t("infotip.caps")}</InfoTip>
+              </span>
               <input
                 type="number"
                 min={0}

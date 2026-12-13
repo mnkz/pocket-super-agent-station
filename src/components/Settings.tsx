@@ -42,6 +42,7 @@ import { useMcpInfo } from "../hooks/mcp";
 import DiskPanel from "./DiskPanel";
 import ProfilesPanel from "./ProfilesPanel";
 import RoutingPanel from "./RoutingPanel";
+import Proofs from "./Proofs";
 import StatusDot from "./StatusDot";
 import { demoRes, startDemo, stopDemo } from "../hooks/demo";
 
@@ -633,6 +634,8 @@ function SettingsView({ category, section = null, onOnboarding, onDemoChanged }:
             <RoutingPanel />
           </div>
           )}
+
+          {show("set-proofs") && <Proofs />}
 
           {show("set-disk") && (
           <div className="settings-block" aria-labelledby="set-disk">

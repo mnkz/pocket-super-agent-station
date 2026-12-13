@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { useTranslation } from "react-i18next";
-import { FlaskConical, GitFork, LayoutDashboard, LayoutGrid, Library, Settings as SettingsIcon } from "lucide-react";
+import { FolderGit2, GitFork, LayoutDashboard, Library, Settings as SettingsIcon } from "lucide-react";
 import { LANG_STORAGE_KEY, resolveLanguage } from "./i18n";
 import Projects, { type Project } from "./components/Projects";
 import StatusBar from "./components/StatusBar";
@@ -14,7 +14,8 @@ import SettingsNav, {
   type SettingsCategoryId,
 } from "./components/SettingsNav";
 import Dashboard from "./components/Dashboard";
-import Bench from "./components/Bench";
+import ProjectTabs, { type ProjectTab } from "./components/ProjectTabs";
+import "./nav.css";
 import CliView from "./components/CliView";
 import Skills from "./components/Skills";
 import { registerSkillsNav } from "./hooks/skills";
@@ -46,12 +47,12 @@ function App() {
   const [project, setProject] = useState<Project | null>(null);
   const [activeId, setActiveId] = useState<number | null>(null);
   const [agentsVersion, setAgentsVersion] = useState<number>(0);
-  const [home, setHome] = useState<boolean>(true);
+  // Quatre sections : tableau de bord, projets, skills (paramètres en surcouche).
+  const [section, setSection] = useState<"home" | "projects" | "skills">("home");
+  const [projectTab, setProjectTab] = useState<ProjectTab>("agents");
   const [showSettings, setShowSettings] = useState<boolean>(false);
-  const [showBench, setShowBench] = useState<boolean>(false);
   const [showClis, setShowClis] = useState<boolean>(false);
-  const [showMission, setShowMission] = useState<boolean>(false);
-  const [showSkills, setShowSkills] = useState<boolean>(false);
+  const home = section === "home";
   const [showSavings, setShowSavings] = useState<boolean>(false);
   const [settingsSection, setSettingsSection] = useState<string | null>(null);
   const [settingsCat, setSettingsCat] = useState<SettingsCategoryId>(() => {
@@ -150,31 +151,21 @@ function App() {
 
   // Navigation pour la palette de commandes et le mission control.
   const nav = useMemo<PaletteNav>(() => {
-    const reset = () => {
+    const go = (next: "home" | "projects" | "skills", tab?: ProjectTab) => {
       setShowSettings(false);
-      setShowBench(false);
       setShowClis(false);
-      setShowMission(false);
-      setShowSkills(false);
+      setSection(next);
+      if (tab !== undefined) setProjectTab(tab);
       setShowSavings(false);
     };
     return {
-      home: () => {
-        reset();
-        setHome(true);
-      },
-      mission: () => {
-        reset();
-        setShowMission(true);
-      },
+      home: () => go("home"),
+      mission: () => go("projects", "missions"),
       bench: () => {
-        reset();
-        setShowBench(true);
+        selectSettings("proofs", null);
+        setShowSettings(true);
       },
-      skills: () => {
-        reset();
-        setShowSkills(true);
-      },
+      skills: () => go("skills"),
       settings: () => {
         setSettingsSection(null);
         setShowSettings(true);
@@ -182,12 +173,11 @@ function App() {
       project: (id: number) => {
         const p = projectsRes.peek("all").data?.find((x) => x.id === id);
         if (p === undefined) return;
-        reset();
+        go("projects", "agents");
         setProject(p);
-        setHome(false);
       },
     };
-  }, []);
+  }, [selectSettings]);
 
   // Clic sur une notification Windows (bouton « Ouvrir » ou corps) : la demande de l'agent.
   useEffect(() => {
@@ -230,48 +220,32 @@ function App() {
           <button
             type="button"
             className="nav-btn nav-btn--top"
-            aria-pressed={home && !showSettings && !showBench && !showClis && !showMission && !showSkills}
-            onClick={() => {
-              setHome(true);
-              setShowSettings(false);
-              setShowBench(false);
-              setShowClis(false);
-              setShowMission(false);
-              setShowSkills(false);
-              setShowSavings(false);
-            }}
+            aria-pressed={home && !showSettings}
+            data-testid="nav-home"
+            onClick={nav.home}
           >
             <LayoutDashboard size={14} aria-hidden="true" /> {t("nav.home")}
           </button>
           <button
             type="button"
             className="nav-btn nav-btn--top"
-            aria-pressed={showBench && !showSettings}
+            aria-pressed={section === "projects" && !showSettings}
+            aria-keyshortcuts="Control+M"
+            title={t("nav.projectsHint")}
+            data-testid="nav-projects"
             onClick={() => {
-              setShowBench(true);
               setShowSettings(false);
               setShowClis(false);
-              setShowMission(false);
-              setShowSkills(false);
+              setSection("projects");
               setShowSavings(false);
             }}
           >
-            <FlaskConical size={14} aria-hidden="true" /> {t("nav.bench")}
+            <FolderGit2 size={14} aria-hidden="true" /> {t("nav.projects")}
           </button>
           <button
             type="button"
             className="nav-btn nav-btn--top"
-            aria-pressed={showMission && !showSettings}
-            aria-keyshortcuts="Control+M"
-            data-testid="nav-mission"
-            onClick={nav.mission}
-          >
-            <LayoutGrid size={14} aria-hidden="true" /> {t("nav.mission")}
-          </button>
-          <button
-            type="button"
-            className="nav-btn nav-btn--top"
-            aria-pressed={showSkills && !showSettings}
+            aria-pressed={section === "skills" && !showSettings}
             data-testid="nav-skills"
             onClick={nav.skills}
           >
@@ -282,15 +256,12 @@ function App() {
             selectedId={project?.id ?? null}
             onSelect={setProject}
             onOpen={() => {
-              setHome(false);
               setShowSettings(false);
-              setShowBench(false);
               setShowClis(false);
-              setShowMission(false);
-              setShowSkills(false);
+              setSection("projects");
               setShowSavings(false);
             }}
-            active={!home}
+            active={section === "projects"}
             onActivate={setActiveId}
             onAgentsChanged={onAgentsChanged}
           />
@@ -305,7 +276,7 @@ function App() {
               setShowSettings(true);
             }}
           >
-            <SettingsIcon size={14} aria-hidden="true" /> {t("settings.open")}
+            <SettingsIcon size={14} aria-hidden="true" /> {t("nav.settings")}
           </button>
         </footer>
       </aside>
@@ -314,7 +285,7 @@ function App() {
         <DemoBar
           onQuit={() => {
             setProject(null);
-            setHome(true);
+            setSection("home");
           }}
         />
         <div className="main-top">
@@ -323,7 +294,7 @@ function App() {
               onClose={() => setOnboardingOpen(false)}
               onOpenProject={(p) => {
                 setProject(p);
-                setHome(false);
+                setSection("projects");
               }}
               onOpenTerminal={setActiveId}
               onDemoStarted={(id) => nav.project(id)}
@@ -339,7 +310,7 @@ function App() {
               onDemoChanged={(id) => {
                 if (id === null) {
                   setProject(null);
-                  setHome(true);
+                  setSection("home");
                 } else {
                   setShowSettings(false);
                   nav.project(id);
@@ -348,12 +319,8 @@ function App() {
             />
           ) : showSavings ? (
             <Savings onClose={() => setShowSavings(false)} />
-          ) : showMission ? (
-            <MissionControl onOpenTerminal={setActiveId} onOpenProject={nav.project} />
-          ) : showSkills ? (
+          ) : section === "skills" ? (
             <Skills currentProjectId={project?.id ?? null} />
-          ) : showBench ? (
-            <Bench />
           ) : home && showClis ? (
             <CliView />
           ) : home ? (
@@ -361,14 +328,24 @@ function App() {
               onOpenClis={() => setShowClis(true)}
               onOpenProject={(p) => {
                 setProject(p);
-                setHome(false);
+                setSection("projects");
               }}
             />
           ) : (
-            <ActivityGraph key={project?.id ?? 0} project={project} agentsVersion={agentsVersion}
-              onOpenTerminal={setActiveId}
-              onOpenSettings={() => openSettingsAt("set-clis")}
-            />
+            <div className="proj-view">
+              <ProjectTabs tab={projectTab} onTab={setProjectTab} />
+              <div className="proj-body">
+                {projectTab === "missions" ? (
+                  <MissionControl onOpenTerminal={setActiveId} onOpenProject={nav.project} />
+                ) : (
+                  <ActivityGraph key={project?.id ?? 0} project={project} agentsVersion={agentsVersion}
+                    tab={projectTab}
+                    onOpenTerminal={setActiveId}
+                    onOpenSettings={() => openSettingsAt("set-clis")}
+                  />
+                )}
+              </div>
+            </div>
           )}
         </div>
         <TerminalPanel sessions={sessions} activeId={currentId} onSelect={setActiveId} onClose={closeSession} closing={closing} />

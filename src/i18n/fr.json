@@ -212,13 +212,29 @@
     }
   },
   "nav": {
-    "home": "Accueil",
+    "home": "Tableau de bord",
     "label": "Vues",
     "projects": "Projets",
     "activity": "Activité",
     "bench": "Banc",
     "mission": "Mission control",
-    "skills": "Skills"
+    "skills": "Skills",
+    "settings": "Paramètres",
+    "projectsHint": "Vos projets, leurs agents, terminaux et règles.",
+    "tabs": {
+      "label": "Sections du projet",
+      "agents": "Agents",
+      "history": "Historique",
+      "missions": "Missions",
+      "rules": "Règles et station",
+      "auto": "Automatisations",
+      "usage": "Consommation",
+      "missionsHint": "Tous les agents de tous les projets, d'un coup d'œil (Ctrl+M).",
+      "rulesHint": "Station isolée, type de projet, règles et audit.",
+      "autoHint": "Meilleur-de-N, graphe de tâches et travail de nuit."
+    },
+    "moreDetails": "Détails techniques",
+    "myProjects": "Mes projets"
   },
   "activity": {
     "title": "Activité",
@@ -311,16 +327,16 @@
     "dismiss": "Fermer la notification"
   },
   "adapters": {
-    "title": "Adaptateurs de CLI",
+    "title": "Fiches de CLI",
     "hint": "Ajoutez une CLI sans recompiler : un fichier .toml dans le dossier ci-dessous (guide : docs/ADAPTERS.md). Une CLI intégrée ne peut pas être remplacée.",
-    "new": "Nouvel adaptateur…",
+    "new": "Nouvelle fiche…",
     "reload": "Recharger",
-    "reloaded": "Adaptateurs rechargés ({{count}} utilisateur)",
+    "reloaded": "Fiches rechargées ({{count}} utilisateur)",
     "reloadFailed": "Rechargement impossible",
     "created": "Modèle créé, dossier ouvert",
     "createFailed": "Création impossible",
     "loaded": "chargés : {{ids}}",
-    "errors": "Erreurs de validation des adaptateurs",
+    "errors": "Erreurs de validation des fiches de CLI",
     "line": "ligne {{line}}",
     "field": "champ"
   },
@@ -440,10 +456,10 @@
         },
         "agents": {
           "title": "Agents et CLI",
-          "intro": "Outils en ligne de commande détectés, adaptateurs, chemins, budgets et profils d'agents."
+          "intro": "Outils en ligne de commande détectés, fiches de CLI, chemins, budgets et profils d'agents."
         },
         "routing": {
-          "title": "Économie et routage",
+          "title": "Économie et modèles",
           "intro": "Choix du modèle selon la tâche pour limiter la consommation de tokens."
         },
         "data": {
@@ -457,20 +473,25 @@
         "vault": {
           "title": "Coffre",
           "intro": "Secrets du coffre, projets autorisés, historique d'injection et refus."
+        },
+        "proofs": {
+          "title": "Preuves",
+          "intro": "Ce que les réglages d'économie font gagner, mesuré sur de vraies tâches."
         }
       },
       "kw": {
         "general": "langue français anglais système thème",
         "notif": "alertes notifications seuils fin de session attente dérive",
         "guide": "prise en main démo onboarding tutoriel",
-        "clis": "cli agents claude codex gemini chemin budget quota tokens adaptateurs connexion modèles",
+        "clis": "cli agents claude codex gemini chemin budget quota tokens fiches adaptateurs connexion modèles",
         "profiles": "profils rôles agents",
-        "routing": "modèles économie tokens routage coût",
+        "routing": "modèles économie tokens routage modèle adapté taille tâche coût",
         "skillsLib": "skills bibliothèque en ligne github jeton confidentialité réseau",
         "disk": "disque espace worktrees nettoyage stockage",
         "advanced": "mcp serveur local otel télémétrie reprise automatique",
         "about": "version dossier données mise à jour démarrage",
-        "vault": "coffre secrets clés jetons variables environnement historique refus projets autorisés"
+        "vault": "coffre secrets clés jetons variables environnement historique refus projets autorisés",
+        "proofs": "preuves banc mesure benchmark coût économie réglage run"
       }
     }
   },
@@ -483,7 +504,7 @@
     "taskPlaceholder": "Décrivez la tâche donnée à chaque CLI",
     "clis": "CLI à comparer",
     "noClis": "Aucune CLI détectée et activée.",
-    "tier": "Niveau de modèle",
+    "tier": "Taille de tâche",
     "tierAuto": "Automatique",
     "testCommand": "Commande de test (facultatif)",
     "testPlaceholder": "pnpm test",
@@ -671,7 +692,7 @@
       "reasons": {
         "sqlite": "OpenCode garde ses sessions dans une base SQLite dont le schéma change d'une version à l'autre ; la CLI n'est pas installée ici pour le vérifier, donc ses tokens ne sont pas lus.",
         "protobuf": "Antigravity garde ses conversations dans des bases SQLite dont les étapes et les compteurs sont des blobs protobuf non documentés (aucun JSON de tokens) : ses tokens ne sont pas lus. `agy usage` ne donne que le quota du compte.",
-        "other": "Aucun adaptateur de journaux pour cette CLI : ses tokens ne sont pas lus."
+        "other": "Aucune fiche de journaux pour cette CLI : ses tokens ne sont pas lus."
       },
       "cols": {
         "cli": "CLI",
@@ -742,17 +763,17 @@
     "context": {
       "label": "Contexte de l'agent",
       "off": "Complet",
-      "lean": "Lean",
-      "minimal": "Minimal",
-      "bare": "Bare",
+      "lean": "Contexte allégé",
+      "minimal": "Contexte minimal",
+      "bare": "Contexte nu",
       "hint": {
         "off": "Comportement habituel de la CLI : tous tes MCP, plugins et skills sont chargés.",
-        "lean": "lean : seuls le MCP de la station et les outils de code ; skills gardées — −67 % mesuré au banc. Claude Code seulement.",
-        "minimal": "minimal : comme lean, skills et commandes coupées en plus.",
-        "bare": "Minimal, sans hooks ni plugins ; le CLAUDE.md du projet est repassé. Exige ANTHROPIC_API_KEY (sinon retombe sur Minimal)."
+        "lean": "Contexte allégé : seuls le MCP de la station et les outils de code, skills gardées. −67 % de coût mesuré au banc. Claude Code seulement.",
+        "minimal": "Contexte minimal : comme le contexte allégé, avec skills et commandes coupées en plus.",
+        "bare": "Contexte minimal, sans hooks ni plugins ; le CLAUDE.md du projet est repassé. Exige ANTHROPIC_API_KEY (sinon retombe sur Minimal)."
       },
-      "effort": "Effort selon le niveau",
-      "effortHint": "Léger : effort faible ; standard : moyen ; lourd : celui de la CLI. Claude Code seulement."
+      "effort": "Raisonnement adapté à la tâche",
+      "effortHint": "Petite tâche : raisonnement court ; moyenne : intermédiaire ; grosse : celui de la CLI. Claude Code seulement."
     },
     "title": "Profils",
     "hint": "Un profil fixe la CLI, le modèle, les permissions, les consignes et les skills d'un agent. Il est appliqué au lancement du terminal.",
@@ -762,7 +783,7 @@
     "name": "Nom",
     "cli": "CLI",
     "model": "Modèle",
-    "modelPlaceholder": "Défaut de la CLI, ou « auto » (routage)",
+    "modelPlaceholder": "Défaut de la CLI, ou « auto » (modèle adapté à la tâche)",
     "permissions": "Permissions",
     "mode": {
       "ask": "Demander",
@@ -798,27 +819,27 @@
   },
   "bench": {
     "title": "Banc de mesure",
-    "intro": "Mêmes tâches lancées avec la CLI brute (baseline), avec les leviers de la station (optimisé), puis avec en plus un modèle léger pour les tâches mécaniques (routé) : on compare tokens, coût, durée et réussite.",
+    "intro": "Mêmes tâches lancées avec la CLI brute, puis avec les réglages d'économie de la station : on compare tokens, coût, durée et réussite.",
     "tasks": "Tâches",
     "clis": "CLI",
-    "variants": "Variantes",
+    "variants": "Réglages",
     "reps": "Répétitions",
     "fake": "CLI factice",
     "noCli": "Aucune CLI installée et activée.",
     "rawCli": "CLI brute, sans consignes",
     "variant": {
-      "baseline": "Baseline",
+      "baseline": "CLI brute",
       "optimized": "Optimisé",
-      "routed": "Routé",
-      "lean": "Contexte minimal (skills coupées)",
-      "lean-skills": "Lean (skills gardées)",
-      "bare": "Bare (sans hooks ni plugins)",
-      "lean-effort": "Minimal + effort par niveau",
-      "lean-effort-routed": "Minimal + effort + routage par niveau",
-      "short-prompt": "Minimal + invite courte",
-      "ponytail": "Baseline + consigne ponytail",
-      "lean-effort-routed-ponytail": "Minimal + effort + routage par niveau + consigne ponytail",
-      "lean-effort-routed-compact": "Minimal + effort + routage par niveau + compacteur de sorties",
+      "routed": "Modèle léger sur le mécanique",
+      "lean": "Contexte allégé (skills coupées)",
+      "lean-skills": "Contexte allégé, skills gardées",
+      "bare": "Contexte nu (sans hooks ni plugins)",
+      "lean-effort": "Contexte allégé + raisonnement adapté",
+      "lean-effort-routed": "Contexte allégé + raisonnement + modèle adaptés à la tâche",
+      "short-prompt": "Contexte allégé + consigne courte",
+      "ponytail": "CLI brute + consigne ponytail",
+      "lean-effort-routed-ponytail": "Contexte allégé + raisonnement + modèle adaptés + consigne ponytail",
+      "lean-effort-routed-compact": "Contexte allégé + raisonnement + modèle adaptés + compacteur de sorties",
       "fixed": "Modèle {{tier}}"
     },
     "lever": {
@@ -828,16 +849,16 @@
       "routing": "modèle léger pour le mécanique",
       "lean": "sans MCP, skills ni outils superflus",
       "leanSkills": "seuls le MCP de la station et les outils de code, skills gardées",
-      "tierRouting": "modèle selon le niveau du classifieur",
-      "bare": "mode bare (clé API requise)",
-      "effort": "effort selon le niveau",
+      "tierRouting": "modèle adapté à la taille de la tâche",
+      "bare": "contexte nu (clé API requise)",
+      "effort": "raisonnement adapté à la taille de la tâche",
       "shortPrompt": "invite système courte",
       "ponytail": "consigne ponytail ajoutée à l'invite système",
       "compact": "compacteur de sorties d'outils (hook PostToolUse)",
       "sharedCache": "cache partagé"
     },
     "estimate": "Estimation : {{runs}} exécutions, environ {{tokens}} tokens, {{cost}} (grossier).",
-    "estimateNone": "Choisis au moins une tâche, une CLI et une variante.",
+    "estimateNone": "Choisis au moins une tâche, une CLI et un réglage.",
     "start": "Lancer",
     "stop": "Arrêter",
     "cancel": "Annuler",
@@ -853,7 +874,7 @@
     "capNone": "sans plafond",
     "statusError": "Erreur",
     "run": "Run",
-    "summaryNone": "Comparaison impossible : il faut la baseline et une autre variante.",
+    "summaryNone": "Comparaison impossible : il faut la CLI brute et un autre réglage.",
     "col": {
       "task": "Tâche",
       "cli": "CLI",
@@ -889,11 +910,11 @@
     "workDirHint": "Dépôts, caches et runs du banc (suites ponytail et SWE-bench : téléchargées à la demande). Choisis un disque spacieux.",
     "model": "Modèle",
     "variation": "Variation des tokens",
-    "variationHint": "Par rapport à la baseline : moins = moins de tokens (vert), plus = plus de tokens (rouge).",
+    "variationHint": "Par rapport à la CLI brute : moins = moins de tokens (vert), plus = plus de tokens (rouge).",
     "summaryLine": "{{variant}} : {{cost}}{{tokens}} de tokens, réussite {{from}} → {{to}}",
     "summaryCost": "{{cost}} de coût ({{from}} → {{to}}), ",
     "estimateByVariant": "Coût estimé : {{list}}.",
-    "fixedHint": "Modèle forcé par --model, mêmes réglages que la baseline",
+    "fixedHint": "Modèle forcé par --model, mêmes réglages que la CLI brute",
     "matrixPreset": "Matrice de modèles",
     "class": {
       "mechanical": "Mécanique",
@@ -914,9 +935,9 @@
       "rule": "Recommandation : parmi les modèles au meilleur taux de réussite, le moins cher.",
       "apply": "Appliquer aux profils",
       "planTitle": "Appliquer la matrice à {{cli}}",
-      "nothing": "Rien à changer : les profils et le routage suivent déjà la matrice.",
+      "nothing": "Rien à changer : les profils et le modèle par tâche suivent déjà la matrice.",
       "profile": "Profil {{name}}",
-      "routing": "Niveau {{name}}",
+      "routing": "Taille {{name}}",
       "unset": "défaut",
       "confirmHint": "Rien n'est modifié tant que tu ne confirmes pas.",
       "confirm": "Confirmer",
@@ -934,31 +955,31 @@
         "tester": "Testeur"
       },
       "tier": {
-        "light": "Léger",
-        "standard": "Standard",
-        "heavy": "Lourd"
+        "light": "Petite",
+        "standard": "Moyenne",
+        "heavy": "Grosse"
       }
     }
   },
   "routing": {
-    "title": "Routage des modèles",
-    "hint": "Un profil dont le modèle vaut « auto » reçoit le modèle du niveau choisi : par le paramètre tier de spawn_agent, sinon d'après le texte de la tâche.",
-    "level": "Niveau",
+    "title": "Modèle adapté à la tâche",
+    "hint": "Un profil dont le modèle vaut « auto » reçoit le modèle de la taille choisie : demandée à la création de l'agent, sinon déduite du texte de la tâche.",
+    "level": "Taille de tâche",
     "tier": {
-      "light": "Léger",
-      "standard": "Standard",
-      "heavy": "Lourd"
+      "light": "Petite",
+      "standard": "Moyenne",
+      "heavy": "Grosse"
     },
-    "badgeHint": "Niveau de modèle : {{tier}}",
+    "badgeHint": "Taille de tâche : {{tier}}",
     "cliDefault": "Défaut de la CLI",
-    "effortRow": "{{name}} (effort)",
+    "effortRow": "{{name}} (raisonnement)",
     "effortHint": "Ligne d'effort d'Antigravity : --effort none|low|medium|high|xhigh|max, appliqué aux profils dont le modèle est \"auto\" (vide = effort par défaut).",
-    "cellLabel": "Modèle {{cli}}, niveau {{tier}}",
+    "cellLabel": "Modèle {{cli}}, tâche {{tier}}",
     "noDefault": "Case vide = modèle par défaut de la CLI. Seul claude a des défauts (alias haiku, sonnet, opus) ; pour les autres CLI, remplis la table si tu veux router.",
     "saveFailed": "Enregistrement impossible",
     "lightWords": "Mots-clés « léger » (tâche mécanique)",
     "heavyWords": "Mots-clés « lourd » (conception, sécurité, bug difficile)",
-    "wordsHint": "Lecture seule. Le classifieur lit la première ligne de la tâche ; un mot « lourd » l'emporte, sinon un mot « léger », sinon standard. Un * marque un radical."
+    "wordsHint": "Lecture seule. La station lit la première ligne de la tâche ; un mot « lourd » l'emporte, sinon un mot « léger », sinon moyenne. Un * marque un radical."
   },
   "budget": {
     "title": "Budgets",
@@ -1072,7 +1093,7 @@
     "cancelledHint": "{{name}} a échoué ou a été arrêté : la relecture n'a pas eu lieu. Supprime ce relecteur ou relance une relecture.",
     "reviewArrow": "relit",
     "modelPlanned": "prévu",
-    "modelPlannedHint": "Modèle demandé par le profil ou le routage, pas encore vu en consommation"
+    "modelPlannedHint": "Modèle demandé par le profil ou choisi selon la tâche, pas encore vu en consommation"
   },
   "graph": {
     "canvas": "Graphe des agents : glisser pour déplacer, molette pour zoomer",
@@ -1620,9 +1641,9 @@
       "tester": "Testeur"
     },
     "tier": {
-      "light": "léger",
-      "standard": "standard",
-      "heavy": "lourd"
+      "light": "petite",
+      "standard": "moyenne",
+      "heavy": "grosse"
     },
     "instructions": "Instructions écrites dans le projet (modifiables)",
     "tokens": "≈ {{count}} tokens (estimation)",
@@ -1658,8 +1679,8 @@
     "run": "Run {{run}}, suite {{suite}}. Contient :",
     "lever": {
       "lean": "Contexte allégé, skills gardées",
-      "effort": "Effort de raisonnement adapté au niveau de la tâche",
-      "routing": "Routage Haiku / Sonnet / Opus selon la tâche"
+      "effort": "Raisonnement adapté à la taille de la tâche",
+      "routing": "Modèle Haiku / Sonnet / Opus adapté à la tâche"
     },
     "onNote": "Actif sur les profils Claude intégrés. Tes réglages personnalisés ne sont jamais modifiés.",
     "offNote": "Désactivé : les profils Claude intégrés utilisent les réglages bruts de la CLI.",
@@ -1844,6 +1865,77 @@
       "measured": "Mesuré : le coût réel vient des journaux des CLI et des tarifs connus. Le quota est le pourcentage de la semaine donné par la CLI, réparti selon la part de coût de la période (jusqu'à 7 jours).",
       "estimate": "Estimé : pour les sessions Claude lancées par un agent de la station, coût réel ÷ rapport mesuré au banc (0,020 $ contre 0,254 $ par tâche avec les réglages du pack Recommandé). Le reste compte comme sans économie.",
       "limits": "Limites : banc de 7 tâches, une seule CLI ; l'état actuel des réglages est supposé valable sur toute la période ; le compacteur n'a pas encore de gain mesuré. Sans assez d'activité, rien n'est estimé."
+    }
+  },
+  "infotip": {
+    "open": "Plus d'infos",
+    "context": "Réduit ce que la CLI recharge à chaque tour. Jusqu'à −67 % de coût mesuré au banc, sans perte de réussite.",
+    "effort": "L'agent réfléchit moins longtemps sur les petites tâches : environ 15 % d'économie en plus.",
+    "routing": "Choisit Haiku, Sonnet ou Opus selon la taille de la tâche : un modèle léger coûte jusqu'à 27 fois moins qu'Opus.",
+    "reps": "Relancer chaque essai lisse le hasard : prévoir 3 répétitions ou plus avant de conclure.",
+    "caps": "Le run s'arrête tout seul au plafond ; les résultats déjà obtenus sont gardés.",
+    "settings": "Un réglage est une combinaison d'économies, comparée à la CLI brute."
+  },
+  "proofs": {
+    "title": "Preuves",
+    "headline": "−92 % de coût par tâche, même réussite (14/14)",
+    "lead": "De 0,254 $ à 0,020 $ en moyenne par tâche, sur Claude Code, 7 tâches vérifiées automatiquement. Le réglage gagnant : couper le contexte inutile, baisser le raisonnement sur les tâches simples et confier les tâches légères à un modèle léger.",
+    "chart": {
+      "title": "Coût moyen par tâche",
+      "label": "Graphique : coût moyen par tâche selon le réglage"
+    },
+    "table": {
+      "setting": "Réglage",
+      "what": "Ce qu'il fait",
+      "cost": "Coût par tâche",
+      "gain": "Gain",
+      "success": "Réussite",
+      "info": "Détail de « {{name}} »"
+    },
+    "source": "Chiffres de docs/BENCH.md (runs 4 et 5, Claude Code).",
+    "row": {
+      "baseline": {
+        "name": "CLI brute",
+        "what": "La CLI telle quelle, sans rien changer : la référence."
+      },
+      "lean": {
+        "name": "Contexte allégé",
+        "what": "Coupe ce que la CLI relit à chaque tour sans en avoir besoin : serveurs MCP globaux, outils inutilisés, skills."
+      },
+      "leanSkills": {
+        "name": "Contexte allégé, skills gardées",
+        "what": "Pareil, mais les skills restent disponibles."
+      },
+      "effort": {
+        "name": "Raisonnement adapté",
+        "what": "Contexte allégé, plus un raisonnement court sur les petites tâches."
+      },
+      "shortPrompt": {
+        "name": "Consigne système courte",
+        "what": "Contexte allégé, plus une consigne système de 400 tokens au plus. Option : elle remplace les consignes de Claude Code."
+      },
+      "light": {
+        "name": "Modèle léger sur le mécanique",
+        "what": "Le réglage précédent, plus Haiku pour les tâches mécaniques seulement."
+      },
+      "routed": {
+        "name": "Modèle adapté à la tâche",
+        "what": "Raisonnement adapté, plus Haiku, Sonnet ou Opus selon la taille de la tâche : le réglage de production."
+      }
+    },
+    "notes": {
+      "title": "À retenir",
+      "one": "Le contexte de base de la CLI pesait environ deux tiers du coût de chaque tâche : le couper divise le coût par 3, sans échec.",
+      "two": "Un modèle léger lit plus de tokens mais coûte environ 15 fois moins que Sonnet : l'indicateur à suivre est le coût, pas le nombre de tokens.",
+      "three": "Une seule CLI mesurée (Claude Code), sur de petites tâches : le banc ne mesure ni la qualité fine du code ni les tâches longues."
+    },
+    "advanced": {
+      "title": "Lancer un run (avancé)",
+      "hint": "Compare vos propres CLI et réglages sur vos tâches. Consomme du quota : une estimation est affichée avant le lancement."
+    },
+    "tip": {
+      "cost": "Dollars moyens dépensés pour une tâche, tous essais confondus.",
+      "success": "Tâches réussies sur tâches tentées, vérifiées automatiquement (tests verts, texte présent…)."
     }
   }
 }

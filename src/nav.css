@@ -1,0 +1,114 @@
+/* ===== Onglets du projet ===== */
+.proj-view {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+}
+.proj-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px;
+  padding: 8px 32px 0;
+  border-bottom: 1px solid var(--border);
+}
+.proj-tab {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 8px 12px;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  background: transparent;
+  color: var(--text-dim);
+  font: inherit;
+  cursor: pointer;
+}
+.proj-tab:hover {
+  color: var(--text);
+}
+.proj-tab[aria-selected="true"] {
+  color: var(--text);
+  border-bottom-color: var(--accent);
+}
+.proj-body {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+}
+.proj-body--stack {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  padding: 24px 32px 32px;
+}
+.proj-body--stack > * {
+  margin: 0;
+}
+
+/* ===== Preuves ===== */
+.proofs-head h3 {
+  margin: 0 0 4px;
+}
+.proofs-lead {
+  margin: 0 0 16px;
+  max-width: 70ch;
+}
+.proofs-chart {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 0 0 16px;
+  padding: 0;
+  list-style: none;
+}
+.proofs-bar {
+  display: grid;
+  grid-template-columns: minmax(140px, 220px) 1fr 64px;
+  align-items: center;
+  gap: 8px;
+}
+.proofs-bar-track {
+  height: 10px;
+  border-radius: 999px;
+  background: var(--surface-3);
+  overflow: hidden;
+}
+.proofs-bar-fill {
+  display: block;
+  height: 100%;
+  background: var(--accent);
+}
+.proofs-bar:last-child .proofs-bar-fill {
+  background: var(--st-running);
+}
+.proofs-table {
+  width: 100%;
+  border-collapse: collapse;
+  margin-bottom: 12px;
+}
+.proofs-table th,
+.proofs-table td {
+  padding: 6px 8px;
+  border-bottom: 1px solid var(--border);
+  text-align: left;
+}
+.proofs-table td.num,
+.proofs-table th.num {
+  text-align: right;
+  white-space: nowrap;
+}
+.proofs-notes {
+  margin: 8px 0 0;
+  padding-left: 18px;
+}
+.proofs-advanced {
+  margin-top: 16px;
+}
+.proofs-advanced > summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+.proofs-advanced-body {
+  margin-top: 12px;
+}

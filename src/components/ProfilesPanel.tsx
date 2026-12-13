@@ -1,4 +1,5 @@
 import { useState } from "react";
+import InfoTip from "./InfoTip";
 import { ask } from "@tauri-apps/plugin-dialog";
 import { useTranslation } from "react-i18next";
 import { Copy, Loader2, Pencil, RotateCcw, Trash2 } from "lucide-react";
@@ -136,6 +137,7 @@ function ProfileEditor({ profile, onDone }: { profile: Profile; onDone: () => vo
       </div>
       <div className="field" data-testid="profile-context">
         <span id={`ctx-${profile.id}`}>{t("profiles.context.label")}</span>
+        <InfoTip>{t("infotip.context")}</InfoTip>
         <div className="seg seg--wide" role="group" aria-labelledby={`ctx-${profile.id}`}>
           {CONTEXT_MODES.map((m) => (
             <button
@@ -159,6 +161,7 @@ function ProfileEditor({ profile, onDone }: { profile: Profile; onDone: () => vo
           />
           <span className="skill-text">
             <span className="skill-name">{t("profiles.context.effort")}</span>
+            <InfoTip>{t("infotip.effort")}</InfoTip>
             <span className="muted small">{t("profiles.context.effortHint")}</span>
           </span>
         </label>

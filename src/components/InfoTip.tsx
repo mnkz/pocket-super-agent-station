@@ -1,14 +1,17 @@
 import { useId, useState, type ReactNode } from "react";
 import { Info } from "lucide-react";
+import { useTranslation } from "react-i18next";
 
 interface Props {
-  label: string;
+  /** Nom accessible du bouton ; « Plus d'infos » par défaut. */
+  label?: string;
   testId?: string;
   children: ReactNode;
 }
 
 /** Bouton ⓘ accessible : l'infobulle s'ouvre au survol, au focus et au clic, Échap la ferme. */
 function InfoTip({ label, testId, children }: Props) {
+  const { t } = useTranslation();
   const [open, setOpen] = useState<boolean>(false);
   const tipId = useId();
   return (
@@ -17,7 +20,7 @@ function InfoTip({ label, testId, children }: Props) {
         type="button"
         className="btn btn--ghost btn--sm packs-info"
         data-testid={testId}
-        aria-label={label}
+        aria-label={label ?? t("infotip.open")}
         aria-expanded={open}
         aria-describedby={tipId}
         onClick={() => setOpen((v) => !v)}
