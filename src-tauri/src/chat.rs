@@ -371,7 +371,11 @@ pub async fn chat_status(
 }
 
 /// Crée l'orchestrateur du projet avec `text` comme tâche initiale.
-fn start_orchestrator(app: &tauri::AppHandle, project_id: i64, text: &str) -> Result<(), String> {
+pub(crate) fn start_orchestrator(
+    app: &tauri::AppHandle,
+    project_id: i64,
+    text: &str,
+) -> Result<(), String> {
     let root = app
         .path()
         .app_data_dir()
@@ -425,6 +429,19 @@ pub fn deliver(
     start_orchestrator_ok: bool,
 ) -> Result<ChatMessage, String> {
     let text = clean_text(text)?;
+    // Mode « Spec d'abord » : consigne ajoutée à la demande envoyée à
+    // l'orchestrateur ; le chat garde le texte de l'utilisateur.
+    let sent = match to_agent {
+        None => {
+            let db = app.state::<Db>();
+            let conn = db.0.lock().map_err(|e| e.to_string())?;
+            match crate::spec::request_note(&conn, project_id, &text) {
+                Some(note) => format!("{} {note}", text.replace(['\r', '\n'], " ")),
+                None => text.clone(),
+            }
+        }
+        Some(_) => text.clone(),
+    };
     let terminals = app.state::<Terminals>();
     let session = match to_agent {
         Some(aid) => Some(
@@ -448,9 +465,9 @@ pub fn deliver(
         }
     };
     match session {
-        Some(sid) => terminals.submit_line(sid, &text)?,
+        Some(sid) => terminals.submit_line(sid, &sent)?,
         None if !start_orchestrator_ok => return Err(NEEDS_ORCHESTRATOR.into()),
-        None => start_orchestrator(app, project_id, &text)?,
+        None => start_orchestrator(app, project_id, &sent)?,
     }
     let msg = {
         let db = app.state::<Db>();

@@ -240,6 +240,22 @@ fn tool_defs() -> Value {
             }, "required": ["agentId", "comments"]}
         },
         {
+            "name": "spec_template",
+            "description": "Mode « Spec d'abord » : gabarit Markdown (format Spec Kit) du document à rédiger : spec, plan ou tasks.",
+            "inputSchema": {"type": "object", "properties": {
+                "stage": {"type": "string", "enum": ["spec", "plan", "tasks"]}
+            }, "required": ["stage"]}
+        },
+        {
+            "name": "submit_spec",
+            "description": "Mode « Spec d'abord » : dépose spec.md, plan.md ou tasks.md. La station l'écrit dans specs/NNN-nom/ de ton worktree, le commite et l'affiche à l'utilisateur, qui le valide ou demande des changements (sa décision arrive dans ton terminal). Une étape à la fois : spec, puis plan, puis tasks.",
+            "inputSchema": {"type": "object", "properties": {
+                "stage": {"type": "string", "enum": ["spec", "plan", "tasks"]},
+                "title": {"type": "string", "description": "Titre court de la fonctionnalité (obligatoire pour la spec)"},
+                "content": {"type": "string", "description": "Document Markdown complet"}
+            }, "required": ["stage", "content"]}
+        },
+        {
             "name": "search_output",
             "description": "Cherche dans une sortie gardée par le compacteur (id donné dans le résumé « sortie compactée »; mots-clés, plein texte) ou lit des lignes (`from`, `to`). Renvoie des extraits numérotés.",
             "inputSchema": {"type": "object", "properties": {
@@ -278,12 +294,16 @@ fn call_tool(host: &dyn Host, grant: Grant, name: &str, args: &Value) -> Option<
         "propose_lesson" => propose_lesson(host, grant, args),
         "submit_review" => submit_review(host, grant, args),
         "task_done" => task_done(host, grant),
+        "spec_template" => spec_template(args),
+        "submit_spec" => submit_spec(host, grant, args),
         "search_output" | "read_compact" => compact_tool(host, grant, name, args),
         _ => return None,
     })
 }
 
-const ALL_TOOLS: [&str; 14] = [
+const ALL_TOOLS: [&str; 16] = [
+    "spec_template",
+    "submit_spec",
     "list_profiles",
     "spawn_agent",
     "list_agents",
@@ -507,7 +527,16 @@ fn spawn_agent(host: &dyn Host, grant: Grant, args: &Value) -> ToolResult {
     }
     // Lancé par l'orchestrateur : fermé à `task_done`.
     host.terminals().mark_auto(agent.id);
-    match host.start_session(&agent, Some(task)) {
+    // Relecteur d'une spec en cours : critères de succès à vérifier.
+    let brief = if profile.role == Role::Reviewer {
+        format!(
+            "{task}{}",
+            crate::spec::review_addendum(&*lock(host)?, grant.project_id)
+        )
+    } else {
+        task.to_string()
+    };
+    match host.start_session(&agent, Some(&brief)) {
         Ok(session) => {
             let meta = chat::agent_started_meta(&agent.name, &profile.name);
             if chat::add(
@@ -888,6 +917,52 @@ fn submit_review(host: &dyn Host, grant: Grant, args: &Value) -> ToolResult {
     }))
 }
 
+fn spec_template(args: &Value) -> ToolResult {
+    let stage = str_arg(args, "stage")?;
+    crate::spec::template(stage)
+        .map(|t| json!({"stage": stage, "template": t}))
+        .ok_or_else(|| "Paramètre `stage` invalide (spec, plan ou tasks)".to_string())
+}
+
+/// `submit_spec` : écrit et commite le document dans le worktree de l'orchestrateur,
+/// puis prévient l'utilisateur dans le chat.
+fn submit_spec(host: &dyn Host, grant: Grant, args: &Value) -> ToolResult {
+    let stage = str_arg(args, "stage")?;
+    let content = str_arg(args, "content")?;
+    let title = args.get("title").and_then(Value::as_str);
+    let agent = owned(host, grant, grant.agent_id)?;
+    let dir = PathBuf::from(&agent.worktree_path);
+    if !dir.is_dir() {
+        return Err("Ton dossier de travail est introuvable".into());
+    }
+    let done = crate::spec::submit(
+        &*lock(host)?,
+        &dir,
+        grant.project_id,
+        agent.id,
+        &agent.branch,
+        stage,
+        title,
+        content,
+    )?;
+    let name = format!("{}.md", stage);
+    chat_post(
+        host,
+        grant,
+        &format!(
+            "{name} de la spec « {} » est prêt dans l'onglet Spec ({}) : valide-le ou demande des changements.",
+            done.flow.title, done.path
+        ),
+        "",
+        None,
+    )?;
+    Ok(json!({
+        "submitted": true, "path": done.path, "committed": done.committed,
+        "clarifications": done.clarifications, "stage": stage,
+        "note": "Attends maintenant la décision de l'utilisateur : elle arrivera comme un nouveau message dans ton terminal. N'écris pas de code."
+    }))
+}
+
 /// Ferme la session de l'agent du jeton s'il a été lancé par l'app.
 fn finish_if_auto(host: &dyn Host, grant: Grant) -> bool {
     let terminals = host.terminals();
@@ -1002,6 +1077,8 @@ mod tests {
         chat::init(&c).unwrap();
         crate::lessons::init(&c).unwrap();
         crate::diff_comments::init(&c).unwrap();
+        crate::taskgraph::init(&c).unwrap();
+        crate::spec::init(&c).unwrap();
         profiles::init(&c, "claude").unwrap();
         let ra = crate::git::test_util::temp_repo(&format!("{name}-a"));
         let rb = crate::git::test_util::temp_repo(&format!("{name}-b"));
@@ -1122,7 +1199,7 @@ mod tests {
             .unwrap();
             f.state.token_for_agent(f.a.project_id, a.id)
         };
-        assert_eq!(listed(&f, &f.tok_a).len(), 12);
+        assert_eq!(listed(&f, &f.tok_a).len(), 14);
         let reviewer = mk(Role::Reviewer, "rel");
         assert_eq!(
             listed(&f, &reviewer),
@@ -1251,7 +1328,9 @@ mod tests {
                 "propose_lesson",
                 "ask_user",
                 "task_done",
-                "submit_review"
+                "submit_review",
+                "spec_template",
+                "submit_spec"
             ]
         );
         assert!(
@@ -1351,6 +1430,91 @@ mod tests {
         );
         // Une simple réponse ne déclenche aucune alerte.
         assert!(f.host.asks.lock().unwrap().is_empty());
+    }
+
+    #[test]
+    fn submit_spec_ecrit_commite_et_attend_la_validation() {
+        let f = fixture("spec", false);
+        let spec = "# Spec\n## Success Criteria\n- **SC-001**: Rapide\n";
+        let (e, t) = call(&f, &f.tok_a, "spec_template", json!({"stage": "tasks"}));
+        assert!(
+            !e && t["template"].as_str().unwrap().contains("T001"),
+            "{t}"
+        );
+        // Sans titre : refusé. Avec titre : écrit dans le worktree de l'orchestrateur.
+        let (e, _) = call(
+            &f,
+            &f.tok_a,
+            "submit_spec",
+            json!({"stage": "spec", "content": spec}),
+        );
+        assert!(e);
+        let (e, r) = call(
+            &f,
+            &f.tok_a,
+            "submit_spec",
+            json!({"stage": "spec", "title": "Export CSV", "content": spec}),
+        );
+        assert!(!e, "{r}");
+        assert_eq!(r["path"], "specs/001-export-csv/spec.md");
+        assert_eq!(r["committed"], true);
+        let conn = f.host.db.lock().unwrap();
+        let wt = agents::get(&conn, f.a.agent_id).unwrap().worktree_path;
+        assert!(
+            Path::new(&wt)
+                .join("specs/001-export-csv/spec.md")
+                .is_file()
+        );
+        // L'autre projet ne voit rien ; le chat du premier prévient l'utilisateur.
+        assert!(
+            crate::spec::latest(&conn, f.b.project_id)
+                .unwrap()
+                .is_none()
+        );
+        let flow = crate::spec::latest(&conn, f.a.project_id).unwrap().unwrap();
+        assert_eq!(
+            (flow.stage.as_str(), flow.state.as_str()),
+            ("spec", "pending")
+        );
+        assert_eq!(chat::list(&conn, f.a.project_id).unwrap().len(), 1);
+        drop(conn);
+        // Plan refusé tant que la spec n'est pas validée.
+        let (e, _) = call(
+            &f,
+            &f.tok_a,
+            "submit_spec",
+            json!({"stage": "plan", "content": "# Plan"}),
+        );
+        assert!(e);
+        // Validation puis plan et tâches jusqu'au graphe.
+        let conn = f.host.db.lock().unwrap();
+        crate::spec::validate(&conn, flow.id).unwrap();
+        drop(conn);
+        let (e, r) = call(
+            &f,
+            &f.tok_a,
+            "submit_spec",
+            json!({"stage": "plan", "content": "# Plan"}),
+        );
+        assert!(!e, "{r}");
+        let conn = f.host.db.lock().unwrap();
+        crate::spec::validate(&conn, flow.id).unwrap();
+        drop(conn);
+        let tasks = "- [ ] T001 Une\n- [ ] T002 [P] Deux\n- [ ] T003 [P] Trois\n";
+        let (e, r) = call(
+            &f,
+            &f.tok_a,
+            "submit_spec",
+            json!({"stage": "tasks", "content": tasks}),
+        );
+        assert!(!e, "{r}");
+        let conn = f.host.db.lock().unwrap();
+        let t = crate::spec::validate(&conn, flow.id).unwrap();
+        assert!(t.launch);
+        assert_eq!(
+            crate::taskgraph::list(&conn, f.a.project_id).unwrap().len(),
+            3
+        );
     }
 
     #[test]

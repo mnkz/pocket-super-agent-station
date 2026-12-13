@@ -903,7 +903,10 @@ fn launch_one(
             )
         })
         .collect();
-    let brief = build_brief(task, &brief_deps);
+    let mut brief = build_brief(task, &brief_deps);
+    if let Ok(conn) = db.0.lock() {
+        brief.push_str(&crate::spec::task_addendum(&conn, task.project_id));
+    }
     let name: String = format!("{} {}", task.ext_id, task.title)
         .chars()
         .take(48)
@@ -989,6 +992,7 @@ pub fn on_agent_ended(app: &tauri::AppHandle, agent_id: i64, code: Option<u32>, 
         };
         if finished {
             changed(&app, project_id);
+            crate::spec::tasks_changed(&app, project_id);
         }
         if wanted {
             let _ = launch_ready(&app, project_id);

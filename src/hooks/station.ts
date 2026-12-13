@@ -25,6 +25,8 @@ export interface StationSettings {
   autonomy: Autonomy;
   /** Accepte seul l'écran de confiance des CLI dans les worktrees. */
   trustRepo: boolean;
+  /** « Spec d'abord » : spec validée avant le code pour les demandes moyennes ou grosses. */
+  specFirst: boolean;
 }
 
 export interface StationPatch {
@@ -37,6 +39,7 @@ export interface StationPatch {
   dayBudgetUsd?: number;
   budgetMode?: "warn" | "stop";
   trustRepo?: boolean;
+  specFirst?: boolean;
 }
 
 export interface EnvVar {

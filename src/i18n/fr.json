@@ -601,7 +601,10 @@
     },
     "trustTitle": "Confiance des CLI",
     "trustLabel": "Faire confiance à ce dépôt pour les CLI",
-    "trustHint": "Les CLI demandent de faire confiance à chaque nouvelle worktree, et leur choix par défaut ferme la session. Activé, l'app accepte cet écran à ta place et l'écrit dans le chat ; désactivé, l'agent attend ta confirmation. Aucun fichier de la CLI n'est modifié."
+    "trustHint": "Les CLI demandent de faire confiance à chaque nouvelle worktree, et leur choix par défaut ferme la session. Activé, l'app accepte cet écran à ta place et l'écrit dans le chat ; désactivé, l'agent attend ta confirmation. Aucun fichier de la CLI n'est modifié.",
+    "specTitle": "Spec d'abord",
+    "specLabel": "Spec d'abord",
+    "specHint": "Pour une demande moyenne ou grosse, l'orchestrateur écrit d'abord une spec (ce que tu veux, comment on saura que c'est réussi), puis un plan et des tâches, que tu valides avant tout code. Les fichiers vont dans le dossier specs/ du dépôt (format Spec Kit). Les petites demandes restent directes. Désactivé par défaut."
   },
   "disk": {
     "title": "Disque",
@@ -2051,5 +2054,49 @@
     "usedByProjects": "agents du projet {{names}}",
     "usedByProfiles": "profils qui la privilégient : {{names}}",
     "usedByNone": "aucun agent pour l’instant"
+  },
+  "spec": {
+    "title": "Spec",
+    "toggle": "Afficher ou masquer la spec",
+    "why": "Pourquoi une spec ?",
+    "whyBody": "Une demande de taille moyenne ou grosse est d'abord écrite en clair (ce que tu veux, comment on saura que c'est réussi), puis découpée en tâches. Tu valides chaque étape avant que du code soit écrit : moins de retours en arrière, et la relecture vérifie chaque critère. Les fichiers sont rangés dans le dépôt, dossier specs/.",
+    "steps": "Étapes de la spec",
+    "documents": "Documents de la spec",
+    "step": {
+      "spec": "Spec",
+      "plan": "Plan",
+      "tasks": "Tâches",
+      "code": "Code",
+      "review": "Relecture"
+    },
+    "state": {
+      "done": "Spec terminée.",
+      "drafting": "L'orchestrateur rédige {{doc}}…",
+      "pending": "Ce document attend ta validation : {{doc}}.",
+      "code": "Code en cours : {{done}} tâche(s) sur {{total}} terminée(s).",
+      "review": "Tâches terminées : relecture des critères de succès."
+    },
+    "failed_one": "{{count}} tâche en échec",
+    "failed_other": "{{count}} tâches en échec",
+    "yourComment": "Ton commentaire : {{text}}",
+    "clarifications_one": "{{count}} point à préciser ([NEEDS CLARIFICATION]) : tranche-le ou demande des changements.",
+    "clarifications_other": "{{count}} points à préciser ([NEEDS CLARIFICATION]) : tranche-les ou demande des changements.",
+    "validate": "Valider",
+    "validated": "Étape validée",
+    "changes": "Demander des changements",
+    "commentLabel": "Ce qu'il faut changer",
+    "commentPlaceholder": "Ex. : ajouter l'export en PDF, retirer le point 3…",
+    "send": "Envoyer",
+    "changesSent": "Changements demandés",
+    "close": "Abandonner la spec",
+    "closeHint": "Ferme cette spec sans aller au bout ; une nouvelle demande pourra en ouvrir une autre.",
+    "closeDone": "Terminer la spec",
+    "closeDoneHint": "La relecture est faite : ferme la spec.",
+    "closed": "Spec fermée",
+    "doc": {
+      "spec": "la spec",
+      "plan": "le plan",
+      "tasks": "la liste de tâches"
+    }
   }
 }

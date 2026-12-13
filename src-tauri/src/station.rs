@@ -101,6 +101,9 @@ pub struct StationSettings {
     /// Faire confiance au dépôt pour les CLI : l'écran de confiance des
     /// worktrees est accepté par l'app (désactivé par défaut).
     pub trust_repo: bool,
+    /// « Spec d'abord » : une demande moyenne ou grosse passe par une spec
+    /// validée avant tout code (désactivé par défaut).
+    pub spec_first: bool,
 }
 
 impl Default for StationSettings {
@@ -115,6 +118,7 @@ impl Default for StationSettings {
             budget_mode: crate::budget::BudgetMode::Warn,
             autonomy: crate::profiles::Autonomy::default(),
             trust_repo: false,
+            spec_first: false,
         }
     }
 }
@@ -132,6 +136,7 @@ pub struct SettingsPatch {
     pub budget_mode: Option<crate::budget::BudgetMode>,
     pub autonomy: Option<crate::profiles::Autonomy>,
     pub trust_repo: Option<bool>,
+    pub spec_first: Option<bool>,
 }
 
 /// Une variable injectée. `reason` est un code (`node.shared`, `port`…) que
@@ -294,6 +299,9 @@ pub fn update(
     }
     if let Some(v) = patch.trust_repo {
         s.trust_repo = v;
+    }
+    if let Some(v) = patch.spec_first {
+        s.spec_first = v;
     }
     // « Autonome » n'existe qu'avec l'isolation de station.
     if s.autonomy == crate::profiles::Autonomy::Autonomous && !s.isolation {

@@ -428,6 +428,22 @@ pub fn commit_all(dir: &Path, message: &str) -> Result<bool, String> {
     run(dir, &["commit", "-q", "-m", message]).map(|_| true)
 }
 
+/// Commite seulement `paths` (relatifs à `dir`). Retourne `false` s'il n'y avait
+/// rien à commiter dans ces chemins.
+pub fn commit_paths(dir: &Path, paths: &[&str], message: &str) -> Result<bool, String> {
+    let mut add = vec!["add", "--"];
+    add.extend_from_slice(paths);
+    run(dir, &add)?;
+    let mut staged = vec!["diff", "--cached", "--name-only", "--"];
+    staged.extend_from_slice(paths);
+    if run(dir, &staged)?.is_empty() {
+        return Ok(false);
+    }
+    let mut commit = vec!["commit", "-q", "-m", message, "--"];
+    commit.extend_from_slice(paths);
+    run(dir, &commit).map(|_| true)
+}
+
 /// Fusionne `branch` dans la branche courante de `repo`, toujours avec un
 /// commit de fusion (`--no-ff`). En cas d'échec la fusion est annulée.
 pub fn merge_branch(repo: &Path, branch: &str, message: &str) -> Result<(), String> {

@@ -4672,4 +4672,82 @@ button.dl-gutter:hover {
 }
 .infotip-pop p {
   margin: 0 0 6px;
+/* Panneau Spec */
+.spec-why {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  cursor: help;
+}
+.spec-name {
+  margin: 0 0 8px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 10px;
+  align-items: baseline;
+}
+.spec-steps {
+  list-style: none;
+  margin: 0 0 8px;
+  padding: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 16px;
+}
+.spec-step {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--muted, #8a8f98);
+  font-size: 13px;
+}
+.spec-dot {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  border: 1px solid currentColor;
+  font-size: 10px;
+}
+.spec-step--done {
+  color: var(--st-done, #3fb950);
+}
+.spec-step--now {
+  color: var(--text, inherit);
+  font-weight: 600;
+}
+.spec-step--now .spec-dot {
+  background: var(--accent, #4f8cff);
+  border-color: var(--accent, #4f8cff);
+  color: #fff;
+}
+.spec-state {
+  margin: 0 0 8px;
+}
+.spec-failed {
+  color: var(--st-failed, #f85149);
+}
+.spec-warn {
+  color: var(--st-waiting, #d29922);
+  margin: 0 0 8px;
+}
+.spec-doc {
+  max-height: 340px;
+  overflow: auto;
+  border: 1px solid var(--border, #30363d);
+  border-radius: 8px;
+  padding: 4px 12px;
+  margin: 8px 0;
+}
+.spec-actions {
+  display: flex;
+  gap: 8px;
+  margin: 8px 0 0;
+}
+.spec-form {
+  display: grid;
+  gap: 8px;
+  margin-top: 8px;
 }

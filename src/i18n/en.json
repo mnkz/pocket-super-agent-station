@@ -601,7 +601,10 @@
     },
     "trustTitle": "CLI trust",
     "trustLabel": "Trust this repository for the CLIs",
-    "trustHint": "CLIs ask whether to trust each new worktree, and their default choice closes the session. When on, the app accepts that screen for you and logs it in the chat; when off, the agent waits for your confirmation. No CLI file is modified."
+    "trustHint": "CLIs ask whether to trust each new worktree, and their default choice closes the session. When on, the app accepts that screen for you and logs it in the chat; when off, the agent waits for your confirmation. No CLI file is modified.",
+    "specTitle": "Spec first",
+    "specLabel": "Spec first",
+    "specHint": "For a medium or large request, the orchestrator first writes a spec (what you want, how we will know it worked), then a plan and tasks, which you approve before any code. Files go in the repository's specs/ folder (Spec Kit format). Small requests stay direct. Off by default."
   },
   "disk": {
     "title": "Disk",
@@ -2051,5 +2054,49 @@
     "usedByProjects": "agents of project {{names}}",
     "usedByProfiles": "profiles that prefer it: {{names}}",
     "usedByNone": "no agent yet"
+  },
+  "spec": {
+    "title": "Spec",
+    "toggle": "Show or hide the spec",
+    "why": "Why a spec?",
+    "whyBody": "A medium or large request is first written in plain words (what you want, how we will know it worked), then split into tasks. You approve each step before any code is written: fewer rewrites, and review checks every criterion. Files are kept in the repository, in the specs/ folder.",
+    "steps": "Spec steps",
+    "documents": "Spec documents",
+    "step": {
+      "spec": "Spec",
+      "plan": "Plan",
+      "tasks": "Tasks",
+      "code": "Code",
+      "review": "Review"
+    },
+    "state": {
+      "done": "Spec finished.",
+      "drafting": "The orchestrator is writing {{doc}}…",
+      "pending": "Waiting for your approval: {{doc}}.",
+      "code": "Coding: {{done}} of {{total}} task(s) done.",
+      "review": "Tasks done: reviewing the success criteria."
+    },
+    "failed_one": "{{count}} failed task",
+    "failed_other": "{{count}} failed tasks",
+    "yourComment": "Your comment: {{text}}",
+    "clarifications_one": "{{count}} point to clarify ([NEEDS CLARIFICATION]): settle it or ask for changes.",
+    "clarifications_other": "{{count}} points to clarify ([NEEDS CLARIFICATION]): settle them or ask for changes.",
+    "validate": "Approve",
+    "validated": "Step approved",
+    "changes": "Request changes",
+    "commentLabel": "What to change",
+    "commentPlaceholder": "E.g. add PDF export, drop point 3…",
+    "send": "Send",
+    "changesSent": "Changes requested",
+    "close": "Drop the spec",
+    "closeHint": "Closes this spec without finishing; a new request can open another one.",
+    "closeDone": "Finish the spec",
+    "closeDoneHint": "Review is done: close the spec.",
+    "closed": "Spec closed",
+    "doc": {
+      "spec": "the spec",
+      "plan": "the plan",
+      "tasks": "the task list"
+    }
   }
 }

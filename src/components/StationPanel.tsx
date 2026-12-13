@@ -1,6 +1,7 @@
 import { useState } from "react";
+import InfoTip from "./InfoTip";
 import { useTranslation } from "react-i18next";
-import { ChevronDown, ChevronRight, Container, Copy, HardDrive, ShieldCheck, Wallet } from "lucide-react";
+import { ChevronDown, ChevronRight, Container, Copy, FileText, HardDrive, ShieldCheck, Wallet } from "lucide-react";
 import DiskPanel from "./DiskPanel";
 import SecretsSection from "./SecretsSection";
 import ProjectRules from "./ProjectRules";
@@ -274,6 +275,30 @@ function StationPanel({ projectId }: Props) {
                   </div>
                 </div>
                 <p className="muted small">{t("station.trustHint")}</p>
+              </div>
+              <div className="station-spec" data-testid="station-spec">
+                <h3 className="usage-h with-icon">
+                  <FileText size={14} aria-hidden="true" />
+                  {t("station.specTitle")}
+                  <InfoTip label={t("station.specTitle")}>{t("station.specHint")}</InfoTip>
+                </h3>
+                <div className="field field--narrow budget-field">
+                  <span>{t("station.specLabel")}</span>
+                  <div className="seg" role="group" aria-label={t("station.specLabel")}>
+                    {([false, true] as const).map((v) => (
+                      <button
+                        key={String(v)}
+                        type="button"
+                        aria-pressed={s.specFirst === v}
+                        disabled={saving}
+                        data-testid={`spec-first-${v ? "on" : "off"}`}
+                        onClick={() => void save({ specFirst: v })}
+                      >
+                        {t(v ? "trust.on" : "trust.off")}
+                      </button>
+                    ))}
+                  </div>
+                </div>
               </div>
               <div className="station-disk">
                 <h3 className="usage-h with-icon">

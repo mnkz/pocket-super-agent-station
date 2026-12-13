@@ -38,6 +38,7 @@ mod settings;
 mod skill_packs;
 mod skills;
 mod skills_lib;
+mod spec;
 mod station;
 mod statusline;
 mod taskgraph;
@@ -146,6 +147,7 @@ pub fn run() {
             diff_comments::init(&conn)?;
             bestof::init(&conn)?;
             taskgraph::init(&conn)?;
+            spec::init(&conn)?;
             history::init(&conn)?;
             night::init(&conn)?;
             settings::init(&conn)?;
@@ -303,6 +305,10 @@ pub fn run() {
             diff_comments::delete_diff_comment,
             diff_comments::send_diff_comments,
             diff_comments::start_review,
+            spec::spec_current,
+            spec::spec_validate,
+            spec::spec_request_changes,
+            spec::spec_close,
             taskgraph::taskgraph_import,
             taskgraph::taskgraph_list,
             taskgraph::taskgraph_launch_ready,

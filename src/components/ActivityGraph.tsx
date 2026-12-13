@@ -39,6 +39,7 @@ import { agentModelsRes, listenModels, type AgentModel } from "../hooks/models";
 import TierBadge from "./TierBadge";
 import StatusDot, { visualStatus } from "./StatusDot";
 import ChatPanel from "./ChatPanel";
+import SpecPanel from "./SpecPanel";
 import { DemoCostLine } from "./DemoBar";
 import { DEMO_CLI, demoRes } from "../hooks/demo";
 import ResumeBanner, { useResume } from "./ResumeBanner";
@@ -800,6 +801,7 @@ function ActivityGraph({ project, agentsVersion, onOpenSettings, onOpenTerminal,
       </header>
       {tab === "agents" && <AutonomyBar projectId={project.id} />}
       {tab === "agents" && <ResumeBanner resume={resume} />}
+      {tab === "agents" && <SpecPanel projectId={project.id} />}
       {agentsState.data === undefined && !agentsState.loading && agentsState.error !== "" && (
         <p role="alert" className="alert">{`${t("agents.loadFailed")} : ${agentsState.error}`}</p>
       )}

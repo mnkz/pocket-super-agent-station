@@ -470,7 +470,10 @@ fn launch_waiting(
     let snapshot = git::snapshot_commit(wt).map_err(err)?;
     let db = app.state::<Db>();
     let reviewer = agents::activate_waiting(&db.0, root, reviewer.id, &snapshot).map_err(err)?;
-    let brief = review_brief(author, &stats, &files);
+    let mut brief = review_brief(author, &stats, &files);
+    if let Ok(conn) = lock(&db) {
+        brief.push_str(&crate::spec::review_addendum(&conn, author.project_id));
+    }
     app.state::<Terminals>().mark_auto(reviewer.id);
     if let Err(e) = crate::terminal::launch(
         app,
