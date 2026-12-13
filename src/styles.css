@@ -145,7 +145,7 @@ button:disabled {
 .app {
   display: grid;
   grid-template-columns: var(--sidebar-w) minmax(0, 1fr);
-  grid-template-rows: minmax(0, 1fr) 26px;
+  grid-template-rows: 34px minmax(0, 1fr) 26px;
   height: 100%;
 }
 .sidebar {
@@ -4906,4 +4906,80 @@ button.dl-gutter:hover {
 }
 .update-mode-hint {
   display: block;
+}
+
+/* ===== Barre de titre intégrée ===== */
+.titlebar {
+  grid-column: 1 / -1;
+  display: grid;
+  grid-template-columns: 1fr minmax(0, 420px) 1fr;
+  align-items: stretch;
+  height: 34px;
+  background: var(--surface-1);
+  border-bottom: 1px solid var(--border);
+  user-select: none;
+}
+.titlebar-side {
+  display: flex;
+  min-width: 0;
+}
+.titlebar-controls {
+  justify-content: flex-end;
+}
+.titlebar-palette {
+  align-self: center;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 24px;
+  padding: 0 10px;
+  min-width: 0;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  color: var(--text-faint);
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+.titlebar-palette span {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  text-align: left;
+}
+.titlebar-palette kbd {
+  font: inherit;
+  font-size: 10px;
+  color: var(--text-faint);
+}
+.titlebar-palette:hover {
+  border-color: var(--border-strong);
+  color: var(--text);
+}
+.titlebar-btn {
+  display: grid;
+  place-items: center;
+  width: 46px;
+  height: 100%;
+  padding: 0;
+  background: transparent;
+  border: 0;
+  color: var(--text-dim);
+  cursor: default;
+}
+.titlebar-btn:hover {
+  background: var(--border);
+  color: var(--text);
+}
+.titlebar-btn--close:hover {
+  background: #e81123;
+  color: #fff;
+}
+@media (max-width: 1000px) {
+  .titlebar {
+    grid-template-columns: 1fr minmax(0, 260px) 1fr;
+  }
 }

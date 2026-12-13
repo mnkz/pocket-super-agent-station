@@ -33,6 +33,7 @@ import { listenPreviews } from "./hooks/preview";
 import { listenAlerts } from "./hooks/alerts";
 import { listenBench } from "./hooks/bench";
 import AlertsBell from "./components/AlertsBell";
+import TitleBar from "./components/TitleBar";
 import Onboarding from "./components/Onboarding";
 import { DemoBar } from "./components/DemoBar";
 import { demoRes, listenDemo } from "./hooks/demo";
@@ -189,6 +190,7 @@ function App() {
 
   return (
     <div className="app">
+      <TitleBar />
       {showSettings ? (
         <SettingsNav
           category={settingsCat}

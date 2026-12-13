@@ -1,4 +1,11 @@
 {
+  "titlebar": {
+    "minimize": "Minimize",
+    "maximize": "Maximize",
+    "restore": "Restore",
+    "close": "Close",
+    "palette": "Command palette (Ctrl+K)"
+  },
   "app": {
     "name": "Pocket Super Agent Station"
   },
