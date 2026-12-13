@@ -207,6 +207,7 @@ pub fn evaluate(task: &Task, dir: &Path, env: &Env) -> Result<Evaluation, String
     ));
     std::fs::create_dir_all(&work).map_err(|e| format!("Dossier du banc : {e}"))?;
     let dataset = work.join("dataset.json");
+    let inst = with_local_httpbin(inst);
     std::fs::write(&dataset, Value::Array(vec![inst]).to_string())
         .map_err(|e| format!("Dataset : {e}"))?;
     let preds = work.join("predictions.jsonl");
@@ -266,6 +267,51 @@ pub fn evaluate(task: &Task, dir: &Path, env: &Env) -> Result<Evaluation, String
     };
     let v: Value = serde_json::from_str(&raw).map_err(|e| format!("Rapport illisible : {e}"))?;
     Ok(parse_report(&v, id, src_loc))
+}
+
+/// Lignes ajoutées au script d'évaluation de psf/requests : les tests visent
+/// `httpbin.org` (`HTTPBIN_URL`), qui répond désormais 429 (limitation de débit)
+/// et présente une chaîne de certificats que l'ancien paquet de CA de requests
+/// refuse. On sert donc httpbin en local, dans le conteneur (venv à part pour
+/// ne pas toucher à l'environnement `testbed`).
+const LOCAL_HTTPBIN: &str = r#"/opt/miniconda3/bin/python -m venv /tmp/hb >/dev/null 2>&1
+/tmp/hb/bin/pip install -q httpbin==0.10.2 gunicorn packaging "flask<3" "werkzeug<3" >/dev/null 2>&1
+(cd /tmp && nohup /tmp/hb/bin/gunicorn httpbin:app -b 127.0.0.1:5000 --threads 8 >/tmp/httpbin.log 2>&1 &)
+for _ in $(seq 40); do curl -sf http://127.0.0.1:5000/get >/dev/null 2>&1 && break; sleep 1; done
+export HTTPBIN_URL=http://127.0.0.1:5000/"#;
+
+/// Tests de psf/requests exigeant un vrai HTTPS vers httpbin.org (schéma `https://`
+/// ou URL `https://httpbin.org/...` en dur dans le test).
+const HTTPS_TESTS: [&str; 4] = [
+    "::test_mixed_case_scheme_acceptable",
+    "::test_pyopenssl_redirect",
+    "::test_requests_history_is_saved",
+    "::test_stream_timeout",
+];
+
+/// Insère `LOCAL_HTTPBIN` dans le `eval_script` des instances psf/requests.
+fn with_local_httpbin(mut inst: Value) -> Value {
+    if inst["repo"].as_str() != Some("psf/requests") {
+        return inst;
+    }
+    // Tests qui ouvrent du `https://` vers l'hôte httpbin : impossible sur un
+    // httpbin local sans TLS, ils échouent même avec le correctif de référence.
+    for key in ["FAIL_TO_PASS", "PASS_TO_PASS"] {
+        if let Some(list) = inst[key].as_array_mut() {
+            list.retain(|t| {
+                !t.as_str()
+                    .is_some_and(|t| HTTPS_TESTS.iter().any(|n| t.ends_with(n)))
+            });
+        }
+    }
+    if let Some(s) = inst["eval_script"].as_str() {
+        let marker = "set -uxo pipefail\n";
+        if let Some(i) = s.find(marker) {
+            let at = i + marker.len();
+            inst["eval_script"] = format!("{}{LOCAL_HTTPBIN}\n{}", &s[..at], &s[at..]).into();
+        }
+    }
+    inst
 }
 
 /// Réussite = instance dans `resolved_ids` du rapport du harnais.
