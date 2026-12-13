@@ -8,6 +8,7 @@ mod bestof;
 mod budget;
 mod chat;
 mod clis;
+mod compact;
 mod conflicts;
 mod dedup;
 mod demo;
@@ -107,7 +108,7 @@ fn open_db(path: &std::path::Path) -> Result<rusqlite::Connection, String> {
 /// Relais `psas.exe --statusline <agentId>` : vrai s'il a tout traité (pas de
 /// fenêtre à ouvrir).
 pub fn relay_main() -> bool {
-    statusline::relay_main()
+    statusline::relay_main() || compact::hook_main()
 }
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]

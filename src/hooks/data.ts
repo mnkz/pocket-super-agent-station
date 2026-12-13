@@ -87,6 +87,8 @@ export interface Settings {
   routing: Record<string, Record<"light" | "standard" | "heavy", string>>;
   /** Télémétrie locale : variables OpenTelemetry (métriques seulement) dans les terminaux claude. */
   telemetry: { injectOtel: boolean };
+  /** Compacteur de sorties d'outils (désactivé par défaut). */
+  compact: { enabled: boolean; thresholdBytes: number };
   /** Reprend seuls les agents interrompus au démarrage. */
   autoResume: boolean;
   /** Vérifie les mises à jour au démarrage (désactivé par défaut). */
@@ -106,6 +108,7 @@ export interface SettingsPatch {
   notifications?: Partial<Notifications>;
   routing?: Record<string, Partial<Record<"light" | "standard" | "heavy", string>>>;
   telemetry?: { injectOtel?: boolean };
+  compact?: { enabled?: boolean; thresholdBytes?: number };
   autoResume?: boolean;
   updateCheckOnStart?: boolean;
   onboardingDone?: boolean;

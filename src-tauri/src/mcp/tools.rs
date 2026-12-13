@@ -104,9 +104,9 @@ fn handle_one(host: &dyn Host, grant: Grant, msg: &Value) -> Option<Value> {
                 .into_iter()
                 .flatten()
                 .filter(|t| {
-                    t.get("name")
-                        .and_then(Value::as_str)
-                        .is_some_and(|n| role_allows(role, n))
+                    t.get("name").and_then(Value::as_str).is_some_and(|n| {
+                        role_allows(role, n) && (!is_compact_tool(n) || compact_on(host))
+                    })
                 })
                 .cloned()
                 .collect();
@@ -238,6 +238,34 @@ fn tool_defs() -> Value {
                     "severity": {"type": "string", "enum": ["blocking", "important", "minor"], "description": "Gravité (défaut minor)"}
                 }, "required": ["file", "line", "text"]}}
             }, "required": ["agentId", "comments"]}
+        },
+        {
+            "name": "run_compact",
+            "description": "Exécute une commande shell dans ton dossier de travail et renvoie une sortie compacte : code de sortie, taille brute, lignes d'erreur détectées et fin de la sortie ; la sortie complète est gardée sous `outputId` (cherche-y avec search_output). Une sortie courte est renvoyée telle quelle. À préférer pour les tests, builds, logs et `git log`.",
+            "inputSchema": {"type": "object", "properties": {
+                "command": {"type": "string", "description": "Commande à exécuter"},
+                "timeoutSeconds": {"type": "integer", "description": "Délai maximal (défaut 120, max 600)"}
+            }, "required": ["command"]}
+        },
+        {
+            "name": "search_output",
+            "description": "Cherche dans une sortie gardée par run_compact (mots-clés, plein texte) ou lit des lignes (`from`, `to`). Renvoie des extraits numérotés.",
+            "inputSchema": {"type": "object", "properties": {
+                "id": {"type": "integer", "description": "outputId renvoyé par run_compact"},
+                "query": {"type": "string", "description": "Mots à chercher"},
+                "limit": {"type": "integer", "description": "Nombre d'extraits (défaut 8, max 30)"},
+                "from": {"type": "integer", "description": "Première ligne à lire (sans query)"},
+                "to": {"type": "integer", "description": "Dernière ligne à lire (200 lignes au plus)"}
+            }, "required": ["id"]}
+        },
+        {
+            "name": "read_compact",
+            "description": "Lit un gros fichier de ton dossier de travail : plan (fonctions, types, titres) plus les extraits demandés (`ranges`, `query`). Un petit fichier est renvoyé en entier.",
+            "inputSchema": {"type": "object", "properties": {
+                "path": {"type": "string", "description": "Chemin relatif à ton dossier de travail"},
+                "ranges": {"type": "array", "items": {"type": "array", "items": {"type": "integer"}, "minItems": 2, "maxItems": 2}, "description": "Plages de lignes [[début, fin]]"},
+                "query": {"type": "string", "description": "Texte à retrouver (lignes qui le contiennent)"}
+            }, "required": ["path"]}
         }
     ])
 }
@@ -258,11 +286,12 @@ fn call_tool(host: &dyn Host, grant: Grant, name: &str, args: &Value) -> Option<
         "propose_lesson" => propose_lesson(host, grant, args),
         "submit_review" => submit_review(host, grant, args),
         "task_done" => task_done(host, grant),
+        "run_compact" | "search_output" | "read_compact" => compact_tool(host, grant, name, args),
         _ => return None,
     })
 }
 
-const ALL_TOOLS: [&str; 12] = [
+const ALL_TOOLS: [&str; 15] = [
     "list_profiles",
     "spawn_agent",
     "list_agents",
@@ -275,7 +304,19 @@ const ALL_TOOLS: [&str; 12] = [
     "propose_lesson",
     "submit_review",
     "task_done",
+    "run_compact",
+    "search_output",
+    "read_compact",
 ];
+
+/// Outils du compacteur de sorties (listés seulement si le réglage est actif).
+fn is_compact_tool(name: &str) -> bool {
+    matches!(name, "run_compact" | "search_output" | "read_compact")
+}
+
+fn compact_on(host: &dyn Host) -> bool {
+    lock(host).is_ok_and(|c| crate::compact::enabled(&c))
+}
 
 fn is_known_tool(name: &str) -> bool {
     ALL_TOOLS.contains(&name)
@@ -288,7 +329,10 @@ fn role_allows(role: Role, tool: &str) -> bool {
         Role::Orchestrator => is_known_tool(tool),
         Role::Reviewer | Role::Tester => matches!(
             tool,
-            "submit_review"
+            "search_output"
+                | "read_compact"
+                | "run_compact"
+                | "submit_review"
                 | "task_done"
                 | "post_message"
                 | "ask_user"
@@ -298,7 +342,13 @@ fn role_allows(role: Role, tool: &str) -> bool {
         ),
         Role::Dev | Role::Custom => matches!(
             tool,
-            "post_message" | "ask_user" | "propose_lesson" | "task_done"
+            "post_message"
+                | "ask_user"
+                | "propose_lesson"
+                | "task_done"
+                | "run_compact"
+                | "search_output"
+                | "read_compact"
         ),
     }
 }
@@ -326,6 +376,36 @@ fn role_str(r: Role) -> &'static str {
         Role::Reviewer => "reviewer",
         Role::Tester => "tester",
         Role::Custom => "custom",
+    }
+}
+
+/// `run_compact`, `search_output`, `read_compact` : base de sorties sous le
+/// dossier de données de l'app (jamais la base de l'utilisateur).
+fn compact_tool(host: &dyn Host, grant: Grant, name: &str, args: &Value) -> ToolResult {
+    let (enabled, threshold, agent) = {
+        let conn = lock(host)?;
+        (
+            crate::compact::enabled(&conn),
+            crate::compact::configured_threshold(&conn),
+            agents::get(&conn, grant.agent_id)?,
+        )
+    };
+    if !enabled {
+        return Err("Compacteur de sorties désactivé dans les réglages".into());
+    }
+    let root = host.worktrees_root()?;
+    let data = root.parent().unwrap_or(&root).to_path_buf();
+    let dir = Path::new(&agent.worktree_path);
+    let open = || crate::compact::Store::open(&crate::compact::db_path(&data));
+    match name {
+        "run_compact" => {
+            if !dir.is_dir() {
+                return Err("Dossier de l'agent introuvable".into());
+            }
+            crate::compact::tool_run_compact(&mut open()?, dir, agent.id, threshold, args)
+        }
+        "search_output" => crate::compact::tool_search_output(&open()?, args),
+        _ => crate::compact::tool_read_compact(dir, threshold, args),
     }
 }
 

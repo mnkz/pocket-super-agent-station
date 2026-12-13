@@ -1,0 +1,267 @@
+   Compiling fx v0.1.0 (C:\work\fx)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.72s
+     Running unittests src\lib.rs (C:/work/fxt\debug\deps\fx-125f61a60b248398.exe)
+
+running 123 tests
+checking case 1 with a verbose diagnostic line that explains the scenario in detail
+checking case 103 with a verbose diagnostic line that explains the scenario in detail
+checking case 100 with a verbose diagnostic line that explains the scenario in detail
+checking case 102 with a verbose diagnostic line that explains the scenario in detail
+checking case 105 with a verbose diagnostic line that explains the scenario in detail
+checking case 104 with a verbose diagnostic line that explains the scenario in detail
+test tests::error_path_ok ... checking case 101 with a verbose diagnostic line that explains the scenario in detail
+checking case 107 with a verbose diagnostic line that explains the scenario in detail
+checking case 110 with a verbose diagnostic line that explains the scenario in detail
+checking case 111 with a verbose diagnostic line that explains the scenario in detail
+ok
+checking case 109 with a verbose diagnostic line that explains the scenario in detail
+checking case 106 with a verbose diagnostic line that explains the scenario in detail
+checking case 108 with a verbose diagnostic line that explains the scenario in detail
+checking case 112 with a verbose diagnostic line that explains the scenario in detail
+checking case 11 with a verbose diagnostic line that explains the scenario in detail
+test tests::parse_case_1 ... checking case 10 with a verbose diagnostic line that explains the scenario in detail
+ok
+test tests::parse_case_103 ... ok
+test tests::parse_case_100 ... ok
+checking case 113 with a verbose diagnostic line that explains the scenario in detail
+checking case 114 with a verbose diagnostic line that explains the scenario in detail
+test tests::parse_case_102 ... ok
+checking case 115 with a verbose diagnostic line that explains the scenario in detail
+test tests::parse_case_105 ... okchecking case 116 with a verbose diagnostic line that explains the scenario in detail
+
+test tests::parse_case_104 ... okchecking case 117 with a verbose diagnostic line that explains the scenario in detail
+
+test tests::parse_case_101 ... ok
+checking case 118 with a verbose diagnostic line that explains the scenario in detail
+test tests::parse_case_107 ... okchecking case 119 with a verbose diagnostic line that explains the scenario in detail
+
+test tests::parse_case_110 ... ok
+checking case 12 with a verbose diagnostic line that explains the scenario in detail
+test tests::parse_case_111 ... ok
+checking case 120 with a verbose diagnostic line that explains the scenario in detail
+test tests::parse_case_109 ... okchecking case 13 with a verbose diagnostic line that explains the scenario in detail
+
+test tests::parse_case_106 ... ok
+checking case 14 with a verbose diagnostic line that explains the scenario in detail
+test tests::parse_case_108 ... ok
+checking case 15 with a verbose diagnostic line that explains the scenario in detail
+test tests::parse_case_112 ... ok
+checking case 16 with a verbose diagnostic line that explains the scenario in detail
+test tests::parse_case_11 ... ok
+checking case 17 with a verbose diagnostic line that explains the scenario in detail
+test tests::parse_case_10 ... ok
+checking case 18 with a verbose diagnostic line that explains the scenario in detail
+test tests::parse_case_113 ... ok
+checking case 19 with a verbose diagnostic line that explains the scenario in detail
+test tests::parse_case_114 ... okchecking case 2 with a verbose diagnostic line that explains the scenario in detail
+
+test tests::parse_case_115 ... ok
+checking case 20 with a verbose diagnostic line that explains the scenario in detail
+test tests::parse_case_116 ... okchecking case 21 with a verbose diagnostic line that explains the scenario in detail
+
+test tests::parse_case_117 ... ok
+checking case 22 with a verbose diagnostic line that explains the scenario in detail
+test tests::parse_case_118 ... okchecking case 23 with a verbose diagnostic line that explains the scenario in detail
+
+test tests::parse_case_119 ... ok
+checking case 24 with a verbose diagnostic line that explains the scenario in detail
+test tests::parse_case_12 ... ok
+checking case 25 with a verbose diagnostic line that explains the scenario in detail
+test tests::parse_case_120 ... ok
+checking case 26 with a verbose diagnostic line that explains the scenario in detail
+test tests::parse_case_13 ... ok
+checking case 27 with a verbose diagnostic line that explains the scenario in detail
+test tests::parse_case_14 ... okchecking case 28 with a verbose diagnostic line that explains the scenario in detail
+
+test tests::parse_case_15 ... okchecking case 29 with a verbose diagnostic line that explains the scenario in detail
+
+test tests::parse_case_16 ... ok
+checking case 3 with a verbose diagnostic line that explains the scenario in detail
+test tests::parse_case_17 ... ok
+checking case 30 with a verbose diagnostic line that explains the scenario in detail
+test tests::parse_case_18 ... ok
+checking case 31 with a verbose diagnostic line that explains the scenario in detail
+test tests::parse_case_19 ... okchecking case 32 with a verbose diagnostic line that explains the scenario in detail
+
+test tests::parse_case_2 ... ok
+checking case 33 with a verbose diagnostic line that explains the scenario in detail
+test tests::parse_case_20 ... ok
+checking case 34 with a verbose diagnostic line that explains the scenario in detail
+test tests::parse_case_21 ... okchecking case 35 with a verbose diagnostic line that explains the scenario in detail
+
+test tests::parse_case_22 ... ok
+checking case 36 with a verbose diagnostic line that explains the scenario in detail
+test tests::parse_case_23 ... okchecking case 37 with a verbose diagnostic line that explains the scenario in detail
+
+test tests::parse_case_24 ... ok
+checking case 38 with a verbose diagnostic line that explains the scenario in detail
+test tests::parse_case_25 ... ok
+checking case 39 with a verbose diagnostic line that explains the scenario in detail
+test tests::parse_case_26 ... okchecking case 4 with a verbose diagnostic line that explains the scenario in detail
+
+test tests::parse_case_27 ... ok
+checking case 40 with a verbose diagnostic line that explains the scenario in detail
+test tests::parse_case_28 ... ok
+checking case 41 with a verbose diagnostic line that explains the scenario in detail
+test tests::parse_case_29 ... ok
+test tests::parse_case_3 ... checking case 42 with a verbose diagnostic line that explains the scenario in detail
+okchecking case 43 with a verbose diagnostic line that explains the scenario in detail
+
+test tests::parse_case_30 ... ok
+test tests::parse_case_31 ... ok
+checking case 45 with a verbose diagnostic line that explains the scenario in detail
+checking case 44 with a verbose diagnostic line that explains the scenario in detail
+test tests::parse_case_32 ... ok
+checking case 46 with a verbose diagnostic line that explains the scenario in detail
+test tests::parse_case_33 ... okchecking case 47 with a verbose diagnostic line that explains the scenario in detail
+
+test tests::parse_case_34 ... ok
+checking case 48 with a verbose diagnostic line that explains the scenario in detail
+test tests::parse_case_35 ... okchecking case 49 with a verbose diagnostic line that explains the scenario in detail
+
+test tests::parse_case_36 ... ok
+checking case 5 with a verbose diagnostic line that explains the scenario in detail
+test tests::parse_case_37 ... ok
+checking case 50 with a verbose diagnostic line that explains the scenario in detail
+test tests::parse_case_38 ... ok
+checking case 51 with a verbose diagnostic line that explains the scenario in detail
+test tests::parse_case_39 ... okchecking case 52 with a verbose diagnostic line that explains the scenario in detail
+
+test tests::parse_case_4 ... ok
+checking case 53 with a verbose diagnostic line that explains the scenario in detail
+test tests::parse_case_40 ... okchecking case 54 with a verbose diagnostic line that explains the scenario in detail
+
+test tests::parse_case_41 ... ok
+checking case 55 with a verbose diagnostic line that explains the scenario in detail
+test tests::parse_case_42 ... ok
+checking case 56 with a verbose diagnostic line that explains the scenario in detail
+test tests::parse_case_43 ... ok
+checking case 57 with a verbose diagnostic line that explains the scenario in detail
+test tests::parse_case_45 ... ok
+checking case 58 with a verbose diagnostic line that explains the scenario in detail
+test tests::parse_case_44 ... okchecking case 59 with a verbose diagnostic line that explains the scenario in detail
+
+test tests::parse_case_46 ... okchecking case 6 with a verbose diagnostic line that explains the scenario in detail
+
+test tests::parse_case_47 ... ok
+checking case 60 with a verbose diagnostic line that explains the scenario in detail
+test tests::parse_case_48 ... ok
+checking case 61 with a verbose diagnostic line that explains the scenario in detail
+test tests::parse_case_49 ... ok
+checking case 62 with a verbose diagnostic line that explains the scenario in detail
+test tests::parse_case_5 ... ok
+checking case 63 with a verbose diagnostic line that explains the scenario in detail
+test tests::parse_case_50 ... ok
+checking case 64 with a verbose diagnostic line that explains the scenario in detail
+test tests::parse_case_51 ... ok
+checking case 65 with a verbose diagnostic line that explains the scenario in detail
+test tests::parse_case_52 ... ok
+checking case 66 with a verbose diagnostic line that explains the scenario in detail
+test tests::parse_case_53 ... okchecking case 67 with a verbose diagnostic line that explains the scenario in detail
+
+test tests::parse_case_54 ... ok
+checking case 68 with a verbose diagnostic line that explains the scenario in detail
+test tests::parse_case_55 ... ok
+checking case 69 with a verbose diagnostic line that explains the scenario in detail
+test tests::parse_case_56 ... ok
+checking case 7 with a verbose diagnostic line that explains the scenario in detail
+test tests::parse_case_57 ... ok
+checking case 70 with a verbose diagnostic line that explains the scenario in detail
+test tests::parse_case_58 ... ok
+test tests::parse_case_59 ... checking case 71 with a verbose diagnostic line that explains the scenario in detail
+ok
+checking case 72 with a verbose diagnostic line that explains the scenario in detail
+test tests::parse_case_6 ... okchecking case 73 with a verbose diagnostic line that explains the scenario in detail
+
+test tests::parse_case_60 ... ok
+checking case 74 with a verbose diagnostic line that explains the scenario in detail
+test tests::parse_case_61 ... okchecking case 75 with a verbose diagnostic line that explains the scenario in detail
+
+test tests::parse_case_62 ... ok
+checking case 76 with a verbose diagnostic line that explains the scenario in detail
+test tests::parse_case_63 ... ok
+checking case 77 with a verbose diagnostic line that explains the scenario in detail
+test tests::parse_case_64 ... ok
+checking case 78 with a verbose diagnostic line that explains the scenario in detail
+test tests::parse_case_65 ... okchecking case 79 with a verbose diagnostic line that explains the scenario in detail
+
+test tests::parse_case_66 ... ok
+checking case 8 with a verbose diagnostic line that explains the scenario in detail
+test tests::parse_case_67 ... ok
+checking case 80 with a verbose diagnostic line that explains the scenario in detail
+test tests::parse_case_68 ... okchecking case 81 with a verbose diagnostic line that explains the scenario in detail
+
+test tests::parse_case_69 ... ok
+checking case 82 with a verbose diagnostic line that explains the scenario in detail
+test tests::parse_case_7 ... ok
+checking case 83 with a verbose diagnostic line that explains the scenario in detail
+test tests::parse_case_70 ... ok
+checking case 84 with a verbose diagnostic line that explains the scenario in detail
+test tests::parse_case_71 ... ok
+test tests::parse_case_72 ... okchecking case 86 with a verbose diagnostic line that explains the scenario in detail
+
+checking case 85 with a verbose diagnostic line that explains the scenario in detail
+test tests::parse_case_73 ... ok
+test tests::parse_case_74 ... ok
+checking case 88 with a verbose diagnostic line that explains the scenario in detail
+checking case 87 with a verbose diagnostic line that explains the scenario in detail
+test tests::parse_case_75 ... ok
+checking case 89 with a verbose diagnostic line that explains the scenario in detail
+test tests::parse_case_76 ... ok
+checking case 9 with a verbose diagnostic line that explains the scenario in detail
+test tests::parse_case_77 ... ok
+checking case 90 with a verbose diagnostic line that explains the scenario in detail
+test tests::parse_case_78 ... ok
+test tests::parse_case_79 ... checking case 91 with a verbose diagnostic line that explains the scenario in detail
+ok
+checking case 92 with a verbose diagnostic line that explains the scenario in detail
+test tests::parse_case_8 ... ok
+checking case 93 with a verbose diagnostic line that explains the scenario in detail
+test tests::parse_case_80 ... ok
+checking case 94 with a verbose diagnostic line that explains the scenario in detail
+test tests::parse_case_81 ... ok
+checking case 95 with a verbose diagnostic line that explains the scenario in detail
+test tests::parse_case_82 ... ok
+checking case 96 with a verbose diagnostic line that explains the scenario in detail
+test tests::parse_case_83 ... ok
+checking case 97 with a verbose diagnostic line that explains the scenario in detail
+test tests::parse_case_84 ... ok
+checking case 98 with a verbose diagnostic line that explains the scenario in detail
+test tests::parse_case_86 ... ok
+checking case 99 with a verbose diagnostic line that explains the scenario in detail
+test tests::parse_case_85 ... ok
+
+thread 'tests::rejects_empty_config' (34152) panicked at src\lib.rs:123:53:
+config vide : impossible de démarrer le serveur
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+test tests::parse_case_88 ... ok
+test tests::parse_case_87 ... 
+thread 'tests::totals_match' (31136) panicked at src\lib.rs:124:98:
+assertion `left == right` failed: somme inattendue pour [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40]
+  left: 820
+ right: 999
+ok
+test tests::parse_case_89 ... ok
+test tests::parse_case_9 ... ok
+test tests::parse_case_90 ... ok
+test tests::parse_case_91 ... ok
+test tests::parse_case_92 ... ok
+test tests::parse_case_93 ... ok
+test tests::parse_case_94 ... ok
+test tests::parse_case_95 ... ok
+test tests::parse_case_96 ... ok
+test tests::parse_case_97 ... ok
+test tests::parse_case_98 ... ok
+test tests::parse_case_99 ... ok
+test tests::rejects_empty_config ... FAILED
+test tests::totals_match ... FAILED
+
+failures:
+
+failures:
+    tests::rejects_empty_config
+    tests::totals_match
+
+test result: FAILED. 121 passed; 2 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+
+error: test failed, to rerun pass `--lib`

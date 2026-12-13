@@ -10,7 +10,7 @@ pub const OPTIMIZED: &str = "optimized";
 pub const ROUTED: &str = "routed";
 
 /// Ordre d'affichage des variantes ; les inconnues suivent par ordre alphabétique.
-const ORDER: [&str; 14] = [
+const ORDER: [&str; 15] = [
     BASELINE,
     OPTIMIZED,
     ROUTED,
@@ -22,6 +22,7 @@ const ORDER: [&str; 14] = [
     "short-prompt",
     "ponytail",
     "lean-effort-routed-ponytail",
+    "lean-effort-routed-compact",
     "model-light",
     "model-standard",
     "model-heavy",

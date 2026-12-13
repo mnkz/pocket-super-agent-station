@@ -1,0 +1,1313 @@
+commit bfc87e2
+Author: mnkz
+Date: Sun Dec 13 12:48:15 2026 +0100
+
+    Banc : levier ponytail et plafonds de quota et de coût
+
+
+ src-tauri/bench/suites/helper.py       |  11 +-
+ src-tauri/src/bench/mod.rs             | 268 ++++++++++++++++++++++++++++++++-
+ src-tauri/src/bench/stats.rs           |   4 +-
+ src-tauri/src/bench/suites/ponytail.rs |  41 +++++
+ src-tauri/src/bench/variants.rs        | 112 +++++++++++++-
+ src/components/Bench.tsx               |  50 +++++-
+ src/hooks/bench.ts                     |   6 +-
+ src/i18n/en.json                       |   7 +
+ src/i18n/fr.json                       |   7 +
+ 9 files changed, 495 insertions(+), 11 deletions(-)
+commit 554b0cf
+Author: mnkz
+Date: Sun Dec 13 12:46:09 2026 +0100
+
+    Lint : racine tsconfig fixée, worktrees et site ignorés
+
+
+ eslint.config.js | 3 ++-
+ 1 file changed, 2 insertions(+), 1 deletion(-)
+commit 1cb85b3
+Author: mnkz
+Date: Sun Dec 13 12:39:20 2026 +0100
+
+    Paramètres : barre latérale dédiée avec recherche, six catégories et cartes, dernière catégorie mémorisée
+
+
+ src/App.tsx                    |  67 +++++++++++---
+ src/components/Settings.tsx    |  54 ++++++++---
+ src/components/SettingsNav.tsx | 204 +++++++++++++++++++++++++++++++++++++++++
+ src/i18n/en.json               |  50 +++++++++-
+ src/i18n/fr.json               |  50 +++++++++-
+ src/styles.css                 | 155 +++++++++++++++++++++++++++++--
+ 6 files changed, 540 insertions(+), 40 deletions(-)
+commit c26839b
+Author: mnkz
+Date: Sun Dec 13 12:40:18 2026 +0100
+
+    Banc : suites ponytail et SWE-bench indiquées comme branchées, pas encore mesurées
+
+
+ docs/BENCH.md | 6 ++++--
+ 1 file changed, 4 insertions(+), 2 deletions(-)
+commit 6be2b9a
+Author: mnkz
+Date: Sun Dec 13 12:34:47 2026 +0100
+
+    Banc : suites externes ponytail (19 tâches) et SWE-bench Verified (20 instances)
+
+
+ docs/BENCH.md                             |  10 +
+ src-tauri/bench/suites/harness_wrapper.py |  21 ++
+ src-tauri/bench/suites/helper.py          | 167 ++++++++++++++
+ src-tauri/src/bench/fake.rs               |  19 +-
+ src-tauri/src/bench/matrix.rs             |   1 +
+ src-tauri/src/bench/mod.rs                | 124 ++++++++++-
+ src-tauri/src/bench/stats.rs              |   1 +
+ src-tauri/src/bench/store.rs              |  23 +-
+ src-tauri/src/bench/suites/mod.rs         | 248 +++++++++++++++++++++
+ src-tauri/src/bench/suites/ponytail.rs    | 239 ++++++++++++++++++++
+ src-tauri/src/bench/suites/swebench.rs    | 354 ++++++++++++++++++++++++++++++
+ src-tauri/src/bench/tasks.rs              |  23 +-
+ src-tauri/src/settings.rs                 |   3 +
+ src/components/Bench.tsx                  |  25 ++-
+ src/hooks/bench.ts                        |   4 +-
+ src/hooks/data.ts                         |   3 +
+ src/i18n/en.json                          |   9 +-
+ src/i18n/fr.json                          |   9 +-
+ 18 files changed, 1264 insertions(+), 19 deletions(-)
+commit a2b19b4
+Author: mnkz
+Date: Sun Dec 13 12:19:52 2026 +0100
+
+    Pack Recommandé : la suite mesurée s'appelle « shop »
+
+
+ src-tauri/src/recommended.rs | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+commit 7e31833
+Author: mnkz
+Date: Sun Dec 13 12:11:32 2026 +0100
+
+    Coffre : liste unique des secrets, règles par projet et refus tracés
+
+
+ src-tauri/adapters/claude.toml  |   7 +
+ src-tauri/adapters/grok.toml    |   5 +
+ src-tauri/src/adapters.rs       |  19 +
+ src-tauri/src/audit.rs          | 103 +++++
+ src-tauri/src/lib.rs            |   7 +
+ src-tauri/src/projects.rs       |   1 +
+ src-tauri/src/secrets.rs        |  49 ++-
+ src-tauri/src/station.rs        |   7 +
+ src-tauri/src/terminal.rs       |  80 +++-
+ src-tauri/src/vault.rs          | 879 ++++++++++++++++++++++++++++++++++++++++
+ src/components/ProjectRules.tsx | 180 ++++++++
+ src/components/Settings.tsx     |   4 +-
+ src/components/StationPanel.tsx |   2 +
+ src/components/VaultPanel.tsx   | 233 +++++++++++
+ src/hooks/secrets.ts            |   5 +-
+ src/hooks/vault.ts              |  89 ++++
+ src/i18n/en.json                |  51 +++
+ src/i18n/fr.json                |  51 +++
+ src/styles.css                  |  44 ++
+ 19 files changed, 1799 insertions(+), 17 deletions(-)
+commit 7a5afc7
+Author: mnkz
+Date: Sun Dec 13 12:05:43 2026 +0100
+
+    Onglet Skills : pack « Recommandé » actif par défaut, combos et règles dans « Avancé »
+
+
+ src-tauri/src/lib.rs          |   3 +
+ src-tauri/src/recommended.rs  | 335 ++++++++++++++++++++++++++++++++++++++++++
+ src/components/SkillPacks.tsx | 106 ++++++++++++-
+ src/hooks/skills.ts           |  28 ++++
+ src/i18n/en.json              |  18 +++
+ src/i18n/fr.json              |  18 +++
+ src/skills.css                |  27 ++++
+ 7 files changed, 534 insertions(+), 1 deletion(-)
+commit 3b6657a
+Author: mnkz
+Date: Sun Dec 13 11:59:32 2026 +0100
+
+    Banc : BENCH.md réécrit, la réponse et le tableau des réglages d'abord, la méthode et les runs en annexe
+
+
+ README.fr.md   |   2 +-
+ README.md      |   2 +-
+ docs/BENCH.md  | 145 +++++++++++++++++++++++++++++----------------------------
+ docs/README.md |   2 +-
+ 4 files changed, 76 insertions(+), 75 deletions(-)
+commit 2484902
+Author: mnkz
+Date: Sun Dec 13 09:49:24 2026 +0100
+
+    Schéma « sous le capot » : couches, compartiments isolés et partagés, serveur local, flux d'une demande
+
+
+ README.fr.md                  |   8 +
+ README.md                     |   8 +
+ docs/ARCHITECTURE.md          | 116 +++++++++++++
+ docs/media/under-the-hood.png | Bin 0 -> 605620 bytes
+ docs/media/under-the-hood.svg | 377 ++++++++++++++++++++++++++++++++++++++++++
+ 5 files changed, 509 insertions(+)
+commit 8371ad9
+Author: mnkz
+Date: Sun Dec 13 09:36:59 2026 +0100
+
+    Notes internes retirées du dépôt (gardées en local)
+
+
+ .gitignore      | 3 +++
+ README.fr.md    | 5 ++---
+ README.md       | 5 ++---
+ docs/README.md  | 8 --------
+ docs/ROADMAP.md | 1 -
+ 5 files changed, 7 insertions(+), 15 deletions(-)
+commit d6bdff4
+Author: mnkz
+Date: Sun Dec 13 09:28:04 2026 +0100
+
+    Docs au propre : nouvelle accroche et atouts, banc expliqué avec schémas, architecture, docs internes et rapports rangés, index
+
+
+ CLAUDE.md                                          |   4 +-
+ README.fr.md                                       |  75 +++++----
+ README.md                                          |  75 +++++----
+ docs/ARCHITECTURE.md                               | 114 +++++++++++++
+ docs/BENCH.md                                      | 184 +++++++++++++++++++--
+ docs/README.md                                     |  40 +++++
+ docs/ROADMAP.md                                    |  49 ++++--
+ docs/guides/from-crystal.md                        |   2 +-
+ docs/guides/from-jules.md                          |   2 +-
+ docs/guides/from-terragon.md                       |   2 +-
+ docs/guides/from-vibe-kanban.md                    |   2 +-
+ docs/{REPORT-2026-12.md => reports/2026-12-en.md}  |   4 +-
+ docs/{RAPPORT-2026-12.md => reports/2026-12-fr.md} |   4 +-
+ scripts/bench-site.mjs                             |  11 +-
+ 14 files changed, 471 insertions(+), 97 deletions(-)
+commit 0be0b9d
+Author: mnkz
+Date: Sat Dec 12 23:35:46 2026 +0100
+
+    Vitrine : logo et icônes, bannière, captures, GIF de démo et page du banc dans une charte années 80
+
+
+ README.fr.md                          |  42 +++++++++++++++++++++++++++-------
+ README.md                             |  42 +++++++++++++++++++++++++++-------
+ docs/media/banner.png                 | Bin 0 -> 1099117 bytes
+ docs/media/demo.gif                   | Bin 0 -> 2863927 bytes
+ docs/media/demo.mp4                   | Bin 0 -> 593408 bytes
+ docs/media/logo-1024.png              | Bin 0 -> 357543 bytes
+ docs/media/logo.svg                   |  22 ++++++++++++++++++
+ docs/media/shot-bench.png             | Bin 0 -> 364421 bytes
+ docs/media/shot-graph.png             | Bin 0 -> 303178 bytes
+ docs/media/shot-history.png           | Bin 0 -> 271399 bytes
+ docs/media/shot-mission.png           | Bin 0 -> 287148 bytes
+ docs/media/shot-terminals.png         | Bin 0 -> 308149 bytes
+ scripts/bench-site.mjs                |  34 ++++++++++++++++++---------
+ src-tauri/icons/128x128.png           | Bin 1593 -> 17866 bytes
+ src-tauri/icons/128x128@2x.png        | Bin 2861 -> 44544 bytes
+ src-tauri/icons/32x32.png             | Bin 567 -> 2425 bytes
+ src-tauri/icons/Square107x107Logo.png | Bin 1340 -> 13883 bytes
+ src-tauri/icons/Square142x142Logo.png | Bin 1691 -> 20738 bytes
+ src-tauri/icons/Square150x150Logo.png | Bin 1738 -> 22286 bytes
+ src-tauri/icons/Square284x284Logo.png | Bin 3115 -> 52446 bytes
+ src-tauri/icons/Square30x30Logo.png   | Bin 536 -> 2175 bytes
+ src-tauri/icons/Square310x310Logo.png | Bin 3447 -> 58457 bytes
+ src-tauri/icons/Square44x44Logo.png   | Bin 777 -> 3920 bytes
+ src-tauri/icons/Square71x71Logo.png   | Bin 1020 -> 7799 bytes
+ src-tauri/icons/Square89x89Logo.png   | Bin 1181 -> 10660 bytes
+ src-tauri/icons/StoreLogo.png         | Bin 848 -> 4706 bytes
+ src-tauri/icons/icon.icns             | Bin 98451 -> 660931 bytes
+ src-tauri/icons/icon.ico              | Bin 37710 -> 61994 bytes
+ src-tauri/icons/icon.png              | Bin 5664 -> 118839 bytes
+ 29 files changed, 113 insertions(+), 27 deletions(-)
+commit 5db02b0
+Author: mnkz
+Date: Sat Dec 12 23:17:01 2026 +0100
+
+    Docs : rapport du banc et de la recette réelle, README mis à jour (économie de tokens, nouveautés), runs 4 et 5 sur la page du banc
+
+
+ README.fr.md            |  26 +++++++---
+ README.md               |  26 +++++++---
+ docs/RAPPORT-2026-12.md | 132 ++++++++++++++++++++++++++++++++++++++++++++++++
+ docs/REPORT-2026-12.md  | 132 ++++++++++++++++++++++++++++++++++++++++++++++++
+ scripts/bench-site.mjs  |   2 +-
+ 5 files changed, 305 insertions(+), 13 deletions(-)
+commit 1f9b739
+Author: mnkz
+Date: Sat Dec 12 22:55:08 2026 +0100
+
+    Correctifs de la recette réelle (chat, fin de tâche par MCP, modèles compatibles, revues, confiance codex/agy, best-of, packs, permissions) ; vue graphe refaite, historique des agents et colonne des terminaux
+
+
+ src-tauri/adapters/agy.toml       |  11 +
+ src-tauri/adapters/claude.toml    |   9 +
+ src-tauri/adapters/codex.toml     |   6 +
+ src-tauri/adapters/grok.toml      |   3 +
+ src-tauri/skill-packs.json        |   6 +-
+ src-tauri/src/adapters.rs         |  80 +++++++-
+ src-tauri/src/agents.rs           |   2 +
+ src-tauri/src/alerts.rs           |  39 ++++
+ src-tauri/src/bestof.rs           |  41 +++-
+ src-tauri/src/chat.rs             |  14 +-
+ src-tauri/src/clis.rs             |  10 +
+ src-tauri/src/diff_comments.rs    |  15 +-
+ src-tauri/src/history.rs          | 417 ++++++++++++++++++++++++++++++++++++++
+ src-tauri/src/lib.rs              |   5 +
+ src-tauri/src/mcp/mod.rs          |   3 +
+ src-tauri/src/mcp/tools.rs        | 158 +++++++++++++--
+ src-tauri/src/mission.rs          |  10 +-
+ src-tauri/src/profiles.rs         |  74 ++++++-
+ src-tauri/src/taskgraph.rs        |   2 +
+ src-tauri/src/terminal.rs         | 398 ++++++++++++++++++++++++++++++++++--
+ src-tauri/src/toast.rs            |   4 +-
+ src/App.tsx                       |   2 +-
+ src/components/ActivityGraph.tsx  | 341 ++++++++++++++++++++++++-------
+ src/components/BestOfPanel.tsx    |   9 +-
+ src/components/ChatPanel.tsx      |  10 +-
+ src/components/DiffView.tsx       |   3 +-
+ src/components/GraphCanvas.tsx    |  25 ++-
+ src/components/HistoryView.tsx    | 172 ++++++++++++++++
+ src/components/MissionControl.tsx |   7 +-
+ src/components/SkillPacks.tsx     |   7 +-
+ src/components/Skills.tsx         |   4 +-
+ src/components/Terminal.tsx       |   4 +
+ src/components/TerminalPanel.tsx  |   3 +-
+ src/components/graphLayout.ts     | 231 ++++++++++++++-------
+ src/hooks/alerts.ts               |   2 +-
+ src/hooks/bestof.ts               |   2 +-
+ src/hooks/history.ts              |  41 ++++
+ src/hooks/mission.ts              |   2 +
+ src/i18n/en.json                  |  64 +++++-
+ src/i18n/fr.json                  |  64 +++++-
+ src/styles.css                    | 211 ++++++++++++++++++-
+ 41 files changed, 2267 insertions(+), 244 deletions(-)
+commit 698fb4f
+Author: mnkz
+Date: Sat Dec 12 21:52:05 2026 +0100
+
+    Banc : confirmation du réglage par défaut (−92 % avec effort et routage, 14/14)
+
+
+ docs/BENCH.md | 14 ++++++++++++++
+ 1 file changed, 14 insertions(+)
+commit bfdbbd0
+Author: mnkz
+Date: Sat Dec 12 21:41:14 2026 +0100
+
+    Contexte minimal et effort par niveau activés par défaut sur les profils Claude Code (skills gardées) ; banc aligné sur le routage de production
+
+
+ src-tauri/adapters/claude.toml  |   7 +-
+ src-tauri/src/adapters.rs       |   4 +
+ src-tauri/src/bench/stats.rs    |   3 +-
+ src-tauri/src/bench/variants.rs | 124 +++++++++++++++++++++++--
+ src-tauri/src/lean.rs           | 200 ++++++++++++++++++++++++++++++++++++++--
+ src-tauri/src/lib.rs            |   1 +
+ src/hooks/profiles.ts           |   6 +-
+ src/i18n/en.json                |  13 ++-
+ src/i18n/fr.json                |  13 ++-
+ 9 files changed, 340 insertions(+), 31 deletions(-)
+commit 9b33f29
+Author: mnkz
+Date: Sat Dec 12 21:30:39 2026 +0100
+
+    Banc : run réel des leviers de contexte (−67 % à −79 % de coût, 105/105 réussites)
+
+
+ docs/BENCH.md | 22 ++++++++++++++++++++++
+ 1 file changed, 22 insertions(+)
+commit 7d2d28e
+Author: mnkz
+Date: Sat Dec 12 21:08:34 2026 +0100
+
+    Écran de confiance des CLI : détection déclarative, acceptation par projet, saisies retenues tant que la CLI n'est pas prête
+
+
+ src-tauri/adapters/claude.toml    |   6 +
+ src-tauri/adapters/codex.toml     |   6 +
+ src-tauri/src/adapters.rs         |  57 ++++++
+ src-tauri/src/alerts.rs           |  29 +++
+ src-tauri/src/bestof.rs           |   1 +
+ src-tauri/src/chat.rs             |   2 +
+ src-tauri/src/lib.rs              |   2 +
+ src-tauri/src/mission.rs          |  15 +-
+ src-tauri/src/resume.rs           |   1 +
+ src-tauri/src/station.rs          |  32 ++++
+ src-tauri/src/terminal.rs         | 380 +++++++++++++++++++++++++++++++++++++-
+ src-tauri/src/trust.rs            | 353 +++++++++++++++++++++++++++++++++++
+ src/components/ActivityGraph.tsx  |  23 ++-
+ src/components/ChatPanel.tsx      |   4 +
+ src/components/MissionControl.tsx |  22 ++-
+ src/components/StationPanel.tsx   |  26 ++-
+ src/hooks/alerts.ts               |   2 +-
+ src/hooks/chat.ts                 |   4 +-
+ src/hooks/data.ts                 |   2 +
+ src/hooks/mission.ts              |   2 +
+ src/hooks/station.ts              |   3 +
+ src/hooks/trust.ts                |  46 +++++
+ src/i18n/en.json                  |  28 ++-
+ src/i18n/fr.json                  |  28 ++-
+ src/mission.css                   |   4 +-
+ 25 files changed, 1057 insertions(+), 21 deletions(-)
+commit f7f19ce
+Author: mnkz
+Date: Sat Dec 12 20:47:29 2026 +0100
+
+    Banc : leviers de contexte minimal, effort par niveau et prompt court ; coût en indicateur principal ; réglages par profil (désactivés par défaut)
+
+
+ src-tauri/adapters/claude.toml   |  30 ++++
+ src-tauri/src/adapters.rs        |  84 ++++++++++
+ src-tauri/src/bench/mod.rs       |  54 ++++++
+ src-tauri/src/bench/stats.rs     | 181 +++++++++++++++++---
+ src-tauri/src/bench/variants.rs  | 269 +++++++++++++++++++++++++++++-
+ src-tauri/src/lean.rs            | 346 +++++++++++++++++++++++++++++++++++++++
+ src-tauri/src/lib.rs             |   4 +
+ src-tauri/src/terminal.rs        |  12 +-
+ src/components/Bench.tsx         |  75 +++++++--
+ src/components/ProfilesPanel.tsx |  37 +++++
+ src/hooks/bench.ts               |  12 ++
+ src/hooks/profiles.ts            |  19 +++
+ src/i18n/en.json                 |  37 ++++-
+ src/i18n/fr.json                 |  37 ++++-
+ src/styles.css                   |   8 +
+ 15 files changed, 1155 insertions(+), 50 deletions(-)
+commit c887c09
+Author: mnkz
+Date: Sat Dec 12 20:09:21 2026 +0100
+
+    Modèles par défaut équilibrés d'après le banc (Haiku léger, Sonnet standard, Opus lourd) ; quota réel de Claude Code relevé par une statusLine de session pour l'affichage en %
+
+
+ src-tauri/src/lib.rs        |   7 +
+ src-tauri/src/main.rs       |   4 +
+ src-tauri/src/mcp/mod.rs    |  14 ++
+ src-tauri/src/profiles.rs   | 125 +++++++++-
+ src-tauri/src/routing.rs    |  32 +++
+ src-tauri/src/statusline.rs | 560 ++++++++++++++++++++++++++++++++++++++++++++
+ src-tauri/src/terminal.rs   |  10 +-
+ 7 files changed, 747 insertions(+), 5 deletions(-)
+commit c9f54d8
+Author: mnkz
+Date: Sat Dec 12 19:56:09 2026 +0100
+
+    Banc : run réel de la matrice de modèles par classe d'agent (Haiku réussit tout pour 0,06 $)
+
+
+ docs/BENCH.md | 25 +++++++++++++++++++++++++
+ 1 file changed, 25 insertions(+)
+commit 1ad9f0d
+Author: mnkz
+Date: Sat Dec 12 19:52:32 2026 +0100
+
+    Banc par classe d'agent (matrice de modèles, tâches relecture et tests), onglet Packs de skills avec combos et exclusions, coûts affichés en % du quota
+
+
+ src-tauri/project-types.json        |    6 +
+ src-tauri/skill-packs.json          |  628 ++++++++++++++++++++++
+ src-tauri/src/bench/fake.rs         |    4 +-
+ src-tauri/src/bench/fixture.rs      |  244 ++++++++-
+ src-tauri/src/bench/matrix.rs       |  593 +++++++++++++++++++++
+ src-tauri/src/bench/mod.rs          |  134 +++++
+ src-tauri/src/bench/stats.rs        |    9 +-
+ src-tauri/src/bench/tasks.rs        |  144 ++++-
+ src-tauri/src/bench/variants.rs     |  103 +++-
+ src-tauri/src/lib.rs                |    7 +
+ src-tauri/src/profiles.rs           |    2 +-
+ src-tauri/src/project_types.rs      |    4 +
+ src-tauri/src/skill_packs.rs        | 1005 +++++++++++++++++++++++++++++++++++
+ src-tauri/src/skills_lib.rs         |   68 ++-
+ src-tauri/src/usage/mod.rs          |    1 +
+ src-tauri/src/usage/share.rs        |  421 +++++++++++++++
+ src/components/ActivityGraph.tsx    |   27 +-
+ src/components/Bench.tsx            |   22 +-
+ src/components/BenchMatrix.tsx      |  178 +++++++
+ src/components/BestOfPanel.tsx      |   17 +-
+ src/components/CostShare.tsx        |   71 +++
+ src/components/Dashboard.tsx        |   23 +-
+ src/components/DemoBar.tsx          |   15 +-
+ src/components/MissionControl.tsx   |   21 +-
+ src/components/NightReports.tsx     |    7 +-
+ src/components/ProjectTypePanel.tsx |   26 +-
+ src/components/SkillPacks.tsx       |  383 +++++++++++++
+ src/components/Skills.tsx           |   44 +-
+ src/components/StatusBar.tsx        |    7 +-
+ src/components/libErrorText.ts      |   35 ++
+ src/hooks/bench.ts                  |   55 ++
+ src/hooks/share.ts                  |   82 +++
+ src/hooks/skills.ts                 |  118 ++++
+ src/i18n/en.json                    |  102 +++-
+ src/i18n/fr.json                    |  102 +++-
+ src/skills.css                      |  111 ++++
+ src/styles.css                      |   56 ++
+ 37 files changed, 4770 insertions(+), 105 deletions(-)
+commit 0af627e
+Author: mnkz
+Date: Sat Dec 12 19:32:40 2026 +0100
+
+    Release : clé publique de signature des mises à jour, état de la procédure
+
+
+ docs/RELEASE.md           | 8 +++++++-
+ src-tauri/tauri.conf.json | 2 +-
+ 2 files changed, 8 insertions(+), 2 deletions(-)
+commit 8444d0d
+Author: mnkz
+Date: Sat Dec 12 19:26:06 2026 +0100
+
+    M13 : déduplication des caches lourds de l'app par hardlinks (analyse, lecture seule, annulation) ; mode nuit lancé au reset du quota avec budget, heure de fin et rapport au réveil
+
+
+ src-tauri/Cargo.lock              |   21 +
+ src-tauri/Cargo.toml              |    2 +
+ src-tauri/night_19459.txt         |    1 +
+ src-tauri/src/alerts.rs           |    2 +
+ src-tauri/src/dedup.rs            |  825 ++++++++++++++++++++
+ src-tauri/src/lib.rs              |   17 +
+ src-tauri/src/night.rs            | 1494 +++++++++++++++++++++++++++++++++++++
+ src-tauri/src/taskgraph.rs        |   24 +
+ src/components/ActivityGraph.tsx  |    2 +
+ src/components/CommandPalette.tsx |    4 +-
+ src/components/Dashboard.tsx      |    2 +
+ src/components/DiskPanel.tsx      |   81 +-
+ src/components/NightPanel.tsx     |  235 ++++++
+ src/components/NightReports.tsx   |  110 +++
+ src/hooks/alerts.ts               |    2 +-
+ src/hooks/disk.ts                 |  100 ++-
+ src/hooks/intents.ts              |    1 +
+ src/hooks/night.ts                |  104 +++
+ src/i18n/en.json                  |   92 ++-
+ src/i18n/fr.json                  |   92 ++-
+ src/night.css                     |   68 ++
+ src/styles.css                    |   14 +
+ 22 files changed, 3286 insertions(+), 7 deletions(-)
+commit 1b55059
+Author: mnkz
+Date: Sat Dec 12 19:09:47 2026 +0100
+
+    M12 : licence MIT, mise à jour auto signée (opt-in), workflow de release, installation en une ligne, gabarits winget et Scoop, page publique du banc, guide de publication
+
+
+ .github/workflows/pages.yml                        |  35 ++
+ .github/workflows/release.yml                      |  81 +++++
+ .gitignore                                         |   1 +
+ LICENSE                                            |  21 ++
+ README.fr.md                                       |  25 +-
+ README.md                                          |  25 +-
+ docs/RELEASE.md                                    |  57 +++
+ package.json                                       |   3 +
+ packaging/scoop/pocket-super-agent-station.json    |  34 ++
+ .../mnkz.PocketSuperAgentStation.installer.yaml    |  15 +
+ .../mnkz.PocketSuperAgentStation.locale.en-US.yaml |  17 +
+ packaging/winget/mnkz.PocketSuperAgentStation.yaml |   6 +
+ pnpm-lock.yaml                                     |  10 +
+ scripts/bench-site.mjs                             | 115 ++++++
+ scripts/install.ps1                                |  52 +++
+ src-tauri/Cargo.lock                               | 394 ++++++++++++++++++++-
+ src-tauri/Cargo.toml                               |   4 +-
+ src-tauri/capabilities/default.json                |   1 +
+ src-tauri/src/lib.rs                               |   5 +
+ src-tauri/src/settings.rs                          |   3 +
+ src-tauri/src/update.rs                            | 133 +++++++
+ src-tauri/tauri.conf.json                          |  12 +
+ src/App.tsx                                        |  10 +
+ src/components/Settings.tsx                        |  84 ++++-
+ src/hooks/data.ts                                  |   8 +
+ src/i18n/en.json                                   |  18 +-
+ src/i18n/fr.json                                   |  18 +-
+ 27 files changed, 1164 insertions(+), 23 deletions(-)
+commit 81650ca
+Author: mnkz
+Date: Sat Dec 12 18:42:47 2026 +0100
+
+    M11 : adaptateurs de CLI déclaratifs en TOML, bibliothèque de skills GitHub (opt-in, triée par étoiles, audit avant activation globale ou par projet), configurateur de type de projet ; secrets purgés avec le projet et masqués dans le patch
+
+
+ README.fr.md                         |    2 +-
+ README.md                            |    2 +-
+ docs/ADAPTERS.md                     |   72 ++
+ package.json                         |    4 +-
+ pnpm-lock.yaml                       |  880 +++++++++++++++
+ src-tauri/Cargo.lock                 |  336 +++++-
+ src-tauri/Cargo.toml                 |    2 +
+ src-tauri/adapters/agy.toml          |   46 +
+ src-tauri/adapters/claude.toml       |   47 +
+ src-tauri/adapters/codex.toml        |   42 +
+ src-tauri/adapters/grok.toml         |   38 +
+ src-tauri/capabilities/default.json  |    3 +-
+ src-tauri/project-types.json         |  128 +++
+ src-tauri/src/adapters.rs            |  867 +++++++++++++++
+ src-tauri/src/agents.rs              |   17 +-
+ src-tauri/src/bench/mod.rs           |    8 +-
+ src-tauri/src/bench/parse.rs         |   13 +-
+ src-tauri/src/bench/variants.rs      |   90 +-
+ src-tauri/src/clis.rs                |  130 +--
+ src-tauri/src/lib.rs                 |   26 +
+ src-tauri/src/mcp/mod.rs             |   64 +-
+ src-tauri/src/profiles.rs            |  101 +-
+ src-tauri/src/project_types.rs       |  452 ++++++++
+ src-tauri/src/projects.rs            |    7 +
+ src-tauri/src/resume.rs              |   15 +-
+ src-tauri/src/routing.rs             |   67 +-
+ src-tauri/src/rules.rs               |   51 +-
+ src-tauri/src/secrets.rs             |   66 ++
+ src-tauri/src/skills_lib.rs          | 2036 ++++++++++++++++++++++++++++++++++
+ src-tauri/src/terminal.rs            |    7 +-
+ src/App.tsx                          |   29 +-
+ src/components/ActivityGraph.tsx     |    2 +
+ src/components/AdaptersPanel.tsx     |   93 ++
+ src/components/CommandPalette.tsx    |    3 +
+ src/components/Markdown.tsx          |   75 ++
+ src/components/ProjectTypePanel.tsx  |  247 +++++
+ src/components/RulesPanel.tsx        |    2 +-
+ src/components/Settings.tsx          |   10 +
+ src/components/Skills.tsx            |  639 +++++++++++
+ src/components/SkillsLibSettings.tsx |   91 ++
+ src/hooks/skills.ts                  |  229 ++++
+ src/i18n/en.json                     |  140 ++-
+ src/i18n/fr.json                     |  140 ++-
+ src/skills.css                       |  376 +++++++
+ src/styles.css                       |   21 +
+ 45 files changed, 7379 insertions(+), 337 deletions(-)
+commit 004edd3
+Author: mnkz
+Date: Sat Dec 12 18:16:49 2026 +0100
+
+    M10 : coffre de secrets par projet (Gestionnaire d'identifiants, masqués dans les terminaux), détecteur de secrets avant fusion, préréglages d'autonomie, audit des skills et MCP ; retouches palette et démo
+
+
+ src-tauri/Cargo.lock              |  110 +++-
+ src-tauri/Cargo.toml              |    3 +
+ src-tauri/src/audit.rs            | 1052 +++++++++++++++++++++++++++++++++++++
+ src-tauri/src/bestof.rs           |   62 ++-
+ src-tauri/src/lib.rs              |   10 +
+ src-tauri/src/profiles.rs         |   73 +++
+ src-tauri/src/secrets.rs          |  555 +++++++++++++++++++
+ src-tauri/src/secretscan.rs       |  542 +++++++++++++++++++
+ src-tauri/src/skills.rs           |    3 +
+ src-tauri/src/station.rs          |   42 ++
+ src-tauri/src/terminal.rs         |  104 +++-
+ src/components/ActivityGraph.tsx  |    6 +
+ src/components/AuditPanel.tsx     |  118 +++++
+ src/components/AutonomyBar.tsx    |  152 ++++++
+ src/components/BestOfPanel.tsx    |   14 +-
+ src/components/CommandPalette.tsx |    8 +-
+ src/components/DiffView.tsx       |   41 +-
+ src/components/GraphCanvas.tsx    |   14 +
+ src/components/SecretsSection.tsx |  177 +++++++
+ src/components/Settings.tsx       |    5 +
+ src/components/StationPanel.tsx   |    2 +
+ src/components/TerminalPanel.tsx  |    3 +-
+ src/hooks/audit.ts                |   37 ++
+ src/hooks/autonomy.ts             |   19 +
+ src/hooks/bestof.ts               |    4 +-
+ src/hooks/demo.ts                 |   21 +-
+ src/hooks/secrets.ts              |   54 ++
+ src/hooks/station.ts              |    6 +
+ src/i18n/en.json                  |  115 +++-
+ src/i18n/fr.json                  |  115 +++-
+ src/palette.css                   |    6 +-
+ src/styles.css                    |  194 ++++++-
+ 32 files changed, 3638 insertions(+), 29 deletions(-)
+commit 0f37391
+Author: mnkz
+Date: Sat Dec 12 17:55:28 2026 +0100
+
+    M9 : palette de commandes Ctrl+K, vue mission control, réponse aux agents depuis la notification Windows, prise en main en 60 s, mode démo sans CLI ; fin du retrait de Gemini
+
+
+ src-tauri/Cargo.lock              |   1 +
+ src-tauri/Cargo.toml              |   4 +
+ src-tauri/src/alerts.rs           |  75 ++-
+ src-tauri/src/bench/fake.rs       |   7 +
+ src-tauri/src/bench/mod.rs        |   8 +-
+ src-tauri/src/chat.rs             | 105 +++-
+ src-tauri/src/demo.rs             | 984 ++++++++++++++++++++++++++++++++++++++
+ src-tauri/src/lib.rs              |  29 +-
+ src-tauri/src/mcp/mod.rs          |  12 +-
+ src-tauri/src/mcp/tools.rs        |  41 +-
+ src-tauri/src/mission.rs          | 429 +++++++++++++++++
+ src-tauri/src/onboarding.rs       | 119 +++++
+ src-tauri/src/settings.rs         |  10 +
+ src-tauri/src/terminal.rs         | 120 ++++-
+ src-tauri/src/toast.rs            | 391 +++++++++++++++
+ src-tauri/src/usage/dashboard.rs  |   4 +-
+ src/App.tsx                       | 128 ++++-
+ src/components/ActivityGraph.tsx  |  48 +-
+ src/components/Agents.tsx         |   6 +
+ src/components/BestOfPanel.tsx    |   5 +
+ src/components/ChatPanel.tsx      |  58 ++-
+ src/components/CommandPalette.tsx | 419 ++++++++++++++++
+ src/components/DemoBar.tsx        |  69 +++
+ src/components/MissionControl.tsx | 488 +++++++++++++++++++
+ src/components/Onboarding.tsx     | 322 +++++++++++++
+ src/components/Settings.tsx       |  79 ++-
+ src/components/TaskGraphPanel.tsx |   4 +
+ src/hooks/chat.ts                 |   2 +
+ src/hooks/data.ts                 |   5 +
+ src/hooks/demo.ts                 |  35 ++
+ src/hooks/intents.ts              |  57 +++
+ src/hooks/mission.ts              |  81 ++++
+ src/i18n/en.json                  | 156 +++++-
+ src/i18n/fr.json                  | 156 +++++-
+ src/mission.css                   | 261 ++++++++++
+ src/palette.css                   | 122 +++++
+ src/styles.css                    | 197 +++++++-
+ 37 files changed, 4950 insertions(+), 87 deletions(-)
+commit 4df6816
+Author: mnkz
+Date: Sat Dec 12 17:44:06 2026 +0100
+
+    Retire la CLI Gemini, remplacée par Antigravity (agy) ; GEMINI.md, tarifs gemini-* et chemins ~/.gemini gardés pour agy
+
+
+ README.fr.md                    |  10 +--
+ README.md                       |  10 +--
+ docs/guides/from-crystal.md     |   4 +-
+ docs/guides/from-jules.md       |   4 +-
+ docs/guides/from-terragon.md    |   2 +-
+ docs/guides/from-vibe-kanban.md |   2 +-
+ src-tauri/src/bench/parse.rs    |   6 +-
+ src-tauri/src/bench/variants.rs |   8 +-
+ src-tauri/src/clis.rs           |   9 +--
+ src-tauri/src/profiles.rs       |  33 ++------
+ src-tauri/src/resume.rs         |  11 +--
+ src-tauri/src/routing.rs        |   6 +-
+ src-tauri/src/usage/by_cli.rs   |   6 +-
+ src-tauri/src/usage/gemini.rs   | 173 ----------------------------------------
+ src-tauri/src/usage/ingest.rs   |  91 +++------------------
+ src-tauri/src/usage/mod.rs      |   7 +-
+ src-tauri/src/usage/quota.rs    |   2 +-
+ 17 files changed, 53 insertions(+), 331 deletions(-)
+commit 7e25624
+Author: mnkz
+Date: Sat Dec 12 17:29:42 2026 +0100
+
+    M8.3 : reprise après crash avec la reprise native de chaque CLI ; seuls les agents en cours comptent dans la limite par projet
+
+
+ src-tauri/src/agents.rs          |  30 ++-
+ src-tauri/src/alerts.rs          |   6 +
+ src-tauri/src/bestof.rs          |   2 +-
+ src-tauri/src/diff_comments.rs   |   2 +
+ src-tauri/src/lib.rs             |   7 +
+ src-tauri/src/mcp/tools.rs       |   7 +
+ src-tauri/src/resume.rs          | 505 +++++++++++++++++++++++++++++++++++++++
+ src-tauri/src/settings.rs        |   2 +
+ src-tauri/src/station.rs         |  10 +-
+ src-tauri/src/taskgraph.rs       |  87 ++++++-
+ src-tauri/src/terminal.rs        |  43 +++-
+ src/components/ActivityGraph.tsx |  23 +-
+ src/components/Agents.tsx        |   2 +-
+ src/components/ResumeBanner.tsx  |  92 +++++++
+ src/components/Settings.tsx      |  19 ++
+ src/components/StatusDot.tsx     |   9 +-
+ src/hooks/data.ts                |   7 +
+ src/i18n/en.json                 |  22 +-
+ src/i18n/fr.json                 |  22 +-
+ src/styles.css                   |  36 +++
+ 20 files changed, 911 insertions(+), 22 deletions(-)
+commit 2ba5267
+Author: mnkz
+Date: Sat Dec 12 17:11:54 2026 +0100
+
+    M8.1 et M8.2 : best-of-N multi-CLI avec fusion de la meilleure branche, graphe de tâches importé d'un PRD et lancé selon les dépendances
+
+
+ src-tauri/src/alerts.rs           |    2 +
+ src-tauri/src/bestof.rs           | 1334 +++++++++++++++++++++++++++++++++++++
+ src-tauri/src/git.rs              |   39 ++
+ src-tauri/src/lib.rs              |   14 +
+ src-tauri/src/taskgraph.rs        | 1325 ++++++++++++++++++++++++++++++++++++
+ src/components/ActivityGraph.tsx  |    4 +
+ src/components/BestOfPanel.tsx    |  424 ++++++++++++
+ src/components/TaskGraphPanel.tsx |  263 ++++++++
+ src/hooks/bestof.ts               |   86 +++
+ src/hooks/taskgraph.ts            |   33 +
+ src/i18n/en.json                  |   99 +++
+ src/i18n/fr.json                  |   99 +++
+ src/styles.css                    |  171 +++++
+ 13 files changed, 3893 insertions(+)
+commit bf2d19c
+Author: mnkz
+Date: Sat Dec 12 14:27:39 2026 +0100
+
+    Banc : run réel du routage de modèle sur la suite shop (−41 % de coût)
+
+
+ docs/BENCH.md | 29 +++++++++++++++++++++++++++++
+ 1 file changed, 29 insertions(+)
+commit 5070523
+Author: mnkz
+Date: Sat Dec 12 12:22:03 2026 +0100
+
+    Graphe en canevas navigable et hiérarchique, modèle réel sur les cartes, relecteur qui attend l'auteur ; support de la CLI agy (Antigravity)
+
+
+ src-tauri/src/agent_models.rs    | 256 +++++++++++++++++++
+ src-tauri/src/agents.rs          | 215 +++++++++++++++-
+ src-tauri/src/alerts.rs          |   2 +
+ src-tauri/src/bench/mod.rs       |   2 +-
+ src-tauri/src/bench/variants.rs  |  53 +++-
+ src-tauri/src/clis.rs            |  23 ++
+ src-tauri/src/diff_comments.rs   | 157 +++++++++++-
+ src-tauri/src/lib.rs             |   2 +
+ src-tauri/src/mcp/mod.rs         |  20 +-
+ src-tauri/src/otel.rs            |  10 +
+ src-tauri/src/profiles.rs        |  79 +++++-
+ src-tauri/src/routing.rs         |  82 +++++-
+ src-tauri/src/terminal.rs        |   3 +
+ src-tauri/src/usage/by_cli.rs    |   8 +-
+ src-tauri/src/usage/mod.rs       |   5 +
+ src/components/ActivityGraph.tsx | 523 +++++++++++++++++++++++----------------
+ src/components/ChatPanel.tsx     |  12 +-
+ src/components/CliCompare.tsx    |   2 +-
+ src/components/GraphCanvas.tsx   | 362 +++++++++++++++++++++++++++
+ src/components/RoutingPanel.tsx  |   5 +-
+ src/components/StatusBar.tsx     |   8 +-
+ src/components/graphLayout.ts    | 170 +++++++++++++
+ src/hooks/chat.ts                |   6 +-
+ src/hooks/data.ts                |   2 +
+ src/hooks/models.ts              |  30 +++
+ src/i18n/en.json                 |  35 ++-
+ src/i18n/fr.json                 |  35 ++-
+ src/styles.css                   | 242 ++++++++++++++++++
+ 28 files changed, 2098 insertions(+), 251 deletions(-)
+commit 622a3ec
+Author: mnkz
+Date: Sat Dec 12 11:56:22 2026 +0100
+
+    M7.2 : droits MCP par rôle et aperçu live de l'app par worktree
+
+
+ package.json                        |   1 +
+ pnpm-lock.yaml                      |  10 ++
+ src-tauri/Cargo.lock                |  53 ++++++++
+ src-tauri/Cargo.toml                |   1 +
+ src-tauri/capabilities/default.json |  11 +-
+ src-tauri/src/lib.rs                |   5 +
+ src-tauri/src/mcp/mod.rs            |   2 +-
+ src-tauri/src/mcp/tools.rs          | 172 ++++++++++++++++++++++++-
+ src-tauri/src/preview.rs            | 245 ++++++++++++++++++++++++++++++++++++
+ src-tauri/src/terminal.rs           |  16 +++
+ src/App.tsx                         |   2 +
+ src/components/ActivityGraph.tsx    |  49 +++++++-
+ src/components/ChatPanel.tsx        |   4 +-
+ src/components/PreviewPanel.tsx     | 107 ++++++++++++++++
+ src/hooks/preview.ts                |  30 +++++
+ src/i18n/en.json                    |  13 ++
+ src/i18n/fr.json                    |  13 ++
+ src/styles.css                      |  70 +++++++++++
+ 18 files changed, 798 insertions(+), 6 deletions(-)
+commit 1cb8d47
+Author: mnkz
+Date: Sat Dec 12 11:38:17 2026 +0100
+
+    M7.1 : détection précoce des conflits, commentaires sur le diff, revue croisée entre CLI
+
+
+ src-tauri/src/agents.rs          |  59 +++-
+ src-tauri/src/alerts.rs          |  38 +++
+ src-tauri/src/chat.rs            |   2 +
+ src-tauri/src/conflicts.rs       | 442 ++++++++++++++++++++++++++++
+ src-tauri/src/diff_comments.rs   | 614 +++++++++++++++++++++++++++++++++++++++
+ src-tauri/src/git.rs             | 143 ++++++++-
+ src-tauri/src/lib.rs             |  11 +
+ src-tauri/src/mcp/mod.rs         |   3 +
+ src-tauri/src/mcp/tools.rs       | 188 +++++++++++-
+ src-tauri/src/profiles.rs        | 114 ++++++++
+ src-tauri/src/terminal.rs        |   6 +-
+ src/components/ActivityGraph.tsx | 165 ++++++++++-
+ src/components/ChatPanel.tsx     |   8 +
+ src/components/DiffView.tsx      | 355 ++++++++++++++++++++--
+ src/hooks/chat.ts                |   6 +-
+ src/hooks/conflicts.ts           |  46 +++
+ src/hooks/data.ts                |   2 +
+ src/i18n/en.json                 |  61 +++-
+ src/i18n/fr.json                 |  61 +++-
+ src/styles.css                   | 186 ++++++++++++
+ 20 files changed, 2474 insertions(+), 36 deletions(-)
+commit c95c66a
+Author: mnkz
+Date: Sat Dec 12 11:18:16 2026 +0100
+
+    M6.4 : détecteur de gaspillage, source unique de règles synchronisée, leçons apprises
+
+
+ src-tauri/src/chat.rs            |    2 +
+ src-tauri/src/lessons.rs         |  324 ++++++++++
+ src-tauri/src/lib.rs             |   11 +
+ src-tauri/src/mcp/tools.rs       |   68 +++
+ src-tauri/src/profiles.rs        |  144 ++++-
+ src-tauri/src/rules.rs           |  494 +++++++++++++++
+ src-tauri/src/terminal.rs        |   21 +-
+ src-tauri/src/usage/mod.rs       |    1 +
+ src-tauri/src/usage/waste.rs     | 1240 ++++++++++++++++++++++++++++++++++++++
+ src/components/ActivityGraph.tsx |    4 +
+ src/components/ChatPanel.tsx     |    4 +
+ src/components/RulesPanel.tsx    |  328 ++++++++++
+ src/components/UsagePanel.tsx    |    2 +
+ src/components/WasteBadge.tsx    |   23 +
+ src/components/WastePanel.tsx    |  167 +++++
+ src/hooks/chat.ts                |    6 +-
+ src/hooks/rules.ts               |   45 ++
+ src/hooks/waste.ts               |   61 ++
+ src/i18n/en.json                 |   70 ++-
+ src/i18n/fr.json                 |   70 ++-
+ src/styles.css                   |  196 ++++++
+ 21 files changed, 3269 insertions(+), 12 deletions(-)
+commit a81429f
+Author: mnkz
+Date: Sat Dec 12 10:47:56 2026 +0100
+
+    M6.3 : suivi de Grok et Gemini, vue comparée de toutes les CLI
+
+
+ src-tauri/src/lib.rs           |   1 +
+ src-tauri/src/usage/by_cli.rs  | 257 +++++++++++++++++++++++++++++++++++++++++
+ src-tauri/src/usage/gemini.rs  | 173 +++++++++++++++++++++++++++
+ src-tauri/src/usage/grok.rs    | 191 ++++++++++++++++++++++++++++++
+ src-tauri/src/usage/ingest.rs  | 195 ++++++++++++++++++++++++++++---
+ src-tauri/src/usage/mod.rs     |  13 ++-
+ src-tauri/src/usage/pricing.rs |  55 ++++++++-
+ src/App.tsx                    |  11 +-
+ src/components/CliCompare.tsx  | 162 ++++++++++++++++++++++++++
+ src/components/CliView.tsx     |  26 +++++
+ src/components/Dashboard.tsx   |  22 ++--
+ src/components/QuotaGauges.tsx |   9 +-
+ src/components/UsagePanel.tsx  |   5 +
+ src/hooks/usage.ts             |  29 +++++
+ src/i18n/en.json               |  26 ++++-
+ src/i18n/fr.json               |  26 ++++-
+ src/styles.css                 |  59 ++++++++++
+ 17 files changed, 1225 insertions(+), 35 deletions(-)
+commit ed2e19d
+Author: mnkz
+Date: Sat Dec 12 10:34:04 2026 +0100
+
+    M6.2 : coût en direct par OTLP, rythme de consommation et heure d'épuisement, budgets par agent et par projet
+
+
+ src-tauri/src/agents.rs          |   1 +
+ src-tauri/src/alerts.rs          | 177 +++++++++-
+ src-tauri/src/bench/mod.rs       |  20 ++
+ src-tauri/src/bench/store.rs     |  18 +
+ src-tauri/src/budget.rs          | 697 +++++++++++++++++++++++++++++++++++++++
+ src-tauri/src/chat.rs            |   2 +
+ src-tauri/src/lib.rs             |   9 +
+ src-tauri/src/mcp/mod.rs         |  15 +-
+ src-tauri/src/otel.rs            | 589 +++++++++++++++++++++++++++++++++
+ src-tauri/src/settings.rs        |  16 +
+ src-tauri/src/station.rs         |  25 +-
+ src-tauri/src/terminal.rs        |  12 +
+ src-tauri/src/usage/mod.rs       |   1 +
+ src-tauri/src/usage/pace.rs      | 239 ++++++++++++++
+ src/App.tsx                      |   2 +
+ src/components/ActivityGraph.tsx |  59 +++-
+ src/components/Bench.tsx         |  33 +-
+ src/components/ChatPanel.tsx     |  12 +-
+ src/components/PaceLines.tsx     |  47 +++
+ src/components/Settings.tsx      |  21 ++
+ src/components/StationPanel.tsx  |  87 ++++-
+ src/components/StatusBar.tsx     |   5 +
+ src/components/TerminalPanel.tsx |   4 +-
+ src/components/UsagePanel.tsx    |  13 +-
+ src/format.ts                    |  10 +
+ src/hooks/alerts.ts              |   2 +-
+ src/hooks/chat.ts                |   5 +-
+ src/hooks/data.ts                |   5 +
+ src/hooks/live.ts                |  77 +++++
+ src/hooks/station.ts             |   9 +
+ src/i18n/en.json                 |  43 ++-
+ src/i18n/fr.json                 |  43 ++-
+ src/styles.css                   | 101 ++++++
+ 33 files changed, 2374 insertions(+), 25 deletions(-)
+commit 8a468a7
+Author: mnkz
+Date: Sat Dec 12 10:17:51 2026 +0100
+
+    M6.1 : routage du modèle par tâche (light/standard/heavy) et banc réaliste (suite shop, variante routed)
+
+
+ src-tauri/bench/tasks/add-function.json  |   2 +-
+ src-tauri/bench/tasks/code-question.json |   2 +-
+ src-tauri/bench/tasks/fix-bug.json       |   2 +-
+ src-tauri/bench/tasks/rename-api.json    |   2 +-
+ src-tauri/src/agents.rs                  |  46 +-
+ src-tauri/src/bench/fake.rs              |  24 +-
+ src-tauri/src/bench/fixture.rs           | 375 ++++++++++++
+ src-tauri/src/bench/fixture_files.rs     | 984 +++++++++++++++++++++++++++++++
+ src-tauri/src/bench/mod.rs               | 276 ++++++++-
+ src-tauri/src/bench/parse.rs             |  56 ++
+ src-tauri/src/bench/stats.rs             | 380 ++++++++----
+ src-tauri/src/bench/store.rs             |  49 +-
+ src-tauri/src/bench/tasks.rs             |  42 +-
+ src-tauri/src/bench/variants.rs          | 130 +++-
+ src-tauri/src/lib.rs                     |   2 +
+ src-tauri/src/mcp/tools.rs               |  67 ++-
+ src-tauri/src/profiles.rs                | 195 +++++-
+ src-tauri/src/routing.rs                 | 440 ++++++++++++++
+ src-tauri/src/settings.rs                |  38 +-
+ src-tauri/src/terminal.rs                |  24 +-
+ src-tauri/src/usage/pricing.rs           |  20 +
+ src/components/ActivityGraph.tsx         |   2 +
+ src/components/Bench.tsx                 | 115 +++-
+ src/components/RoutingPanel.tsx          | 142 +++++
+ src/components/Settings.tsx              |  10 +
+ src/components/TerminalPanel.tsx         |   4 +
+ src/components/TierBadge.tsx             |  23 +
+ src/hooks/bench.ts                       |  32 +-
+ src/hooks/data.ts                        |   5 +
+ src/hooks/routing.ts                     |  17 +
+ src/i18n/en.json                         |  48 +-
+ src/i18n/fr.json                         |  48 +-
+ src/styles.css                           |  66 ++-
+ 33 files changed, 3434 insertions(+), 234 deletions(-)
+commit a444a16
+Author: mnkz
+Date: Sat Dec 12 10:01:16 2026 +0100
+
+    README anglais et français, guides de migration depuis Vibe Kanban, Crystal, Terragon et Jules
+
+
+ README.fr.md                    | 128 ++++++++++++++++++++++++++++++++++++++++
+ README.md                       | 128 ++++++++++++++++++++++++++++++++++++++--
+ docs/guides/from-crystal.md     |  37 ++++++++++++
+ docs/guides/from-jules.md       |  35 +++++++++++
+ docs/guides/from-terragon.md    |  33 +++++++++++
+ docs/guides/from-vibe-kanban.md |  37 ++++++++++++
+ 6 files changed, 393 insertions(+), 5 deletions(-)
+commit f7c7f3c
+Author: mnkz
+Date: Sat Dec 12 09:57:27 2026 +0100
+
+    Feuille de route M6 à M12 : 35 idées retenues, priorité à l'économie de tokens
+
+
+ docs/ROADMAP.md | 21 +++++++++++++++++++++
+ 1 file changed, 21 insertions(+)
+commit 4b879a2
+Author: mnkz
+Date: Sat Dec 12 09:55:10 2026 +0100
+
+    Banc : premier vrai run sur Claude Code (+12,6 % de tokens en optimized, 1 répétition)
+
+
+ docs/BENCH.md | 41 +++++++++++++++++++++++++++++++++++++++++
+ 1 file changed, 41 insertions(+)
+commit 95f1dde
+Author: mnkz
+Date: Sat Dec 12 00:26:03 2026 +0100
+
+    STATE : M5 terminé, prochaines étapes
+
+commit 0ca2961
+Author: mnkz
+Date: Sat Dec 12 00:25:57 2026 +0100
+
+    M5.4 : banc de mesure des tokens (tâches fixes, variantes baseline/optimized, résultats et export)
+
+
+ src-tauri/bench/tasks/add-function.json  |  26 +
+ src-tauri/bench/tasks/code-question.json |  22 +
+ src-tauri/bench/tasks/fix-bug.json       |  25 +
+ src-tauri/bench/tasks/rename-api.json    |  31 ++
+ src-tauri/src/bench/fake.rs              |  80 +++
+ src-tauri/src/bench/mod.rs               | 854 +++++++++++++++++++++++++++++++
+ src-tauri/src/bench/parse.rs             | 254 +++++++++
+ src-tauri/src/bench/process.rs           | 205 ++++++++
+ src-tauri/src/bench/stats.rs             | 357 +++++++++++++
+ src-tauri/src/bench/store.rs             | 181 +++++++
+ src-tauri/src/bench/tasks.rs             | 267 ++++++++++
+ src-tauri/src/bench/variants.rs          | 299 +++++++++++
+ src-tauri/src/lib.rs                     |   9 +
+ src-tauri/src/profiles.rs                |   8 +
+ src/App.tsx                              |  24 +-
+ src/components/Bench.tsx                 | 316 ++++++++++++
+ src/hooks/bench.ts                       | 143 ++++++
+ src/i18n/en.json                         |  55 +-
+ src/i18n/fr.json                         |  55 +-
+ src/styles.css                           | 133 +++++
+ 20 files changed, 3340 insertions(+), 4 deletions(-)
+commit 37d8283
+Author: mnkz
+Date: Sat Dec 12 00:07:26 2026 +0100
+
+    M5.3 : chat avec l'orchestrateur (post_message, ask_user, événements d'agents) et graphe plus lisible en fenêtre étroite
+
+
+ src-tauri/src/alerts.rs          |  40 +++
+ src-tauri/src/chat.rs            | 515 +++++++++++++++++++++++++++++++++++++++
+ src-tauri/src/lib.rs             |   6 +
+ src-tauri/src/mcp/mod.rs         |   8 +-
+ src-tauri/src/mcp/tools.rs       | 181 +++++++++++++-
+ src-tauri/src/profiles.rs        |  79 +++++-
+ src-tauri/src/terminal.rs        |   6 +
+ src/App.tsx                      |   1 +
+ src/components/ActivityGraph.tsx |  16 +-
+ src/components/ChatPanel.tsx     | 348 ++++++++++++++++++++++++++
+ src/hooks/alerts.ts              |   2 +-
+ src/hooks/chat.ts                |  42 ++++
+ src/hooks/data.ts                |   2 +
+ src/i18n/en.json                 |  43 +++-
+ src/i18n/fr.json                 |  43 +++-
+ src/styles.css                   | 275 ++++++++++++++++++++-
+ 16 files changed, 1588 insertions(+), 19 deletions(-)
+commit 69b18ff
+Author: mnkz
+Date: Fri Dec 11 23:52:45 2026 +0100
+
+    Tableau de bord : noms des CLI dans la légende, test de cohérence du top projets
+
+
+ src-tauri/src/usage/dashboard.rs | 42 ++++++++++++++++++++++++++++++++++++++++
+ src/components/Dashboard.tsx     | 12 +++++++-----
+ 2 files changed, 49 insertions(+), 5 deletions(-)
+commit d04efd8
+Author: mnkz
+Date: Fri Dec 11 23:50:57 2026 +0100
+
+    Tableau de bord d'accueil (projets, commits, tokens, coût, disque, quotas) et lancement des .cmd à chemin avec espaces
+
+
+ src-tauri/src/disk.rs            |   8 +
+ src-tauri/src/git.rs             |  15 ++
+ src-tauri/src/lib.rs             |   1 +
+ src-tauri/src/terminal.rs        |  71 +++++--
+ src-tauri/src/usage/dashboard.rs | 438 +++++++++++++++++++++++++++++++++++++++
+ src-tauri/src/usage/mod.rs       |   1 +
+ src-tauri/src/usage/query.rs     |  10 +-
+ src/App.tsx                      |  41 +++-
+ src/components/Dashboard.tsx     | 391 ++++++++++++++++++++++++++++++++++
+ src/components/Projects.tsx      |  16 +-
+ src/hooks/dashboard.ts           |  52 +++++
+ src/hooks/usage.ts               |   2 +-
+ src/i18n/en.json                 |  45 ++++
+ src/i18n/fr.json                 |  45 ++++
+ src/styles.css                   | 252 ++++++++++++++++++++++
+ 15 files changed, 1356 insertions(+), 32 deletions(-)
+commit 22dba09
+Author: mnkz
+Date: Fri Dec 11 23:40:10 2026 +0100
+
+    M5.2 : serveur MCP d'orchestration (spawn_agent, get_status, read_result…) avec jetons par projet
+
+
+ src-tauri/Cargo.lock             |  32 ++
+ src-tauri/Cargo.toml             |   2 +
+ src-tauri/src/agents.rs          |  38 +-
+ src-tauri/src/alerts.rs          |   6 +
+ src-tauri/src/lib.rs             |   5 +
+ src-tauri/src/mcp/mod.rs         | 541 ++++++++++++++++++++++++
+ src-tauri/src/mcp/tools.rs       | 867 +++++++++++++++++++++++++++++++++++++++
+ src-tauri/src/terminal.rs        | 171 +++++---
+ src/components/ActivityGraph.tsx |  83 +++-
+ src/components/Settings.tsx      |  20 +
+ src/components/TerminalPanel.tsx |   7 +
+ src/hooks/data.ts                |   2 +
+ src/hooks/mcp.ts                 |  27 ++
+ src/i18n/en.json                 |  12 +
+ src/i18n/fr.json                 |  12 +
+ src/styles.css                   |  17 +
+ 16 files changed, 1775 insertions(+), 67 deletions(-)
+commit a294c11
+Author: mnkz
+Date: Fri Dec 11 23:31:22 2026 +0100
+
+    Veille : concurrents et 100 idées pour viser le top GitHub
+
+commit b2803d4
+Author: mnkz
+Date: Fri Dec 11 23:27:45 2026 +0100
+
+    M5.1 : profils par rôle (CLI, modèle, permissions, consignes, skills) appliqués au lancement des agents
+
+
+ src-tauri/src/agents.rs          |  72 +++-
+ src-tauri/src/clis.rs            |   2 +-
+ src-tauri/src/git.rs             |   7 +-
+ src-tauri/src/lib.rs             |  12 +
+ src-tauri/src/profiles.rs        | 819 +++++++++++++++++++++++++++++++++++++++
+ src-tauri/src/skills.rs          | 231 +++++++++++
+ src-tauri/src/terminal.rs        |  79 +++-
+ src/components/ActivityGraph.tsx |   7 +
+ src/components/Agents.tsx        |  32 +-
+ src/components/ProfilesPanel.tsx | 307 +++++++++++++++
+ src/components/RoleBadge.tsx     |  30 ++
+ src/components/Settings.tsx      |  10 +
+ src/components/TerminalPanel.tsx |  15 +-
+ src/hooks/data.ts                |   1 +
+ src/hooks/profiles.ts            |  53 +++
+ src/i18n/en.json                 |  54 ++-
+ src/i18n/fr.json                 |  54 ++-
+ src/styles.css                   |  79 ++++
+ 18 files changed, 1836 insertions(+), 28 deletions(-)
+commit d99f521
+Author: mnkz
+Date: Fri Dec 11 23:12:21 2026 +0100
+
+    Interface : barre de statut des CLI avec jauges de quota, langue dans Paramètres, icônes
+
+
+ src/App.tsx                      |  41 ++++++------
+ src/components/ActivityGraph.tsx |   6 +-
+ src/components/Agents.tsx        |   7 +-
+ src/components/Clis.tsx          |  86 ------------------------
+ src/components/Projects.tsx      |   5 +-
+ src/components/QuotaGauges.tsx   |  17 +++++
+ src/components/Settings.tsx      |  54 ++++++++++++---
+ src/components/StationPanel.tsx  |   8 ++-
+ src/components/StatusBar.tsx     | 140 +++++++++++++++++++++++++++++++++++++++
+ src/components/TerminalPanel.tsx |   3 +-
+ src/components/UsagePanel.tsx    |  32 ++++++++-
+ src/hooks/usage.ts               |   6 +-
+ src/i18n/en.json                 |  16 +++--
+ src/i18n/fr.json                 |  16 +++--
+ src/styles.css                   |  88 ++++++++++++++++++------
+ 15 files changed, 364 insertions(+), 161 deletions(-)
+commit 4c708a2
+Author: mnkz
+Date: Fri Dec 11 23:05:33 2026 +0100
+
+    M4.2 : espace disque par projet et nettoyage en un clic
+
+
+ src-tauri/src/disk.rs           | 625 ++++++++++++++++++++++++++++++++++++++++
+ src-tauri/src/lib.rs            |   5 +
+ src/components/DiskPanel.tsx    | 122 ++++++++
+ src/components/Settings.tsx     |   7 +
+ src/components/StationPanel.tsx |   5 +
+ src/format.ts                   |  18 ++
+ src/hooks/disk.ts               |  81 ++++++
+ src/i18n/en.json                |  25 ++
+ src/i18n/fr.json                |  25 ++
+ src/styles.css                  |  56 ++++
+ 10 files changed, 969 insertions(+)
+commit 9e3dcb4
+Author: mnkz
+Date: Fri Dec 11 23:01:35 2026 +0100
+
+    PRD : note la bibliothèque de skills et le configurateur de type de projet pour plus tard
+
+commit 97bc5e3
+Author: mnkz
+Date: Fri Dec 11 22:55:19 2026 +0100
+
+    M4.1 : stations isolées (caches, temp, ports) injectées dans les terminaux d'agents
+
+
+ src-tauri/src/agents.rs          |  75 ++++-
+ src-tauri/src/lib.rs             |   5 +
+ src-tauri/src/projects.rs        |  18 ++
+ src-tauri/src/station.rs         | 674 +++++++++++++++++++++++++++++++++++++++
+ src-tauri/src/terminal.rs        |  14 +-
+ src/components/ActivityGraph.tsx |   9 +
+ src/components/StationPanel.tsx  | 220 +++++++++++++
+ src/hooks/station.ts             |  68 ++++
+ src/i18n/en.json                 |  40 +++
+ src/i18n/fr.json                 |  40 +++
+ src/styles.css                   |  84 +++++
+ 11 files changed, 1242 insertions(+), 5 deletions(-)
+commit f1da17d
+Author: mnkz
+Date: Fri Dec 11 21:18:46 2026 +0100
+
+    Pluriel des alertes non lues
+
+
+ src/i18n/en.json | 3 ++-
+ src/i18n/fr.json | 3 ++-
+ 2 files changed, 4 insertions(+), 2 deletions(-)
+commit 2453997
+Author: mnkz
+Date: Fri Dec 11 21:18:26 2026 +0100
+
+    M3.3 : notifications de fin, d'attente et de dérive, historique des alertes
+
+
+ src-tauri/Cargo.lock                | 553 ++++++++++++++++++++++++++++++++
+ src-tauri/Cargo.toml                |   1 +
+ src-tauri/capabilities/default.json |   3 +-
+ src-tauri/src/alerts.rs             | 611 ++++++++++++++++++++++++++++++++++++
+ src-tauri/src/clis.rs               |   8 +
+ src-tauri/src/lib.rs                |   5 +
+ src-tauri/src/settings.rs           |  45 +++
+ src-tauri/src/terminal.rs           |  19 ++
+ src-tauri/src/usage/mod.rs          |   1 +
+ src/App.tsx                         |   7 +
+ src/components/AlertsBell.tsx       |  90 ++++++
+ src/components/Settings.tsx         |  82 +++++
+ src/hooks/alerts.ts                 |  30 ++
+ src/hooks/data.ts                   |  10 +
+ src/hooks/useToast.tsx              |  11 +-
+ src/i18n/en.json                    |  28 ++
+ src/i18n/fr.json                    |  28 ++
+ src/styles.css                      |  91 ++++++
+ 18 files changed, 1618 insertions(+), 5 deletions(-)
+commit a9b1fd3
+Author: mnkz
+Date: Fri Dec 11 21:08:13 2026 +0100
+
+    M3.2 : tokens et coût dans le graphe, panneau Consommation et jauges de quota
+
+
+ src-tauri/src/usage/pricing.rs   |  27 ++++-
+ src/App.tsx                      |   7 +-
+ src/components/ActivityGraph.tsx |  40 ++++++-
+ src/components/Clis.tsx          |  20 +++-
+ src/components/QuotaGauges.tsx   |  58 ++++++++++
+ src/components/Settings.tsx      |  93 ++++++++++++++-
+ src/components/UsagePanel.tsx    | 240 +++++++++++++++++++++++++++++++++++++++
+ src/format.ts                    |  43 +++++++
+ src/hooks/data.ts                |  13 +++
+ src/hooks/usage.ts               | 133 ++++++++++++++++++++++
+ src/i18n/en.json                 |  68 ++++++++++-
+ src/i18n/fr.json                 |  68 ++++++++++-
+ src/styles.css                   | 199 ++++++++++++++++++++++++++++++++
+ 13 files changed, 994 insertions(+), 15 deletions(-)
+commit 2fac1f0
+Author: mnkz
+Date: Fri Dec 11 21:01:20 2026 +0100
+
+    M3.1 : lecture des journaux Claude Code et Codex, tokens, coût et quotas
+
+
+ src-tauri/Cargo.lock           |  80 ++++++++
+ src-tauri/Cargo.toml           |   1 +
+ src-tauri/src/lib.rs           |   7 +
+ src-tauri/src/settings.rs      |  47 ++++-
+ src-tauri/src/usage/claude.rs  | 102 ++++++++++
+ src-tauri/src/usage/codex.rs   | 232 +++++++++++++++++++++
+ src-tauri/src/usage/ingest.rs  | 339 +++++++++++++++++++++++++++++++
+ src-tauri/src/usage/mod.rs     |  75 +++++++
+ src-tauri/src/usage/paths.rs   | 146 ++++++++++++++
+ src-tauri/src/usage/pricing.rs |  86 ++++++++
+ src-tauri/src/usage/query.rs   | 446 +++++++++++++++++++++++++++++++++++++++++
+ src-tauri/src/usage/quota.rs   | 266 ++++++++++++++++++++++++
+ src-tauri/src/usage/store.rs   | 136 +++++++++++++
+ src-tauri/src/usage/time.rs    |  47 +++++
+ 14 files changed, 2009 insertions(+), 1 deletion(-)
+commit f3a8dc8
+Author: mnkz
+Date: Fri Dec 11 20:53:09 2026 +0100
+
+    Paramètres : langue, gestion des CLI d'agents et CLI par défaut
+
+
+ src-tauri/src/clis.rs       | 138 +++++++++++++++----
+ src-tauri/src/lib.rs        |  50 ++++++-
+ src-tauri/src/settings.rs   | 248 +++++++++++++++++++++++++++++++++
+ src-tauri/src/terminal.rs   |  15 +-
+ src/App.tsx                 |  34 ++++-
+ src/components/Agents.tsx   |  11 +-
+ src/components/Clis.tsx     |   4 +-
+ src/components/Projects.tsx |   4 +-
+ src/components/Settings.tsx | 325 ++++++++++++++++++++++++++++++++++++++++++++
+ src/hooks/data.ts           |  37 +++++
+ src/i18n/en.json            |  48 ++++++-
+ src/i18n/fr.json            |  48 ++++++-
+ src/i18n/index.ts           |  11 +-
+ src/styles.css              | 188 +++++++++++++++++++++++++
+ 14 files changed, 1107 insertions(+), 54 deletions(-)

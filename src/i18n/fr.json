@@ -812,6 +812,7 @@
       "short-prompt": "Minimal + invite courte",
       "ponytail": "Baseline + consigne ponytail",
       "lean-effort-routed-ponytail": "Minimal + effort + routage par niveau + consigne ponytail",
+      "lean-effort-routed-compact": "Minimal + effort + routage par niveau + compacteur de sorties",
       "fixed": "Modèle {{tier}}"
     },
     "lever": {
@@ -826,6 +827,7 @@
       "effort": "effort selon le niveau",
       "shortPrompt": "invite système courte",
       "ponytail": "consigne ponytail ajoutée à l'invite système",
+      "compact": "compacteur de sorties d'outils (hook PostToolUse)",
       "sharedCache": "cache partagé"
     },
     "estimate": "Estimation : {{runs}} exécutions, environ {{tokens}} tokens, {{cost}} (grossier).",

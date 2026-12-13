@@ -109,6 +109,12 @@ pub const LEVERS: &[Lever] = &[
         apply: ponytail,
         core: false,
     },
+    // Compacteur de sorties : hook PostToolUse sur Bash (`psas --hook post-bash`).
+    Lever {
+        id: COMPACT,
+        apply: compact,
+        core: false,
+    },
     // L5 : sections dynamiques hors de l'invite système (cache partagé).
     Lever {
         id: SHARED_CACHE,
@@ -125,6 +131,11 @@ pub const EFFORT: &str = "effort";
 pub const SHORT_PROMPT: &str = "shortPrompt";
 pub const SHARED_CACHE: &str = "sharedCache";
 pub const PONYTAIL: &str = "ponytail";
+pub const COMPACT: &str = "compact";
+
+/// Fichiers posés dans le dépôt de test pour le levier `compact`.
+const COMPACT_SETTINGS: &str = ".psas-compact-settings.json";
+const COMPACT_DB: &str = ".psas-compact.db";
 
 /// Fichier posé dans le dépôt de test pour le levier `ponytail`.
 const PONYTAIL_FILE: &str = ".psas-ponytail.md";
@@ -213,6 +224,12 @@ pub fn variants() -> Vec<VariantDef> {
         VariantDef {
             id: "lean-effort-routed-ponytail",
             levers: vec![LEAN, EFFORT, SHARED_CACHE, TIER_ROUTING, PONYTAIL],
+            tier: None,
+        },
+        // Réglage de production + compacteur de sorties.
+        VariantDef {
+            id: "lean-effort-routed-compact",
+            levers: vec![LEAN, EFFORT, SHARED_CACHE, TIER_ROUTING, COMPACT],
             tier: None,
         },
     ];
@@ -453,6 +470,30 @@ fn ponytail(ctx: &Ctx, plan: &mut RunPlan) {
     });
     plan.args
         .extend(["--append-system-prompt-file".into(), PONYTAIL_FILE.into()]);
+}
+
+/// Hook `PostToolUse` du compacteur, passé par `--settings` (claude et la CLI
+/// factice) ; la base des sorties est dans le dépôt de test (chemin relatif au
+/// dossier de lancement). Sans exécutable lisible, rien n'est ajouté.
+fn compact(ctx: &Ctx, plan: &mut RunPlan) {
+    if !matches!(ctx.cli, "claude" | "fake") {
+        return;
+    }
+    let Ok(exe) = std::env::current_exe() else {
+        return;
+    };
+    let cmd = crate::compact::hook_command(
+        &exe,
+        std::path::Path::new(COMPACT_DB),
+        0,
+        crate::compact::DEFAULT_THRESHOLD,
+    );
+    plan.files.push(FileSpec {
+        path: COMPACT_SETTINGS.into(),
+        content: serde_json::json!({"hooks": crate::compact::hooks_json(&cmd)}).to_string(),
+    });
+    plan.args
+        .extend(["--settings".into(), COMPACT_SETTINGS.into()]);
 }
 
 /// Variable d'environnement qu'une variante exige pour cette CLI (`bare` :
@@ -807,6 +848,7 @@ mod tests {
             "short-prompt",
             "ponytail",
             "lean-effort-routed-ponytail",
+            "lean-effort-routed-compact",
         ] {
             assert!(ids.contains(&id), "{id}");
         }

@@ -812,6 +812,7 @@
       "short-prompt": "Minimal + short prompt",
       "ponytail": "Baseline + ponytail guidance",
       "lean-effort-routed-ponytail": "Minimal + effort + routing by tier + ponytail guidance",
+      "lean-effort-routed-compact": "Minimal + effort + routing by tier + output compactor",
       "fixed": "{{tier}} model"
     },
     "lever": {
@@ -826,6 +827,7 @@
       "effort": "effort by tier",
       "shortPrompt": "short system prompt",
       "ponytail": "ponytail guidance appended to the system prompt",
+      "compact": "tool output compactor (PostToolUse hook)",
       "sharedCache": "shared cache"
     },
     "estimate": "Estimate: {{runs}} runs, about {{tokens}} tokens, {{cost}} (rough).",

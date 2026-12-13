@@ -154,19 +154,38 @@ pub fn command_line(exe: &Path, agent_id: i64) -> String {
 }
 
 /// Contenu du fichier passé à `--settings`.
+#[cfg(test)]
 pub fn settings_json(command: &str) -> String {
-    json!({"statusLine": {"type": "command", "command": command}}).to_string()
+    settings_json_with(command, None)
+}
+
+/// Comme `settings_json`, avec en plus le hook du compacteur de sorties
+/// (`PostToolUse` sur `Bash`) quand sa commande est donnée.
+pub fn settings_json_with(command: &str, compact_hook: Option<&str>) -> String {
+    let mut v = json!({"statusLine": {"type": "command", "command": command}});
+    if let Some(h) = compact_hook {
+        v["hooks"] = crate::compact::hooks_json(h);
+    }
+    v.to_string()
 }
 
 /// Écrit le fichier de réglages d'un agent et renvoie les arguments claude.
 /// Un fichier plutôt qu'un JSON en ligne : aucun guillemet à échapper pour
 /// cmd.exe, et un chemin avec espaces reste un seul argument.
-pub fn launch_args(dir: &Path, exe: &Path, agent_id: i64) -> Result<Vec<String>, String> {
+pub fn launch_args(
+    dir: &Path,
+    exe: &Path,
+    agent_id: i64,
+    compact_hook: Option<&str>,
+) -> Result<Vec<String>, String> {
     let dir = dir.join("statusline");
     std::fs::create_dir_all(&dir).map_err(|e| format!("Statusline : {e}"))?;
     let file = dir.join(format!("{agent_id}.json"));
-    std::fs::write(&file, settings_json(&command_line(exe, agent_id)))
-        .map_err(|e| format!("Statusline : {e}"))?;
+    std::fs::write(
+        &file,
+        settings_json_with(&command_line(exe, agent_id), compact_hook),
+    )
+    .map_err(|e| format!("Statusline : {e}"))?;
     Ok(vec![
         "--settings".into(),
         file.to_string_lossy().into_owned(),
@@ -185,7 +204,20 @@ pub fn injection(app: &tauri::AppHandle, agent_id: i64) -> Result<Injected, Stri
         return Ok((Vec::new(), Vec::new()));
     };
     let dir = app.path().app_data_dir().map_err(|e| e.to_string())?;
-    let args = launch_args(&dir, &exe, agent_id)?;
+    // Compacteur de sorties : hook de ce lancement seulement, si le réglage est actif.
+    let hook = {
+        let db = app.state::<crate::projects::Db>();
+        let conn = db.0.lock().map_err(|e| e.to_string())?;
+        crate::compact::enabled(&conn).then(|| {
+            crate::compact::hook_command(
+                &exe,
+                &crate::compact::db_path(&dir),
+                agent_id,
+                crate::compact::configured_threshold(&conn),
+            )
+        })
+    };
+    let args = launch_args(&dir, &exe, agent_id, hook.as_deref())?;
     let env = vec![
         (
             ENV_URL.to_string(),
@@ -462,7 +494,13 @@ mod tests {
         assert_eq!(v["statusLine"]["type"], "command");
         assert_eq!(v["statusLine"]["command"], cmd.as_str());
         let tmp = std::env::temp_dir().join(format!("psas-sl-{}", std::process::id()));
-        let args = launch_args(&tmp.join("data dir"), Path::new(r"C:\a b\psas.exe"), 3).unwrap();
+        let args = launch_args(
+            &tmp.join("data dir"),
+            Path::new(r"C:\a b\psas.exe"),
+            3,
+            None,
+        )
+        .unwrap();
         assert_eq!(args[0], "--settings");
         let written = std::fs::read_to_string(&args[1]).unwrap();
         assert!(written.contains("--statusline 3"));

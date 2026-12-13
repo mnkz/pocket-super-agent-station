@@ -92,6 +92,25 @@ impl Default for Telemetry {
     }
 }
 
+/// Compacteur de sorties (`compact.rs`) : désactivé par défaut tant que le
+/// banc (variante `lean-effort-routed-compact`) ne l'a pas validé.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase", default)]
+pub struct Compact {
+    pub enabled: bool,
+    /// Taille (octets) en dessous de laquelle une sortie est renvoyée telle quelle.
+    pub threshold_bytes: usize,
+}
+
+impl Default for Compact {
+    fn default() -> Self {
+        Self {
+            enabled: false,
+            threshold_bytes: crate::compact::DEFAULT_THRESHOLD,
+        }
+    }
+}
+
 #[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]
 #[serde(rename_all = "camelCase", default)]
 pub struct Settings {
@@ -103,6 +122,8 @@ pub struct Settings {
     /// Modèle par CLI et par niveau de tâche (M6.1).
     pub routing: crate::routing::Routing,
     pub telemetry: Telemetry,
+    /// Compacteur de sorties d'outils (hook PostToolUse + outils MCP).
+    pub compact: Compact,
     /// Reprend seuls les agents interrompus au démarrage (M8.3).
     pub auto_resume: bool,
     /// Vérifie les mises à jour au démarrage (M12.1) : désactivé par défaut,
