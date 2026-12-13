@@ -17,6 +17,8 @@ import "../skills.css";
 import Markdown from "./Markdown";
 import SkillsLibSettings from "./SkillsLibSettings";
 import SkillPacks from "./SkillPacks";
+import InfoTip from "./InfoTip";
+import { profilesRes } from "../hooks/profiles";
 import { libErrorText } from "./libErrorText";
 import { errMsg } from "../hooks/resource";
 import { useToast } from "../hooks/useToast";
@@ -148,6 +150,14 @@ export function InstalledCard({ s }: { s: InstalledSkill }) {
   const projectNames = s.activeProjects
     .map((id) => projects.find((p) => p.id === id)?.name ?? `#${id}`)
     .join(", ");
+  const profiles = profilesRes.use("all").data ?? [];
+  const preferring = profiles.filter((p) => p.skills.includes(s.name)).map((p) => p.name);
+  const usedByParts = [
+    s.activeGlobal ? t("backstage.usedByGlobal") : null,
+    s.activeProjects.length > 0 ? t("backstage.usedByProjects", { names: projectNames }) : null,
+    preferring.length > 0 ? t("backstage.usedByProfiles", { names: preferring.join(", ") }) : null,
+  ].filter((x): x is string => x !== null);
+  const usedBy = usedByParts.length > 0 ? usedByParts.join(" · ") : t("backstage.usedByNone");
 
   return (
     <div className="skills-card" data-testid={`skills-installed-${s.skill}`}>
@@ -165,6 +175,14 @@ export function InstalledCard({ s }: { s: InstalledSkill }) {
         )}
       </div>
       {s.description !== "" && <p className="muted small">{s.description}</p>}
+      <p className="muted small skill-used" data-testid="skills-used-by">
+        <span>
+          {t("backstage.usedBy")} : {usedBy}
+        </span>
+        <InfoTip label={t("backstage.skillsHow")} testId="skills-how-tip">
+          {t("backstage.skillsHowTip")}
+        </InfoTip>
+      </p>
       {audit === null ? (
         <p className="muted small">{t("skillsLib.auditLoading")}</p>
       ) : (

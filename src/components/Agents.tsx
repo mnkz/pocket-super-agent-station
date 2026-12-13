@@ -2,7 +2,7 @@ import { useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { ask } from "@tauri-apps/plugin-dialog";
 import { useTranslation } from "react-i18next";
-import { Bot, GitBranch, Loader2, Play, Plus, Trash2 } from "lucide-react";
+import { Bot, GitBranch, Loader2, Play, Plus, Trash2, Waypoints } from "lucide-react";
 import { agentsRes, clisRes, launchable, settingsRes, type Agent } from "../hooks/data";
 import { errMsg } from "../hooks/resource";
 import { useToast } from "../hooks/useToast";
@@ -10,6 +10,7 @@ import { useIntent } from "../hooks/intents";
 import type { SessionInfo } from "../hooks/useSessions";
 import { profilesRes } from "../hooks/profiles";
 import RoleBadge from "./RoleBadge";
+import BackstagePanel from "./BackstagePanel";
 import StatusDot, { visualStatus } from "./StatusDot";
 
 export type { Agent } from "../hooks/data";
@@ -36,6 +37,7 @@ function Agents({ projectId, sessions, onOpen, openingId = null, onChanged }: Pr
   const [creating, setCreating] = useState<boolean>(false);
   const [busy, setBusy] = useState<boolean>(false);
   const [removingId, setRemovingId] = useState<number | null>(null);
+  const [backstageId, setBackstageId] = useState<number | null>(null);
   const [name, setName] = useState<string>("");
   const [cliId, setCliId] = useState<string>("");
   const [profileId, setProfileId] = useState<string>("");
@@ -246,6 +248,16 @@ function Agents({ projectId, sessions, onOpen, openingId = null, onChanged }: Pr
                   </button>
                   <button
                     type="button"
+                    className="icon-btn"
+                    aria-label={t("backstage.open", { name: a.name })}
+                    title={t("backstage.title")}
+                    data-testid={`agent-backstage-${a.id}`}
+                    onClick={() => setBackstageId(a.id)}
+                  >
+                    <Waypoints size={13} aria-hidden="true" />
+                  </button>
+                  <button
+                    type="button"
                     className="icon-btn icon-btn--danger"
                     aria-label={t("agents.removeLabel", { name: a.name })}
                     title={t("agents.remove")}
@@ -264,6 +276,22 @@ function Agents({ projectId, sessions, onOpen, openingId = null, onChanged }: Pr
             );
           })}
         </ul>
+      )}
+      {backstageId !== null && (
+        <div
+          className="backstage-overlay"
+          role="dialog"
+          aria-modal="true"
+          aria-label={t("backstage.title")}
+          onClick={(e) => {
+            if (e.target === e.currentTarget) setBackstageId(null);
+          }}
+          onKeyDown={(e) => {
+            if (e.key === "Escape") setBackstageId(null);
+          }}
+        >
+          <BackstagePanel agentId={backstageId} onClose={() => setBackstageId(null)} />
+        </div>
       )}
     </div>
   );

@@ -1937,5 +1937,119 @@
       "cost": "Average dollars spent per task, across all attempts.",
       "success": "Tasks passed out of tasks attempted, checked automatically (tests green, text present…)."
     }
+  },
+  "backstage": {
+    "title": "Backstage",
+    "close": "Close backstage",
+    "loading": "Reading backstage…",
+    "open": "See what runs behind {{name}}",
+    "preview": "This agent has not been launched yet: this is what would be passed to the CLI.",
+    "step": {
+      "request": "1. Request",
+      "cli": "2. CLI and model",
+      "settings": "3. Active settings",
+      "skills": "4. Available skills",
+      "compartment": "5. Compartment",
+      "cost": "6. Cost"
+    },
+    "requestLine": "Agent {{agent}} · profile {{profile}}",
+    "noProfile": "none",
+    "tierLabel": "Task size",
+    "tierTip": "Small, medium or large: it picks the model (and the reasoning effort) when the profile uses « Model matched to the task ».",
+    "tier": {
+      "none": "not set",
+      "light": "small",
+      "standard": "medium",
+      "heavy": "large"
+    },
+    "noCli": "No CLI",
+    "modelLabel": "Model",
+    "modelDefault": "CLI default",
+    "effortLabel": "Reasoning",
+    "reason": {
+      "chosen": "chosen by you in the profile",
+      "tier": "matched to the task size",
+      "cliDefault": "no model forced: CLI default"
+    },
+    "on": "on",
+    "off": "off",
+    "setting": {
+      "context": {
+        "name": "Lean context",
+        "tip": "Reduces what the CLI loads at startup (unneeded tools and MCP servers, skills depending on the level) to spend fewer tokens.",
+        "gain": "Measured on the bench with the Recommended pack: {{pct}}% cost per task, {{ok}}/{{total}} tasks passed ({{date}})."
+      },
+      "skillsKept": {
+        "name": "Skills kept",
+        "tip": "Installed skills stay visible to the CLI. The « minimal » or « bare » Lean context level cuts them.",
+        "gain": "No gain of its own: cutting them saves a little context but removes those abilities from the agent."
+      },
+      "routing": {
+        "name": "Model matched to the task",
+        "tip": "A small task goes to a light model (Haiku), a big one to a stronger model.",
+        "gain": "Measured on the bench with the Recommended pack: {{pct}}% cost per task, {{ok}}/{{total}} tasks passed ({{date}})."
+      },
+      "effort": {
+        "name": "Adapted reasoning",
+        "tip": "Sets the CLI thinking effort from the task size: little for a small task, more for a big one.",
+        "gain": "Measured on the bench with the Recommended pack: {{pct}}% cost per task, {{ok}}/{{total}} tasks passed ({{date}})."
+      },
+      "compact": {
+        "name": "Output compactor",
+        "tip": "Very long command outputs are summarized for the CLI; the original stays available on request.",
+        "gain": "Gain not yet measured in the pack; it depends on output volume."
+      },
+      "web": {
+        "name": "Web tools off",
+        "tip": "The project rules forbid the agent from searching the web and reading URLs.",
+        "gain": "Safety: no measured cost gain."
+      },
+      "mcp": {
+        "name": "MCP servers limited",
+        "tip": "Only the MCP servers allowed by the project rules are reachable by the agent (the station server is always allowed).",
+        "gain": "Safety: no measured cost gain."
+      },
+      "stationMcp": {
+        "name": "Station tools",
+        "tip": "The CLI gets the station MCP server: end-of-task signal, agent creation for an orchestrator.",
+        "gain": "No cost gain: it is the link between the agent and the app."
+      },
+      "ponytail": {
+        "name": "Ponytail",
+        "tip": "Token-saving prompt tested on the benchmark only; it is never added to a real launch.",
+        "gain": "Bench lever: not applied here."
+      }
+    },
+    "skillsHow": "How a skill is used",
+    "skillsHowTip": "Claude Code does not load a whole skill at startup: it only reads its name and description, and loads the skill only when the description matches the current task. A « preferred » skill is also named in the profile instructions.",
+    "skillsCut": "Lean context (minimal or bare level) cuts skills: the agent sees none.",
+    "skillsNone": "No skill found for this agent.",
+    "source": {
+      "global": "global",
+      "project": "project",
+      "library": "library / pack"
+    },
+    "preferred": "preferred",
+    "preferredNote": "Named in the profile instructions: {{names}}.",
+    "branch": "Branch",
+    "worktree": "Working folder",
+    "ports": "Ports",
+    "secrets": "Injected secrets",
+    "namesOnly": "names only",
+    "none": "none",
+    "autonomy": "Autonomy",
+    "permission": {
+      "ask": "asks before acting",
+      "auto-edit": "edits files on its own",
+      "full-auto": "fully on its own"
+    },
+    "costUnknown": "Cost not known yet",
+    "quota": "{{pct}}% of the CLI {{label}} quota",
+    "technical": "Technical details (exact arguments)",
+    "usedBy": "Used by",
+    "usedByGlobal": "all agents (global skill)",
+    "usedByProjects": "agents of project {{names}}",
+    "usedByProfiles": "profiles that prefer it: {{names}}",
+    "usedByNone": "no agent yet"
   }
 }

@@ -3,6 +3,7 @@ mod agent_models;
 mod agents;
 mod alerts;
 mod audit;
+mod backstage;
 mod bench;
 mod bestof;
 mod budget;
@@ -254,6 +255,7 @@ pub fn run() {
             audit::audit_folder,
             routing::routing_info,
             terminal::agent_launch_preview,
+            backstage::agent_backstage,
             mcp::mcp_info,
             mcp::mcp_debug_token,
             chat::list_chat,

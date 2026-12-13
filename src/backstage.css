@@ -1,0 +1,106 @@
+.backstage {
+  border: 1px solid var(--border, currentColor);
+  border-radius: 10px;
+  padding: 12px 14px;
+  margin: 8px 0;
+  background: var(--surface, transparent);
+}
+.backstage-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  justify-content: space-between;
+}
+.backstage-flow {
+  list-style: none;
+  margin: 10px 0 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+}
+.backstage-step {
+  border: 1px solid var(--border, currentColor);
+  border-radius: 8px;
+  padding: 8px 10px;
+  position: relative;
+}
+.backstage-step + .backstage-step {
+  margin-top: 18px;
+}
+.backstage-step + .backstage-step::before {
+  content: "↓";
+  position: absolute;
+  top: -17px;
+  left: 50%;
+  transform: translateX(-50%);
+  opacity: 0.6;
+}
+.backstage-step h4 {
+  margin: 0 0 4px;
+  font-size: 0.85rem;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.backstage-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 4px 0;
+}
+.backstage-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 1px 4px 1px 8px;
+  border-radius: 999px;
+  border: 1px solid var(--border, currentColor);
+  font-size: 0.8rem;
+}
+.backstage-chip[data-active="true"] {
+  background: color-mix(in srgb, var(--accent, #4a8) 22%, transparent);
+  border-color: var(--accent, #4a8);
+}
+.backstage-chip[data-active="false"] {
+  opacity: 0.6;
+}
+.backstage-list {
+  margin: 4px 0;
+  padding-left: 18px;
+}
+.backstage-args {
+  margin-top: 8px;
+}
+.backstage-args pre {
+  white-space: pre-wrap;
+  word-break: break-all;
+  font-size: 0.75rem;
+  margin: 4px 0 0;
+}
+.backstage-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  background: rgba(0, 0, 0, 0.45);
+  display: flex;
+  justify-content: center;
+  align-items: flex-start;
+  overflow: auto;
+  padding: 5vh 12px;
+}
+.backstage-overlay .backstage {
+  width: min(640px, 100%);
+  background: var(--bg, Canvas);
+  margin: 0;
+}
+.skill-used {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.node-backstage {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  z-index: 2;
+}

@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { useTranslation } from "react-i18next";
-import { Plus, Terminal as TerminalIcon, Activity, AlertTriangle, Ban, Columns2, FolderGit2, GitBranch, GitMerge, Globe, Hourglass, RotateCcw, ScanSearch, ShieldCheck, ShieldQuestion } from "lucide-react";
+import { Plus, Terminal as TerminalIcon, Activity, AlertTriangle, Ban, Columns2, FolderGit2, GitBranch, GitMerge, Globe, Hourglass, RotateCcw, ScanSearch, ShieldCheck, ShieldQuestion, Waypoints } from "lucide-react";
 import { agentsRes, clisRes, type Agent } from "../hooks/data";
 import { byAgentRes, sumTotals, totalTokens, type Totals } from "../hooks/usage";
 import { formatDuration, formatTokens, formatUsd } from "../format";
@@ -28,6 +28,7 @@ import { firstByAgent, previewsRes } from "../hooks/preview";
 import { profilesRes } from "../hooks/profiles";
 import RoleBadge, { RoleIcon } from "./RoleBadge";
 import GraphCanvas, { type MiniRect } from "./GraphCanvas";
+import BackstagePanel from "./BackstagePanel";
 import { COL_GAP, edgePath, layoutGraph, type Heights, type LNode, type LTerm } from "./graphLayout";
 import HistoryView from "./HistoryView";
 import type { ProjectTab } from "./ProjectTabs";
@@ -387,6 +388,7 @@ function ActivityGraph({ project, agentsVersion, onOpenSettings, onOpenTerminal,
   const flags = useMemo(() => flagsByAgent(conflictState.data), [conflictState.data]);
   const [stats, setStats] = useState<Record<number, DiffStats>>({});
   const [selected, setSelected] = useState<number | null>(null);
+  const [backstageId, setBackstageId] = useState<number | null>(null);
   const [tick, setTick] = useState<number>(0);
   const [previewIds, setPreviewIds] = useState<number[]>([]);
   const previewList = previewsRes.use("all").data;
@@ -612,6 +614,16 @@ function ActivityGraph({ project, agentsVersion, onOpenSettings, onOpenTerminal,
         data-testid={`gnode-${a.id}`}
       >
         <div className="node-wrap">
+          <button
+            type="button"
+            className="icon-btn node-backstage"
+            aria-label={t("backstage.open", { name: a.name })}
+            title={t("backstage.title")}
+            data-testid={`node-backstage-${a.id}`}
+            onClick={() => setBackstageId(a.id)}
+          >
+            <Waypoints size={13} aria-hidden="true" />
+          </button>
           <button
             type="button"
             className={classes.join(" ")}
@@ -961,6 +973,22 @@ function ActivityGraph({ project, agentsVersion, onOpenSettings, onOpenTerminal,
           withDiff={selectedAgent !== null}
           onRemove={(id) => setPreviewIds((cur) => cur.filter((x) => x !== id))}
         />
+      )}
+      {backstageId !== null && (
+        <div
+          className="backstage-overlay"
+          role="dialog"
+          aria-modal="true"
+          aria-label={t("backstage.title")}
+          onClick={(e) => {
+            if (e.target === e.currentTarget) setBackstageId(null);
+          }}
+          onKeyDown={(e) => {
+            if (e.key === "Escape") setBackstageId(null);
+          }}
+        >
+          <BackstagePanel key={`bs-${backstageId}`} agentId={backstageId} refreshKey={tick} onClose={() => setBackstageId(null)} />
+        </div>
       )}
       {selectedAgent !== null && (
         <DiffView

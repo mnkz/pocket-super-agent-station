@@ -1062,7 +1062,7 @@ pub fn change_notifier(app: &tauri::AppHandle) -> OnChange {
 }
 
 /// Ligne de commande du profil d'un agent (None sans profil ni CLI).
-fn agent_launch(
+pub(crate) fn agent_launch(
     conn: &rusqlite::Connection,
     root: &std::path::Path,
     agent: &crate::agents::Agent,
@@ -1206,7 +1206,7 @@ fn launch_with(
     resume_task: Option<&str>,
 ) -> Result<u32, String> {
     let root = app.path().app_data_dir().map_err(|e| e.to_string())?;
-    let (cwd, cli_id, clis_cfg, mut env, launch, profile, secrets, trust_auto, restriction) = {
+    let (cwd, cli_id, clis_cfg, mut env, launch, profile, secrets, trust_auto, restriction, flags) = {
         let db = app.state::<crate::projects::Db>();
         let conn = lock(&db.inner().0)?;
         let settings = crate::settings::load(&conn)?;
@@ -1284,6 +1284,11 @@ fn launch_with(
         let trust_auto = crate::station::load(&conn, project_id)
             .map(|s| s.trust_repo)
             .unwrap_or(false);
+        let flags = (
+            !rules.web_tools && !restriction.web_unsupported,
+            rules.allowed_mcp.is_some() && !restriction.mcp_unsupported,
+            cli_id.as_deref() == Some("claude") && crate::compact::enabled(&conn),
+        );
         (
             cwd,
             cli_id,
@@ -1294,6 +1299,7 @@ fn launch_with(
             secrets,
             trust_auto,
             restriction,
+            flags,
         )
     };
     let trust_cfg = cli_id
@@ -1353,10 +1359,25 @@ fn launch_with(
     if let (Some(aid), true) = (agent_id, claude_like) {
         env.extend(crate::otel::env_for(app, aid));
     }
+    let station_mcp = !mcp_args.is_empty();
     let args = match resume_task {
         Some(task) => crate::resume::compose(cli_id.as_deref(), base_args, mcp_args, task).0,
         None => crate::mcp::compose_args(cli_id.as_deref(), base_args, mcp_args, prompt),
     };
+    if let Some(aid) = agent_id {
+        crate::backstage::record(
+            aid,
+            crate::backstage::LaunchRecord {
+                program: program.as_ref().map(|p| p.to_string_lossy().into_owned()),
+                args: args.clone(),
+                secret_names: secrets.iter().map(|(n, _)| n.clone()).collect(),
+                web_off: flags.0,
+                mcp_limited: flags.1,
+                compact: flags.2,
+                station_mcp,
+            },
+        );
+    }
     let terminals = app.state::<Terminals>();
     let sid = terminals.spawn_masked(
         project_id,

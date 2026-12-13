@@ -1937,5 +1937,119 @@
       "cost": "Dollars moyens dépensés pour une tâche, tous essais confondus.",
       "success": "Tâches réussies sur tâches tentées, vérifiées automatiquement (tests verts, texte présent…)."
     }
+  },
+  "backstage": {
+    "title": "Coulisses",
+    "close": "Fermer les coulisses",
+    "loading": "Lecture des coulisses…",
+    "open": "Voir les coulisses de {{name}}",
+    "preview": "Cet agent n’a pas encore été lancé : voici ce qui serait passé à la CLI.",
+    "step": {
+      "request": "1. Demande",
+      "cli": "2. CLI et modèle",
+      "settings": "3. Réglages actifs",
+      "skills": "4. Skills disponibles",
+      "compartment": "5. Compartiment",
+      "cost": "6. Coût"
+    },
+    "requestLine": "Agent {{agent}} · profil {{profile}}",
+    "noProfile": "aucun",
+    "tierLabel": "Taille de tâche",
+    "tierTip": "Petite, moyenne ou grosse : elle sert à choisir le modèle (et l’effort de raisonnement) quand le profil est en mode « Modèle adapté à la tâche ».",
+    "tier": {
+      "none": "non précisée",
+      "light": "petite",
+      "standard": "moyenne",
+      "heavy": "grosse"
+    },
+    "noCli": "Aucune CLI",
+    "modelLabel": "Modèle",
+    "modelDefault": "défaut de la CLI",
+    "effortLabel": "Raisonnement",
+    "reason": {
+      "chosen": "choisi par vous dans le profil",
+      "tier": "adapté à la taille de la tâche",
+      "cliDefault": "aucun modèle imposé : défaut de la CLI"
+    },
+    "on": "actif",
+    "off": "inactif",
+    "setting": {
+      "context": {
+        "name": "Contexte allégé",
+        "tip": "Réduit ce que la CLI charge au démarrage (outils et serveurs MCP inutiles, skills selon le niveau) pour dépenser moins de jetons.",
+        "gain": "Mesuré au banc avec le pack Recommandé : {{pct}} % de coût par tâche, {{ok}}/{{total}} tâches réussies ({{date}})."
+      },
+      "skillsKept": {
+        "name": "Skills gardées",
+        "tip": "Les skills installées restent visibles pour la CLI. Le niveau « minimal » ou « bare » du Contexte allégé les coupe.",
+        "gain": "Pas de gain propre : les couper économise un peu de contexte mais prive l’agent de ces savoir-faire."
+      },
+      "routing": {
+        "name": "Modèle adapté à la tâche",
+        "tip": "Une petite tâche part sur un modèle léger (Haiku), une grosse sur un modèle plus puissant.",
+        "gain": "Mesuré au banc avec le pack Recommandé : {{pct}} % de coût par tâche, {{ok}}/{{total}} tâches réussies ({{date}})."
+      },
+      "effort": {
+        "name": "Raisonnement adapté",
+        "tip": "Règle l’effort de réflexion de la CLI selon la taille de la tâche : peu pour une petite, davantage pour une grosse.",
+        "gain": "Mesuré au banc avec le pack Recommandé : {{pct}} % de coût par tâche, {{ok}}/{{total}} tâches réussies ({{date}})."
+      },
+      "compact": {
+        "name": "Compacteur de sorties",
+        "tip": "Les très longues sorties de commandes sont résumées pour la CLI ; l’original reste consultable à la demande.",
+        "gain": "Gain pas encore mesuré dans le pack ; il dépend du volume des sorties."
+      },
+      "web": {
+        "name": "Outils web coupés",
+        "tip": "Les règles du projet interdisent à l’agent la recherche web et la lecture d’adresses.",
+        "gain": "Sécurité : aucun gain de coût mesuré."
+      },
+      "mcp": {
+        "name": "Serveurs MCP limités",
+        "tip": "Seuls les serveurs MCP permis par les règles du projet sont accessibles à l’agent (celui de la station reste toujours permis).",
+        "gain": "Sécurité : aucun gain de coût mesuré."
+      },
+      "stationMcp": {
+        "name": "Outils de la station",
+        "tip": "La CLI reçoit le serveur MCP de la station : signal de fin de tâche, création d’agents pour un orchestrateur.",
+        "gain": "Aucun gain de coût : c’est le lien entre l’agent et l’application."
+      },
+      "ponytail": {
+        "name": "Ponytail",
+        "tip": "Consigne d’économie de jetons testée au banc d’essai uniquement ; elle n’est jamais ajoutée à un vrai lancement.",
+        "gain": "Levier du banc : non appliqué ici."
+      }
+    },
+    "skillsHow": "Comment une skill est utilisée",
+    "skillsHowTip": "Claude Code ne charge pas une skill en entier au démarrage : il lit seulement son nom et sa description, puis ne charge la skill que si la description correspond à la tâche en cours. Une skill « à privilégier » est en plus citée dans les consignes du profil.",
+    "skillsCut": "Le Contexte allégé (niveau minimal ou bare) coupe les skills : l’agent n’en voit aucune.",
+    "skillsNone": "Aucune skill trouvée pour cet agent.",
+    "source": {
+      "global": "globale",
+      "project": "du projet",
+      "library": "bibliothèque / pack"
+    },
+    "preferred": "à privilégier",
+    "preferredNote": "Citées dans les consignes du profil : {{names}}.",
+    "branch": "Branche",
+    "worktree": "Dossier de travail",
+    "ports": "Ports",
+    "secrets": "Secrets injectés",
+    "namesOnly": "noms seulement",
+    "none": "aucun",
+    "autonomy": "Autonomie",
+    "permission": {
+      "ask": "demande avant d’agir",
+      "auto-edit": "modifie les fichiers seul",
+      "full-auto": "tout seul"
+    },
+    "costUnknown": "Coût inconnu pour l’instant",
+    "quota": "{{pct}} % du quota {{label}} de la CLI",
+    "technical": "Détails techniques (arguments exacts)",
+    "usedBy": "Utilisée par",
+    "usedByGlobal": "tous les agents (skill globale)",
+    "usedByProjects": "agents du projet {{names}}",
+    "usedByProfiles": "profils qui la privilégient : {{names}}",
+    "usedByNone": "aucun agent pour l’instant"
   }
 }
