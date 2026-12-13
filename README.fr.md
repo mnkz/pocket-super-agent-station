@@ -105,9 +105,14 @@ Derniers vrais runs (Claude Code, 7 tâches, 133 exécutions réelles au total) 
 - Contexte minimal seul : **−65 % à −67 %**, sans échec.
 - Réglage par défaut (contexte minimal, effort et modèle selon le niveau de la tâche) : **0,020 $ par tâche, −92 %, 14/14**.
 - Suite indépendante (ponytail, 19 tâches) : **−81 %**, 19/19, même réussite. Ponytail évalué, non retenu : utile sur une CLI brute (−31 %), sans gain avec nos réglages.
+- Vrais tickets (SWE-bench Verified, 8 tickets `requests`) : **−75 %**, 8/8, même réussite (voir plus bas).
 - Limites : tâches petites, critères binaires, une seule CLI mesurée (Claude Code). Un premier run à une répétition ne montrait aucune économie ; il reste dans le fichier du banc.
 
 <p align="center"><img src="docs/media/shot-bench.png" alt="Page du banc : coût par tâche, référence contre réglage par défaut (données de démonstration)" width="100%"><br><sub>Page du banc : coût par tâche, référence contre réglage par défaut (données de démonstration)</sub></p>
+
+**Qu'est-ce que SWE-bench ?** C'est le benchmark de référence des agents de code. Sa version Verified réunit 500 vrais tickets GitHub de projets open source connus, relus à la main pour écarter les ambigus. L'agent reçoit la description du bug et le code de l'époque. Le harnais officiel applique ensuite son correctif dans Docker et lance les tests écrits par les mainteneurs : un ticket est résolu seulement si les tests qui échouaient passent et que rien d'autre ne casse. Cela compte parce que c'est indépendant : nous ne l'avons pas écrit.
+
+Résultat : sur 8 tickets `requests`, le réglage par défaut coûte 0,062 $ par ticket contre 0,244 $ pour la CLI brute (**−75 %**), 8/8 résolus dans les deux cas. Nuance : 8 tickets sur 500, et la notation a été adaptée (un httpbin local remplace le vrai, 4 tests exigeant le vrai HTTPS retirés). À lire pour comparer nos réglages entre eux, pas comme un score de classement.
 
 Réponse en un graphique, tableau des réglages, méthode (pipeline, les 7 tâches), chiffres complets et limites : [docs/BENCH.md](docs/BENCH.md). Rapport : [docs/reports/2026-12-fr.md](docs/reports/2026-12-fr.md).
 

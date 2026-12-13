@@ -1728,7 +1728,8 @@
     "why": "Mesuré sur {{suite}} : −{{pct}} % de coût par tâche face à la CLI brute, réussite {{ok}}/{{total}}, le {{date}}.",
     "suite": {
       "shop": "notre suite de {{tasks}} tâches",
-      "ponytail": "la suite ponytail ({{tasks}} tâches)"
+      "ponytail": "la suite ponytail ({{tasks}} tâches)",
+      "swebench": "{{tasks}} vrais tickets SWE-bench Verified (requests)"
     },
     "lever": {
       "lean": "Contexte allégé, skills gardées",
@@ -1748,8 +1749,8 @@
         "unmeasured": "Pas encore mesuré"
       },
       "reason": {
-        "ponytail": "Sur la CLI brute elle fait gagner 31 % (0,32 $ au lieu de 0,46 $ par tâche, 19/19 sur la suite ponytail). Avec nos réglages, aucun gain : 0,095 $ au lieu de 0,085 $ par tâche, même réussite (19/19).",
-        "compactor": "Réduit les grosses sorties d'outils (ex. git log 56 Ko → 1,7 Ko hors ligne) ; activable dans Paramètres, en attente d'une mesure sur des tâches à grosses sorties."
+        "ponytail": "Sur la CLI brute elle fait gagner 31 % (0,32 $ au lieu de 0,46 $ par tâche, 19/19 sur la suite ponytail). Avec nos réglages, aucun gain : 0,095 $ au lieu de 0,085 $ par tâche, même réussite (19/19). SWE-bench : 0,062 $ contre 0,062 $, aucun gain.",
+        "compactor": "Réduit les grosses sorties d'outils (ex. git log 56 Ko → 1,7 Ko hors ligne). Sur SWE-bench : 0,064 $ par ticket contre 0,062 $ sans lui, aucun gain, d'où sa désactivation par défaut ; nuance : ces tickets produisent de petites sorties, son cas d'usage (sorties énormes) n'y est pas représenté. Activable dans Paramètres."
       }
     },
     "onNote": "Actif sur les profils Claude intégrés. Tes réglages personnalisés ne sont jamais modifiés.",

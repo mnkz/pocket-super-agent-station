@@ -347,7 +347,7 @@ export function exclusionError(e: unknown): { rule: string; active: string[]; wa
 }
 
 export interface RecommendedProof {
-  suite: "shop" | "ponytail";
+  suite: "shop" | "ponytail" | "swebench";
   tasks: number;
   costVsBaselinePct: number;
   successOk: number;
@@ -357,7 +357,7 @@ export interface RecommendedProof {
 
 export interface RecommendedEvaluated {
   name: "ponytail" | "compactor";
-  verdict: "rejected" | "unmeasured";
+  verdict: "rejected";
   reason: "ponytail" | "compactor";
   measuredOn: string | null;
 }

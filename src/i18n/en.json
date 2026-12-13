@@ -1728,7 +1728,8 @@
     "why": "Measured on {{suite}}: -{{pct}}% cost per task vs the raw CLI, {{ok}}/{{total}} success, on {{date}}.",
     "suite": {
       "shop": "our {{tasks}}-task suite",
-      "ponytail": "the ponytail suite ({{tasks}} tasks)"
+      "ponytail": "the ponytail suite ({{tasks}} tasks)",
+      "swebench": "{{tasks}} real SWE-bench Verified tickets (requests)"
     },
     "lever": {
       "lean": "Lean context, skills kept",
@@ -1748,8 +1749,8 @@
         "unmeasured": "Not measured yet"
       },
       "reason": {
-        "ponytail": "On the raw CLI it saves 31% ($0.32 instead of $0.46 per task, 19/19 on the ponytail suite). With our settings, no gain: $0.095 instead of $0.085 per task, same success (19/19).",
-        "compactor": "Shrinks large tool outputs (e.g. git log 56 KB → 1.7 KB offline); can be enabled in Settings, waiting for a measurement on tasks with large outputs."
+        "ponytail": "On the raw CLI it saves 31% ($0.32 instead of $0.46 per task, 19/19 on the ponytail suite). With our settings, no gain: $0.095 instead of $0.085 per task, same success (19/19). SWE-bench: $0.062 vs $0.062, no gain.",
+        "compactor": "Shrinks large tool outputs (e.g. git log 56 KB → 1.7 KB offline). On SWE-bench: $0.064 per ticket vs $0.062 without it, no gain, so it stays off by default; caveat: these tickets produce small tool outputs, its use case (huge outputs) is not represented. Can be enabled in Settings."
       }
     },
     "onNote": "On for the built-in Claude profiles. Your own custom settings are never changed.",

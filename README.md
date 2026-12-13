@@ -105,9 +105,14 @@ Latest real runs (Claude Code, 7 tasks, 133 real runs in total):
 - Minimal context alone: **-65% to -67%**, no failure.
 - Default setting (minimal context, effort and model by task level): **$0.020 per task, -92%, 14/14**.
 - Independent suite (ponytail, 19 tasks): **-81%**, 19/19, same success. Ponytail evaluated, not adopted: it helps a raw CLI (-31%) but adds nothing on top of our settings.
+- Real tickets (SWE-bench Verified, 8 `requests` tickets): **-75%**, 8/8, same success (see below).
 - Limits: small tasks, binary criteria, a single CLI measured (Claude Code). An earlier run with one repetition showed no saving; it is kept in the benchmark file.
 
 <p align="center"><img src="docs/media/shot-bench.png" alt="Benchmark view: cost per task, reference against the default setting (demo data)" width="100%"><br><sub>Benchmark view: cost per task, reference against the default setting (demo data)</sub></p>
+
+**What is SWE-bench?** It is the reference benchmark for coding agents. Its Verified version holds 500 real GitHub tickets from well-known open source projects, each reviewed by hand to remove ambiguous ones. The agent gets the bug description and the code as it was at the time. The official harness then applies its fix in Docker and runs the tests written by the maintainers: a ticket counts as resolved only if the tests that failed now pass and nothing else breaks. It matters because it is independent: we did not write it.
+
+Result: on 8 `requests` tickets, the default setting costs $0.062 per ticket against $0.244 for the raw CLI (**-75%**), 8/8 resolved in both cases. Caveat: 8 tickets out of 500, and the grading was adapted (a local httpbin replaces the real one, 4 tests needing real HTTPS removed). Compare our settings with each other, not with a leaderboard score.
 
 The answer in one chart, a table of settings, method (pipeline, the 7 tasks), full numbers and limits: [docs/BENCH.md](docs/BENCH.md) (in French). Report: [docs/reports/2026-12-en.md](docs/reports/2026-12-en.md).
 

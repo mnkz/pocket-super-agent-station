@@ -8,6 +8,8 @@ Le banc mesure ce que coûte une tâche de code confiée à une CLI d'agent, ave
 
 **Confirmé par une suite indépendante : −81 %, même réussite (19/19).** Sur les 19 tâches de ponytail, que nous n'avons pas écrites, le réglage de production coûte 0,085 $ par tâche contre 0,458 $ pour la CLI brute (run 6).
 
+**Confirmé une 3e fois, sur de vrais bugs : −75 %, même réussite (8/8).** Sur 8 tickets SWE-bench Verified du projet `psf/requests`, jugés par le harnais officiel, le réglage de production coûte 0,062 $ par ticket contre 0,244 $ pour la CLI brute (run 7).
+
 Le réglage gagnant : couper le contexte inutile de la CLI, baisser le raisonnement sur les tâches simples et confier les tâches légères à un modèle léger (`lean-effort-routed`).
 
 <!-- site:skip-start -->
@@ -44,6 +46,15 @@ Sur la suite indépendante ponytail (19 tâches, run 6, après correctif) :
 | Production + ponytail | Les deux ensemble (`lean-effort-routed-ponytail`) | 0,095 $ | −79 % | 19/19 | 46 |
 
 Sur notre suite « shop », après correctif : production 7/7 à 0,022 $ par tâche, production + ponytail 7/7 à 0,024 $.
+
+Sur 8 tickets SWE-bench Verified `requests` (run 7) :
+
+| Réglage | Ce qu'il fait | Coût moyen par ticket | Gain | Réussite |
+|---|---|--:|--:|--:|
+| CLI brute | La CLI telle quelle (`baseline`) | 0,244 $ | — | 8/8 |
+| **Réglage de production** | `lean-effort-routed` | **0,062 $** | **−75 %** | 8/8 |
+| Production + ponytail | `lean-effort-routed-ponytail` | 0,062 $ | −75 % | 8/8 |
+| Production + compacteur | Compacteur de sorties (`lean-effort-routed-compact`) | 0,064 $ | −74 % | 8/8 |
 
 À retenir :
 
@@ -85,8 +96,8 @@ flowchart LR
 
 ## Prochaines suites
 
-- **Référence** : 20 tickets SWE-bench Verified (`psf/requests` et `pytest-dev/pytest`), jugés par le harnais officiel dans Docker. Branchée et validée avec la CLI factice, pas encore mesurée : Docker demande plusieurs Go sur C: (détail dans [Suites](#suites)).
-- **Compacteur de sorties** : intégré, désactivé par défaut. Mesuré hors ligne seulement (sortie de `cargo test` 15 Ko → 2 Ko, `git log` 56 Ko → 1,7 Ko, gros fichier 34 Ko → 3 Ko). La mesure réelle reste à faire sur des tâches à grosses sorties.
+- **pytest** : 12 tickets SWE-bench Verified de `pytest-dev/pytest`, déjà branchés dans la même suite, pas encore mesurés.
+- **Compacteur de sorties** : mesuré sur SWE-bench (run 7), aucun gain, reste désactivé par défaut. Son cas d'usage, les sorties énormes, n'est pas représenté par ces tickets : une suite à grosses sorties reste à écrire.
 
 ## Annexe : détail des runs
 
@@ -335,3 +346,20 @@ Les packs de skills (curation de skills installables par type de projet, module 
 - **Pourquoi c'est la valeur d'un banc indépendant** : notre suite « shop » ne l'avait pas vu.
 - Après correctif, « shop » : production 7/7 à 0,022 $ par tâche, production + ponytail 7/7 à 0,024 $.
 - Décision : ponytail n'entre pas dans le pack Recommandé (utile sur CLI brute, aucun gain avec nos réglages).
+
+### Run 7 : SWE-bench Verified, 8 tickets `requests` (2026-12-13)
+
+- 8 tickets `psf/requests` (1142, 1724, 1766, 1921, 2317, 2931, 5414, 6028), Claude Code, 1 répétition, jugés par le harnais officiel `swebench==5.0.2` dans Docker. Coût total de la mesure : environ 4,7 $.
+
+| Variante | Réussite | Coût moyen par ticket | Écart vs baseline |
+|---|--:|--:|--:|
+| baseline | 8/8 | 0,244 $ | — |
+| lean-effort-routed | 8/8 | 0,062 $ | −75 % |
+| lean-effort-routed-ponytail | 8/8 | 0,062 $ | −75 % |
+| lean-effort-routed-compact | 8/8 | 0,064 $ | −74 % |
+
+- **Le bug de notation.** Premier passage : 4/8 pour tous les réglages, sur les mêmes 4 tickets. Même le correctif officiel des mainteneurs y échouait : le bug était dans notre installation.
+- **La cause.** Les tests de ces anciens tickets appellent le vrai httpbin.org (réponses 429 « trop de requêtes », certificats périmés).
+- **Le correctif.** httpbin local dans le conteneur ; 4 tests exigeant le vrai HTTPS sont retirés de la notation (voir [Suites](#suites)). Les 4 tickets rejoués : 4/4 partout (0,237 / 0,059 / 0,060 / 0,059 $).
+- **Limite.** Échantillon de 8 sur 500 et notation adaptée : score non comparable au classement officiel, valable pour comparer nos réglages.
+- Décisions : réglage de production confirmé (−75 %, même réussite). Ponytail et compacteur : aucun gain ici ; le compacteur reste désactivé par défaut. Nuance : ces tickets produisent de petites sorties d'outils, son cas d'usage n'y est pas représenté.

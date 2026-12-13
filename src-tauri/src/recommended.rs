@@ -93,6 +93,14 @@ pub fn definition() -> RecommendedPack {
                 success_total: 19,
                 measured_on: "2026-12-13",
             },
+            Proof {
+                suite: "swebench",
+                tasks: 8,
+                cost_vs_baseline_pct: -75,
+                success_ok: 8,
+                success_total: 8,
+                measured_on: "2026-12-13",
+            },
         ],
         evaluated: vec![
             Evaluated {
@@ -103,9 +111,9 @@ pub fn definition() -> RecommendedPack {
             },
             Evaluated {
                 name: "compactor",
-                verdict: "unmeasured",
+                verdict: "rejected",
                 reason: "compactor",
-                measured_on: None,
+                measured_on: Some("2026-12-13"),
             },
         ],
         needs_download_confirm: !extra_skills.is_empty(),
@@ -313,7 +321,9 @@ mod tests {
         assert!(d.extra_skills.is_empty());
         assert!(!d.needs_download_confirm);
         assert_eq!(d.levers.len(), 3);
-        assert_eq!(d.proofs.len(), 2);
+        assert_eq!(d.proofs.len(), 3);
+        assert_eq!(d.proofs[2].suite, "swebench");
+        assert_eq!(d.proofs[2].cost_vs_baseline_pct, -75);
         assert_eq!(d.evaluated.len(), 2);
     }
 
