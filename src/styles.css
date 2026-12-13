@@ -4815,6 +4815,7 @@ button.dl-gutter:hover {
   .statusbar-stat {
     display: none;
   }
+}
 
 /* Mises à jour : élément de barre d'état, panneau, choix du mode */
 .update-item {
