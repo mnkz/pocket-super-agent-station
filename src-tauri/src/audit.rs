@@ -806,6 +806,109 @@ fn collect_mcp(home: Option<&Path>, project: Option<&Path>) -> Vec<McpServer> {
     out
 }
 
+/// Noms des serveurs MCP visibles (sans leur config : aucune valeur n'en sort).
+pub fn mcp_server_names(home: Option<&Path>, project: Option<&Path>) -> Vec<String> {
+    let mut names: Vec<String> = collect_mcp(home, project)
+        .into_iter()
+        .map(|s| s.name)
+        .collect();
+    names.sort();
+    names.dedup();
+    names
+}
+
+// ------------------------------------------------- Journal des refus du Coffre
+
+/// Une décision de l'app tracée : refus (CLI, secret retenu, plafond d'autonomie)
+/// ou restriction appliquée. `detail` ne contient que des noms, jamais de valeur.
+#[derive(Debug, Clone, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct LogEvent {
+    pub id: i64,
+    /// Code que l'interface traduit : `cli_denied`, `secrets_withheld`, `autonomy_capped`…
+    pub kind: String,
+    pub project_id: i64,
+    pub agent_id: Option<i64>,
+    pub cli_id: Option<String>,
+    pub detail: String,
+    pub at: i64,
+}
+
+fn log_err(e: rusqlite::Error) -> String {
+    format!("Base de données : {e}")
+}
+
+pub fn init_log(conn: &rusqlite::Connection) -> Result<(), String> {
+    conn.execute(
+        "CREATE TABLE IF NOT EXISTS audit_log (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            kind TEXT NOT NULL,
+            project_id INTEGER NOT NULL,
+            agent_id INTEGER,
+            cli_id TEXT,
+            detail TEXT NOT NULL,
+            at INTEGER NOT NULL
+        )",
+        [],
+    )
+    .map(|_| ())
+    .map_err(log_err)
+}
+
+/// Trace un refus. Le journal garde les 1000 derniers événements.
+pub fn record(
+    conn: &rusqlite::Connection,
+    kind: &str,
+    project_id: i64,
+    agent_id: Option<i64>,
+    cli_id: Option<&str>,
+    detail: &str,
+) -> Result<(), String> {
+    init_log(conn)?;
+    let now = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_secs() as i64)
+        .unwrap_or(0);
+    conn.execute(
+        "INSERT INTO audit_log (kind, project_id, agent_id, cli_id, detail, at)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
+        rusqlite::params![kind, project_id, agent_id, cli_id, detail, now],
+    )
+    .map_err(log_err)?;
+    conn.execute(
+        "DELETE FROM audit_log WHERE id <= (SELECT MAX(id) FROM audit_log) - 1000",
+        [],
+    )
+    .map(|_| ())
+    .map_err(log_err)
+}
+
+pub fn list_log(conn: &rusqlite::Connection, limit: i64) -> Result<Vec<LogEvent>, String> {
+    init_log(conn)?;
+    let mut stmt = conn
+        .prepare(
+            "SELECT id, kind, project_id, agent_id, cli_id, detail, at
+             FROM audit_log ORDER BY id DESC LIMIT ?1",
+        )
+        .map_err(log_err)?;
+    let rows = stmt
+        .query_map([limit], |r| {
+            Ok(LogEvent {
+                id: r.get(0)?,
+                kind: r.get(1)?,
+                project_id: r.get(2)?,
+                agent_id: r.get(3)?,
+                cli_id: r.get(4)?,
+                detail: r.get(5)?,
+                at: r.get(6)?,
+            })
+        })
+        .map_err(log_err)?
+        .collect::<Result<Vec<_>, _>>()
+        .map_err(log_err)?;
+    Ok(rows)
+}
+
 pub fn audit_all_in(home: Option<&Path>, project: Option<&Path>) -> AuditReport {
     let skills = crate::skills::collect(home, project)
         .into_iter()

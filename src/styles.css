@@ -4353,3 +4353,47 @@ button.dl-gutter:hover {
 .activity-head {
   align-items: center;
 }
+
+/* Coffre : liste unique des secrets et règles par projet */
+.vault {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.vault-list,
+.vault-history {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.vault-grow {
+  flex: 1;
+}
+.vault-meta {
+  margin: 2px 0 0;
+}
+.vault-sub {
+  margin: 8px 0 0;
+  font-size: 12px;
+}
+.project-rules {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.rules-group {
+  border: 1px solid var(--border, rgba(128, 128, 128, 0.3));
+  border-radius: 6px;
+  padding: 6px 10px 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.rules-check {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}

@@ -138,6 +138,22 @@ pub struct Mcp {
     pub file: Option<McpFile>,
 }
 
+/// Drapeaux de restriction des règles par projet. Vide = la CLI n'a pas de
+/// drapeau : la règle n'est alors pas appliquée (et l'interface le dit).
+/// - `deny_flag` : préfixe d'un drapeau unique à valeur jointe, suivi des outils
+///   refusés séparés par des virgules (`--disallowedTools=WebFetch,WebSearch`) ;
+/// - `web_tools` : outils web retirés quand les outils web de l'agent sont coupés ;
+/// - `mcp_tool` : motif d'outil d'un serveur MCP (`mcp__{server}`) ;
+/// - `web_off_args` : drapeaux fixes qui coupent le web quand la CLI en a un.
+#[derive(Debug, Clone, Default, Deserialize)]
+#[serde(deny_unknown_fields, default)]
+pub struct Restrict {
+    pub deny_flag: Option<String>,
+    pub web_tools: Vec<String>,
+    pub mcp_tool: Option<String>,
+    pub web_off_args: Vec<String>,
+}
+
 /// Fichier posé avec le lancement (invite système courte du levier L4).
 #[derive(Debug, Clone, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -291,6 +307,9 @@ pub struct Adapter {
     pub lean: Lean,
     #[serde(default)]
     pub effort: Effort,
+    /// Restrictions d'outils appliquées par les règles du projet (Coffre).
+    #[serde(default)]
+    pub restrict: Restrict,
     /// Écran de confiance de la CLI au premier lancement dans un dossier.
     pub trust: Option<Trust>,
     /// Écran de demande de permission d'un outil (alerte « attend une permission »).

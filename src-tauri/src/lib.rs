@@ -44,6 +44,7 @@ mod toast;
 mod trust;
 mod update;
 mod usage;
+mod vault;
 
 use std::sync::Mutex;
 use tauri::Manager;
@@ -147,6 +148,7 @@ pub fn run() {
             night::init(&conn)?;
             settings::init(&conn)?;
             secrets::init(&conn)?;
+            vault::init(&conn)?;
             project_types::init(&conn)?;
             demo::init(&conn)?;
             let default_cli = settings::load(&conn)?
@@ -286,6 +288,11 @@ pub fn run() {
             secrets::secrets_list,
             secrets::secrets_set,
             secrets::secrets_delete,
+            vault::vault_overview,
+            vault::vault_injections,
+            vault::vault_denials,
+            vault::vault_rules_get,
+            vault::vault_rules_set,
             conflicts::conflicts,
             preview::list_previews,
             diff_comments::list_diff_comments,

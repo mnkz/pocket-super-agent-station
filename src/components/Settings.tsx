@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import SecretsSection from "./SecretsSection";
+import VaultPanel from "./VaultPanel";
 import SkillsLibSettings from "./SkillsLibSettings";
 import AdaptersPanel from "./AdaptersPanel";
 import { invoke } from "@tauri-apps/api/core";
@@ -704,7 +704,7 @@ function SettingsView({ onClose, section = null, onOnboarding, onDemoChanged }: 
           </div>
 
           <div className="settings-block" data-testid="settings-secrets">
-            <SecretsSection projectId={null} />
+            <VaultPanel />
           </div>
 
           <div className="settings-block" aria-labelledby="set-about">

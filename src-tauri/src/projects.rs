@@ -136,6 +136,7 @@ pub async fn remove_project(app: tauri::AppHandle, id: i64) -> Result<(), String
         let conn = db.0.lock().map_err(|e| e.to_string())?;
         // Les secrets du projet partent du coffre avec lui.
         crate::secrets::purge_project(&conn, &crate::secrets::default_store(), id)?;
+        crate::vault::purge_project(&conn, id)?;
         remove(&conn, id)
     })
     .await

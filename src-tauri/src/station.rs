@@ -283,6 +283,13 @@ pub fn update(
         s.budget_mode = m;
     }
     if let Some(a) = patch.autonomy {
+        let ceiling = crate::vault::load(conn, project_id)?.max_autonomy;
+        if crate::vault::autonomy_exceeds(a, ceiling) {
+            return Err(
+                "Ce préréglage dépasse l'autonomie maximale autorisée par les règles du projet (section Coffre)"
+                    .to_string(),
+            );
+        }
         s.autonomy = a;
     }
     if let Some(v) = patch.trust_repo {

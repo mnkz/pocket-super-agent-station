@@ -39,3 +39,8 @@ max_turns_flag = "--max-turns"
 
 # Pas de drapeau de config MCP en ligne : rien n'est injecté.
 [mcp]
+
+# Règles par projet (Coffre) : `--disable-web-search` coupe la recherche et la
+# lecture web (vérifié avec `grok --help`). Pas de drapeau MCP équivalent.
+[restrict]
+web_off_args = ["--disable-web-search"]

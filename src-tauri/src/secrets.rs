@@ -229,8 +229,12 @@ pub fn delete(
         "DELETE FROM secrets WHERE project_id = ?1 AND name = ?2",
         params![project_id, name],
     )
-    .map(|_| ())
-    .map_err(db_err)
+    .map_err(db_err)?;
+    if project_id == 0 {
+        // Un futur secret du même nom ne doit pas hériter des autorisations.
+        crate::vault::forget_global(conn, name)?;
+    }
+    Ok(())
 }
 
 /// Supprime tous les secrets d'un projet (coffre et noms en base), par exemple
@@ -279,6 +283,22 @@ pub fn resolve(
     store: &dyn Store,
     project_id: i64,
 ) -> Result<Vec<(String, String)>, String> {
+    resolve_scoped(conn, store, project_id, None).map(|r| r.0)
+}
+
+/// Couples (nom, valeur) à injecter.
+pub type Env = Vec<(String, String)>;
+
+/// Comme `resolve`, avec la liste blanche des secrets globaux du projet
+/// (`None` : tous). Un secret du projet est toujours injecté. Retourne aussi les
+/// noms des globaux retenus faute d'autorisation (jamais leur valeur).
+pub fn resolve_scoped(
+    conn: &Connection,
+    store: &dyn Store,
+    project_id: i64,
+    allowed_globals: Option<&[String]>,
+) -> Result<(Env, Vec<String>), String> {
+    let mut withheld: Vec<String> = Vec::new();
     let mut stmt = conn
         .prepare(
             "SELECT project_id, name FROM secrets WHERE project_id IN (0, ?1)
@@ -291,16 +311,31 @@ pub fn resolve(
         .collect::<Result<_, _>>()
         .map_err(db_err)?;
     let mut map: Vec<(String, String)> = Vec::new();
-    for (pid, name) in rows {
-        let Some(value) = store.get(&store_key(pid, &name))? else {
+    let project_names: Vec<&String> = rows
+        .iter()
+        .filter(|(p, _)| *p != 0)
+        .map(|(_, n)| n)
+        .collect();
+    for (pid, name) in &rows {
+        if *pid == 0
+            && let Some(allowed) = allowed_globals
+            && !allowed.contains(name)
+        {
+            // Un secret du projet de même nom prend la place : rien n'est retenu.
+            if !project_names.contains(&name) {
+                withheld.push(name.clone());
+            }
+            continue;
+        }
+        let Some(value) = store.get(&store_key(*pid, name))? else {
             continue;
         };
-        match map.iter_mut().find(|(n, _)| *n == name) {
+        match map.iter_mut().find(|(n, _)| n == name) {
             Some(slot) => slot.1 = value,
-            None => map.push((name, value)),
+            None => map.push((name.clone(), value)),
         }
     }
-    Ok(map)
+    Ok((map, withheld))
 }
 
 // ---------------------------------------------------------------------------

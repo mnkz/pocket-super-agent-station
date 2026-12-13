@@ -95,3 +95,10 @@ heavy = ""
 # compteur de Mission control tant qu'il attend en silence.
 [permission_screen]
 detect = ["Do you want to proceed?", "Do you want to make this edit", "Do you want to create", "No, and tell Claude what to do differently"]
+
+# Règles par projet (Coffre) : `--disallowedTools` (vérifié avec `claude --help`).
+# Valeur jointe par `=` : le drapeau est variadique et avalerait le message initial.
+[restrict]
+deny_flag = "--disallowedTools="
+web_tools = ["WebFetch", "WebSearch"]
+mcp_tool = "mcp__{server}"

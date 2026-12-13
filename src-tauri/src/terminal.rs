@@ -1068,6 +1068,7 @@ fn agent_launch(
     agent: &crate::agents::Agent,
     cli_id: Option<&str>,
     routing: &crate::routing::Routing,
+    trace: bool,
 ) -> Result<Option<crate::profiles::Launch>, String> {
     let (Some(pid), Some(cli)) = (agent.profile_id, cli_id) else {
         return Ok(None);
@@ -1076,10 +1077,23 @@ fn agent_launch(
     // Les règles du projet (rules.md) s'ajoutent aux consignes du profil.
     let rules = crate::rules::read(root, agent.project_id);
     let station = crate::station::load(conn, agent.project_id)?;
+    let ceiling = crate::vault::load(conn, agent.project_id)?.max_autonomy;
     Ok(crate::profiles::get(conn, pid)?.map(|mut p| {
-        p.permission_mode = station
+        let wanted = station
             .autonomy
             .effective(p.permission_mode, station.isolation);
+        // Plafond d'autonomie des règles du projet : jamais au-dessus.
+        p.permission_mode = crate::vault::cap_mode(wanted, ceiling);
+        if trace && p.permission_mode != wanted {
+            let _ = crate::audit::record(
+                conn,
+                "autonomy_capped",
+                agent.project_id,
+                Some(agent.id),
+                Some(cli),
+                "autonomie ramenée au plafond du projet",
+            );
+        }
         p.instructions = crate::rules::with_rules(&p.instructions, &rules);
         let mut launch = crate::profiles::build_launch_routed(cli, &p, tier, routing);
         // Contexte minimal et effort par niveau (réglages du profil, off par défaut).
@@ -1124,6 +1138,7 @@ pub async fn agent_launch_preview(
             &agent,
             agent.cli_id.as_deref(),
             &settings.routing,
+            false,
         )?;
         let program = agent
             .cli_id
@@ -1191,7 +1206,7 @@ fn launch_with(
     resume_task: Option<&str>,
 ) -> Result<u32, String> {
     let root = app.path().app_data_dir().map_err(|e| e.to_string())?;
-    let (cwd, cli_id, clis_cfg, mut env, launch, profile, secrets, trust_auto) = {
+    let (cwd, cli_id, clis_cfg, mut env, launch, profile, secrets, trust_auto, restriction) = {
         let db = app.state::<crate::projects::Db>();
         let conn = lock(&db.inner().0)?;
         let settings = crate::settings::load(&conn)?;
@@ -1203,8 +1218,14 @@ fn launch_with(
                     return Err("Relecture en attente ou annulée : pas de terminal".into());
                 }
                 let cli_id = cli_id.or_else(|| agent.cli_id.clone());
-                let launch =
-                    agent_launch(&conn, &root, &agent, cli_id.as_deref(), &settings.routing)?;
+                let launch = agent_launch(
+                    &conn,
+                    &root,
+                    &agent,
+                    cli_id.as_deref(),
+                    &settings.routing,
+                    true,
+                )?;
                 let profile = match agent.profile_id {
                     Some(pid) => crate::profiles::get(&conn, pid)?,
                     None => None,
@@ -1219,15 +1240,60 @@ fn launch_with(
                 (PathBuf::from(project.path), cli_id, None, None)
             }
         };
+        // Règles du projet (Coffre) : CLI permises, puis restrictions d'outils.
+        let rules = crate::vault::load(&conn, project_id)?;
+        if let Some(id) = cli_id.as_deref()
+            && let Err(e) = crate::vault::check_cli(&rules, id)
+        {
+            let _ = crate::audit::record(&conn, "cli_denied", project_id, agent_id, Some(id), id);
+            return Err(e);
+        }
+        let restriction = match cli_id.as_deref() {
+            Some(id) => {
+                let r = crate::vault::restriction_args(id, &rules, &|| {
+                    crate::audit::mcp_server_names(crate::clis::home_dir().as_deref(), Some(&cwd))
+                });
+                for (on, what) in [(r.web_unsupported, "web"), (r.mcp_unsupported, "mcp")] {
+                    if on {
+                        let _ = crate::audit::record(
+                            &conn,
+                            "restriction_unsupported",
+                            project_id,
+                            agent_id,
+                            Some(id),
+                            what,
+                        );
+                    }
+                }
+                r
+            }
+            None => crate::vault::Restriction::default(),
+        };
         let mut env = crate::station::prepare_env(&conn, &root, project_id, agent_id)?;
         // Coffre de secrets : injectés dans l'env du terminal, jamais écrits dans un fichier.
-        let secrets = crate::secrets::resolve(&conn, &crate::secrets::default_store(), project_id)?;
+        // Seuls les secrets du projet et les globaux cochés pour lui le sont.
+        let secrets = crate::vault::injectable_secrets(
+            &conn,
+            &crate::secrets::default_store(),
+            project_id,
+            &rules,
+            agent_id,
+            cli_id.as_deref(),
+        )?;
         env.extend(secrets.iter().cloned());
         let trust_auto = crate::station::load(&conn, project_id)
             .map(|s| s.trust_repo)
             .unwrap_or(false);
         (
-            cwd, cli_id, clis_cfg, env, launch, profile, secrets, trust_auto,
+            cwd,
+            cli_id,
+            clis_cfg,
+            env,
+            launch,
+            profile,
+            secrets,
+            trust_auto,
+            restriction,
         )
     };
     let trust_cfg = cli_id
@@ -1250,6 +1316,8 @@ fn launch_with(
         }
         None => Vec::new(),
     };
+    // Outils web et serveurs MCP restreints par les règles du projet.
+    base_args.extend(restriction.args);
     // Quota réel de claude : `--settings` avec la statusLine de l'app (réglage
     // de session, aucun fichier global modifié).
     if cli_id.as_deref() == Some("claude")
