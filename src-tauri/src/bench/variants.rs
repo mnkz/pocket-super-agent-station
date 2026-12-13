@@ -32,6 +32,8 @@ pub struct Ctx<'a> {
     pub cli: &'a str,
     pub task: &'a Task,
     pub routing: &'a Routing,
+    /// Consigne du levier `ponytail` (texte du skill, frontmatter retiré).
+    pub ponytail: Option<&'a str>,
 }
 
 pub struct Lever {
@@ -101,6 +103,12 @@ pub const LEVERS: &[Lever] = &[
         apply: short_prompt,
         core: false,
     },
+    // Consigne ponytail ajoutée à l'invite système (`--append-system-prompt-file`).
+    Lever {
+        id: PONYTAIL,
+        apply: ponytail,
+        core: false,
+    },
     // L5 : sections dynamiques hors de l'invite système (cache partagé).
     Lever {
         id: SHARED_CACHE,
@@ -116,6 +124,10 @@ pub const BARE: &str = "bare";
 pub const EFFORT: &str = "effort";
 pub const SHORT_PROMPT: &str = "shortPrompt";
 pub const SHARED_CACHE: &str = "sharedCache";
+pub const PONYTAIL: &str = "ponytail";
+
+/// Fichier posé dans le dépôt de test pour le levier `ponytail`.
+const PONYTAIL_FILE: &str = ".psas-ponytail.md";
 
 /// Levier du routage de modèle : réservé à la variante `routed`.
 pub const ROUTING: &str = "routing";
@@ -191,6 +203,18 @@ pub fn variants() -> Vec<VariantDef> {
             levers: vec![LEAN, SHORT_PROMPT, SHARED_CACHE],
             tier: None,
         },
+        // Baseline + consigne ponytail.
+        VariantDef {
+            id: "ponytail",
+            levers: vec![PONYTAIL],
+            tier: None,
+        },
+        // Réglage de production + consigne ponytail.
+        VariantDef {
+            id: "lean-effort-routed-ponytail",
+            levers: vec![LEAN, EFFORT, SHARED_CACHE, TIER_ROUTING, PONYTAIL],
+            tier: None,
+        },
     ];
     // Mêmes leviers que baseline (aucun) : seul le modèle change.
     for (id, tier) in [
@@ -232,17 +256,57 @@ fn adapter_of(cli: &str) -> Option<&'static crate::adapters::Adapter> {
 }
 
 /// Plan d'exécution d'une variante pour une tâche et une CLI.
+#[cfg(test)]
 pub fn plan(variant: &str, cli: &str, task: &Task, routing: &Routing) -> Result<RunPlan, String> {
+    plan_with(variant, cli, task, routing, None)
+}
+
+/// Une variante utilise-t-elle le levier `ponytail` (donc son texte) ?
+pub fn needs_ponytail(variant: &str) -> bool {
+    variants()
+        .iter()
+        .any(|d| d.id == variant && d.levers.contains(&PONYTAIL))
+}
+
+/// Refuse les leviers incompatibles : `ponytail` ajoute à l'invite système,
+/// `shortPrompt` la remplace.
+pub fn check_levers(levers: &[&str]) -> Result<(), String> {
+    if levers.contains(&PONYTAIL) && levers.contains(&SHORT_PROMPT) {
+        return Err(
+            "Leviers incompatibles : ponytail (ajoute à l'invite système) et short-prompt (la remplace)"
+                .into(),
+        );
+    }
+    Ok(())
+}
+
+/// Comme `plan`, avec le texte du levier `ponytail` (requis s'il est actif).
+pub fn plan_with(
+    variant: &str,
+    cli: &str,
+    task: &Task,
+    routing: &Routing,
+    ponytail: Option<&str>,
+) -> Result<RunPlan, String> {
     let mut p = RunPlan {
         cli: cli.to_string(),
         args: base_args(cli, &task.prompt)?,
         files: Vec::new(),
     };
-    let ctx = Ctx { cli, task, routing };
+    let ctx = Ctx {
+        cli,
+        task,
+        routing,
+        ponytail,
+    };
     let def = variants()
         .into_iter()
         .find(|d| d.id == variant)
         .ok_or_else(|| format!("Variante inconnue : {variant}"))?;
+    check_levers(&def.levers)?;
+    if def.levers.contains(&PONYTAIL) && ponytail.is_none() {
+        return Err("Texte du levier ponytail absent".into());
+    }
     for id in def.levers {
         if let Some(l) = LEVERS.iter().find(|l| l.id == id) {
             (l.apply)(&ctx, &mut p);
@@ -374,6 +438,21 @@ fn short_prompt(ctx: &Ctx, plan: &mut RunPlan) {
     });
     plan.args
         .extend(l.prompt_args.iter().map(|a| a.replace("{file}", &f.name)));
+}
+
+/// Consigne ponytail ajoutée à l'invite système de claude (la CLI factice
+/// suit claude) ; les autres CLI n'ont pas ce drapeau, rien n'est ajouté.
+fn ponytail(ctx: &Ctx, plan: &mut RunPlan) {
+    if !matches!(ctx.cli, "claude" | "fake") {
+        return;
+    }
+    let Some(text) = ctx.ponytail else { return };
+    plan.files.push(FileSpec {
+        path: PONYTAIL_FILE.into(),
+        content: text.to_string(),
+    });
+    plan.args
+        .extend(["--append-system-prompt-file".into(), PONYTAIL_FILE.into()]);
 }
 
 /// Variable d'environnement qu'une variante exige pour cette CLI (`bare` :
@@ -726,6 +805,8 @@ mod tests {
             "lean-effort",
             "lean-effort-routed",
             "short-prompt",
+            "ponytail",
+            "lean-effort-routed-ponytail",
         ] {
             assert!(ids.contains(&id), "{id}");
         }
@@ -858,6 +939,35 @@ mod tests {
                 .unwrap()
                 .args
         );
+    }
+
+    #[test]
+    fn ponytail_ajoute_a_l_invite_et_refuse_short_prompt() {
+        let t = task();
+        let p = plan_with(
+            "ponytail",
+            "claude",
+            &t,
+            &Routing::default(),
+            Some("REGLES"),
+        )
+        .unwrap();
+        let f = p.files.iter().find(|f| f.path == PONYTAIL_FILE).unwrap();
+        assert_eq!(f.content, "REGLES");
+        let i = p
+            .args
+            .iter()
+            .position(|a| a == "--append-system-prompt-file")
+            .unwrap();
+        assert_eq!(p.args[i + 1], PONYTAIL_FILE);
+        assert!(plan("ponytail", "claude", &t, &Routing::default()).is_err());
+        assert!(needs_ponytail("lean-effort-routed-ponytail"));
+        assert!(!needs_ponytail("baseline"));
+        assert!(check_levers(&[PONYTAIL, SHORT_PROMPT]).is_err());
+        assert!(check_levers(&[PONYTAIL, LEAN]).is_ok());
+        for v in variants() {
+            assert!(check_levers(&v.levers).is_ok(), "{}", v.id);
+        }
     }
 
     #[test]

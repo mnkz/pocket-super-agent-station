@@ -810,6 +810,8 @@
       "lean-effort": "Minimal + effort par niveau",
       "lean-effort-routed": "Minimal + effort + routage par niveau",
       "short-prompt": "Minimal + invite courte",
+      "ponytail": "Baseline + consigne ponytail",
+      "lean-effort-routed-ponytail": "Minimal + effort + routage par niveau + consigne ponytail",
       "fixed": "Modèle {{tier}}"
     },
     "lever": {
@@ -823,6 +825,7 @@
       "bare": "mode bare (clé API requise)",
       "effort": "effort selon le niveau",
       "shortPrompt": "invite système courte",
+      "ponytail": "consigne ponytail ajoutée à l'invite système",
       "sharedCache": "cache partagé"
     },
     "estimate": "Estimation : {{runs}} exécutions, environ {{tokens}} tokens, {{cost}} (grossier).",
@@ -836,6 +839,10 @@
     "progress": "Exécution {{done}} / {{total}}",
     "statusDone": "Terminé : {{total}} exécutions",
     "statusCancelled": "Annulé après {{done}} / {{total}} exécutions",
+    "statusCapped": "Arrêté : plafond de quota atteint après {{done}} / {{total}} exécutions (résultats acquis gardés)",
+    "quotaCap": "Plafond de quota (+ points hebdo.)",
+    "costCap": "Plafond de coût estimé ($)",
+    "capNone": "sans plafond",
     "statusError": "Erreur",
     "run": "Run",
     "summaryNone": "Comparaison impossible : il faut la baseline et une autre variante.",

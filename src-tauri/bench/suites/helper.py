@@ -2,6 +2,7 @@
 
 Commandes (JSON sur la dernière ligne de stdout) :
   fetch-ponytail CACHE SHA TMPL_URL TMPL_SHA   télécharge tasks.py + LICENSE au commit épinglé, clone le dépôt modèle
+  fetch-skill CACHE SHA                        télécharge skills/ponytail/SKILL.md (levier ponytail)
   prepare CACHE TASK_ID DEST                   écrit le dépôt de départ, affiche {"prompt": ...}
   gold CACHE TASK_ID DEST                      applique la solution de référence
   score CACHE TASK_ID DEST                     vérifications cachées + lignes ajoutées (hors tests)
@@ -66,6 +67,14 @@ def fetch_ponytail(cache, sha, tmpl_url, tmpl_sha):
         f"Dépôt modèle du tier LOC : {tmpl_url} @ {tmpl_sha} (MIT).\n"
         "Rien n'est modifié : les fichiers sont téléchargés tels quels à la demande.\n",
         encoding="utf-8")
+    out({"ok": True})
+
+
+def fetch_skill(cache, sha):
+    cache = Path(cache)
+    cache.mkdir(parents=True, exist_ok=True)
+    base = f"https://raw.githubusercontent.com/DietrichGebert/ponytail/{sha}"
+    download(f"{base}/skills/ponytail/SKILL.md", cache / "SKILL.md")
     out({"ok": True})
 
 
@@ -163,5 +172,5 @@ def fetch_swe(iid, dest):
 
 if __name__ == "__main__":
     cmd, args = sys.argv[1], sys.argv[2:]
-    {"fetch-ponytail": fetch_ponytail, "prepare": prepare, "gold": gold, "score": score,
+    {"fetch-ponytail": fetch_ponytail, "fetch-skill": fetch_skill, "prepare": prepare, "gold": gold, "score": score,
      "fetch-swe": fetch_swe}[cmd](*args)

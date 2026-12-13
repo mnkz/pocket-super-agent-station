@@ -810,6 +810,8 @@
       "lean-effort": "Minimal + effort by tier",
       "lean-effort-routed": "Minimal + effort + routing by tier",
       "short-prompt": "Minimal + short prompt",
+      "ponytail": "Baseline + ponytail guidance",
+      "lean-effort-routed-ponytail": "Minimal + effort + routing by tier + ponytail guidance",
       "fixed": "{{tier}} model"
     },
     "lever": {
@@ -823,6 +825,7 @@
       "bare": "bare mode (API key required)",
       "effort": "effort by tier",
       "shortPrompt": "short system prompt",
+      "ponytail": "ponytail guidance appended to the system prompt",
       "sharedCache": "shared cache"
     },
     "estimate": "Estimate: {{runs}} runs, about {{tokens}} tokens, {{cost}} (rough).",
@@ -836,6 +839,10 @@
     "progress": "Run {{done}} / {{total}}",
     "statusDone": "Done: {{total}} runs",
     "statusCancelled": "Cancelled after {{done}} / {{total}} runs",
+    "statusCapped": "Stopped: quota cap reached after {{done}} / {{total}} runs (results so far kept)",
+    "quotaCap": "Quota cap (+ weekly points)",
+    "costCap": "Estimated cost cap ($)",
+    "capNone": "no cap",
     "statusError": "Error",
     "run": "Run",
     "summaryNone": "Cannot compare: needs the baseline and another variant.",

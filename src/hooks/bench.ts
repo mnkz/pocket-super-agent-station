@@ -174,10 +174,11 @@ export interface BenchProgress {
   runId: number;
   done: number;
   total: number;
-  status: "running" | "done" | "cancelled" | "error";
+  status: "running" | "done" | "cancelled" | "capped" | "error";
   current: { taskId: string; cliId: string; variant: string; rep: number } | null;
   result: BenchRow | null;
   error: string | null;
+  warning?: string | null;
 }
 
 export const benchTasksRes = createResource<"all", BenchTaskList>(() => invoke<BenchTaskList>("bench_list_tasks"));
@@ -201,7 +202,8 @@ export function listenBench(): void {
   if (listening) return;
   listening = true;
   void listen<BenchProgress>("bench-progress", (e) => {
-    setProgress(e.payload);
+    const kept = progress !== null && progress.runId === e.payload.runId ? (progress.warning ?? null) : null;
+    setProgress({ ...e.payload, warning: e.payload.warning ?? kept });
     if (e.payload.result !== null || e.payload.status !== "running") {
       void benchRunRes.reload("latest");
       void benchRunRes.reload(String(e.payload.runId));

@@ -165,6 +165,38 @@ fn ensure(env: &Env) -> Result<PathBuf, String> {
     Ok(dir)
 }
 
+/// Retire le frontmatter YAML (`---` … `---`) en tête d'un fichier de skill.
+pub fn strip_frontmatter(text: &str) -> String {
+    let t = text.trim_start_matches('\u{feff}').replace("\r\n", "\n");
+    if let Some(rest) = t.strip_prefix("---\n")
+        && let Some(end) = rest.find("\n---")
+    {
+        let after = &rest[end + 4..];
+        return after
+            .split_once('\n')
+            .map_or("", |(_, b)| b)
+            .trim_start_matches('\n')
+            .to_string();
+    }
+    t
+}
+
+/// Consigne du levier `ponytail` : `skills/ponytail/SKILL.md` du commit épinglé
+/// (téléchargé une fois dans le cache), frontmatter retiré.
+pub fn skill_text(env: &Env) -> Result<String, String> {
+    let dir = cache_path(env);
+    let file = dir.join("SKILL.md");
+    if !file.is_file() {
+        helper(env, &["fetch-skill", &dir.to_string_lossy(), SHA])?;
+    }
+    let raw = std::fs::read_to_string(&file).map_err(|e| format!("Skill ponytail : {e}"))?;
+    let text = strip_frontmatter(&raw);
+    if text.trim().is_empty() {
+        return Err("Skill ponytail vide".into());
+    }
+    Ok(text)
+}
+
 pub fn prepare(task: &Task, dir: &Path, env: &Env) -> Result<String, String> {
     let cache = ensure(env)?;
     let v = helper(
@@ -221,6 +253,15 @@ pub fn evaluate(task: &Task, dir: &Path, env: &Env) -> Result<Evaluation, String
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn frontmatter_retire() {
+        assert_eq!(
+            super::strip_frontmatter("---\nname: x\ndescription: y\n---\n\n# Corps\ntexte\n"),
+            "# Corps\ntexte\n"
+        );
+        assert_eq!(super::strip_frontmatter("# Sans\n"), "# Sans\n");
+    }
+
     use super::*;
 
     #[test]

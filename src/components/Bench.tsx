@@ -44,6 +44,8 @@ function Bench() {
   const [cliSel, setCliSel] = useState<string[] | null>(null);
   const [variants, setVariants] = useState<string[]>(["baseline", "routed"]);
   const [reps, setReps] = useState<number>(1);
+  const [quotaCap, setQuotaCap] = useState<string>("");
+  const [costCap, setCostCap] = useState<string>("");
   const [fetched, setEstimate] = useState<BenchEstimate | null>(null);
   const [starting, setStarting] = useState<boolean>(false);
 
@@ -104,7 +106,18 @@ function Bench() {
         );
         if (!ok) return;
       }
-      const runId = await invoke<number>("bench_start", { clis: cliIds, variants, reps, taskIds });
+      const capNum = (v: string): number | null => {
+        const n = Number(v.replace(",", "."));
+        return v.trim() !== "" && Number.isFinite(n) && n > 0 ? n : null;
+      };
+      const runId = await invoke<number>("bench_start", {
+        clis: cliIds,
+        variants,
+        reps,
+        taskIds,
+        quotaCapPct: capNum(quotaCap),
+        costCapUsd: capNum(costCap),
+      });
       resetProgress(runId, estimate.runs);
       setRunKey("latest");
       await benchRunRes.reload("latest");
@@ -268,6 +281,32 @@ function Bench() {
                 onChange={(e) => setReps(Math.max(1, Math.min(MAX_REPS, Math.round(Number(e.target.value)) || 1)))}
               />
             </label>
+            <label className="bench-check bench-reps">
+              <span>{t("bench.quotaCap")}</span>
+              <input
+                type="number"
+                min={0}
+                step={0.5}
+                value={quotaCap}
+                placeholder={t("bench.capNone")}
+                aria-label={t("bench.quotaCap")}
+                data-testid="bench-quota-cap"
+                onChange={(e) => setQuotaCap(e.target.value)}
+              />
+            </label>
+            <label className="bench-check bench-reps">
+              <span>{t("bench.costCap")}</span>
+              <input
+                type="number"
+                min={0}
+                step={0.5}
+                value={costCap}
+                placeholder={t("bench.capNone")}
+                aria-label={t("bench.costCap")}
+                data-testid="bench-cost-cap"
+                onChange={(e) => setCostCap(e.target.value)}
+              />
+            </label>
           </fieldset>
         </div>
 
@@ -306,7 +345,9 @@ function Bench() {
               <strong>
                 {progress.status === "cancelled"
                   ? t("bench.statusCancelled", { done: progress.done, total: progress.total })
-                  : progress.status === "done"
+                  : progress.status === "capped"
+                    ? t("bench.statusCapped", { done: progress.done, total: progress.total })
+                    : progress.status === "done"
                     ? t("bench.statusDone", { total: progress.total })
                     : progress.status === "error"
                       ? `${t("bench.statusError")} : ${progress.error ?? ""}`
@@ -318,6 +359,11 @@ function Bench() {
                 </span>
               )}
             </div>
+            {progress.warning !== undefined && progress.warning !== null && (
+              <p className="muted small" data-testid="bench-warning">
+                {progress.warning}
+              </p>
+            )}
             <div className="bench-bar" aria-hidden="true">
               <span style={{ width: `${share}%` }} />
             </div>

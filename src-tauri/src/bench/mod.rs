@@ -74,6 +74,41 @@ pub fn build_jobs(tasks: &[usize], clis: &[String], variants: &[String], reps: u
     jobs
 }
 
+/// Plafonds d'un vrai run. Sans plafond, tout est à `None`.
+#[derive(Debug, Clone, Default)]
+pub struct Caps {
+    /// Hausse maximale du % hebdomadaire de la CLI depuis le départ.
+    pub quota_pct: Option<f64>,
+    /// Coût estimé maximal (somme des exécutions terminées), en $.
+    pub cost_usd: Option<f64>,
+    /// % hebdomadaire de chaque CLI au départ (absent = pas de donnée).
+    pub quota_start: BTreeMap<String, f64>,
+    /// Avertissement à émettre au début du run.
+    pub warning: Option<String>,
+}
+
+/// % hebdomadaire (fenêtre la plus longue) du dernier instantané de la CLI,
+/// lu dans `usage_quota` (alimentée par le relais statusline).
+pub fn weekly_pct(conn: &Connection, cli: &str) -> Option<f64> {
+    let snap = usage::store::load_rate(conn, cli).ok().flatten()?;
+    [snap.primary, snap.secondary]
+        .into_iter()
+        .flatten()
+        .max_by_key(|w| w.window_minutes)
+        .map(|w| w.used_percent)
+}
+
+/// Les plafonds sont-ils atteints avant la prochaine exécution ?
+fn cap_reached(caps: &Caps, cli: &str, spent: f64, pct_now: &dyn Fn(&str) -> Option<f64>) -> bool {
+    if let (Some(cap), Some(start)) = (caps.quota_pct, caps.quota_start.get(cli))
+        && let Some(now) = pct_now(cli)
+        && now - start >= cap
+    {
+        return true;
+    }
+    caps.cost_usd.is_some_and(|c| spent >= c)
+}
+
 pub struct Cfg {
     pub root: PathBuf,
     pub run_id: i64,
@@ -85,6 +120,7 @@ pub struct Cfg {
     pub routing: Routing,
     /// Dossiers des suites externes (`ponytail`, `swebench`).
     pub suites: suites::Env,
+    pub caps: Caps,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -102,11 +138,14 @@ pub struct Progress {
     pub run_id: i64,
     pub done: usize,
     pub total: usize,
-    /// `running`, `done`, `cancelled` ou `error`.
+    /// `running`, `done`, `cancelled`, `capped` (plafond de quota ou de coût
+    /// atteint, résultats acquis gardés) ou `error`.
     pub status: &'static str,
     pub current: Option<CurrentJob>,
     pub result: Option<BenchResult>,
     pub error: Option<String>,
+    /// Avertissement non bloquant (ex. aucune donnée de quota).
+    pub warning: Option<String>,
 }
 
 fn tail(s: &str, max: usize) -> String {
@@ -249,7 +288,18 @@ pub fn execute(job: &Job, task: &Task, cfg: &Cfg, cancel: &AtomicBool) -> BenchR
             return res;
         }
     };
-    let plan = variants::plan(&job.variant, &job.cli, task, &cfg.routing)
+    let pony = if variants::needs_ponytail(&job.variant) {
+        match suites::ponytail::skill_text(&cfg.suites) {
+            Ok(t) => Some(t),
+            Err(e) => {
+                res.error = e;
+                return res;
+            }
+        }
+    } else {
+        None
+    };
+    let plan = variants::plan_with(&job.variant, &job.cli, task, &cfg.routing, pony.as_deref())
         .and_then(|p| tasks::write_files(&dir, &p.files).map(|()| p))
         .and_then(|p| {
             if external {
@@ -389,11 +439,27 @@ pub fn run_all(
         current: None,
         result: None,
         error: None,
+        warning: None,
     };
+    let quota_db = (cfg.caps.quota_pct.is_some() && !cfg.caps.quota_start.is_empty())
+        .then(|| Connection::open(&cfg.db_path).ok())
+        .flatten();
+    let pct_now = |cli: &str| quota_db.as_ref().and_then(|c| weekly_pct(c, cli));
+    let mut spent = 0.0_f64;
+    if let Some(w) = &cfg.caps.warning {
+        emit(Progress {
+            warning: Some(w.clone()),
+            ..progress(0, "running")
+        });
+    }
     for (i, job) in jobs.iter().enumerate() {
         if cancel.load(Ordering::SeqCst) {
             emit(progress(i, "cancelled"));
             return "cancelled";
+        }
+        if cap_reached(&cfg.caps, &job.cli, spent, &pct_now) {
+            emit(progress(i, "capped"));
+            return "capped";
         }
         let task = &tasks[job.task_idx];
         emit(Progress {
@@ -410,6 +476,7 @@ pub fn run_all(
             emit(progress(i, "cancelled"));
             return "cancelled";
         }
+        spent += res.cost_usd.unwrap_or(0.0);
         match save(&res) {
             Ok(id) => res.id = id,
             Err(e) => {
@@ -642,8 +709,65 @@ pub async fn bench_start(
     variants: Vec<String>,
     reps: u32,
     task_ids: Option<Vec<String>>,
+    quota_cap_pct: Option<f64>,
+    cost_cap_usd: Option<f64>,
 ) -> Result<i64, String> {
-    crate::blocking(move || start(&app, clis, variants, reps, task_ids)).await
+    crate::blocking(move || {
+        start(
+            &app,
+            clis,
+            variants,
+            reps,
+            task_ids,
+            quota_cap_pct,
+            cost_cap_usd,
+        )
+    })
+    .await
+}
+
+/// Construit les plafonds : valide les valeurs, lit le % hebdomadaire de
+/// départ de chaque CLI ; sans donnée, avertit (le plafond de coût, s'il est
+/// donné, prend le relais).
+fn make_caps(
+    quota_pct: Option<f64>,
+    cost_usd: Option<f64>,
+    clis: &[String],
+    read: &dyn Fn(&str) -> Option<f64>,
+) -> Result<Caps, String> {
+    for v in [quota_pct, cost_usd].into_iter().flatten() {
+        if !v.is_finite() || v <= 0.0 {
+            return Err("Les plafonds doivent être des nombres positifs".into());
+        }
+    }
+    let mut caps = Caps {
+        quota_pct,
+        cost_usd,
+        ..Caps::default()
+    };
+    if quota_pct.is_some() {
+        let mut missing = Vec::new();
+        for c in clis.iter().filter(|c| c.as_str() != fake::FAKE_ID) {
+            match read(c) {
+                Some(p) => {
+                    caps.quota_start.insert(c.clone(), p);
+                }
+                None => missing.push(c.clone()),
+            }
+        }
+        if !missing.is_empty() {
+            caps.warning = Some(format!(
+                "Aucune donnée de quota pour {} : plafond de quota ignoré{}",
+                missing.join(", "),
+                if cost_usd.is_some() {
+                    ", plafond de coût estimé appliqué"
+                } else {
+                    ""
+                }
+            ));
+        }
+    }
+    Ok(caps)
 }
 
 /// Dossier de base du banc : réglage `benchWorkDir` (ex. un disque spacieux), sinon app_data.
@@ -662,6 +786,8 @@ fn start(
     variants: Vec<String>,
     reps: u32,
     task_ids: Option<Vec<String>>,
+    quota_cap_pct: Option<f64>,
+    cost_cap_usd: Option<f64>,
 ) -> Result<i64, String> {
     check_inputs(&clis, &variants, reps)?;
     check_env(&clis, &variants, |n| std::env::var(n).ok())?;
@@ -695,17 +821,24 @@ fn start(
     // Dossier de travail et caches des suites : réglage `benchWorkDir`, sinon app_data.
     let base = work_base(&settings, &data);
     let run_id = ingest::now_ms();
+    let db_path = data.join("psas.db");
+    let caps = make_caps(quota_cap_pct, cost_cap_usd, &clis, &|cli| {
+        Connection::open(&db_path)
+            .ok()
+            .and_then(|c| weekly_pct(&c, cli))
+    })?;
     let cfg = Cfg {
         root: base.join("bench").join(run_id.to_string()),
         run_id,
         cli_paths,
-        db_path: data.join("psas.db"),
+        db_path,
         home: app.path().home_dir().ok(),
         fake_delay: fake::default_delay(),
         routing: settings.routing.clone(),
         suites: suites::Env {
             cache_dir: base.join("bench-cache"),
         },
+        caps,
     };
     std::fs::create_dir_all(&cfg.root).map_err(|e| format!("Dossier du banc : {e}"))?;
     let idx: Vec<usize> = (0..tasks.len()).collect();
@@ -744,6 +877,7 @@ fn start(
                 current: None,
                 result: None,
                 error: Some(e.to_string()),
+                warning: None,
             }),
         }
         if let Ok(mut r) = running.lock() {
@@ -937,6 +1071,7 @@ mod tests {
             fake_delay: Duration::from_millis(delay_ms),
             routing: Routing::default(),
             suites: suites::Env::default(),
+            caps: Caps::default(),
         }
     }
 
@@ -1000,6 +1135,130 @@ mod tests {
         let ev = events.lock().unwrap();
         assert_eq!(ev.last().unwrap().status, "done");
         assert_eq!(ev.iter().filter(|e| e.result.is_some()).count(), 4);
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    fn set_pct(c: &Connection, cli: &str, pct: f64, ts: i64) {
+        usage::store::save_rate(
+            c,
+            cli,
+            &usage::RateSnapshot {
+                ts,
+                primary: Some(usage::RateWindow {
+                    used_percent: 3.0,
+                    window_minutes: 300,
+                    resets_at: None,
+                }),
+                secondary: Some(usage::RateWindow {
+                    used_percent: pct,
+                    window_minutes: 10080,
+                    resets_at: None,
+                }),
+            },
+        )
+        .unwrap();
+    }
+
+    #[test]
+    fn plafond_de_quota_arrete_proprement() {
+        let all = tasks::load_all().unwrap();
+        let jobs = build_jobs(&[0, 1], &names(&["fake"]), &names(&["baseline"]), 2);
+        let root = tmp("quota");
+        let db = root.join("quota.db");
+        let conn = Connection::open(&db).unwrap();
+        usage::store::init(&conn).unwrap();
+        // Lecture du départ : fenêtre hebdomadaire (la plus longue) de la CLI.
+        set_pct(&conn, "claude", 40.0, 1);
+        let caps = make_caps(Some(5.0), None, &names(&["claude"]), &|cli| {
+            weekly_pct(&conn, cli)
+        })
+        .unwrap();
+        assert_eq!(caps.quota_start["claude"], 40.0);
+        assert!(caps.warning.is_none());
+        // Run : la CLI factice « consomme » 2 points par ligne enregistrée.
+        set_pct(&conn, "fake", 40.0, 1);
+        let mut c = cfg(root.clone(), 0);
+        c.db_path = db;
+        c.caps = Caps {
+            quota_pct: Some(5.0),
+            quota_start: BTreeMap::from([("fake".to_string(), 40.0)]),
+            ..Caps::default()
+        };
+        let store_c = Connection::open_in_memory().unwrap();
+        store::init(&store_c).unwrap();
+        let n = std::cell::Cell::new(0_i64);
+        let events = Mutex::new(Vec::<Progress>::new());
+        let status = run_all(
+            &all,
+            &jobs,
+            &c,
+            &AtomicBool::new(false),
+            &|r| {
+                n.set(n.get() + 1);
+                set_pct(&conn, "fake", 40.0 + 2.0 * n.get() as f64, 1 + n.get());
+                store::insert(&store_c, r)
+            },
+            &|p| events.lock().unwrap().push(p),
+        );
+        // 40 -> 46 après 3 lignes : la 4e n'est pas lancée, les 3 acquises restent.
+        assert_eq!(status, "capped");
+        assert_eq!(store::load(&store_c, 7).unwrap().len(), 3);
+        assert_eq!(events.lock().unwrap().last().unwrap().status, "capped");
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn plafond_de_cout_et_absence_de_donnee_de_quota() {
+        let all = tasks::load_all().unwrap();
+        let jobs = build_jobs(&[0, 1], &names(&["fake"]), &names(&["baseline"]), 2);
+        let root = tmp("cout");
+        let c0 = make_caps(Some(5.0), Some(1e-9), &names(&["claude"]), &|_| None).unwrap();
+        assert!(c0.warning.as_deref().unwrap().contains("coût"));
+        assert!(c0.quota_start.is_empty());
+        let mut c = cfg(root.clone(), 0);
+        c.caps = c0;
+        let store_c = Connection::open_in_memory().unwrap();
+        store::init(&store_c).unwrap();
+        let events = Mutex::new(Vec::<Progress>::new());
+        let status = run_all(
+            &all,
+            &jobs,
+            &c,
+            &AtomicBool::new(false),
+            &|r| store::insert(&store_c, r),
+            &|p| events.lock().unwrap().push(p),
+        );
+        // La 1re exécution coûte plus que 1e-9 $ : arrêt avant la 2e, la 1re est gardée.
+        assert_eq!(status, "capped");
+        assert_eq!(store::load(&store_c, 7).unwrap().len(), 1);
+        let ev = events.lock().unwrap();
+        assert!(ev[0].warning.is_some());
+        assert!(make_caps(Some(-1.0), None, &[], &|_| None).is_err());
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn variante_ponytail_avec_la_cli_factice() {
+        let all = tasks::load_all().unwrap();
+        let root = tmp("pony");
+        let mut c = cfg(root.clone(), 0);
+        let cache = suites::ponytail::cache_path(&suites::Env {
+            cache_dir: root.join("cache"),
+        });
+        std::fs::create_dir_all(&cache).unwrap();
+        std::fs::write(cache.join("SKILL.md"), "---\nname: p\n---\nSois bref.\n").unwrap();
+        c.suites.cache_dir = root.join("cache");
+        let job = Job {
+            task_idx: 0,
+            cli: "fake".into(),
+            variant: "ponytail".into(),
+            rep: 1,
+        };
+        let r = execute(&job, &all[0], &c, &AtomicBool::new(false));
+        assert_eq!(r.error, "");
+        let f = std::fs::read_to_string(root.join("fix-bug-fake-ponytail-1/.psas-ponytail.md"))
+            .unwrap();
+        assert_eq!(f, "Sois bref.\n");
         let _ = std::fs::remove_dir_all(&root);
     }
 
@@ -1373,6 +1632,7 @@ mod suites_e2e {
             suites: suites::Env {
                 cache_dir: cache.to_path_buf(),
             },
+            caps: Caps::default(),
         };
         let job = Job {
             task_idx: 0,
