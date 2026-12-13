@@ -3,6 +3,8 @@ import { listen } from "@tauri-apps/api/event";
 import { createResource, errMsg } from "./resource";
 import type { AuditItem } from "./audit";
 import type { FileDiff } from "./rules";
+import type { Agent } from "./data";
+import { emitIntent, type TrySkill } from "./intents";
 
 export interface LibConfig {
   enabled: boolean;
@@ -220,6 +222,29 @@ let pendingQuery: string | null = null;
 export function registerSkillsNav(fn: () => void): void {
   skillsNav = fn;
 }
+
+let projectNav: ((id: number) => void) | null = null;
+
+export function registerProjectNav(fn: (id: number) => void): void {
+  projectNav = fn;
+}
+
+/** « Essayer » : ouvre le formulaire d'agent du projet, skill pré-cochée pour cet agent. */
+export function trySkillIn(projectId: number, skill: TrySkill): void {
+  projectNav?.(projectId);
+  emitIntent({ kind: "newAgent", projectId, trySkill: skill });
+}
+
+export const skillsLibTry = (args: {
+  projectId: number;
+  name: string;
+  cliId: string | null;
+  profileId: number | null;
+  owner: string;
+  repo: string;
+  skill: string;
+  compare: boolean;
+}): Promise<Agent[]> => invoke<Agent[]>("skills_lib_try", { ...args });
 
 /** Ouvre la vue Skills ; `query` remplit la recherche. */
 export function openSkillsView(query: string | null): void {

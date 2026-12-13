@@ -1599,6 +1599,14 @@
     }
   },
   "skillsLib": {
+    "try": {
+      "button": "Essayer",
+      "hint": "Crée un agent avec cette skill, pour cet agent uniquement",
+      "tested": "Skill testée",
+      "compare": "Comparer avec un agent sans cette skill",
+      "cost": "2 agents : coût environ ×2",
+      "cliOnly": "Les skills par agent ne fonctionnent qu'avec Claude Code"
+    },
     "github": "Ajouter depuis GitHub",
     "githubPlaceholder": "owner/repo, URL du dépôt, d'un dossier ou d'un SKILL.md",
     "installShort": "Installer",

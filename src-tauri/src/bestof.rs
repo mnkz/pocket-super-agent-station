@@ -118,6 +118,17 @@ pub fn init(conn: &Connection) -> Result<(), String> {
     Ok(())
 }
 
+/// Groupe sans lancement : les agents y sont rattachés par l'appelant (comparaison
+/// « avec / sans skill »).
+pub fn new_group(conn: &Connection, project_id: i64, task: &str) -> Result<Group, String> {
+    conn.execute(
+        "INSERT INTO bestof_groups (project_id, task, test_command, created_at) VALUES (?1, ?2, NULL, ?3)",
+        params![project_id, task, now_secs()],
+    )
+    .map_err(db_err)?;
+    get_group(conn, conn.last_insert_rowid())
+}
+
 pub fn get_group(conn: &Connection, id: i64) -> Result<Group, String> {
     conn.query_row(
         &format!("SELECT {GROUP_COLS} FROM bestof_groups WHERE id = ?1"),

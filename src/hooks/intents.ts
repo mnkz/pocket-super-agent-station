@@ -5,8 +5,16 @@ import { useEffect, useRef, useSyncExternalStore } from "react";
  * déjà la logique et le formulaire les exécute. Une intention reste en attente tant que son
  * composant n'est pas monté (changement de vue), puis elle est consommée une seule fois.
  */
+/** Skill à essayer : le formulaire d'agent la copie dans CET agent uniquement. */
+export interface TrySkill {
+  owner: string;
+  repo: string;
+  skill: string;
+  name: string;
+}
+
 export type Intent =
-  | { kind: "newAgent"; projectId: number }
+  | { kind: "newAgent"; projectId: number; trySkill?: TrySkill }
   | { kind: "bestOf"; projectId: number }
   | { kind: "importTasks"; projectId: number }
   | { kind: "launchReady"; projectId: number }

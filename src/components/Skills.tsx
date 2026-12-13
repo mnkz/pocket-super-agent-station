@@ -6,6 +6,7 @@ import {
   Check,
   Download,
   ExternalLink,
+  FlaskConical,
   Library,
   PackageCheck,
   RefreshCw,
@@ -48,6 +49,7 @@ import {
   type SearchResult,
   type SkillDoc,
   type SkillRef,
+  trySkillIn,
 } from "../hooks/skills";
 
 type Sort = "stars" | "updated" | "name";
@@ -225,6 +227,19 @@ export function InstalledCard({ s }: { s: InstalledSkill }) {
             onClick={() => void (projectActive ? deactivate("project", selected) : activate("project", selected))}
           >
             {projectActive ? t("skillsLib.deactivateProject") : t("skillsLib.activateProject")}
+          </button>
+          <button
+            type="button"
+            className="btn btn--primary btn--sm"
+            disabled={selected === null}
+            data-testid="skills-try"
+            title={t("skillsLib.try.hint")}
+            onClick={() =>
+              selected !== null &&
+              trySkillIn(selected, { owner: s.owner, repo: s.repo, skill: s.skill, name: s.name })
+            }
+          >
+            <FlaskConical size={14} aria-hidden="true" /> {t("skillsLib.try.button")}
           </button>
           <label className="bench-check">
             <input

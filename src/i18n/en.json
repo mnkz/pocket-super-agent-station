@@ -1599,6 +1599,14 @@
     }
   },
   "skillsLib": {
+    "try": {
+      "button": "Try",
+      "hint": "Creates an agent with this skill, for that agent only",
+      "tested": "Skill under test",
+      "compare": "Compare with an agent without this skill",
+      "cost": "2 agents: cost roughly ×2",
+      "cliOnly": "Per-agent skills only work with Claude Code"
+    },
     "github": "Add from GitHub",
     "githubPlaceholder": "owner/repo, repo URL, folder URL or SKILL.md URL",
     "installShort": "Install",

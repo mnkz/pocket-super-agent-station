@@ -16,6 +16,7 @@ import {
   type InstallTarget,
   type Scope,
   type SkillRef,
+  trySkillIn,
 } from "../hooks/skills";
 
 type Phase =
@@ -293,6 +294,23 @@ function ActivationChoice({
       >
         {globalLabel}
       </button>
+      {project !== null && results.length === 1 && results[0] !== undefined && (
+        <button
+          type="button"
+          className="btn btn--soft btn--sm"
+          disabled={busy}
+          data-testid="skills-try-inline"
+          title={t("skillsLib.try.hint")}
+          onClick={() => {
+            const r = results[0];
+            if (r === undefined) return;
+            trySkillIn(project.id, { owner: r.skill.owner, repo: r.skill.repo, skill: r.skill.skill, name: r.skill.name });
+            onLater();
+          }}
+        >
+          {t("skillsLib.try.button")}
+        </button>
+      )}
       <button type="button" className="btn btn--ghost btn--sm" disabled={busy} data-testid="skills-activate-later" onClick={onLater}>
         {t("skillsLib.later")}
       </button>

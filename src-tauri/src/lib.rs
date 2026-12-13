@@ -36,6 +36,7 @@ mod secrets;
 mod secretscan;
 mod settings;
 mod skill_packs;
+mod skill_try;
 mod skills;
 mod skills_lib;
 mod spec;
@@ -249,6 +250,7 @@ pub fn run() {
             skills_lib::skills_lib_activate,
             skills_lib::skills_lib_deactivate,
             skills_lib::skills_lib_remove,
+            skill_try::skills_lib_try,
             recommended::recommended_pack,
             recommended::recommended_pack_set,
             skill_packs::skill_packs_list,

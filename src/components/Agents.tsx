@@ -6,7 +6,9 @@ import { Bot, GitBranch, Loader2, Play, Plus, Trash2, Waypoints } from "lucide-r
 import { agentsRes, clisRes, launchable, settingsRes, type Agent } from "../hooks/data";
 import { errMsg } from "../hooks/resource";
 import { useToast } from "../hooks/useToast";
-import { useIntent } from "../hooks/intents";
+import { useIntent, type TrySkill } from "../hooks/intents";
+import { skillsLibTry } from "../hooks/skills";
+import { bestofGroupsRes } from "../hooks/bestof";
 import type { SessionInfo } from "../hooks/useSessions";
 import { profilesRes } from "../hooks/profiles";
 import RoleBadge from "./RoleBadge";
@@ -25,6 +27,9 @@ interface Props {
   onChanged?: () => void;
 }
 
+/** CLI qui lit les skills copiées dans `.claude/skills` du worktree. */
+const SKILL_CLI = "claude";
+
 function Agents({ projectId, sessions, onOpen, openingId = null, onChanged }: Props) {
   const { t } = useTranslation();
   const toast = useToast();
@@ -41,12 +46,20 @@ function Agents({ projectId, sessions, onOpen, openingId = null, onChanged }: Pr
   const [name, setName] = useState<string>("");
   const [cliId, setCliId] = useState<string>("");
   const [profileId, setProfileId] = useState<string>("");
+  const [trySkill, setTrySkill] = useState<TrySkill | null>(null);
+  const [compare, setCompare] = useState<boolean>(false);
   const profiles = profilesRes.use("all").data ?? [];
   const profileOf = (a: Agent) => profiles.find((p) => p.id === a.profileId);
 
+  const closeForm = () => {
+    setCreating(false);
+    setTrySkill(null);
+    setCompare(false);
+  };
+
   const startCreating = () => {
     if (creating) {
-      setCreating(false);
+      closeForm();
       return;
     }
     setCreating(true);
@@ -57,9 +70,14 @@ function Agents({ projectId, sessions, onOpen, openingId = null, onChanged }: Pr
   };
 
   // Palette de commandes : « Nouvel agent » ouvre le formulaire.
-  useIntent("newAgent", projectId, () => {
+  useIntent("newAgent", projectId, (intent) => {
     if (!creating) startCreating();
+    setTrySkill(intent.trySkill ?? null);
+    setCompare(false);
+    // « Essayer » : la skill n'est lue que par Claude Code.
+    if (intent.trySkill !== undefined && clis.some((c) => c.id === SKILL_CLI)) setCliId(SKILL_CLI);
   });
+  const skillBlocked = trySkill !== null && cliId !== SKILL_CLI;
 
   const changeProfile = (value: string) => {
     setProfileId(value);
@@ -71,17 +89,33 @@ function Agents({ projectId, sessions, onOpen, openingId = null, onChanged }: Pr
     if (busy) return;
     setBusy(true);
     try {
-      const agent = await invoke<Agent>("create_agent", {
-        projectId,
-        name,
-        cliId: cliId === "" ? null : cliId,
-        profileId: profileId === "" ? null : Number(profileId),
-      });
-      agentsRes.set(projectId, [...agents, agent]);
+      const profile = profileId === "" ? null : Number(profileId);
+      const made =
+        trySkill === null
+          ? [
+              await invoke<Agent>("create_agent", {
+                projectId,
+                name,
+                cliId: cliId === "" ? null : cliId,
+                profileId: profile,
+              }),
+            ]
+          : await skillsLibTry({
+              projectId,
+              name,
+              cliId: cliId === "" ? null : cliId,
+              profileId: profile,
+              owner: trySkill.owner,
+              repo: trySkill.repo,
+              skill: trySkill.skill,
+              compare,
+            });
+      agentsRes.set(projectId, [...agents, ...made]);
+      if (made.length > 1) void bestofGroupsRes.reload(projectId);
       setName("");
-      setCreating(false);
+      closeForm();
       onChanged?.();
-      toast.success(t("agents.created", { name: agent.name }));
+      toast.success(t("agents.created", { name: made.map((a) => a.name).join(", ") }));
     } catch (e) {
       toast.error(`${t("agents.createFailed")} : ${errMsg(e)}`);
     } finally {
@@ -152,6 +186,33 @@ function Agents({ projectId, sessions, onOpen, openingId = null, onChanged }: Pr
               </span>
             )}
           </label>
+          {trySkill !== null && (
+            <div className="field" data-testid="try-skill">
+              <span>
+                {t("skillsLib.try.tested")} : <strong>{trySkill.name}</strong>
+              </span>
+              <label className="bench-check">
+                <input
+                  type="checkbox"
+                  checked={compare}
+                  disabled={busy}
+                  data-testid="try-compare"
+                  onChange={(e) => setCompare(e.target.checked)}
+                />
+                <span className="small">{t("skillsLib.try.compare")}</span>
+              </label>
+              {compare && (
+                <span className="muted small" role="note" data-testid="try-cost">
+                  {t("skillsLib.try.cost")}
+                </span>
+              )}
+              {skillBlocked && (
+                <span className="muted small" role="note">
+                  {t("skillsLib.try.cliOnly")}
+                </span>
+              )}
+            </div>
+          )}
           <label className="field">
             <span>{t("agents.profile")}</span>
             <select value={profileId} disabled={busy} onChange={(e) => changeProfile(e.target.value)}>
@@ -168,17 +229,22 @@ function Agents({ projectId, sessions, onOpen, openingId = null, onChanged }: Pr
             <select value={cliId} disabled={busy} onChange={(e) => setCliId(e.target.value)}>
               <option value="">{t("agents.shell")}</option>
               {clis.map((c) => (
-                <option key={c.id} value={c.id}>
+                <option
+                  key={c.id}
+                  value={c.id}
+                  disabled={trySkill !== null && c.id !== SKILL_CLI}
+                  title={trySkill !== null && c.id !== SKILL_CLI ? t("skillsLib.try.cliOnly") : undefined}
+                >
                   {c.name}
                 </option>
               ))}
             </select>
           </label>
           <div className="row-actions">
-            <button type="button" className="btn btn--ghost" disabled={busy} onClick={() => setCreating(false)}>
+            <button type="button" className="btn btn--ghost" disabled={busy} onClick={closeForm}>
               {t("agents.cancel")}
             </button>
-            <button type="submit" className="btn btn--primary" disabled={busy || name.trim() === ""} aria-busy={busy}>
+            <button type="submit" className="btn btn--primary" disabled={busy || name.trim() === "" || skillBlocked} aria-busy={busy}>
               {busy && <Loader2 size={14} className="spin" aria-hidden="true" />}
               {busy ? t("agents.creating") : t("agents.create")}
             </button>

@@ -19,7 +19,7 @@ import ProjectTabs, { type ProjectTab } from "./components/ProjectTabs";
 import "./nav.css";
 import CliView from "./components/CliView";
 import Skills from "./components/Skills";
-import { registerSkillsNav } from "./hooks/skills";
+import { registerProjectNav, registerSkillsNav } from "./hooks/skills";
 import ActivityGraph from "./components/ActivityGraph";
 import TerminalPanel from "./components/TerminalPanel";
 import { useSessions } from "./hooks/useSessions";
@@ -196,6 +196,7 @@ function App() {
   }, [nav]);
 
   useEffect(() => registerSkillsNav(nav.skills), [nav]);
+  useEffect(() => registerProjectNav(nav.project), [nav]);
 
   const onAgentsChanged = useCallback(() => setAgentsVersion((n) => n + 1), []);
 
