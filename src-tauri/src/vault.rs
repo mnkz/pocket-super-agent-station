@@ -53,6 +53,9 @@ pub struct Rules {
     pub allowed_mcp: Option<Vec<String>>,
     /// Plafond d'autonomie ; `None` : aucun plafond au-delà du réglage du projet.
     pub max_autonomy: Option<Autonomy>,
+    /// Décisions « Oui, toujours » (clés de `ask_user`, ex. `git.push`) : la
+    /// station répond oui d'avance, sans poser la question.
+    pub always: Vec<String>,
 }
 
 impl Default for Rules {
@@ -63,6 +66,7 @@ impl Default for Rules {
             web_tools: true,
             allowed_mcp: None,
             max_autonomy: None,
+            always: Vec::new(),
         }
     }
 }
@@ -175,6 +179,10 @@ pub fn save(conn: &Connection, project_id: i64, rules: &Rules) -> Result<Rules, 
             .collect()
     });
     r.allowed_mcp = r.allowed_mcp.as_deref().map(dedup);
+    r.always = dedup(&r.always)
+        .into_iter()
+        .filter(|k| crate::chat::valid_key(k))
+        .collect();
     let data = serde_json::to_string(&r).map_err(|e| e.to_string())?;
     conn.execute(
         "INSERT INTO vault_rules (project_id, data) VALUES (?1, ?2)
@@ -183,6 +191,21 @@ pub fn save(conn: &Connection, project_id: i64, rules: &Rules) -> Result<Rules, 
     )
     .map_err(db_err)?;
     Ok(r)
+}
+
+/// La décision « toujours » existe-t-elle pour cette clé dans ce projet ?
+pub fn always_has(conn: &Connection, project_id: i64, key: &str) -> bool {
+    load(conn, project_id).is_ok_and(|r| r.always.iter().any(|k| k == key))
+}
+
+/// Ajoute ou retire une décision « toujours » du projet.
+pub fn set_always(conn: &Connection, project_id: i64, key: &str, on: bool) -> Result<(), String> {
+    let mut r = load(conn, project_id)?;
+    r.always.retain(|k| k != key);
+    if on {
+        r.always.push(key.to_string());
+    }
+    save(conn, project_id, &r).map(|_| ())
 }
 
 /// Retire un secret global supprimé de toutes les listes blanches.

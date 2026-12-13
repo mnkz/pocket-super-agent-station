@@ -8,7 +8,7 @@
 
 use crate::agents;
 use crate::projects::{self, Db};
-use rusqlite::{Connection, params};
+use rusqlite::{Connection, OptionalExtension, params};
 use serde::Serialize;
 use std::collections::{HashMap, HashSet};
 use std::path::Path;
@@ -455,6 +455,25 @@ pub fn init(conn: &Connection) -> Result<(), String> {
         [],
     )
     .map_err(db_err)?;
+    for (col, ty) in [
+        ("profile", "TEXT"),
+        ("tier_hint", "TEXT"),
+        ("owner", "INTEGER"),
+    ] {
+        let has: bool = conn
+            .query_row(
+                "SELECT 1 FROM pragma_table_info('task_items') WHERE name = ?1",
+                params![col],
+                |_| Ok(true),
+            )
+            .optional()
+            .map_err(db_err)?
+            .unwrap_or(false);
+        if !has {
+            conn.execute(&format!("ALTER TABLE task_items ADD COLUMN {col} {ty}"), [])
+                .map_err(db_err)?;
+        }
+    }
     Ok(())
 }
 
@@ -718,6 +737,108 @@ pub fn retry(conn: &Connection, task_id: i64) -> Result<i64, String> {
     Ok(t.project_id)
 }
 
+/// Une tâche d'un plan soumis par l'orchestrateur (outil `submit_plan`).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PlanTask {
+    pub ext_id: String,
+    pub title: String,
+    pub brief: String,
+    pub deps: Vec<String>,
+    /// `light|standard|heavy` : niveau de modèle voulu.
+    pub tier: Option<String>,
+    /// Nom du profil d'agent qui exécutera la tâche (déjà résolu).
+    pub profile: Option<String>,
+}
+
+/// Plafond de tâches d'un plan.
+pub const MAX_PLAN_TASKS: usize = 40;
+
+/// Importe un plan de l'orchestrateur `owner` dans le graphe du projet : mêmes
+/// validations que l'import de fichier (`validate`), plus profil, niveau et
+/// auteur gardés pour le lancement. Renvoie les identifiants prêts à lancer.
+pub fn submit_plan(
+    conn: &Connection,
+    project_id: i64,
+    owner: i64,
+    tasks: &[PlanTask],
+    replace: bool,
+) -> Result<Vec<String>, String> {
+    if tasks.is_empty() {
+        return Err("Le plan est vide".into());
+    }
+    if tasks.len() > MAX_PLAN_TASKS {
+        return Err(format!("Plan trop long (max {MAX_PLAN_TASKS} tâches)"));
+    }
+    let defs: Vec<TaskDef> = tasks
+        .iter()
+        .map(|t| TaskDef {
+            ext_id: t.ext_id.clone(),
+            title: t.title.clone(),
+            detail: t.brief.clone(),
+            deps: t.deps.clone(),
+            done: false,
+        })
+        .collect();
+    import(conn, project_id, &defs, replace)?;
+    for t in tasks {
+        conn.execute(
+            "UPDATE task_items SET profile = ?1, tier_hint = ?2, owner = ?3
+             WHERE project_id = ?4 AND ext_id = ?5",
+            params![t.profile, t.tier, owner, project_id, t.ext_id],
+        )
+        .map_err(db_err)?;
+    }
+    let all = list(conn, project_id)?;
+    let ready = ready_ids(&all);
+    Ok(all
+        .iter()
+        .filter(|t| ready.contains(&t.id))
+        .map(|t| t.ext_id.clone())
+        .collect())
+}
+
+/// (profil, niveau voulu, orchestrateur auteur) d'une tâche.
+pub fn hints(conn: &Connection, task_id: i64) -> (Option<String>, Option<String>, Option<i64>) {
+    conn.query_row(
+        "SELECT profile, tier_hint, owner FROM task_items WHERE id = ?1",
+        params![task_id],
+        |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
+    )
+    .unwrap_or((None, None, None))
+}
+
+/// `spawn_agent` cite une tâche du plan : elle passe `running` avec son agent
+/// pour que la fin de l'agent la marque `done` ou `failed`. Une tâche absente,
+/// déjà prise ou aux dépendances inachevées est refusée.
+pub fn claim(
+    conn: &Connection,
+    project_id: i64,
+    ext_id: &str,
+    agent_id: i64,
+) -> Result<i64, String> {
+    let tasks = list(conn, project_id)?;
+    let t = tasks
+        .iter()
+        .find(|t| t.ext_id == ext_id)
+        .ok_or_else(|| format!("Tâche inconnue : {ext_id}"))?;
+    if t.status != TODO {
+        return Err(format!("La tâche {ext_id} est déjà {}", t.status));
+    }
+    if !ready_ids(&tasks).contains(&t.id) {
+        return Err(format!(
+            "La tâche {ext_id} attend ses dépendances ({})",
+            t.deps.join(", ")
+        ));
+    }
+    set_status(conn, t.id, RUNNING, Some(agent_id), None)?;
+    Ok(t.id)
+}
+
+/// Annule `claim` (le lancement de l'agent a échoué).
+pub fn unclaim(conn: &Connection, task_id: i64) {
+    let _ = set_status(conn, task_id, TODO, None, None);
+}
+
 /// Brief envoyé à l'agent : sa tâche seulement, les titres des dépendances
 /// terminées, jamais le PRD entier. `deps` = (id, titre, branche de l'agent).
 pub fn build_brief(task: &TaskItem, deps: &[(String, String, Option<String>)]) -> String {
@@ -798,25 +919,20 @@ pub fn launch_filtered(
         .map_err(|e| e.to_string())?
         .join("worktrees");
     let mut report = LaunchReport::default();
-    let (tasks, profile) = {
+    let (tasks, profiles) = {
         let conn = db.0.lock().map_err(|e| e.to_string())?;
-        let profiles = crate::profiles::list(&conn)?;
-        let profile = profiles
-            .iter()
-            .find(|p| p.role == crate::profiles::Role::Dev)
-            .or_else(|| {
-                profiles
-                    .iter()
-                    .find(|p| p.role != crate::profiles::Role::Orchestrator)
-            })
-            .cloned()
-            .ok_or("Aucun profil d'agent disponible")?;
-        let mut profile = profile;
-        if let Some(c) = cli {
-            profile.cli_id = c.to_string();
-        }
-        (list(&conn, project_id)?, profile)
+        (list(&conn, project_id)?, crate::profiles::list(&conn)?)
     };
+    let default_profile = profiles
+        .iter()
+        .find(|p| p.role == crate::profiles::Role::Dev)
+        .or_else(|| {
+            profiles
+                .iter()
+                .find(|p| p.role != crate::profiles::Role::Orchestrator)
+        })
+        .cloned()
+        .ok_or("Aucun profil d'agent disponible")?;
     let reserved = if only.is_none() {
         let conn = db.0.lock().map_err(|e| e.to_string())?;
         crate::night::reserved_ids(&conn, project_id)
@@ -830,7 +946,7 @@ pub fn launch_filtered(
         let Some(task) = tasks.iter().find(|t| t.id == id) else {
             continue;
         };
-        {
+        let (wanted, tier_hint, owner) = {
             let conn = db.0.lock().map_err(|e| e.to_string())?;
             if crate::station::check_agent_limit(&conn, project_id).is_err() {
                 report.limit_reached = true;
@@ -838,8 +954,28 @@ pub fn launch_filtered(
             }
             // Réservation avant le lancement : la tâche n'est plus « prête ».
             set_status(&conn, id, RUNNING, None, None)?;
+            hints(&conn, id)
+        };
+        // Profil voulu par le plan (s'il existe encore et n'est pas un orchestrateur).
+        let mut profile = wanted
+            .and_then(|w| {
+                profiles
+                    .iter()
+                    .find(|p| {
+                        p.role != crate::profiles::Role::Orchestrator
+                            && p.name.eq_ignore_ascii_case(&w)
+                    })
+                    .cloned()
+            })
+            .unwrap_or_else(|| default_profile.clone());
+        if let Some(c) = cli {
+            profile.cli_id = c.to_string();
         }
-        match launch_one(app, &root, &profile, task, &tasks) {
+        let extra = LaunchHints {
+            tier: tier_hint.as_deref().and_then(crate::routing::Tier::parse),
+            owner,
+        };
+        match launch_one(app, &root, &profile, task, &tasks, &extra) {
             Ok((agent, tier)) => {
                 let conn = db.0.lock().map_err(|e| e.to_string())?;
                 set_status(&conn, id, RUNNING, Some(agent), tier.as_deref())?;
@@ -857,6 +993,12 @@ pub fn launch_filtered(
     Ok(report)
 }
 
+/// Précisions d'un plan de l'orchestrateur pour le lancement d'une tâche.
+struct LaunchHints {
+    tier: Option<crate::routing::Tier>,
+    owner: Option<i64>,
+}
+
 /// Crée l'agent de la tâche et démarre sa CLI. Renvoie (agent, niveau).
 fn launch_one(
     app: &tauri::AppHandle,
@@ -864,6 +1006,7 @@ fn launch_one(
     profile: &crate::profiles::Profile,
     task: &TaskItem,
     all: &[TaskItem],
+    extra: &LaunchHints,
 ) -> Result<(i64, Option<String>), String> {
     let db = app.state::<Db>();
     // Dépendances terminées : titre et branche de leur agent.
@@ -923,7 +1066,9 @@ fn launch_one(
     )?;
     let mut tier = None;
     if crate::routing::is_auto(profile.model.as_deref()) {
-        let t = crate::routing::classify(&format!("{}\n{}", task.title, task.detail));
+        let t = extra.tier.unwrap_or_else(|| {
+            crate::routing::classify(&format!("{}\n{}", task.title, task.detail))
+        });
         let conn = db.0.lock().map_err(|e| e.to_string())?;
         if let Err(e) = agents::set_tier(&conn, &mut agent, t) {
             drop(conn);
@@ -934,6 +1079,16 @@ fn launch_one(
     }
     app.state::<crate::terminal::Terminals>()
         .mark_auto(agent.id);
+    // Plan de l'orchestrateur : l'agent lui est rattaché (suivi dans le chat, avis de fin).
+    if let Some(owner) = extra.owner
+        && let Ok(conn) = db.0.lock()
+        && agents::get(&conn, owner).is_ok()
+    {
+        let _ = conn.execute(
+            "UPDATE agents SET parent_agent_id = ?1 WHERE id = ?2",
+            params![owner, agent.id],
+        );
+    }
     if let Err(e) = crate::terminal::launch(
         app,
         agent.project_id,

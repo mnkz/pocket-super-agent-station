@@ -39,6 +39,8 @@ export interface Rules {
   /** `null` : tous les serveurs MCP. */
   allowedMcp: string[] | null;
   maxAutonomy: AutonomyCeiling | null;
+  /** Décisions « Oui, toujours » (clés de ask_user). */
+  always: string[];
 }
 
 export interface CliRule {

@@ -276,6 +276,8 @@ pub fn run() {
             chat::clear_chat,
             chat::chat_status,
             chat::answer_ask,
+            chat::chat_always_set,
+            chat::open_chat_file,
             toast::debug_toast_click,
             demo::demo_status,
             demo::demo_start,

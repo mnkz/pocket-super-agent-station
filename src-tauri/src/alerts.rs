@@ -606,6 +606,8 @@ pub fn on_sessions_changed(app: &tauri::AppHandle) {
     for sess in &ended {
         if let Some(aid) = sess.agent_id {
             crate::chat::on_agent_ended(app, aid, sess.exit_code, sess.stopped);
+            // Historique : une ligne à chaque fin d'agent, avec jetons et coût.
+            crate::history::on_agent_ended(app, aid, sess.exit_code, sess.stopped);
             // Relecteurs en attente de cet auteur : lancés ou annulés.
             crate::diff_comments::on_author_ended(app, aid, sess.exit_code, sess.stopped);
             // Tâche du graphe : terminée ou en échec, suivantes lancées en mode auto.

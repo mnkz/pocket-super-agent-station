@@ -43,6 +43,9 @@ pub trait Host: Send + Sync {
     fn ask_alert(&self, msg: &chat::ChatMessage);
     /// Les commentaires de diff d'un agent ont changé (événement `diff-comments-changed`).
     fn comments_changed(&self, agent_id: i64);
+    /// Le graphe de tâches du projet vient d'être alimenté par un plan : à
+    /// rafraîchir ; en mode auto, les tâches prêtes sont lancées.
+    fn plan_changed(&self, project_id: i64);
 }
 
 fn rpc_error(id: &Value, code: i64, msg: &str) -> Value {
@@ -165,17 +168,18 @@ fn tool_defs() -> Value {
                 "task": {"type": "string", "description": "Brief de la tâche : objectif, fichiers, critère de fin, commande de vérification"},
                 "name": {"type": "string", "description": "Nom de l'agent (par défaut : nom du profil)"},
                 "reviewOf": {"type": "integer", "description": "Profil relecteur : identifiant de l'agent à relire (donné ensuite à submit_review)"},
-                "tier": {"type": "string", "enum": ["light", "standard", "heavy"], "description": "Niveau de modèle, pour un profil dont le modèle est auto : light pour une tâche mécanique (renommer, formater, doc, import, test simple), heavy pour une tâche de fond (architecture, sécurité, bug difficile). Absent : choisi d'après le texte de la tâche."}
+                "tier": {"type": "string", "enum": ["light", "standard", "heavy"], "description": "Niveau de modèle, pour un profil dont le modèle est auto : light pour une tâche mécanique (renommer, formater, doc, import, test simple), heavy pour une tâche de fond (architecture, sécurité, bug difficile). Absent : choisi d'après le texte de la tâche."},
+                "taskId": {"type": "string", "description": "Identifiant d'une tâche du plan (submit_plan) que cet agent exécute : elle est marquée terminée ou en échec à la fin de l'agent. Ses dépendances doivent être terminées."}
             }, "required": ["profile", "task"]}
         },
         {
             "name": "list_agents",
-            "description": "Liste les agents du projet avec leur état.",
+            "description": "Liste les agents du projet avec leur état réel : state, outcome (running, waiting, done, stopped, failed), durationSecs (durée réelle depuis le démarrage, figée à la fin), startedAt et endedAt (ms epoch, null tant qu'il tourne).",
             "inputSchema": {"type": "object", "properties": {}}
         },
         {
             "name": "get_status",
-            "description": "État d'un agent : running, waiting (silencieux, attend sans doute une réponse), exited, code de sortie, durée et statistiques du diff.",
+            "description": "État réel d'un agent : state (running, waiting = silencieux, attend sans doute une réponse, exited), outcome (running, waiting, done, stopped, failed), code de sortie, durationSecs (durée réelle depuis le démarrage, figée à la fin), startedAt, endedAt (ms epoch, null tant qu'il tourne) et statistiques du diff.",
             "inputSchema": {"type": "object", "properties": {"agentId": agent_id}, "required": ["agentId"]}
         },
         {
@@ -204,7 +208,8 @@ fn tool_defs() -> Value {
             "name": "post_message",
             "description": "Répond à l'utilisateur dans le chat de la station : réponse, compte rendu, avancement.",
             "inputSchema": {"type": "object", "properties": {
-                "text": {"type": "string", "description": "Message court, en texte simple"}
+                "text": {"type": "string", "description": "Message court, en texte simple"},
+                "open": {"type": "string", "description": "Fichier à montrer à l'utilisateur (.html, image, pdf, md…), chemin dans le projet ou dans le worktree de l'agent : le chat affiche un bouton « Ouvrir ». Préfère-le à un chemin écrit dans le texte."}
             }, "required": ["text"]}
         },
         {
@@ -220,8 +225,25 @@ fn tool_defs() -> Value {
             "description": "Pose une question à l'utilisateur : message mis en évidence dans le chat et alerte « attend ta réponse ». La réponse arrive comme un nouveau message dans ton terminal.",
             "inputSchema": {"type": "object", "properties": {
                 "question": {"type": "string", "description": "Question précise, idéalement avec des choix"},
-                "options": {"type": "array", "maxItems": 3, "items": {"type": "string"}, "description": "Réponses courtes proposées (3 au plus, 24 caractères) : l'utilisateur peut répondre d'un clic, même depuis la notification Windows (optionnel)"}
+                "options": {"type": "array", "maxItems": 3, "items": {"type": "string"}, "description": "Réponses courtes proposées (3 au plus, 24 caractères) : l'utilisateur peut répondre d'un clic, même depuis la notification Windows (optionnel)"},
+                "key": {"type": "string", "description": "Identifiant stable d'une décision récurrente (git.push, git.commit, merge) : le chat propose « Oui, toujours » ; si l'utilisateur l'a déjà choisi pour ce projet, l'outil répond tout de suite « oui (règle du projet) » sans rien afficher (optionnel)"}
             }, "required": ["question"]}
+        },
+        {
+            "name": "submit_plan",
+            "description": "Soumet ton plan au graphe de tâches du projet (visible dans l'interface) : à utiliser dès qu'il y a 2 livrables indépendants ou plus. Valide les identifiants, dépendances et cycles. Mode auto du projet : les tâches prêtes sont lancées par la station. Sinon lance-les toi-même avec spawn_agent en citant taskId.",
+            "inputSchema": {"type": "object", "properties": {
+                "tasks": {"type": "array", "maxItems": crate::taskgraph::MAX_PLAN_TASKS, "items": {"type": "object", "properties": {
+                    "id": {"type": "string", "description": "Identifiant court et unique (T1, T2…)"},
+                    "title": {"type": "string", "description": "Titre court"},
+                    "brief": {"type": "string", "description": "Brief : objectif, fichiers, critère de fin, commande de vérification"},
+                    "deps": {"type": "array", "items": {"type": "string"}, "description": "Identifiants des tâches à terminer d'abord"},
+                    "tier": {"type": "string", "enum": ["light", "standard", "heavy"]},
+                    "role": {"type": "string", "enum": ["dev", "reviewer", "tester", "researcher"], "description": "Rôle de l'agent (défaut dev)"},
+                    "profile": {"type": "string", "description": "Nom d'un profil de list_profiles (remplace role)"}
+                }, "required": ["id", "title", "brief"]}},
+                "replace": {"type": "boolean", "description": "Remplace un plan existant (défaut false)"}
+            }, "required": ["tasks"]}
         },
         {
             "name": "task_done",
@@ -296,6 +318,7 @@ fn call_tool(host: &dyn Host, grant: Grant, name: &str, args: &Value) -> Option<
         "propose_lesson" => propose_lesson(host, grant, args),
         "submit_review" => submit_review(host, grant, args),
         "task_done" => task_done(host, grant),
+        "submit_plan" => submit_plan(host, grant, args),
         "spec_template" => spec_template(args),
         "submit_spec" => submit_spec(host, grant, args),
         "search_output" | "read_compact" => compact_tool(host, grant, name, args),
@@ -303,7 +326,7 @@ fn call_tool(host: &dyn Host, grant: Grant, name: &str, args: &Value) -> Option<
     })
 }
 
-const ALL_TOOLS: [&str; 16] = [
+const ALL_TOOLS: [&str; 17] = [
     "spec_template",
     "submit_spec",
     "list_profiles",
@@ -318,6 +341,7 @@ const ALL_TOOLS: [&str; 16] = [
     "propose_lesson",
     "submit_review",
     "task_done",
+    "submit_plan",
     "search_output",
     "read_compact",
 ];
@@ -510,6 +534,27 @@ fn spawn_agent(host: &dyn Host, grant: Grant, args: &Value) -> ToolResult {
             Some(owned(host, grant, id)?.id)
         }
     };
+    let task_ext = match args.get("taskId") {
+        None | Some(Value::Null) => None,
+        Some(Value::String(t)) if !t.trim().is_empty() => Some(t.trim().to_string()),
+        Some(_) => return Err("Paramètre `taskId` invalide (texte attendu)".into()),
+    };
+    if let Some(ext) = &task_ext {
+        // Vérifie avant de créer quoi que ce soit (worktree, branche).
+        let conn = lock(host)?;
+        let tasks = crate::taskgraph::list(&conn, grant.project_id)?;
+        let t = tasks
+            .iter()
+            .find(|t| &t.ext_id == ext)
+            .ok_or_else(|| format!("Tâche inconnue : {ext}"))?;
+        if !crate::taskgraph::ready_ids(&tasks).contains(&t.id) {
+            return Err(format!(
+                "La tâche {ext} n'est pas prête (état {}, dépendances : {})",
+                t.status,
+                t.deps.join(", ")
+            ));
+        }
+    }
     let root = host.worktrees_root()?;
     let mut agent = agents::create_child(
         host.db(),
@@ -537,6 +582,18 @@ fn spawn_agent(host: &dyn Host, grant: Grant, args: &Value) -> ToolResult {
     }
     // Lancé par l'orchestrateur : fermé à `task_done`.
     host.terminals().mark_auto(agent.id);
+    let claimed = match &task_ext {
+        Some(ext) => {
+            match crate::taskgraph::claim(&*lock(host)?, grant.project_id, ext, agent.id) {
+                Ok(id) => Some(id),
+                Err(e) => {
+                    let _ = agents::remove(host.db(), agent.id, true);
+                    return Err(e);
+                }
+            }
+        }
+        None => None,
+    };
     // Relecteur d'une spec en cours : critères de succès à vérifier.
     let brief = if profile.role == Role::Reviewer {
         format!(
@@ -562,13 +619,19 @@ fn spawn_agent(host: &dyn Host, grant: Grant, args: &Value) -> ToolResult {
             {
                 host.chat_changed(grant.project_id);
             }
+            if claimed.is_some() {
+                host.plan_changed(grant.project_id);
+            }
             Ok(json!({
             "agentId": agent.id, "sessionId": session, "name": agent.name,
             "profile": profile.name, "cli": profile.cli_id, "branch": agent.branch,
-            "tier": agent.tier,
+            "tier": agent.tier, "taskId": task_ext,
             }))
         }
         Err(e) => {
+            if let (Some(id), Ok(conn)) = (claimed, lock(host)) {
+                crate::taskgraph::unclaim(&conn, id);
+            }
             let _ = agents::remove(host.db(), agent.id, true);
             Err(format!("Démarrage de l'agent impossible : {e}"))
         }
@@ -601,6 +664,41 @@ fn state_of(host: &dyn Host, agent: &Agent) -> (&'static str, Option<u32>, Optio
     }
 }
 
+/// État réel d'un agent d'après sa session : état, issue, durée écoulée (figée
+/// à la fin), heures de début et de fin. Sans session (app redémarrée), l'état
+/// enregistré en base et l'heure de création.
+fn live_json(host: &dyn Host, agent: &Agent) -> Value {
+    let (state, code, secs) = state_of(host, agent);
+    let session = host.terminals().session_for_agent(agent.id);
+    let outcome = match (state, &session) {
+        ("exited", Some(s)) => chat::end_kind(code, s.stopped),
+        ("none", _) => "none",
+        (st, _) => st,
+    };
+    let started = session
+        .as_ref()
+        .map(|s| s.started_at as i64 * 1000)
+        .unwrap_or(agent.created_at * 1000);
+    let ended = session
+        .as_ref()
+        .filter(|s| s.status == Status::Exited)
+        .and_then(|s| s.ended_at)
+        .map(|t| t as i64 * 1000);
+    json!({
+        "state": state, "outcome": outcome, "exitCode": code,
+        "durationSecs": secs, "elapsed": secs.map(chat::fmt_duration),
+        "startedAt": started, "endedAt": ended,
+        "sessionState": agent.session_state,
+    })
+}
+
+fn merge(mut base: Value, extra: Value) -> Value {
+    if let (Some(b), Value::Object(e)) = (base.as_object_mut(), extra) {
+        b.extend(e);
+    }
+    base
+}
+
 fn diff_of(agent: &Agent) -> Value {
     crate::git::diff_stats(Path::new(&agent.worktree_path), &agent.base_branch)
         .map(|d| json!({"filesChanged": d.files_changed, "insertions": d.insertions, "deletions": d.deletions}))
@@ -618,16 +716,18 @@ fn list_agents(host: &dyn Host, grant: Grant) -> ToolResult {
     Ok(json!(
         list.iter()
             .map(|a| {
-                let (state, code, _) = state_of(host, a);
                 let profile = profs.iter().find(|p| Some(p.id) == a.profile_id);
-                json!({
-                    "agentId": a.id, "name": a.name, "state": state, "exitCode": code,
-                    "profile": profile.map(|p| p.name.clone()),
-                    "role": profile.map(|p| role_str(p.role)),
-                    "cli": a.cli_id, "branch": a.branch,
-                    "parentAgentId": a.parent_agent_id,
-                    "you": a.id == grant.agent_id,
-                })
+                merge(
+                    live_json(host, a),
+                    json!({
+                        "agentId": a.id, "name": a.name,
+                        "profile": profile.map(|p| p.name.clone()),
+                        "role": profile.map(|p| role_str(p.role)),
+                        "cli": a.cli_id, "branch": a.branch,
+                        "parentAgentId": a.parent_agent_id,
+                        "you": a.id == grant.agent_id,
+                    }),
+                )
             })
             .collect::<Vec<_>>()
     ))
@@ -635,11 +735,10 @@ fn list_agents(host: &dyn Host, grant: Grant) -> ToolResult {
 
 fn get_status(host: &dyn Host, grant: Grant, args: &Value) -> ToolResult {
     let agent = owned(host, grant, agent_id_arg(args)?)?;
-    let (state, code, duration) = state_of(host, &agent);
-    Ok(json!({
-        "agentId": agent.id, "name": agent.name, "state": state, "exitCode": code,
-        "durationSecs": duration, "diff": diff_of(&agent),
-    }))
+    Ok(merge(
+        live_json(host, &agent),
+        json!({"agentId": agent.id, "name": agent.name, "diff": diff_of(&agent)}),
+    ))
 }
 
 /// Retire les séquences d'échappement ANSI (CSI, OSC, autres ESC) et les
@@ -788,7 +887,17 @@ fn chat_post(
 }
 
 fn post_message(host: &dyn Host, grant: Grant, args: &Value) -> ToolResult {
-    let msg = chat_post(host, grant, str_arg(args, "text")?, "", None)?;
+    // `open` : fichier du projet ou du worktree, validé ici puis à chaque clic.
+    let meta = match args.get("open") {
+        None | Some(Value::Null) => None,
+        Some(Value::String(raw)) if raw.trim().is_empty() => None,
+        Some(Value::String(raw)) => {
+            let path = chat::resolve_open(&*lock(host)?, grant.project_id, grant.agent_id, raw)?;
+            Some(json!({ "open": path }))
+        }
+        Some(_) => return Err("Paramètre `open` invalide (texte attendu)".into()),
+    };
+    let msg = chat_post(host, grant, str_arg(args, "text")?, "", meta.as_ref())?;
     Ok(json!({"posted": true, "messageId": msg.id}))
 }
 
@@ -810,6 +919,35 @@ fn propose_lesson(host: &dyn Host, grant: Grant, args: &Value) -> ToolResult {
 }
 
 fn ask_user(host: &dyn Host, grant: Grant, args: &Value) -> ToolResult {
+    let key = args
+        .get("key")
+        .and_then(Value::as_str)
+        .map(str::trim)
+        .filter(|k| chat::valid_key(k));
+    // Décision « toujours » déjà prise pour ce projet : réponse immédiate, sans
+    // question affichée ni attente ; une ligne discrète reste dans le chat.
+    if let Some(key) = key
+        && crate::vault::always_has(&*lock(host)?, grant.project_id, key)
+    {
+        let name = agents::get(&*lock(host)?, grant.agent_id)
+            .map(|a| a.name)
+            .unwrap_or_default();
+        let meta = json!({"key": key, "name": name});
+        chat::add(
+            &*lock(host)?,
+            grant.project_id,
+            chat::ROLE_EVENT,
+            key,
+            Some(grant.agent_id),
+            chat::KIND_AUTO,
+            Some(&meta),
+        )?;
+        host.chat_changed(grant.project_id);
+        return Ok(json!({
+            "asked": false, "auto": true, "answer": "oui (règle du projet)",
+            "note": "Règle « toujours » du projet : considère que l'utilisateur a répondu oui."
+        }));
+    }
     // Réponses courtes proposées (3 au plus) : boutons de la notification.
     let options: Vec<String> = args
         .get("options")
@@ -823,7 +961,13 @@ fn ask_user(host: &dyn Host, grant: Grant, args: &Value) -> ToolResult {
                 .collect()
         })
         .unwrap_or_default();
-    let meta = (!options.is_empty()).then(|| json!({ "options": options }));
+    let meta = (!options.is_empty() || key.is_some()).then(|| {
+        let mut m = json!({ "options": options });
+        if let (Some(k), Some(o)) = (key, m.as_object_mut()) {
+            o.insert("key".into(), json!(k));
+        }
+        m
+    });
     let msg = chat_post(
         host,
         grant,
@@ -835,6 +979,103 @@ fn ask_user(host: &dyn Host, grant: Grant, args: &Value) -> ToolResult {
     Ok(json!({
         "asked": true, "messageId": msg.id,
         "note": "La réponse de l'utilisateur arrivera comme un nouveau message dans ton terminal."
+    }))
+}
+
+/// `submit_plan` : le plan de l'orchestrateur rejoint le graphe de tâches du projet.
+fn submit_plan(host: &dyn Host, grant: Grant, args: &Value) -> ToolResult {
+    let list = args
+        .get("tasks")
+        .and_then(Value::as_array)
+        .ok_or("Paramètre `tasks` manquant (tableau attendu)")?;
+    let replace = args
+        .get("replace")
+        .and_then(Value::as_bool)
+        .unwrap_or(false);
+    let all = profiles::list(&*lock(host)?)?;
+    let mut tasks = Vec::new();
+    for (i, t) in list.iter().enumerate() {
+        let field = |k: &str| t.get(k).and_then(Value::as_str).map(str::trim);
+        let id = field("id")
+            .filter(|s| !s.is_empty())
+            .ok_or_else(|| format!("Tâche {} : `id` manquant", i + 1))?;
+        if id.chars().count() > 40 || id.chars().any(char::is_whitespace) {
+            return Err(format!("Tâche {id} : id trop long ou avec des espaces"));
+        }
+        let title = field("title")
+            .filter(|s| !s.is_empty())
+            .ok_or_else(|| format!("Tâche {id} : `title` manquant"))?;
+        let brief = field("brief")
+            .filter(|s| !s.is_empty())
+            .ok_or_else(|| format!("Tâche {id} : `brief` manquant"))?;
+        if brief.chars().count() > MAX_TASK {
+            return Err(format!(
+                "Tâche {id} : brief trop long (max {MAX_TASK} caractères)"
+            ));
+        }
+        let deps: Vec<String> = match t.get("deps") {
+            None | Some(Value::Null) => Vec::new(),
+            Some(Value::Array(a)) => a
+                .iter()
+                .filter_map(Value::as_str)
+                .map(|d| d.trim().to_string())
+                .filter(|d| !d.is_empty())
+                .collect(),
+            Some(_) => return Err(format!("Tâche {id} : `deps` doit être un tableau")),
+        };
+        let tier = match field("tier") {
+            None | Some("") => None,
+            Some(v) => Some(
+                routing::Tier::parse(v)
+                    .ok_or_else(|| format!("Tâche {id} : tier invalide : {v}"))?
+                    .as_str()
+                    .to_string(),
+            ),
+        };
+        // Profil nommé, sinon premier profil du rôle demandé (dev par défaut).
+        let profile = match (field("profile").filter(|s| !s.is_empty()), field("role")) {
+            (Some(name), _) => all
+                .iter()
+                .find(|p| p.id.to_string() == name || p.name.eq_ignore_ascii_case(name)),
+            (None, Some(role)) if !role.is_empty() => {
+                all.iter().find(|p| role_str(p.role) == role.to_lowercase())
+            }
+            _ => None,
+        };
+        let asked = field("profile").or(field("role")).filter(|s| !s.is_empty());
+        if asked.is_some() && profile.is_none() {
+            return Err(format!("Tâche {id} : profil ou rôle inconnu"));
+        }
+        if profile.is_some_and(|p| p.role == Role::Orchestrator) {
+            return Err(format!(
+                "Tâche {id} : un orchestrateur ne peut pas être assigné"
+            ));
+        }
+        tasks.push(crate::taskgraph::PlanTask {
+            ext_id: id.to_string(),
+            title: title.to_string(),
+            brief: brief.to_string(),
+            deps,
+            tier,
+            profile: profile.map(|p| p.name.clone()),
+        });
+    }
+    let ready = crate::taskgraph::submit_plan(
+        &*lock(host)?,
+        grant.project_id,
+        grant.agent_id,
+        &tasks,
+        replace,
+    )?;
+    let auto = crate::taskgraph::is_auto(&*lock(host)?, grant.project_id);
+    host.plan_changed(grant.project_id);
+    Ok(json!({
+        "submitted": true, "tasks": tasks.len(), "ready": ready, "auto": auto,
+        "note": if auto {
+            "Mode auto : la station lance les tâches prêtes et les suivantes à mesure des fins."
+        } else {
+            "Lance les tâches prêtes avec spawn_agent (taskId = l'identifiant de la tâche), puis les suivantes à mesure des fins (get_status, read_result)."
+        }
     }))
 }
 
@@ -976,7 +1217,11 @@ fn submit_spec(host: &dyn Host, grant: Grant, args: &Value) -> ToolResult {
 /// Ferme la session de l'agent du jeton s'il a été lancé par l'app.
 fn finish_if_auto(host: &dyn Host, grant: Grant) -> bool {
     let terminals = host.terminals();
-    if !terminals.is_auto(grant.agent_id) {
+    // Le drapeau en mémoire se perd à un redémarrage ou une reprise : la base
+    // dit aussi si l'agent a été lancé par un orchestrateur ou par le graphe.
+    let launched = terminals.is_auto(grant.agent_id)
+        || lock(host).is_ok_and(|c| crate::terminal::is_app_launched(&c, grant.agent_id));
+    if !launched {
         return false;
     }
     match terminals
@@ -995,6 +1240,11 @@ fn finish_if_auto(host: &dyn Host, grant: Grant) -> bool {
 /// Un agent lancé à la main n'est jamais fermé.
 fn task_done(host: &dyn Host, grant: Grant) -> ToolResult {
     let closing = finish_if_auto(host, grant);
+    // Session fermée : sa fin sera annoncée à l'orchestrateur dès qu'elle sera
+    // terminée. Sinon (agent lancé à la main), l'annonce part maintenant.
+    if !closing && let Ok(agent) = owned(host, grant, grant.agent_id) {
+        chat::notify_parent(host.terminals(), &agent, chat::KIND_DONE, Some(0));
+    }
     Ok(json!({
         "done": true, "closing": closing,
         "note": if closing { "Session fermée par la station." } else { "Noté ; ta session n'est pas fermée automatiquement." }
@@ -1026,6 +1276,9 @@ mod tests {
             self.changed.lock().unwrap().push(project_id);
         }
         fn comments_changed(&self, _agent_id: i64) {}
+        fn plan_changed(&self, project_id: i64) {
+            self.changed.lock().unwrap().push(project_id);
+        }
         fn ask_alert(&self, msg: &chat::ChatMessage) {
             self.asks
                 .lock()
@@ -1088,6 +1341,7 @@ mod tests {
         crate::lessons::init(&c).unwrap();
         crate::diff_comments::init(&c).unwrap();
         crate::taskgraph::init(&c).unwrap();
+        crate::secrets::init(&c).unwrap();
         crate::spec::init(&c).unwrap();
         profiles::init(&c, "claude").unwrap();
         let ra = crate::git::test_util::temp_repo(&format!("{name}-a"));
@@ -1209,7 +1463,7 @@ mod tests {
             .unwrap();
             f.state.token_for_agent(f.a.project_id, a.id)
         };
-        assert_eq!(listed(&f, &f.tok_a).len(), 14);
+        assert_eq!(listed(&f, &f.tok_a).len(), 15);
         let reviewer = mk(Role::Reviewer, "rel");
         assert_eq!(
             listed(&f, &reviewer),
@@ -1337,6 +1591,7 @@ mod tests {
                 "post_message",
                 "propose_lesson",
                 "ask_user",
+                "submit_plan",
                 "task_done",
                 "submit_review",
                 "spec_template",
@@ -1782,6 +2037,374 @@ mod tests {
         let (_, r) = call(&f, &tok, "task_done", json!({}));
         assert_eq!(r["closing"], json!(false));
         let _ = std::fs::remove_dir_all(&root);
+    }
+
+    fn plan_json() -> Value {
+        json!({"tasks": [
+            {"id": "T1", "title": "Recherche", "brief": "Cherche les refs", "role": "researcher", "tier": "light"},
+            {"id": "T2", "title": "Page", "brief": "Écris la page", "deps": ["T1"]}
+        ]})
+    }
+
+    #[test]
+    fn submit_plan_valide_importe_et_lie_les_taches_aux_agents() {
+        let f = fixture("plan", false);
+        // Cycle : refusé, rien n'est importé.
+        let (e, r) = call(
+            &f,
+            &f.tok_a,
+            "submit_plan",
+            json!({"tasks": [
+                {"id": "A", "title": "a", "brief": "x", "deps": ["B"]},
+                {"id": "B", "title": "b", "brief": "x", "deps": ["A"]}
+            ]}),
+        );
+        assert!(e && r.as_str().unwrap_or_default().contains("Cycle"), "{r}");
+        // Profil inconnu et dépendance inconnue.
+        assert!(
+            call(
+                &f,
+                &f.tok_a,
+                "submit_plan",
+                json!({"tasks": [{"id": "A", "title": "a", "brief": "x", "role": "ninja"}]})
+            )
+            .0
+        );
+        assert!(
+            call(
+                &f,
+                &f.tok_a,
+                "submit_plan",
+                json!({"tasks": [{"id": "A", "title": "a", "brief": "x", "deps": ["Z"]}]})
+            )
+            .0
+        );
+        let (e, r) = call(&f, &f.tok_a, "submit_plan", plan_json());
+        assert!(!e, "{r}");
+        assert_eq!(r["ready"], json!(["T1"]));
+        assert_eq!(r["auto"], json!(false));
+        // Un plan existe déjà : refus sans `replace`.
+        assert!(call(&f, &f.tok_a, "submit_plan", plan_json()).0);
+        {
+            let conn = f.host.db.lock().unwrap();
+            let t = crate::taskgraph::list(&conn, f.a.project_id).unwrap();
+            assert_eq!(t.len(), 2);
+            assert!(
+                crate::taskgraph::list(&conn, f.b.project_id)
+                    .unwrap()
+                    .is_empty()
+            );
+            let (profile, tier, owner) = crate::taskgraph::hints(&conn, t[0].id);
+            assert_eq!(profile.as_deref(), Some("Chercheur"));
+            assert_eq!(tier.as_deref(), Some("light"));
+            assert_eq!(owner, Some(f.a.agent_id));
+        }
+        // T2 n'est pas prête ; T1 inconnue ailleurs.
+        let (e, _) = call(
+            &f,
+            &f.tok_a,
+            "spawn_agent",
+            json!({"profile": "Dev", "task": "go", "taskId": "T2"}),
+        );
+        assert!(e);
+        let (e, _) = call(
+            &f,
+            &f.tok_a,
+            "spawn_agent",
+            json!({"profile": "Dev", "task": "go", "taskId": "T9"}),
+        );
+        assert!(e);
+        let (e, r) = call(
+            &f,
+            &f.tok_a,
+            "spawn_agent",
+            json!({"profile": "Chercheur", "task": "go", "taskId": "T1"}),
+        );
+        assert!(!e, "{r}");
+        let aid = r["agentId"].as_i64().unwrap();
+        let conn = f.host.db.lock().unwrap();
+        let t = crate::taskgraph::list(&conn, f.a.project_id).unwrap();
+        let t1 = t.iter().find(|x| x.ext_id == "T1").unwrap();
+        assert_eq!((t1.status.as_str(), t1.agent_id), ("running", Some(aid)));
+        // La fin de l'agent marque la tâche et libère la suivante.
+        crate::taskgraph::finish_task(&conn, t1.id, true).unwrap();
+        let t = crate::taskgraph::list(&conn, f.a.project_id).unwrap();
+        assert_eq!(crate::taskgraph::ready_ids(&t).len(), 1);
+        drop(conn);
+        // Les autres rôles n'ont pas l'outil.
+        assert!(!is_known_tool("nope") && role_allows(Role::Orchestrator, "submit_plan"));
+        assert!(!role_allows(Role::Dev, "submit_plan"));
+        let _ = std::fs::remove_dir_all(&f.host.root);
+    }
+
+    #[test]
+    fn ask_user_avec_cle_repond_seul_apres_oui_toujours() {
+        let f = fixture("askkey", false);
+        let (e, _) = call(
+            &f,
+            &f.tok_a,
+            "ask_user",
+            json!({"question": "Je pousse ?", "options": ["Oui", "Non"], "key": "git.push"}),
+        );
+        assert!(!e);
+        {
+            let conn = f.host.db.lock().unwrap();
+            let l = chat::list(&conn, f.a.project_id).unwrap();
+            assert_eq!(l[0].meta.as_ref().unwrap()["key"], "git.push");
+            assert_eq!(chat::ask_options(&l[0]), ["Oui", "Non"]);
+            crate::vault::set_always(&conn, f.a.project_id, "git.push", true).unwrap();
+        }
+        assert_eq!(f.host.asks.lock().unwrap().len(), 1);
+        // Règle « toujours » : réponse immédiate, pas de question, une ligne discrète.
+        let (e, r) = call(
+            &f,
+            &f.tok_a,
+            "ask_user",
+            json!({"question": "Je pousse ?", "key": "git.push"}),
+        );
+        assert!(!e, "{r}");
+        assert_eq!(r["answer"], "oui (règle du projet)");
+        assert_eq!(f.host.asks.lock().unwrap().len(), 1);
+        {
+            let conn = f.host.db.lock().unwrap();
+            let l = chat::list(&conn, f.a.project_id).unwrap();
+            assert_eq!(l.len(), 2);
+            assert_eq!(
+                (l[1].kind.as_str(), l[1].role.as_str()),
+                (chat::KIND_AUTO, chat::ROLE_EVENT)
+            );
+            // Une autre clé, ou une clé sans règle, pose la question.
+        }
+        let (_, r) = call(
+            &f,
+            &f.tok_a,
+            "ask_user",
+            json!({"question": "Je fusionne ?", "key": "merge"}),
+        );
+        assert_eq!(r["asked"], json!(true));
+        // Règle d'un projet : pas valable pour l'autre.
+        let (_, r) = call(
+            &f,
+            &f.tok_b,
+            "ask_user",
+            json!({"question": "Je pousse ?", "key": "git.push"}),
+        );
+        assert_eq!(r["asked"], json!(true));
+        // Révoquée : la question revient.
+        crate::vault::set_always(
+            &f.host.db.lock().unwrap(),
+            f.a.project_id,
+            "git.push",
+            false,
+        )
+        .unwrap();
+        let (_, r) = call(
+            &f,
+            &f.tok_a,
+            "ask_user",
+            json!({"question": "Je pousse ?", "key": "git.push"}),
+        );
+        assert_eq!(r["asked"], json!(true));
+        // Clé invalide ignorée.
+        let (_, r) = call(
+            &f,
+            &f.tok_a,
+            "ask_user",
+            json!({"question": "?", "key": "Pas Valide"}),
+        );
+        assert_eq!(r["asked"], json!(true));
+        let _ = std::fs::remove_dir_all(&f.host.root);
+    }
+
+    #[test]
+    fn post_message_open_valide_le_chemin_et_nomme_l_auteur() {
+        let f = fixture("open", false);
+        let (e, r) = call(
+            &f,
+            &f.tok_a,
+            "spawn_agent",
+            json!({"profile": "Dev", "task": "go", "name": "Dev-circuit"}),
+        );
+        assert!(!e, "{r}");
+        let aid = r["agentId"].as_i64().unwrap();
+        let wt = {
+            let conn = f.host.db.lock().unwrap();
+            PathBuf::from(agents::get(&conn, aid).unwrap().worktree_path)
+        };
+        std::fs::write(wt.join("programme.html"), "<p>x</p>").unwrap();
+        std::fs::write(wt.join("run.exe"), "x").unwrap();
+        let tok = f.state.token_for_agent(f.a.project_id, aid);
+        // Chemin relatif au worktree de l'agent qui parle.
+        let (e, r) = call(
+            &f,
+            &tok,
+            "post_message",
+            json!({"text": "Page prête", "open": "programme.html"}),
+        );
+        assert!(!e, "{r}");
+        // Hors projet, exécutable, absent : refusés.
+        let outside = std::env::temp_dir().join(format!("psas-out-{}.html", std::process::id()));
+        std::fs::write(&outside, "x").unwrap();
+        for bad in [
+            outside.to_string_lossy().to_string(),
+            "run.exe".into(),
+            "absent.html".into(),
+            "../../../../../x.html".into(),
+        ] {
+            let (e, _) = call(&f, &tok, "post_message", json!({"text": "x", "open": bad}));
+            assert!(e, "{bad}");
+        }
+        let _ = std::fs::remove_file(&outside);
+        // Un fichier du worktree d'un autre projet n'est pas permis.
+        let (e, _) = call(
+            &f,
+            &f.tok_b,
+            "post_message",
+            json!({"text": "x", "open": wt.join("programme.html").to_string_lossy()}),
+        );
+        assert!(e);
+        let conn = f.host.db.lock().unwrap();
+        let l = chat::list(&conn, f.a.project_id).unwrap();
+        let m = l.iter().find(|m| m.text == "Page prête").unwrap();
+        let meta = m.meta.as_ref().unwrap();
+        assert!(meta["open"].as_str().unwrap().ends_with("programme.html"));
+        // L'agent enfant parle sous son nom, l'orchestrateur reste sans `from`.
+        assert_eq!(meta["from"], "Dev-circuit");
+        assert_eq!(meta["fromRole"], "dev");
+        drop(conn);
+        call(&f, &f.tok_a, "post_message", json!({"text": "Bonjour"}));
+        let conn = f.host.db.lock().unwrap();
+        let l = chat::list(&conn, f.a.project_id).unwrap();
+        assert!(
+            l.iter()
+                .find(|m| m.text == "Bonjour")
+                .unwrap()
+                .meta
+                .is_none()
+        );
+        // Ancien message sans `from` : l'auteur est retrouvé à la lecture.
+        conn.execute(
+            "INSERT INTO chat_messages (project_id, role, text, agent_id, created_at, kind) VALUES (?1, 'orchestrator', 'vieux', ?2, 0, '')",
+            rusqlite::params![f.a.project_id, aid],
+        )
+        .unwrap();
+        let l = chat::list(&conn, f.a.project_id).unwrap();
+        assert_eq!(
+            l.iter()
+                .find(|m| m.text == "vieux")
+                .unwrap()
+                .meta
+                .as_ref()
+                .unwrap()["from"],
+            "Dev-circuit"
+        );
+        drop(conn);
+        let _ = std::fs::remove_dir_all(&f.host.root);
+    }
+
+    #[test]
+    fn etat_reel_et_avis_de_fin_a_l_orchestrateur() {
+        let f = fixture("fin", false);
+        let (e, r) = call(
+            &f,
+            &f.tok_a,
+            "spawn_agent",
+            json!({"profile": "Dev", "task": "go"}),
+        );
+        assert!(!e, "{r}");
+        let aid = r["agentId"].as_i64().unwrap();
+        let noop: crate::terminal::OnChange = Arc::new(|| {});
+        let orch = f
+            .host
+            .terminals
+            .spawn_virtual(f.a.project_id, Some(f.a.agent_id), None, &noop)
+            .unwrap();
+        let child = f
+            .host
+            .terminals
+            .spawn_virtual(f.a.project_id, Some(aid), None, &noop)
+            .unwrap();
+        let (_, st) = call(&f, &f.tok_a, "get_status", json!({"agentId": aid}));
+        assert_eq!(
+            (st["state"].as_str(), st["outcome"].as_str()),
+            (Some("running"), Some("running"))
+        );
+        assert!(st["endedAt"].is_null() && st["startedAt"].as_i64().unwrap() > 0);
+        // L'agent finit : état figé, heure de fin, issue ; durée = fin - début.
+        f.host.terminals.virtual_exit(child.id, 0, &noop);
+        for (name, args) in [
+            ("get_status", json!({"agentId": aid})),
+            ("list_agents", json!({})),
+        ] {
+            let (_, v) = call(&f, &f.tok_a, name, args);
+            let st = if name == "get_status" {
+                v
+            } else {
+                v.as_array()
+                    .unwrap()
+                    .iter()
+                    .find(|a| a["agentId"] == json!(aid))
+                    .unwrap()
+                    .clone()
+            };
+            assert_eq!(st["outcome"], "done", "{st}");
+            assert_eq!(st["state"], "exited");
+            assert!(st["endedAt"].as_i64().unwrap() >= st["startedAt"].as_i64().unwrap());
+            assert!(st["durationSecs"].is_u64() && st["elapsed"].is_string());
+        }
+        // Avis court dans la session de l'orchestrateur, une seule fois.
+        let agent = agents::get(&f.host.db.lock().unwrap(), aid).unwrap();
+        assert!(chat::notify_parent(
+            &f.host.terminals,
+            &agent,
+            chat::KIND_DONE,
+            Some(0)
+        ));
+        let got =
+            String::from_utf8(orch.input.recv_timeout(Duration::from_secs(2)).unwrap()).unwrap();
+        assert!(
+            got.contains("[station]")
+                && got.contains(&format!("agentId={aid}"))
+                && got.contains("read_result"),
+            "{got}"
+        );
+        assert!(!chat::notify_parent(
+            &f.host.terminals,
+            &agent,
+            chat::KIND_DONE,
+            Some(0)
+        ));
+        // Arrêt manuel : annoncé « arrêté ».
+        assert!(
+            chat::end_notice("Dev", 3, chat::KIND_STOPPED, Some(1), 125)
+                .contains("arrêté après 2 min")
+        );
+        assert!(chat::end_notice("Dev", 3, chat::KIND_FAILED, Some(1), 5).contains("code 1"));
+        let _ = std::fs::remove_dir_all(&f.host.root);
+    }
+
+    #[test]
+    fn un_enfant_est_ferme_meme_sans_drapeau_en_memoire() {
+        let f = fixture("persist", false);
+        let (_, r) = call(
+            &f,
+            &f.tok_a,
+            "spawn_agent",
+            json!({"profile": "Dev", "task": "go"}),
+        );
+        let aid = r["agentId"].as_i64().unwrap();
+        // Comme après un redémarrage : le drapeau en mémoire est neuf.
+        let fresh = Terminals::default();
+        assert!(!fresh.is_auto(aid));
+        assert!(crate::terminal::is_app_launched(
+            &f.host.db.lock().unwrap(),
+            aid
+        ));
+        assert!(!crate::terminal::is_app_launched(
+            &f.host.db.lock().unwrap(),
+            f.a.agent_id
+        ));
+        let _ = std::fs::remove_dir_all(&f.host.root);
     }
 
     #[test]

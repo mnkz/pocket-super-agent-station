@@ -214,14 +214,39 @@ fn snapshot(
         .collect())
 }
 
-/// Archive un agent juste avant sa suppression. Une erreur d'archivage ne bloque
-/// jamais la suppression.
-pub fn archive(conn: &Connection, agent: &Agent) {
+/// Écrit (ou met à jour) la ligne d'historique d'un agent. `forced` : issue
+/// connue de l'appelant (fin de session) ; sinon déduite de la base. Une issue
+/// déjà enregistrée « arrêté » ou « échec » n'est pas écrasée par « terminé ».
+fn write_row(conn: &Connection, agent: &Agent, forced: Option<&str>) {
     let Ok(mut entries) = snapshot(conn, std::slice::from_ref(agent), agent.project_id) else {
         return;
     };
     let Some(e) = entries.pop() else { return };
-    let ended = e.ended_at.unwrap_or_else(crate::usage::ingest::now_ms);
+    let ended = if forced.is_some() {
+        crate::usage::ingest::now_ms()
+    } else {
+        e.ended_at.unwrap_or_else(crate::usage::ingest::now_ms)
+    };
+    let previous: Option<String> = conn
+        .query_row(
+            "SELECT outcome FROM agent_history WHERE agent_id = ?1",
+            [agent.id],
+            |r| r.get(0),
+        )
+        .optional()
+        .ok()
+        .flatten();
+    let mut outcome = match forced {
+        Some(f) => f.to_string(),
+        None if e.outcome == "running" => "stopped".to_string(),
+        None => e.outcome,
+    };
+    if forced.is_none()
+        && matches!(outcome.as_str(), "done" | "idle")
+        && let Some(p) = previous.filter(|p| matches!(p.as_str(), "stopped" | "failed"))
+    {
+        outcome = p;
+    }
     let _ = conn.execute(
         "INSERT OR REPLACE INTO agent_history
          (agent_id, project_id, name, role, cli_id, model, tier, parent_agent_id, review_of, origin,
@@ -243,13 +268,49 @@ pub fn archive(conn: &Connection, agent: &Agent) {
             e.tokens,
             e.cost_usd,
             e.cost_partial,
-            if e.outcome == "running" {
-                "stopped".to_string()
-            } else {
-                e.outcome
-            },
+            outcome,
         ],
     );
+}
+
+/// Archive un agent juste avant sa suppression. Une erreur d'archivage ne bloque
+/// jamais la suppression.
+pub fn archive(conn: &Connection, agent: &Agent) {
+    write_row(conn, agent, None);
+}
+
+/// Issue d'une session d'après son code de sortie : arrêt volontaire, échec ou
+/// terminé (les états `merged` et `failed` du graphe restent déduits de la base).
+fn end_outcome(conn: &Connection, agent: &Agent, code: Option<u32>, stopped: bool) -> String {
+    if stopped {
+        return "stopped".into();
+    }
+    if code != Some(0) {
+        return "failed".into();
+    }
+    match outcome_of(conn, agent).as_str() {
+        "merged" => "merged".into(),
+        _ => "done".into(),
+    }
+}
+
+/// Fin d'une session d'agent, quelle qu'elle soit (`task_done`, arrêt, échec,
+/// fusion) : une ligne est écrite tout de suite, avec les jetons et le coût du
+/// moment. Le calcul lit les journaux d'usage : il se fait hors du thread appelant.
+pub fn on_agent_ended(app: &tauri::AppHandle, agent_id: i64, code: Option<u32>, stopped: bool) {
+    let app = app.clone();
+    std::thread::spawn(move || {
+        let db = app.state::<Db>();
+        let Ok(conn) = db.0.lock() else { return };
+        if let Ok(agent) = crate::agents::get(&conn, agent_id) {
+            record_end(&conn, &agent, code, stopped);
+        }
+    });
+}
+
+pub fn record_end(conn: &Connection, agent: &Agent, code: Option<u32>, stopped: bool) {
+    let outcome = end_outcome(conn, agent, code, stopped);
+    write_row(conn, agent, Some(&outcome));
 }
 
 fn archived(conn: &Connection, project_id: i64) -> Result<Vec<HistoryEntry>, String> {
@@ -321,8 +382,22 @@ pub fn history(
     since: Option<i64>,
 ) -> Result<Vec<HistoryEntry>, String> {
     let live = crate::agents::list(conn, project_id)?;
-    let mut all = archived(conn, project_id)?;
-    all.extend(snapshot(conn, &live, project_id)?);
+    let mut rows = archived(conn, project_id)?;
+    let mut snap = snapshot(conn, &live, project_id)?;
+    // Un agent encore là a sa ligne de fin de session (écrite à l'arrêt) : elle
+    // précise l'issue (arrêté, échec) que la base seule ne devine pas ; le
+    // reste vient de l'instantané.
+    for e in &mut snap {
+        if let Some(r) = rows.iter().find(|r| r.agent_id == e.agent_id)
+            && matches!(e.outcome.as_str(), "done" | "idle")
+            && matches!(r.outcome.as_str(), "stopped" | "failed")
+        {
+            e.outcome = r.outcome.clone();
+        }
+    }
+    rows.retain(|r| !live.iter().any(|a| a.id == r.agent_id));
+    let mut all = rows;
+    all.extend(snap);
     all.sort_by_key(|e| (e.created_at, e.agent_id));
     Ok(filter_since(all, since))
 }
@@ -413,5 +488,57 @@ mod tests {
         assert!(a3.archived);
         assert_eq!((a3.origin.as_str(), a3.parent_agent_id), ("mcp", Some(1)));
         assert!(!h.iter().find(|e| e.agent_id == 2).unwrap().archived);
+    }
+
+    #[test]
+    fn toute_fin_d_agent_ecrit_une_ligne() {
+        let c = Connection::open_in_memory().unwrap();
+        crate::projects::init(&c).unwrap();
+        crate::agents::init(&c).unwrap();
+        crate::usage::store::init(&c).unwrap();
+        init(&c).unwrap();
+        c.execute(
+            "INSERT INTO projects (id, name, path, added_at) VALUES (1, 'p', 'C:/p', 0)",
+            [],
+        )
+        .unwrap();
+        for (id, parent) in [(1, None), (2, Some(1)), (3, Some(1))] {
+            c.execute(
+                "INSERT INTO agents (id, project_id, name, cli_id, branch, base_branch, worktree_path, created_at, parent_agent_id)
+                 VALUES (?1, 1, ?2, 'claude', 'b', 'main', ?3, ?4, ?5)",
+                params![id, format!("a{id}"), format!("C:/w/{id}"), id * 10, parent],
+            )
+            .unwrap();
+        }
+        let outcome = |id: i64| -> String {
+            c.query_row(
+                "SELECT outcome FROM agent_history WHERE agent_id = ?1",
+                [id],
+                |r| r.get(0),
+            )
+            .unwrap()
+        };
+        // Fin par task_done (code 0), arrêt manuel, échec : une ligne chacune.
+        record_end(&c, &crate::agents::get(&c, 2).unwrap(), Some(0), false);
+        record_end(&c, &crate::agents::get(&c, 3).unwrap(), Some(1), true);
+        record_end(&c, &crate::agents::get(&c, 1).unwrap(), Some(2), false);
+        assert_eq!(outcome(2), "done");
+        assert_eq!(outcome(3), "stopped");
+        assert_eq!(outcome(1), "failed");
+        let n: i64 = c
+            .query_row("SELECT COUNT(*) FROM agent_history", [], |r| r.get(0))
+            .unwrap();
+        assert_eq!(n, 3);
+        // Agents encore là : une seule entrée chacun, issue fidèle, pas archivés.
+        let h = history(&c, 1, None).unwrap();
+        assert_eq!(h.len(), 3);
+        assert!(h.iter().all(|e| !e.archived));
+        assert_eq!(
+            h.iter().find(|e| e.agent_id == 3).unwrap().outcome,
+            "stopped"
+        );
+        // La suppression ne perd pas l'issue « arrêté ».
+        archive(&c, &crate::agents::get(&c, 3).unwrap());
+        assert_eq!(outcome(3), "stopped");
     }
 }

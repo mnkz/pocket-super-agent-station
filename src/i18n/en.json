@@ -140,7 +140,19 @@
     },
     "answerPlaceholder": "Reply to the agent…",
     "answerSend": "Reply",
-    "answerFailed": "Reply not sent"
+    "answerFailed": "Reply not sent",
+    "alwaysYes": "Yes, always",
+    "open": "Open",
+    "openFailed": "Could not open",
+    "revokeFailed": "Rule not cancelled",
+    "autoRule": "{{rule}} (project rule)",
+    "autoCancel": "undo",
+    "rules": {
+      "gitPush": "Automatic push",
+      "gitCommit": "Automatic commit",
+      "merge": "Automatic merge"
+    },
+    "ruleOther": "Automatic decision: {{key}}"
   },
   "terminal": {
     "tabs": "Terminals",
@@ -1612,7 +1624,11 @@
       "autonomy_cautious": "Cautious (ask everywhere)",
       "autonomy_balanced": "Balanced (file edits accepted)",
       "autonomy_autonomous": "Autonomous",
-      "autonomyHint": "A more permissive mode is lowered to the ceiling; a preset above it is refused."
+      "autonomyHint": "A more permissive mode is lowered to the ceiling; a preset above it is refused.",
+      "always": "Automatic decisions",
+      "alwaysNone": "None. “Yes, always” in the chat adds one.",
+      "alwaysHint": "The orchestrator no longer has to ask: the station answers yes in advance.",
+      "alwaysRevoke": "Revoke"
     }
   },
   "skillsLib": {

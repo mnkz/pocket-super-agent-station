@@ -3,6 +3,7 @@ import { useTranslation } from "react-i18next";
 import { ShieldCheck } from "lucide-react";
 import { errMsg } from "../hooks/resource";
 import { useToast } from "../hooks/useToast";
+import { knownRule, RULE_LABELS } from "../hooks/chat";
 import { rulesRes, saveRules, type AutonomyCeiling, type Rules } from "../hooks/vault";
 
 interface Props {
@@ -149,6 +150,28 @@ function ProjectRules({ projectId }: Props) {
             )}
           </>
         )}
+      </fieldset>
+
+      <fieldset className="rules-group" disabled={busy}>
+        <legend>{t("vault.rules.always")}</legend>
+        {r.always.length === 0 ? (
+          <p className="muted small">{t("vault.rules.alwaysNone")}</p>
+        ) : (
+          r.always.map((k) => (
+            <div key={k} className="rules-check" data-testid={`rule-always-${k}`}>
+              <span>{knownRule(k) ? t(RULE_LABELS[k]) : t("chat.ruleOther", { key: k })}</span>
+              <span className="mono muted small">{k}</span>
+              <button
+                type="button"
+                className="btn btn--sm btn--soft"
+                onClick={() => void save({ ...r, always: r.always.filter((x) => x !== k) })}
+              >
+                {t("vault.rules.alwaysRevoke")}
+              </button>
+            </div>
+          ))
+        )}
+        <p className="muted small">{t("vault.rules.alwaysHint")}</p>
       </fieldset>
 
       <fieldset className="rules-group" disabled={busy}>

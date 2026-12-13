@@ -35,6 +35,8 @@ pub const KIND_LESSON: &str = "lesson";
 pub const KIND_REVIEW: &str = "review";
 /// Écran de confiance de la CLI accepté (automatiquement ou par l'utilisateur).
 pub const KIND_TRUST: &str = "trust";
+/// Question fermée tranchée d'avance par une règle « toujours » du projet.
+pub const KIND_AUTO: &str = "auto";
 
 #[derive(Debug, Clone, Serialize, PartialEq)]
 #[serde(rename_all = "camelCase")]
@@ -108,6 +110,8 @@ pub fn add(
         return Err(format!("Rôle de message inconnu : {role}"));
     }
     let now = crate::usage::ingest::now_ms();
+    let merged = with_author(conn, role, agent_id, meta);
+    let meta = merged.as_ref();
     conn.execute(
         "INSERT INTO chat_messages (project_id, role, text, agent_id, created_at, kind, meta)
          VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
@@ -132,6 +136,49 @@ pub fn add(
         kind: kind.to_string(),
         meta: meta.cloned(),
     })
+}
+
+/// Nom et rôle de l'agent qui parle. Sans profil, un agent sans parent est
+/// l'orchestrateur et un agent enfant un développeur.
+fn author_of(conn: &Connection, agent_id: i64) -> Option<(String, Role)> {
+    let a = agents::get(conn, agent_id).ok()?;
+    let role = a
+        .profile_id
+        .and_then(|p| profiles::get(conn, p).ok().flatten())
+        .map(|p| p.role)
+        .unwrap_or(if a.parent_agent_id.is_none() {
+            Role::Orchestrator
+        } else {
+            Role::Dev
+        });
+    Some((a.name, role))
+}
+
+/// Les messages posés par un agent qui n'est pas l'orchestrateur gardent leur
+/// rôle `orchestrator` en base (compatibilité) mais portent `from` et
+/// `fromRole` : le chat affiche le vrai nom de l'agent.
+fn with_author(
+    conn: &Connection,
+    role: &str,
+    agent_id: Option<i64>,
+    meta: Option<&Value>,
+) -> Option<Value> {
+    let already = meta.is_some_and(|m| m.get("from").is_some());
+    let author = match agent_id {
+        Some(id) if role == ROLE_ORCHESTRATOR && !already => author_of(conn, id),
+        _ => None,
+    };
+    match author {
+        Some((name, r)) if r != Role::Orchestrator => {
+            let mut m = meta.cloned().unwrap_or_else(|| json!({}));
+            if let Some(o) = m.as_object_mut() {
+                o.insert("from".into(), json!(name));
+                o.insert("fromRole".into(), json!(r.as_str()));
+            }
+            Some(m)
+        }
+        _ => meta.cloned(),
+    }
 }
 
 /// Un message par son identifiant.
@@ -169,7 +216,14 @@ pub fn list(conn: &Connection, project_id: i64) -> Result<Vec<ChatMessage>, Stri
     let rows = stmt
         .query_map(params![project_id, LIST_LIMIT], row)
         .map_err(db_err)?;
-    rows.collect::<Result<Vec<_>, _>>().map_err(db_err)
+    let mut msgs = rows.collect::<Result<Vec<_>, _>>().map_err(db_err)?;
+    // Anciens messages d'un agent enfant : l'auteur est retrouvé à l'affichage.
+    for m in &mut msgs {
+        if m.role == ROLE_ORCHESTRATOR {
+            m.meta = with_author(conn, &m.role, m.agent_id, m.meta.as_ref());
+        }
+    }
+    Ok(msgs)
 }
 
 pub fn clear(conn: &Connection, project_id: i64) -> Result<(), String> {
@@ -300,13 +354,15 @@ pub fn on_agent_ended(app: &tauri::AppHandle, agent_id: i64, code: Option<u32>, 
         if agent.parent_agent_id.is_none() {
             return;
         }
+        let kind = end_kind(code, stopped);
+        // L'orchestrateur est prévenu dans sa session, sans attendre la stat de diff.
+        notify_parent(&app.state::<Terminals>(), &agent, kind, code);
         let diff = crate::git::diff_stats(
             std::path::Path::new(&agent.worktree_path),
             &agent.base_branch,
         )
         .ok();
         let meta = agent_ended_meta(&agent.name, code, diff.as_ref());
-        let kind = end_kind(code, stopped);
         let added = match db.0.lock() {
             Ok(c) => add(
                 &c,
@@ -323,6 +379,149 @@ pub fn on_agent_ended(app: &tauri::AppHandle, agent_id: i64, code: Option<u32>, 
             notify(&app, agent.project_id);
         }
     });
+}
+
+/// « 30 min », « 2 h 05 min », « 40 s ».
+pub fn fmt_duration(secs: u64) -> String {
+    if secs < 60 {
+        format!("{secs} s")
+    } else if secs < 3600 {
+        format!("{} min", secs / 60)
+    } else {
+        format!("{} h {:02} min", secs / 3600, secs % 3600 / 60)
+    }
+}
+
+/// Message court écrit dans la session de l'orchestrateur quand un de ses
+/// agents finit : nom, issue, durée réelle, et où lire le résultat.
+pub fn end_notice(name: &str, agent_id: i64, kind: &str, code: Option<u32>, secs: u64) -> String {
+    let status = match (kind, code) {
+        (KIND_DONE, _) => "terminé".to_string(),
+        (KIND_STOPPED, _) => "arrêté".to_string(),
+        (_, Some(c)) => format!("en échec (code {c})"),
+        _ => "en échec".to_string(),
+    };
+    format!(
+        "[station] L'agent « {name} » (agentId {agent_id}) est {status} après {}. Lis read_result(agentId={agent_id}).",
+        fmt_duration(secs)
+    )
+}
+
+/// Annonce la fin de `agent` à son orchestrateur, dans sa session, une seule
+/// fois par session. Faux si l'agent n'a pas de parent ou si celui-ci ne
+/// tourne plus.
+pub fn notify_parent(
+    terminals: &Terminals,
+    agent: &agents::Agent,
+    kind: &str,
+    code: Option<u32>,
+) -> bool {
+    let Some(parent) = agent.parent_agent_id else {
+        return false;
+    };
+    let Some(child) = terminals.session_for_agent(agent.id) else {
+        return false;
+    };
+    if !terminals.first_announce(child.session_id) {
+        return false;
+    }
+    let Some(target) = terminals
+        .session_for_agent(parent)
+        .filter(|s| s.status == Status::Running)
+    else {
+        return false;
+    };
+    let now_s = crate::usage::ingest::now_ms().max(0) as u64 / 1000;
+    let secs = child
+        .ended_at
+        .unwrap_or(now_s)
+        .saturating_sub(child.started_at);
+    let text = end_notice(&agent.name, agent.id, kind, code, secs);
+    terminals.submit_line(target.session_id, &text).is_ok()
+}
+
+/// Extensions qu'un bouton « Ouvrir » peut lancer : des documents et médias,
+/// jamais un programme ou un script.
+const OPEN_EXTS: [&str; 16] = [
+    "html", "htm", "svg", "png", "jpg", "jpeg", "gif", "webp", "pdf", "md", "txt", "csv", "json",
+    "mp4", "webm", "mp3",
+];
+
+fn plain_path(p: &std::path::Path) -> std::path::PathBuf {
+    let s = p.to_string_lossy();
+    match s.strip_prefix(r"\\?\") {
+        Some(rest) if !rest.starts_with("UNC") => std::path::PathBuf::from(rest),
+        _ => p.to_path_buf(),
+    }
+}
+
+/// Fichier permis : il existe, c'est un document ouvrable, et il est dans le
+/// dossier du projet ou dans le worktree d'un de ses agents.
+fn check_open(
+    conn: &Connection,
+    project_id: i64,
+    path: &std::path::Path,
+) -> Result<std::path::PathBuf, String> {
+    let canon = path
+        .canonicalize()
+        .map_err(|_| "Fichier introuvable".to_string())?;
+    if !canon.is_file() {
+        return Err("Ce n'est pas un fichier".into());
+    }
+    let ext_ok = canon
+        .extension()
+        .and_then(|e| e.to_str())
+        .is_some_and(|e| OPEN_EXTS.contains(&e.to_ascii_lowercase().as_str()));
+    if !ext_ok {
+        return Err("Type de fichier non ouvrable depuis le chat".into());
+    }
+    let mut roots: Vec<String> = crate::projects::list(conn)?
+        .into_iter()
+        .filter(|p| p.id == project_id)
+        .map(|p| p.path)
+        .collect();
+    roots.extend(
+        agents::list(conn, project_id)?
+            .into_iter()
+            .map(|a| a.worktree_path),
+    );
+    let inside = roots
+        .iter()
+        .filter_map(|r| std::path::Path::new(r).canonicalize().ok())
+        .any(|r| canon.starts_with(r));
+    if !inside {
+        return Err("Fichier hors du projet et de ses worktrees".into());
+    }
+    Ok(plain_path(&canon))
+}
+
+/// Champ `open` de `post_message` : chemin absolu, ou relatif au worktree de
+/// l'agent qui parle. Renvoie le chemin validé, à stocker.
+pub fn resolve_open(
+    conn: &Connection,
+    project_id: i64,
+    agent_id: i64,
+    raw: &str,
+) -> Result<String, String> {
+    let p = std::path::PathBuf::from(raw.trim());
+    let full = if p.is_absolute() {
+        p
+    } else {
+        let base = agents::get(conn, agent_id)
+            .map(|a| a.worktree_path)
+            .map_err(|_| "Agent introuvable".to_string())?;
+        std::path::Path::new(&base).join(p)
+    };
+    check_open(conn, project_id, &full).map(|c| c.to_string_lossy().into_owned())
+}
+
+/// Clé d'une décision récurrente (`git.push`) : courte, minuscules, chiffres, `.`, `_`, `-`.
+pub fn valid_key(key: &str) -> bool {
+    !key.is_empty()
+        && key.len() <= 40
+        && key
+            .chars()
+            .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || matches!(c, '.' | '_' | '-'))
 }
 
 // ---------- Commandes ----------
@@ -497,8 +696,97 @@ pub async fn answer_ask(
     project_id: i64,
     agent_id: i64,
     text: String,
+    message_id: Option<i64>,
+    always: Option<bool>,
 ) -> Result<ChatMessage, String> {
-    crate::blocking(move || deliver(&app, project_id, Some(agent_id), &text, false)).await
+    crate::blocking(move || {
+        // « Oui, toujours » : la clé vient du message en base, jamais de l'interface.
+        if always == Some(true)
+            && let Some(mid) = message_id
+        {
+            let db = app.state::<Db>();
+            let conn = db.0.lock().map_err(|e| e.to_string())?;
+            let msg = get(&conn, mid)?;
+            if msg.project_id != project_id {
+                return Err("Message introuvable".into());
+            }
+            let key = msg
+                .meta
+                .as_ref()
+                .and_then(|m| m.get("key"))
+                .and_then(Value::as_str)
+                .filter(|k| valid_key(k))
+                .ok_or("Cette question n'a pas de règle possible")?
+                .to_string();
+            crate::vault::set_always(&conn, project_id, &key, true)?;
+        }
+        deliver(&app, project_id, Some(agent_id), &text, false)
+    })
+    .await
+}
+
+/// Ajoute ou retire une décision « toujours » du projet (lien « annuler » du chat).
+#[tauri::command]
+pub async fn chat_always_set(
+    app: tauri::AppHandle,
+    project_id: i64,
+    key: String,
+    on: bool,
+) -> Result<(), String> {
+    crate::blocking(move || {
+        if !valid_key(&key) {
+            return Err("Clé invalide".into());
+        }
+        {
+            let db = app.state::<Db>();
+            let conn = db.0.lock().map_err(|e| e.to_string())?;
+            crate::vault::set_always(&conn, project_id, &key, on)?;
+        }
+        notify(&app, project_id);
+        Ok(())
+    })
+    .await
+}
+
+/// Bouton « Ouvrir » d'un message : le chemin est relu en base et revalidé.
+#[tauri::command]
+pub async fn open_chat_file(
+    app: tauri::AppHandle,
+    project_id: i64,
+    message_id: i64,
+) -> Result<(), String> {
+    crate::blocking(move || {
+        let path = {
+            let db = app.state::<Db>();
+            let conn = db.0.lock().map_err(|e| e.to_string())?;
+            let msg = get(&conn, message_id)?;
+            if msg.project_id != project_id {
+                return Err("Message introuvable".to_string());
+            }
+            let raw = msg
+                .meta
+                .as_ref()
+                .and_then(|m| m.get("open"))
+                .and_then(Value::as_str)
+                .ok_or("Ce message n'a rien à ouvrir")?
+                .to_string();
+            check_open(&conn, project_id, std::path::Path::new(&raw))?
+        };
+        let opener = if cfg!(windows) {
+            "explorer"
+        } else if cfg!(target_os = "macos") {
+            "open"
+        } else {
+            "xdg-open"
+        };
+        // `explorer` renvoie un code de sortie non nul même en cas de succès.
+        std::process::Command::new(opener)
+            .arg(path)
+            .spawn()
+            .map(|_| ())
+            .map_err(|e| e.to_string())
+    })
+    .await
 }
 
 #[cfg(test)]

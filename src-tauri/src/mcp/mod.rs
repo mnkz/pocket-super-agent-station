@@ -352,6 +352,20 @@ impl Host for AppHost {
     fn comments_changed(&self, agent_id: i64) {
         let _ = self.0.emit("diff-comments-changed", agent_id);
     }
+    fn plan_changed(&self, project_id: i64) {
+        let _ = self.0.emit("taskgraph-changed", project_id);
+        let auto = self
+            .db()
+            .lock()
+            .is_ok_and(|c| crate::taskgraph::is_auto(&c, project_id));
+        if auto {
+            let app = self.0.clone();
+            // Lancement hors du thread HTTP : git et les CLI sont lents.
+            std::thread::spawn(move || {
+                let _ = crate::taskgraph::launch_ready(&app, project_id);
+            });
+        }
+    }
     fn ask_alert(&self, msg: &crate::chat::ChatMessage) {
         crate::alerts::ask_user(&self.0, msg);
     }

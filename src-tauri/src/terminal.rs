@@ -12,7 +12,7 @@ use tauri::{Emitter, Manager};
 const BUFFER_CAP: usize = 256 * 1024;
 
 type OnOutput = Arc<dyn Fn(&str) + Send + Sync>;
-type OnChange = Arc<dyn Fn() + Send + Sync>;
+pub type OnChange = Arc<dyn Fn() + Send + Sync>;
 
 #[derive(Debug, Clone, Copy, Serialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
@@ -275,6 +275,8 @@ pub struct Terminals {
     auto: Mutex<std::collections::HashSet<i64>>,
     /// Sessions dont l'agent a signalé la fin : leur sortie compte comme réussie.
     done: Arc<Mutex<std::collections::HashSet<u32>>>,
+    /// Sessions dont la fin a déjà été annoncée à l'orchestrateur (une seule fois).
+    announced: Mutex<std::collections::HashSet<u32>>,
 }
 
 fn lock<T>(m: &Mutex<T>) -> Result<std::sync::MutexGuard<'_, T>, String> {
@@ -808,6 +810,14 @@ impl Terminals {
         self.auto.lock().is_ok_and(|a| a.contains(&agent_id))
     }
 
+    /// Vrai la première fois seulement pour cette session : la fin d'un agent
+    /// n'est annoncée qu'une fois à son orchestrateur.
+    pub fn first_announce(&self, session_id: u32) -> bool {
+        self.announced
+            .lock()
+            .is_ok_and(|mut a| a.insert(session_id))
+    }
+
     /// L'agent a signalé la fin de sa tâche : la session est fermée proprement
     /// (commande de sortie de l'adaptateur, sinon arrêt) et comptée comme réussie,
     /// donc les traitements de fin de session s'enchaînent comme d'habitude.
@@ -1337,7 +1347,14 @@ fn launch_with(
     }
     let mut mcp_args = Vec::new();
     // Agents lancés par l'app : MCP injecté aussi pour `task_done` (signal de fin).
-    let auto_agent = agent_id.is_some_and(|a| app.state::<Terminals>().is_auto(a));
+    let auto_agent = agent_id.is_some_and(|a| {
+        app.state::<Terminals>().is_auto(a)
+            || app
+                .state::<crate::projects::Db>()
+                .0
+                .lock()
+                .is_ok_and(|c| is_app_launched(&c, a))
+    });
     let mut prompt_note: Option<String> = None;
     if let (Some(aid), Some(cli), Some(p)) = (agent_id, cli_id.as_deref(), &profile)
         && (auto_agent
@@ -1406,6 +1423,27 @@ fn launch_with(
         )?;
     }
     Ok(sid)
+}
+
+/// Agent lancé par l'app, d'après la base : rattaché à un orchestrateur ou
+/// tâche du graphe. Contrairement au drapeau en mémoire de `Terminals`, cela
+/// survit à un redémarrage de l'app ou à une reprise de l'agent.
+pub fn is_app_launched(conn: &rusqlite::Connection, agent_id: i64) -> bool {
+    let child = conn
+        .query_row(
+            "SELECT parent_agent_id IS NOT NULL FROM agents WHERE id = ?1",
+            [agent_id],
+            |r| r.get::<_, bool>(0),
+        )
+        .unwrap_or(false);
+    child
+        || conn
+            .query_row(
+                "SELECT 1 FROM task_items WHERE agent_id = ?1 LIMIT 1",
+                [agent_id],
+                |_| Ok(true),
+            )
+            .unwrap_or(false)
 }
 
 /// Réaction de l'app aux événements de l'écran de confiance d'une session.

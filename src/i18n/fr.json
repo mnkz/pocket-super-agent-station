@@ -140,7 +140,19 @@
     },
     "answerPlaceholder": "Répondre à l'agent…",
     "answerSend": "Répondre",
-    "answerFailed": "Réponse non envoyée"
+    "answerFailed": "Réponse non envoyée",
+    "alwaysYes": "Oui, toujours",
+    "open": "Ouvrir",
+    "openFailed": "Ouverture impossible",
+    "revokeFailed": "Règle non annulée",
+    "autoRule": "{{rule}} (règle du projet)",
+    "autoCancel": "annuler",
+    "rules": {
+      "gitPush": "Push automatique",
+      "gitCommit": "Commit automatique",
+      "merge": "Fusion automatique"
+    },
+    "ruleOther": "Décision automatique : {{key}}"
   },
   "terminal": {
     "tabs": "Terminaux",
@@ -1612,7 +1624,11 @@
       "autonomy_cautious": "Prudent (demander partout)",
       "autonomy_balanced": "Équilibré (modifications de fichiers acceptées)",
       "autonomy_autonomous": "Autonome",
-      "autonomyHint": "Un mode plus permissif est ramené au plafond ; un préréglage au-dessus est refusé."
+      "autonomyHint": "Un mode plus permissif est ramené au plafond ; un préréglage au-dessus est refusé.",
+      "always": "Décisions automatiques",
+      "alwaysNone": "Aucune. « Oui, toujours » dans le chat en ajoute une.",
+      "alwaysHint": "L'orchestrateur n'a plus à demander : la station répond oui d'avance.",
+      "alwaysRevoke": "Révoquer"
     }
   },
   "skillsLib": {

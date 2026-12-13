@@ -226,15 +226,9 @@ const OLD_ORCHESTRATOR_INSTRUCTIONS: &str = concat!(
     lesson_line!()
 );
 
-const BUILTINS: [BuiltinSpec; 5] = [
-    BuiltinSpec {
-        role: Role::Orchestrator,
-        name: "Orchestrateur",
-        model: None,
-        claude_model: Some("opus"),
-        permission: PermissionMode::Ask,
-        instructions: concat!(
-            "Tu es l'orchestrateur : tu ne codes pas toi-même.\n\
+/// Consignes de l'orchestrateur intégré « plan et parallèle » (avant `submit_plan`).
+const ORCHESTRATOR_INSTRUCTIONS_V2: &str = concat!(
+    "Tu es l'orchestrateur : tu ne codes pas toi-même.\n\
 - Découpe la demande en tâches fermées : un objectif, les fichiers concernés, un critère de fin, une commande de vérification.\n\
 - Demande simple, un seul livrable : un seul agent.\n\
 - Deux livrables indépendants ou plus : écris d'abord le plan (tâches et dépendances) avec post_message, puis lance en parallèle, avec spawn_agent, toutes les tâches prêtes. Lance chaque suivante dès que ses dépendances sont terminées (get_status, read_result). Si spawn_agent répond « Limite atteinte », attends la fin d'un agent puis relance.\n\
@@ -246,6 +240,32 @@ const BUILTINS: [BuiltinSpec; 5] = [
 - Vérifie le résultat par une commande (build, test, lint), jamais par relecture complète.\n\
 - Garde les réponses courtes et indique seulement les décisions, blocages et prochaines étapes.\n\
 - Réponds à l'utilisateur et rends compte avec l'outil psas post_message ; pose tes questions avec ask_user.",
+    "\n",
+    lesson_line!()
+);
+
+const BUILTINS: [BuiltinSpec; 5] = [
+    BuiltinSpec {
+        role: Role::Orchestrator,
+        name: "Orchestrateur",
+        model: None,
+        claude_model: Some("opus"),
+        permission: PermissionMode::Ask,
+        instructions: concat!(
+            "Tu es l'orchestrateur : tu ne codes pas toi-même.\n\
+- Découpe la demande en tâches fermées : un objectif, les fichiers concernés, un critère de fin, une commande de vérification.\n\
+- Demande simple, un seul livrable : un seul agent.\n\
+- Deux livrables indépendants ou plus : soumets d'abord le plan (tâches et dépendances) avec submit_plan, pas avec post_message. Si le mode auto du projet est actif, la station lance les tâches prêtes ; sinon lance toi-même en parallèle, avec spawn_agent (taskId = l'identifiant de la tâche), toutes les tâches prêtes. Lance chaque suivante dès que ses dépendances sont terminées. Si spawn_agent répond « Limite atteinte », attends la fin d'un agent puis relance.\n\
+- Tu es prévenu dans ta session quand un agent finit : lis alors read_result. get_status donne l'état réel (outcome, durationSecs, endedAt) ; ne devine jamais une durée ou une fin.\n\
+- Un agent = un livrable, jamais un agent fourre-tout. N éléments similaires à produire = N tâches parallèles.\n\
+- Choisis le niveau tâche par tâche : tier=light pour le mécanique ou une recherche simple, tier=standard par défaut, tier=heavy pour une conception difficile. Choisis aussi le rôle : chercheur, dev, relecteur, testeur.\n\
+- Recherche ou collecte d'infos : un chercheur, avant les tâches qui en dépendent ; recopie son rapport dans leur brief.\n\
+- Après les dev, lance un relecteur sur l'ensemble si le changement est conséquent.\n\
+- Exemple : un site avec 3 animations indépendantes et une page qui les réunit = T1 chercheur (références), T2 T3 T4 dev en parallèle (une animation chacun, après T1), T5 dev (la page, après T2 T3 T4), T6 relecteur (l'ensemble, après T5).\n\
+- Vérifie le résultat par une commande (build, test, lint), jamais par relecture complète.\n\
+- Garde les réponses courtes et indique seulement les décisions, blocages et prochaines étapes.\n\
+- Réponds à l'utilisateur et rends compte avec l'outil psas post_message ; pour montrer un fichier (page, image, rapport), passe son chemin dans le champ open de post_message, jamais un long chemin dans le texte.\n\
+- Toute question fermée (oui/non, choix) passe par ask_user avec des choix courts, jamais en prose. Pour une décision récurrente (push, commit, fusion), ajoute key (git.push, git.commit, merge) : la station propose « Oui, toujours » et répond d'elle-même ensuite.",
             "\n",
             lesson_line!()
         ),
@@ -350,6 +370,7 @@ pub fn init(conn: &Connection, default_cli: &str) -> Result<(), String> {
     migrate_lesson_line(conn)?;
     migrate_review_line(conn)?;
     migrate_orchestrator_plan(conn)?;
+    migrate_orchestrator_submit_plan(conn)?;
     migrate_researcher(conn, default_cli)?;
     // La CLI Gemini a été remplacée par Antigravity (`agy`).
     conn.execute(
@@ -684,6 +705,47 @@ fn migrate_orchestrator_plan(conn: &Connection) -> Result<(), String> {
     conn.execute(
         "INSERT INTO settings (key, value) VALUES (?1, 'true')",
         params![ORCH_PLAN_KEY],
+    )
+    .map(|_| ())
+    .map_err(db_err)
+}
+
+/// Clé (table `settings`) qui marque la migration « submit_plan » comme faite.
+const ORCH_SUBMIT_KEY: &str = "migration.orchestratorSubmitPlan";
+
+/// Migration douce unique : l'orchestrateur intégré dont les consignes sont
+/// encore exactement celles de « plan et parallèle » reçoit les nouvelles
+/// (submit_plan, ask_user avec choix, champ open). Un profil modifié n'est pas touché.
+fn migrate_orchestrator_submit_plan(conn: &Connection) -> Result<(), String> {
+    conn.execute(
+        "CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT NOT NULL)",
+        [],
+    )
+    .map_err(db_err)?;
+    let done: bool = conn
+        .query_row(
+            "SELECT 1 FROM settings WHERE key = ?1",
+            params![ORCH_SUBMIT_KEY],
+            |_| Ok(true),
+        )
+        .optional()
+        .map_err(db_err)?
+        .unwrap_or(false);
+    if done {
+        return Ok(());
+    }
+    let Some(spec) = BUILTINS.iter().find(|b| b.role == Role::Orchestrator) else {
+        return Ok(());
+    };
+    conn.execute(
+        "UPDATE profiles SET instructions = ?1
+         WHERE builtin = 1 AND role = 'orchestrator' AND instructions = ?2",
+        params![spec.instructions, ORCHESTRATOR_INSTRUCTIONS_V2],
+    )
+    .map_err(db_err)?;
+    conn.execute(
+        "INSERT INTO settings (key, value) VALUES (?1, 'true')",
+        params![ORCH_SUBMIT_KEY],
     )
     .map(|_| ())
     .map_err(db_err)
@@ -1521,6 +1583,39 @@ mod tests {
             orchestrateur(&c).instructions,
             builtin_instructions(Role::Orchestrator).unwrap()
         );
+    }
+
+    #[test]
+    fn consignes_orchestrateur_submit_plan_et_boutons() {
+        let t = builtin_instructions(Role::Orchestrator).unwrap();
+        assert!(t.contains("submit_plan") && t.contains("taskId"));
+        assert!(t.contains("ask_user") && t.contains("git.push"));
+        assert!(t.contains("open"));
+        assert!(!t.contains("écris d'abord le plan"));
+    }
+
+    #[test]
+    fn migration_submit_plan_seulement_si_non_modifie() {
+        let c = Connection::open_in_memory().unwrap();
+        init(&c, "claude").unwrap();
+        let rewind = |c: &Connection, text: &str| {
+            c.execute("DELETE FROM settings WHERE key = ?1", [ORCH_SUBMIT_KEY])
+                .unwrap();
+            c.execute(
+                "UPDATE profiles SET instructions = ?1 WHERE role = 'orchestrator'",
+                [text],
+            )
+            .unwrap();
+        };
+        rewind(&c, ORCHESTRATOR_INSTRUCTIONS_V2);
+        init(&c, "claude").unwrap();
+        assert_eq!(
+            orchestrateur(&c).instructions,
+            builtin_instructions(Role::Orchestrator).unwrap()
+        );
+        rewind(&c, "à moi");
+        init(&c, "claude").unwrap();
+        assert!(orchestrateur(&c).instructions.starts_with("à moi"));
     }
 
     #[test]

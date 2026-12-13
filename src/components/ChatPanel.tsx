@@ -7,7 +7,9 @@ import { useTranslation } from "react-i18next";
 import {
   CheckCircle2,
   CircleHelp,
+  ExternalLink,
   Lightbulb,
+  Zap,
   MessageSquareText,
   MessageSquare,
   PanelLeftClose,
@@ -22,7 +24,7 @@ import {
   XCircle,
   type LucideIcon,
 } from "lucide-react";
-import { chatRes, orchestratorRes, type ChatMessage, type OrchestratorState } from "../hooks/chat";
+import { chatRes, knownRule, orchestratorRes, RULE_LABELS, type ChatMessage, type OrchestratorState } from "../hooks/chat";
 import { errMsg } from "../hooks/resource";
 import { useToast } from "../hooks/useToast";
 import { RoleIcon } from "./RoleBadge";
@@ -52,6 +54,7 @@ const EVENT_ICONS: Record<string, LucideIcon> = {
   lesson: Lightbulb,
   review: MessageSquareText,
   trust: ShieldCheck,
+  auto: Zap,
 };
 
 const CANCEL_KEYS = {
@@ -74,6 +77,7 @@ function initialCollapsed(): boolean {
 function EventLine({ m, onSelectAgent }: { m: ChatMessage; onSelectAgent: (id: number) => void }) {
   const { t, i18n } = useTranslation();
   const clis = clisRes.use("all").data;
+  const toast = useToast();
   const name = m.meta?.name ?? m.text;
   const Icon = EVENT_ICONS[m.kind] ?? Play;
   let label: string;
@@ -88,6 +92,9 @@ function EventLine({ m, onSelectAgent }: { m: ChatMessage; onSelectAgent: (id: n
     });
   } else if (m.kind === "trust") {
     label = t(m.meta?.auto === true ? "chat.event.trust" : "chat.event.trustManual", { name });
+  } else if (m.kind === "auto") {
+    const key = m.meta?.key ?? m.text;
+    label = t("chat.autoRule", { rule: knownRule(key) ? t(RULE_LABELS[key]) : t("chat.ruleOther", { key }) });
   } else if (m.kind === "lesson") {
     label = t("chat.event.lesson", { name: name ?? "", text: m.meta?.text ?? m.text });
   } else if (m.kind === "review") {
@@ -127,6 +134,25 @@ function EventLine({ m, onSelectAgent }: { m: ChatMessage; onSelectAgent: (id: n
       {diff}
     </>
   );
+  if (m.kind === "auto") {
+    const key = m.meta?.key ?? m.text;
+    return (
+      <li className="chat-event">
+        {content}
+        <button
+          type="button"
+          className="btn btn--sm btn--soft"
+          onClick={() => {
+            invoke("chat_always_set", { projectId: m.projectId, key, on: false })
+              .then(() => chatRes.reload(m.projectId))
+              .catch((e: unknown) => toast.error(`${t("chat.revokeFailed")} : ${errMsg(e)}`));
+          }}
+        >
+          {t("chat.autoCancel")}
+        </button>
+      </li>
+    );
+  }
   if (m.agentId === null) return <li className="chat-event">{content}</li>;
   const agentId = m.agentId;
   return (
@@ -150,24 +176,35 @@ function AskReply({ m }: { m: ChatMessage }) {
   const [text, setText] = useState<string>("");
   const [busy, setBusy] = useState<boolean>(false);
   const options = m.meta?.options ?? [];
-  const send = (value: string) => {
+  const send = (value: string, always = false) => {
     const v = value.trim();
     if (v === "" || busy || m.agentId === null) return;
     setBusy(true);
-    invoke<ChatMessage>("answer_ask", { projectId: m.projectId, agentId: m.agentId, text: v })
+    invoke<ChatMessage>("answer_ask", {
+      projectId: m.projectId,
+      agentId: m.agentId,
+      text: v,
+      messageId: m.id,
+      always,
+    })
       .then(() => setText(""))
       .catch((e: unknown) => toast.error(`${t("chat.answerFailed")} : ${errMsg(e)}`))
       .finally(() => setBusy(false));
   };
   return (
     <div className="ask-reply" data-testid="ask-reply">
-      {options.length > 0 && (
+      {(options.length > 0 || m.meta?.key !== undefined) && (
         <div className="ask-options">
           {options.map((o) => (
             <button key={o} type="button" className="btn btn--soft btn--sm" disabled={busy} onClick={() => send(o)}>
               {o}
             </button>
           ))}
+          {m.meta?.key !== undefined && (
+            <button type="button" className="btn btn--soft btn--sm" disabled={busy} onClick={() => send("oui", true)}>
+              {t("chat.alwaysYes")}
+            </button>
+          )}
         </div>
       )}
       <form
@@ -195,6 +232,7 @@ function AskReply({ m }: { m: ChatMessage }) {
 
 function Bubble({ m, answerable }: { m: ChatMessage; answerable: boolean }) {
   const { t, i18n } = useTranslation();
+  const toast = useToast();
   const time = new Date(m.createdAt).toLocaleTimeString(i18n.language, { hour: "2-digit", minute: "2-digit" });
   if (m.role === "user") {
     return (
@@ -207,17 +245,29 @@ function Bubble({ m, answerable }: { m: ChatMessage; answerable: boolean }) {
     );
   }
   const ask = m.kind === "ask";
+  // Un agent enfant garde le rôle « orchestrator » en base : son nom vient de `meta.from`.
+  const author = m.meta?.from ?? t("chat.orchestrator");
+  const openFile = () => {
+    invoke("open_chat_file", { projectId: m.projectId, messageId: m.id }).catch((e: unknown) =>
+      toast.error(`${t("chat.openFailed")} : ${errMsg(e)}`),
+    );
+  };
   return (
     <li className={ask ? "chat-msg chat-msg--orch chat-msg--ask" : "chat-msg chat-msg--orch"}>
       <span className="chat-avatar" aria-hidden="true">
-        {ask ? <CircleHelp size={13} /> : <RoleIcon role="orchestrator" size={13} />}
+        {ask ? <CircleHelp size={13} /> : <RoleIcon role={m.meta?.fromRole ?? "orchestrator"} size={13} />}
       </span>
       <div className="chat-col">
         {ask && <span className="chat-ask-tag">{t("chat.asking")}</span>}
         <div className="chat-bubble">{m.text}</div>
+        {m.meta?.open !== undefined && (
+          <button type="button" className="btn btn--soft btn--sm" onClick={openFile}>
+            <ExternalLink size={12} aria-hidden="true" /> {t("chat.open")}
+          </button>
+        )}
         {ask && answerable && m.agentId !== null && <AskReply m={m} />}
         <span className="chat-meta mono">
-          {t("chat.orchestrator")} · {time}
+          {author} · {time}
         </span>
       </div>
     </li>
