@@ -14,6 +14,7 @@ mod parse;
 mod process;
 pub mod stats;
 mod store;
+pub(crate) mod suites;
 pub(crate) mod tasks;
 mod variants;
 
@@ -82,6 +83,8 @@ pub struct Cfg {
     pub fake_delay: Duration,
     /// Table de routage des modèles (réglages), pour la variante `routed`.
     pub routing: Routing,
+    /// Dossiers des suites externes (`ponytail`, `swebench`).
+    pub suites: suites::Env,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -229,11 +232,32 @@ pub fn execute(job: &Job, task: &Task, cfg: &Cfg, cancel: &AtomicBool) -> BenchR
         source: "none".into(),
         error: String::new(),
         model: String::new(),
+        src_loc: None,
         created_at: ingest::now_ms(),
     };
-    let plan = tasks::generate(task, &dir)
-        .and_then(|()| variants::plan(&job.variant, &job.cli, task, &cfg.routing))
-        .and_then(|p| tasks::write_files(&dir, &p.files).map(|()| p));
+    // Suites externes : dépôt récupéré à la demande, prompt connu après préparation.
+    let external = suites::is_external(task);
+    let prepared = if external {
+        suites::prepare(task, &dir, &cfg.suites)
+    } else {
+        tasks::generate(task, &dir).map(|()| task.clone())
+    };
+    let task = match &prepared {
+        Ok(t) => t,
+        Err(e) => {
+            res.error = e.clone();
+            return res;
+        }
+    };
+    let plan = variants::plan(&job.variant, &job.cli, task, &cfg.routing)
+        .and_then(|p| tasks::write_files(&dir, &p.files).map(|()| p))
+        .and_then(|p| {
+            if external {
+                // Les fichiers du plan (AGENTS.md…) ne comptent pas dans le diff.
+                suites::rebase(&dir)?;
+            }
+            Ok(p)
+        });
     let plan = match plan {
         Ok(p) => p,
         Err(e) => {
@@ -253,7 +277,10 @@ pub fn execute(job: &Job, task: &Task, cfg: &Cfg, cancel: &AtomicBool) -> BenchR
                 &dir,
                 cancel,
                 cfg.fake_delay,
-                requested.as_deref(),
+                fake::Opts {
+                    model: requested.as_deref(),
+                    gold: external.then_some(&|d: &Path| suites::gold(task, d, &cfg.suites)),
+                },
             )
             .map(|s| (s, String::new()))
         } else {
@@ -327,6 +354,16 @@ pub fn execute(job: &Job, task: &Task, cfg: &Cfg, cancel: &AtomicBool) -> BenchR
         })
         .or(requested)
         .unwrap_or_default();
+    if external {
+        // Une CLI en échec ou annulée n'a rien produit à noter.
+        if res.error != "cancelled" {
+            let e = suites::evaluate(task, &dir, &cfg.suites);
+            res.success = e.ok;
+            res.detail = e.detail;
+            res.src_loc = e.src_loc;
+        }
+        return res;
+    }
     let v = tasks::validate(task, &dir, &format!("{}\n{}", parsed.text, stdout));
     res.success = v.ok;
     res.detail = v.failed.join("\n");
@@ -609,6 +646,16 @@ pub async fn bench_start(
     crate::blocking(move || start(&app, clis, variants, reps, task_ids)).await
 }
 
+/// Dossier de base du banc : réglage `benchWorkDir` (ex. un disque spacieux), sinon app_data.
+fn work_base(settings: &crate::settings::Settings, data: &Path) -> PathBuf {
+    settings
+        .bench_work_dir
+        .as_deref()
+        .map(str::trim)
+        .filter(|d| !d.is_empty())
+        .map_or_else(|| data.to_path_buf(), PathBuf::from)
+}
+
 fn start(
     app: &tauri::AppHandle,
     clis: Vec<String>,
@@ -645,15 +692,20 @@ fn start(
         cli_paths.insert(c.clone(), p);
     }
     let data = app.path().app_data_dir().map_err(|e| e.to_string())?;
+    // Dossier de travail et caches des suites : réglage `benchWorkDir`, sinon app_data.
+    let base = work_base(&settings, &data);
     let run_id = ingest::now_ms();
     let cfg = Cfg {
-        root: data.join("bench").join(run_id.to_string()),
+        root: base.join("bench").join(run_id.to_string()),
         run_id,
         cli_paths,
         db_path: data.join("psas.db"),
         home: app.path().home_dir().ok(),
         fake_delay: fake::default_delay(),
         routing: settings.routing.clone(),
+        suites: suites::Env {
+            cache_dir: base.join("bench-cache"),
+        },
     };
     std::fs::create_dir_all(&cfg.root).map_err(|e| format!("Dossier du banc : {e}"))?;
     let idx: Vec<usize> = (0..tasks.len()).collect();
@@ -884,6 +936,7 @@ mod tests {
             home: None,
             fake_delay: Duration::from_millis(delay_ms),
             routing: Routing::default(),
+            suites: suites::Env::default(),
         }
     }
 
@@ -1296,5 +1349,66 @@ mod tests {
         // Même modèle que la baseline : même coût estimé, sauf le routage.
         assert_eq!(e.per_variant["lean"], e.per_variant["baseline"]);
         assert!(e.per_variant["lean-effort-routed"] <= e.per_variant["lean-effort"]);
+    }
+}
+
+/// Recette de bout en bout des suites externes avec la CLI factice : le faux
+/// agent joue la solution de référence (doit réussir) puis un patch vide (doit
+/// échouer). Réseau requis (et Docker pour swebench) : `#[ignore]`, lancée avec
+/// `PSAS_SUITES_CACHE=<dossier> PSAS_SUITES_TASKS=<ids séparés par des virgules>
+/// cargo test suites_e2e -- --ignored`.
+#[cfg(test)]
+mod suites_e2e {
+    use super::*;
+
+    fn run(task: &Task, variant: &str, root: &Path, cache: &Path) -> BenchResult {
+        let cfg = Cfg {
+            root: root.to_path_buf(),
+            run_id: 1,
+            cli_paths: BTreeMap::new(),
+            db_path: PathBuf::new(),
+            home: None,
+            fake_delay: Duration::from_millis(0),
+            routing: Routing::default(),
+            suites: suites::Env {
+                cache_dir: cache.to_path_buf(),
+            },
+        };
+        let job = Job {
+            task_idx: 0,
+            cli: fake::FAKE_ID.into(),
+            variant: variant.into(),
+            rep: 1,
+        };
+        execute(&job, task, &cfg, &AtomicBool::new(false))
+    }
+
+    #[test]
+    #[ignore = "réseau (et Docker pour swebench)"]
+    fn reference_reussit_et_patch_vide_echoue() {
+        let cache = PathBuf::from(std::env::var("PSAS_SUITES_CACHE").expect("PSAS_SUITES_CACHE"));
+        let wanted = std::env::var("PSAS_SUITES_TASKS").expect("PSAS_SUITES_TASKS");
+        let all = tasks::load_all().unwrap();
+        let root = std::env::temp_dir().join(format!("psas-suites-e2e-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        for id in wanted.split(',') {
+            let mut task = all.iter().find(|t| t.id == id).expect(id).clone();
+            let gold = run(&task, "optimized", &root.join("gold"), &cache);
+            assert!(
+                gold.success,
+                "{id} référence : {} {}",
+                gold.detail, gold.error
+            );
+            assert!(gold.src_loc.is_some(), "{id} : lignes ajoutées inconnues");
+            task.fake.baseline_fails = true;
+            let empty = run(&task, "baseline", &root.join("empty"), &cache);
+            assert!(empty.error.is_empty(), "{id} vide : {}", empty.error);
+            assert!(!empty.success, "{id} : un patch vide ne doit pas réussir");
+            eprintln!(
+                "{id}: référence ok (+{} lignes), patch vide rejeté : {}",
+                gold.src_loc.unwrap_or(0),
+                empty.detail
+            );
+        }
     }
 }

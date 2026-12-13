@@ -96,7 +96,8 @@ pub struct Task {
     /// Absente du JSON : déduite de `kind` et de l'identifiant.
     #[serde(default)]
     pub class: String,
-    /// Jeu de tâches : `mini` (petits dépôts JS) ou `shop` (dépôt réaliste).
+    /// Jeu de tâches : `mini` (petits dépôts JS), `shop` (dépôt réaliste),
+    /// `ponytail` ou `swebench` (suites externes, récupérées à la demande).
     #[serde(default = "default_suite")]
     pub suite: String,
     pub prompt: String,
@@ -183,6 +184,12 @@ pub fn load_all() -> Result<Vec<Task>, String> {
         out.push(t);
     }
     for t in super::fixture::shop_tasks() {
+        if out.iter().any(|o| o.id == t.id) {
+            return Err(format!("Identifiant de tâche en double : {}", t.id));
+        }
+        out.push(t);
+    }
+    for t in super::suites::tasks() {
         if out.iter().any(|o| o.id == t.id) {
             return Err(format!("Identifiant de tâche en double : {}", t.id));
         }
@@ -359,11 +366,17 @@ mod tests {
     #[test]
     fn les_taches_embarquees_se_lisent() {
         let tasks = load_all().unwrap();
-        assert_eq!(tasks.len(), 4 + super::super::fixture::shop_tasks().len());
+        assert_eq!(
+            tasks.len(),
+            4 + super::super::fixture::shop_tasks().len() + super::super::suites::tasks().len()
+        );
         let ids: Vec<_> = tasks.iter().map(|t| t.id.as_str()).collect();
         assert!(ids.contains(&"fix-bug") && ids.contains(&"code-question"));
         for t in &tasks {
-            assert!(!t.prompt.is_empty() && t.est_tokens > 0);
+            // Suites externes : le prompt vient du cache, à la préparation.
+            assert!(
+                (super::super::suites::is_external(t) || !t.prompt.is_empty()) && t.est_tokens > 0
+            );
             assert!(!t.title.fr.is_empty() && !t.title.en.is_empty());
             assert!(
                 matches!(t.kind.as_str(), "mechanical" | "reasoning"),
@@ -387,6 +400,10 @@ mod tests {
     #[test]
     fn fixtures_generees_et_validation_echoue_avant_la_solution() {
         for t in load_all().unwrap() {
+            // Les suites externes se préparent à la demande (réseau), hors de ce test.
+            if super::super::suites::is_external(&t) {
+                continue;
+            }
             let d = tmp(&format!("fx-{}", t.id));
             generate(&t, &d).unwrap();
             for f in &t.files {

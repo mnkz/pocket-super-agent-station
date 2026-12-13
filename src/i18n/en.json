@@ -816,7 +816,14 @@
     "split": "new {{fresh}} · read {{read}} · written {{write}}",
     "splitHint": "New tokens (uncached input + output) · cache read · cache write",
     "partial": "Partial results, running…",
-    "suiteMini": "mini",
+    "suite": {
+      "mini": "mini",
+      "ponytail": "ponytail",
+      "swebench": "SWE-bench"
+    },
+    "workDir": "Work folder",
+    "workDirPlaceholder": "Default: the app data folder",
+    "workDirHint": "Repos, caches and bench runs (ponytail and SWE-bench suites are downloaded on demand). Pick a roomy disk.",
     "model": "Model",
     "variation": "Token change",
     "variationHint": "Compared with the baseline: less = fewer tokens (green), more = more tokens (red).",

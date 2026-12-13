@@ -49,6 +49,18 @@ pub fn synthetic_tokens(task: &Task, variant: &str, rep: u32) -> (i64, i64, i64,
     )
 }
 
+/// Solution de référence d'une suite externe, appliquée au dossier de travail.
+pub type Gold<'a> = &'a dyn Fn(&Path) -> Result<(), String>;
+
+/// Options d'une exécution factice.
+#[derive(Default)]
+pub struct Opts<'a> {
+    /// Modèle demandé (`--model`), s'il y en a un.
+    pub model: Option<&'a str>,
+    /// Suites externes : solution de référence à jouer.
+    pub gold: Option<Gold<'a>>,
+}
+
 /// Renvoie la sortie standard simulée, ou `Err("cancelled")`.
 pub fn run(
     task: &Task,
@@ -57,8 +69,9 @@ pub fn run(
     dir: &Path,
     cancel: &AtomicBool,
     total: Duration,
-    model: Option<&str>,
+    opts: Opts<'_>,
 ) -> Result<String, String> {
+    let Opts { model, gold } = opts;
     let start = Instant::now();
     while start.elapsed() < total {
         if cancel.load(Ordering::SeqCst) {
@@ -71,6 +84,10 @@ pub fn run(
     let skip = (task.fake.baseline_fails && variant == "baseline") || weak;
     if !skip {
         write_files(dir, &task.fake.solution)?;
+        // Suites externes : la solution de référence vient du cache épinglé.
+        if let Some(apply) = gold {
+            apply(dir)?;
+        }
     }
     let (i, o, cr, cw) = synthetic_tokens(task, variant, rep);
     // Alias demandé (`haiku`, …) ou modèle par défaut, nom complet dans la sortie.

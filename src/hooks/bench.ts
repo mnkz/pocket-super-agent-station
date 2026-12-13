@@ -9,7 +9,7 @@ export interface BenchTaskInfo {
   kind: string;
   /** Classe d'agent : mechanical, dev, question, review ou tests. */
   class: string;
-  /** `mini` (petits dépôts) ou `shop` (dépôt réaliste). */
+  /** `mini` (petits dépôts), `shop` (dépôt réaliste), `ponytail` ou `swebench` (suites externes). */
   suite: string;
   estTokens: number;
 }
@@ -48,6 +48,8 @@ export interface BenchRow {
   error: string;
   /** Modèle réellement utilisé, vide si inconnu. */
   model: string;
+  /** Lignes de code source ajoutées (diff git hors tests), suites externes. */
+  srcLoc: number | null;
   createdAt: number;
 }
 

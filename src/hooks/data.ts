@@ -93,6 +93,8 @@ export interface Settings {
   updateCheckOnStart: boolean;
   /** La prise en main a été faite ou passée. */
   onboardingDone: boolean;
+  /** Dossier de travail et de cache du banc ; vide : dossier de données de l'application. */
+  benchWorkDir: string | null;
 }
 
 export interface SettingsPatch {
@@ -107,6 +109,7 @@ export interface SettingsPatch {
   autoResume?: boolean;
   updateCheckOnStart?: boolean;
   onboardingDone?: boolean;
+  benchWorkDir?: string | null;
 }
 
 export interface SessionInfo {

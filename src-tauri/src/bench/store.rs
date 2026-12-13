@@ -28,6 +28,8 @@ pub struct BenchResult {
     pub error: String,
     /// Modèle réellement utilisé (sortie JSON ou journaux), vide si inconnu.
     pub model: String,
+    /// Lignes de code source ajoutées (diff git hors tests), suites externes.
+    pub src_loc: Option<i64>,
     pub created_at: i64,
 }
 
@@ -71,6 +73,15 @@ pub fn init(conn: &Connection) -> Result<(), String> {
         )
         .map_err(db_err)?;
     }
+    // Migration : lignes de code ajoutées (suites externes).
+    let has_loc = conn
+        .prepare("SELECT 1 FROM pragma_table_info('bench_results') WHERE name = 'src_loc'")
+        .and_then(|mut s| s.exists([]))
+        .map_err(db_err)?;
+    if !has_loc {
+        conn.execute("ALTER TABLE bench_results ADD COLUMN src_loc INTEGER", [])
+            .map_err(db_err)?;
+    }
     Ok(())
 }
 
@@ -78,8 +89,8 @@ pub fn init(conn: &Connection) -> Result<(), String> {
 pub fn insert(conn: &Connection, r: &BenchResult) -> Result<i64, String> {
     conn.execute(
         "INSERT INTO bench_results (run_id, task_id, cli_id, variant, rep, input, output,
-            cache_read, cache_write, cost_usd, duration_ms, success, detail, source, error, created_at, model)
-         VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,?14,?15,?16,?17)",
+            cache_read, cache_write, cost_usd, duration_ms, success, detail, source, error, created_at, model, src_loc)
+         VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,?14,?15,?16,?17,?18)",
         params![
             r.run_id,
             r.task_id,
@@ -97,7 +108,8 @@ pub fn insert(conn: &Connection, r: &BenchResult) -> Result<i64, String> {
             r.source,
             r.error,
             r.created_at,
-            r.model
+            r.model,
+            r.src_loc
         ],
     )
     .map_err(db_err)?;
@@ -108,7 +120,8 @@ pub fn load(conn: &Connection, run_id: i64) -> Result<Vec<BenchResult>, String> 
     let mut stmt = conn
         .prepare(
             "SELECT id, run_id, task_id, cli_id, variant, rep, input, output, cache_read,
-                    cache_write, cost_usd, duration_ms, success, detail, source, error, created_at, model
+                    cache_write, cost_usd, duration_ms, success, detail, source, error, created_at, model,
+                    src_loc
              FROM bench_results WHERE run_id = ?1 ORDER BY id",
         )
         .map_err(db_err)?;
@@ -135,6 +148,7 @@ pub fn load(conn: &Connection, run_id: i64) -> Result<Vec<BenchResult>, String> 
             error: r.get(15)?,
             created_at: r.get(16)?,
             model: r.get(17)?,
+            src_loc: r.get(18)?,
         })
     })
     .map_err(db_err)?
@@ -183,6 +197,7 @@ mod tests {
             source: "cli".into(),
             error: String::new(),
             model: "claude-haiku".into(),
+            src_loc: None,
             created_at: 5,
         }
     }

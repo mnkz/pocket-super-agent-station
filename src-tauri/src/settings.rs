@@ -110,6 +110,9 @@ pub struct Settings {
     pub update_check_on_start: bool,
     /// La prise en main (onboarding) a été faite ou passée (M9.2).
     pub onboarding_done: bool,
+    /// Dossier de travail et de cache du banc (suites externes, images, dépôts) ;
+    /// vide : sous le dossier de données de l'application.
+    pub bench_work_dir: Option<String>,
 }
 
 impl Settings {

@@ -535,6 +535,7 @@ mod tests {
             source: "cli".into(),
             error: String::new(),
             model: String::new(),
+            src_loc: None,
             created_at: 0,
         }
     }

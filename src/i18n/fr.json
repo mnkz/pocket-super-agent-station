@@ -816,7 +816,14 @@
     "split": "neufs {{fresh}} · lu {{read}} · écrit {{write}}",
     "splitHint": "Tokens neufs (entrée non cachée + sortie) · cache lu · cache écrit",
     "partial": "Résultats partiels, en cours…",
-    "suiteMini": "mini",
+    "suite": {
+      "mini": "mini",
+      "ponytail": "ponytail",
+      "swebench": "SWE-bench"
+    },
+    "workDir": "Dossier de travail",
+    "workDirPlaceholder": "Par défaut : dossier de données de l'application",
+    "workDirHint": "Dépôts, caches et runs du banc (suites ponytail et SWE-bench : téléchargées à la demande). Choisis un disque spacieux.",
     "model": "Modèle",
     "variation": "Variation des tokens",
     "variationHint": "Par rapport à la baseline : moins = moins de tokens (vert), plus = plus de tokens (rouge).",

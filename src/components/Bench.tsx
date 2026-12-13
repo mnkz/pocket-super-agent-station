@@ -16,7 +16,7 @@ import {
   type BenchGroup,
   type BenchStats,
 } from "../hooks/bench";
-import { clisRes, launchable } from "../hooks/data";
+import { clisRes, launchable, settingsRes, updateSettings } from "../hooks/data";
 import { errMsg } from "../hooks/resource";
 import { useToast } from "../hooks/useToast";
 
@@ -34,6 +34,8 @@ function Bench() {
   const en = lng.startsWith("en");
   const tasks = benchTasksRes.use("all");
   const clis = clisRes.use("all");
+  const settings = settingsRes.use("all").data;
+  const [workDir, setWorkDir] = useState<string | null>(null);
   const [runKey, setRunKey] = useState<string>("latest");
   const run = benchRunRes.use(runKey);
   const progress = useBenchProgress();
@@ -51,7 +53,7 @@ function Bench() {
     [clis.data, list?.fake],
   );
   // Par défaut : le dépôt réaliste (suite shop) ; les « mini » restent cochables.
-  const taskIds = taskSel ?? list?.tasks.filter((x) => x.suite !== "mini").map((x) => x.id) ?? [];
+  const taskIds = taskSel ?? list?.tasks.filter((x) => x.suite === "shop").map((x) => x.id) ?? [];
   const cliIds = (cliSel ?? available.filter((c) => c !== FAKE).slice(0, 1)).filter((c) => available.includes(c));
   const cliName = (id: string): string => (id === FAKE ? t("bench.fake") : (clis.data?.find((c) => c.id === id)?.name ?? id));
   const taskTitle = (id: string): string => {
@@ -204,11 +206,28 @@ function Bench() {
               <label key={x.id} className="bench-check">
                 <input type="checkbox" checked={taskIds.includes(x.id)} onChange={() => setTaskSel(toggle(taskIds, x.id))} />
                 <span>{en ? x.title.en : x.title.fr}</span>
-                {x.suite === "mini" && <span className="tag">{t("bench.suiteMini")}</span>}
+                {x.suite !== "shop" && <span className="tag">{t(`bench.suite.${x.suite}`, { defaultValue: x.suite })}</span>}
                 <span className="tag">{t(`bench.class.${x.class}`, { defaultValue: x.class })}</span>
                 <span className="muted small mono bench-est">~{formatTokens(x.estTokens, lng)}</span>
               </label>
             ))}
+          </fieldset>
+          <fieldset className="bench-set" disabled={running}>
+            <legend>{t("bench.workDir")}</legend>
+            <input
+              type="text"
+              className="mono"
+              aria-label={t("bench.workDir")}
+              placeholder={t("bench.workDirPlaceholder")}
+              value={workDir ?? settings?.benchWorkDir ?? ""}
+              onChange={(e) => setWorkDir(e.target.value)}
+              onBlur={() => {
+                if (workDir !== null && workDir !== (settings?.benchWorkDir ?? "")) {
+                  void updateSettings({ benchWorkDir: workDir.trim() }).catch((e: unknown) => toast.error(errMsg(e)));
+                }
+              }}
+            />
+            <span className="muted small">{t("bench.workDirHint")}</span>
           </fieldset>
           <fieldset className="bench-set" disabled={running}>
             <legend>{t("bench.clis")}</legend>
