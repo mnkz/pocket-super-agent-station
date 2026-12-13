@@ -34,6 +34,8 @@ pub struct Ctx<'a> {
     pub routing: &'a Routing,
     /// Consigne du levier `ponytail` (texte du skill, frontmatter retiré).
     pub ponytail: Option<&'a str>,
+    /// Base absolue des sorties du levier `compact` (sous le dossier de travail du banc).
+    pub compact_db: Option<&'a std::path::Path>,
 }
 
 pub struct Lever {
@@ -135,7 +137,6 @@ pub const COMPACT: &str = "compact";
 
 /// Fichiers posés dans le dépôt de test pour le levier `compact`.
 const COMPACT_SETTINGS: &str = ".psas-compact-settings.json";
-const COMPACT_DB: &str = ".psas-compact.db";
 
 /// Fichier posé dans le dépôt de test pour le levier `ponytail`.
 const PONYTAIL_FILE: &str = ".psas-ponytail.md";
@@ -275,7 +276,7 @@ fn adapter_of(cli: &str) -> Option<&'static crate::adapters::Adapter> {
 /// Plan d'exécution d'une variante pour une tâche et une CLI.
 #[cfg(test)]
 pub fn plan(variant: &str, cli: &str, task: &Task, routing: &Routing) -> Result<RunPlan, String> {
-    plan_with(variant, cli, task, routing, None)
+    plan_full(variant, cli, task, routing, None, None)
 }
 
 /// Une variante utilise-t-elle le levier `ponytail` (donc son texte) ?
@@ -298,12 +299,25 @@ pub fn check_levers(levers: &[&str]) -> Result<(), String> {
 }
 
 /// Comme `plan`, avec le texte du levier `ponytail` (requis s'il est actif).
+#[cfg(test)]
 pub fn plan_with(
     variant: &str,
     cli: &str,
     task: &Task,
     routing: &Routing,
     ponytail: Option<&str>,
+) -> Result<RunPlan, String> {
+    plan_full(variant, cli, task, routing, ponytail, None)
+}
+
+/// Comme `plan_with`, avec la base absolue du levier `compact`.
+pub fn plan_full(
+    variant: &str,
+    cli: &str,
+    task: &Task,
+    routing: &Routing,
+    ponytail: Option<&str>,
+    compact_db: Option<&std::path::Path>,
 ) -> Result<RunPlan, String> {
     let mut p = RunPlan {
         cli: cli.to_string(),
@@ -315,6 +329,7 @@ pub fn plan_with(
         task,
         routing,
         ponytail,
+        compact_db,
     };
     let def = variants()
         .into_iter()
@@ -473,21 +488,16 @@ fn ponytail(ctx: &Ctx, plan: &mut RunPlan) {
 }
 
 /// Hook `PostToolUse` du compacteur, passé par `--settings` (claude et la CLI
-/// factice) ; la base des sorties est dans le dépôt de test (chemin relatif au
-/// dossier de lancement). Sans exécutable lisible, rien n'est ajouté.
+/// factice) ; la base des sorties est un chemin absolu sous le dossier de
+/// travail du banc. Sans exécutable lisible ni base, rien n'est ajouté.
 fn compact(ctx: &Ctx, plan: &mut RunPlan) {
     if !matches!(ctx.cli, "claude" | "fake") {
         return;
     }
-    let Ok(exe) = std::env::current_exe() else {
+    let (Ok(exe), Some(db)) = (std::env::current_exe(), ctx.compact_db) else {
         return;
     };
-    let cmd = crate::compact::hook_command(
-        &exe,
-        std::path::Path::new(COMPACT_DB),
-        0,
-        crate::compact::DEFAULT_THRESHOLD,
-    );
+    let cmd = crate::compact::hook_command(&exe, db, 0, crate::compact::DEFAULT_THRESHOLD);
     plan.files.push(FileSpec {
         path: COMPACT_SETTINGS.into(),
         content: serde_json::json!({"hooks": crate::compact::hooks_json(&cmd)}).to_string(),
@@ -981,6 +991,38 @@ mod tests {
                 .unwrap()
                 .args
         );
+    }
+
+    #[test]
+    fn compact_utilise_une_base_absolue_donnee_par_le_banc() {
+        let t = task();
+        let db = std::env::temp_dir().join("banc").join("compact.db");
+        let p = plan_full(
+            "lean-effort-routed-compact",
+            "claude",
+            &t,
+            &Routing::default(),
+            None,
+            Some(&db),
+        )
+        .unwrap();
+        let f = p
+            .files
+            .iter()
+            .find(|f| f.path == COMPACT_SETTINGS)
+            .expect("réglages du hook");
+        assert!(f.content.contains("post-bash"));
+        assert!(f.content.contains("banc/compact.db"));
+        assert!(p.args.contains(&"--settings".to_string()));
+        // Sans base : aucun hook.
+        let p = plan(
+            "lean-effort-routed-compact",
+            "claude",
+            &t,
+            &Routing::default(),
+        )
+        .unwrap();
+        assert!(p.files.iter().all(|f| f.path != COMPACT_SETTINGS));
     }
 
     #[test]

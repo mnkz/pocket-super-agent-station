@@ -299,15 +299,22 @@ pub fn execute(job: &Job, task: &Task, cfg: &Cfg, cancel: &AtomicBool) -> BenchR
     } else {
         None
     };
-    let plan = variants::plan_with(&job.variant, &job.cli, task, &cfg.routing, pony.as_deref())
-        .and_then(|p| tasks::write_files(&dir, &p.files).map(|()| p))
-        .and_then(|p| {
-            if external {
-                // Les fichiers du plan (AGENTS.md…) ne comptent pas dans le diff.
-                suites::rebase(&dir)?;
-            }
-            Ok(p)
-        });
+    let plan = variants::plan_full(
+        &job.variant,
+        &job.cli,
+        task,
+        &cfg.routing,
+        pony.as_deref(),
+        Some(&cfg.root.join("compact.db")),
+    )
+    .and_then(|p| tasks::write_files(&dir, &p.files).map(|()| p))
+    .and_then(|p| {
+        if external {
+            // Les fichiers du plan (AGENTS.md…) ne comptent pas dans le diff.
+            suites::rebase(&dir)?;
+        }
+        Ok(p)
+    });
     let plan = match plan {
         Ok(p) => p,
         Err(e) => {

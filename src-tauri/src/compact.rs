@@ -4,7 +4,7 @@
 //! - Une sortie au-dessus du seuil est gardée en entier dans SQLite (FTS5, base
 //!   à part de celle de l'utilisateur) sous un id ; l'agent reçoit le code de
 //!   sortie, la taille brute, les lignes d'erreur détectées et la fin de la sortie.
-//! - Outils MCP (`run_compact`, `search_output`, `read_compact`) : voir `mcp/tools.rs`.
+//! - Outils MCP (`search_output`, `read_compact`) : voir `mcp/tools.rs`.
 //! - Hook Claude Code `PostToolUse` sur `Bash` : `psas.exe --hook post-bash ...`
 //!   remplace la sortie par sa version compacte via `updatedToolOutput`
 //!   (https://code.claude.com/docs/en/hooks, « PostToolUse decision control »).
@@ -16,8 +16,7 @@ use rusqlite::{Connection, params};
 use serde_json::{Value, json};
 use std::io::Read;
 use std::path::{Path, PathBuf};
-use std::sync::{Arc, Mutex};
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 /// Seuil par défaut : en dessous, la sortie est renvoyée telle quelle.
 pub const DEFAULT_THRESHOLD: usize = 8 * 1024;
@@ -30,9 +29,6 @@ const MAX_STORED_BYTES: usize = 2 * 1024 * 1024;
 const MAX_STORED_LINE: usize = 2000;
 /// Nombre de sorties gardées (les plus anciennes sont purgées).
 const KEEP_OUTPUTS: i64 = 40;
-const DEFAULT_TIMEOUT_S: u64 = 120;
-const MAX_TIMEOUT_S: u64 = 600;
-const MAX_CAPTURE: usize = 8 * 1024 * 1024;
 const MAX_HOOK_STDIN: u64 = 16 * 1024 * 1024;
 const MAX_FILE_BYTES: u64 = 8 * 1024 * 1024;
 const OUTLINE_MAX: usize = 120;
@@ -258,17 +254,20 @@ impl Store {
         Ok(id)
     }
 
-    fn exists(&self, id: i64) -> Result<bool, String> {
+    /// La sortie `id` existe-t-elle et appartient-elle à cet agent ?
+    fn owns(&self, agent_id: i64, id: i64) -> Result<bool, String> {
         self.conn
-            .query_row("SELECT COUNT(*) FROM outputs WHERE id = ?1", [id], |r| {
-                r.get::<_, i64>(0)
-            })
+            .query_row(
+                "SELECT COUNT(*) FROM outputs WHERE id = ?1 AND agent_id = ?2",
+                params![id, agent_id],
+                |r| r.get::<_, i64>(0),
+            )
             .map(|n| n > 0)
             .map_err(db_err)
     }
 
     /// Lignes `from..=to` (numérotées à partir de 1) d'une sortie gardée.
-    pub fn read_lines(&self, id: i64, from: i64, to: i64) -> Result<Vec<Hit>, String> {
+    fn read_lines(&self, id: i64, from: i64, to: i64) -> Result<Vec<Hit>, String> {
         let mut stmt = self
             .conn
             .prepare("SELECT n, text FROM raw_lines WHERE out_id = ?1 AND n BETWEEN ?2 AND ?3 ORDER BY n")
@@ -285,8 +284,14 @@ impl Store {
     }
 
     /// Recherche plein texte dans une sortie gardée : tous les mots, sinon l'un d'eux.
-    pub fn search(&self, id: i64, query: &str, limit: usize) -> Result<Vec<Hit>, String> {
-        if !self.exists(id)? {
+    pub fn search(
+        &self,
+        agent_id: i64,
+        id: i64,
+        query: &str,
+        limit: usize,
+    ) -> Result<Vec<Hit>, String> {
+        if !self.owns(agent_id, id)? {
             return Err(format!("Sortie {id} inconnue ou purgée"));
         }
         let words: Vec<String> = query
@@ -359,140 +364,10 @@ fn format_hits(hits: &[Hit]) -> String {
 }
 
 // ---------------------------------------------------------------------------
-// Exécution d'une commande (run_compact)
-
-pub struct RunOutput {
-    pub exit_code: Option<i32>,
-    pub text: String,
-    pub timed_out: bool,
-}
-
-fn drain<R: Read + Send + 'static>(mut r: R) -> (Arc<Mutex<Vec<u8>>>, std::thread::JoinHandle<()>) {
-    let buf = Arc::new(Mutex::new(Vec::new()));
-    let b = Arc::clone(&buf);
-    let h = std::thread::spawn(move || {
-        let mut chunk = [0u8; 16 * 1024];
-        while let Ok(n) = r.read(&mut chunk) {
-            if n == 0 {
-                break;
-            }
-            if let Ok(mut v) = b.lock()
-                && v.len() < MAX_CAPTURE
-            {
-                v.extend_from_slice(&chunk[..n]);
-            }
-        }
-    });
-    (buf, h)
-}
-
-/// Lance `command` dans `dir` (shell du système), avec délai. Sortie standard
-/// puis erreur standard, concaténées.
-pub fn run_shell(dir: &Path, command: &str, timeout: Duration) -> Result<RunOutput, String> {
-    use std::process::{Command, Stdio};
-    let mut cmd;
-    #[cfg(windows)]
-    {
-        use std::os::windows::process::CommandExt;
-        cmd = Command::new("cmd");
-        cmd.arg("/C").raw_arg(command);
-        cmd.creation_flags(0x0800_0000); // CREATE_NO_WINDOW
-    }
-    #[cfg(not(windows))]
-    {
-        cmd = Command::new("sh");
-        cmd.arg("-c").arg(command);
-    }
-    let mut child = cmd
-        .current_dir(dir)
-        .stdin(Stdio::null())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped())
-        .spawn()
-        .map_err(|e| format!("Lancement impossible : {e}"))?;
-    let (out, h_out) = drain(child.stdout.take().ok_or("stdout indisponible")?);
-    let (err, h_err) = drain(child.stderr.take().ok_or("stderr indisponible")?);
-    let start = Instant::now();
-    let mut timed_out = false;
-    let status = loop {
-        match child.try_wait().map_err(|e| e.to_string())? {
-            Some(s) => break Some(s),
-            None if start.elapsed() >= timeout => {
-                timed_out = true;
-                let _ = child.kill();
-                let _ = child.wait();
-                break None;
-            }
-            None => std::thread::sleep(Duration::from_millis(20)),
-        }
-    };
-    // Un petit-fils peut garder les tubes ouverts : on n'attend pas indéfiniment.
-    let wait = Instant::now();
-    for h in [&h_out, &h_err] {
-        while !h.is_finished() && wait.elapsed() < Duration::from_secs(2) {
-            std::thread::sleep(Duration::from_millis(10));
-        }
-    }
-    let text = |b: &Arc<Mutex<Vec<u8>>>| {
-        b.lock()
-            .map(|v| String::from_utf8_lossy(&v).into_owned())
-            .unwrap_or_default()
-    };
-    let (o, e) = (text(&out), text(&err));
-    let mut all = o;
-    if !e.trim().is_empty() {
-        if !all.is_empty() && !all.ends_with('\n') {
-            all.push('\n');
-        }
-        all.push_str(&e);
-    }
-    if timed_out {
-        all.push_str(&format!(
-            "\n[délai de {} s dépassé : commande arrêtée]\n",
-            timeout.as_secs()
-        ));
-    }
-    Ok(RunOutput {
-        exit_code: status.and_then(|s| s.code()),
-        text: all,
-        timed_out,
-    })
-}
-
-// ---------------------------------------------------------------------------
-// Outils MCP (appelés par `mcp/tools.rs`)
-
-/// `run_compact` : `{command, timeoutSeconds?}` dans le dossier de l'agent.
-pub fn tool_run_compact(
-    store: &mut Store,
-    dir: &Path,
-    agent_id: i64,
-    threshold_bytes: usize,
-    args: &Value,
-) -> Result<Value, String> {
-    let command = args
-        .get("command")
-        .and_then(Value::as_str)
-        .filter(|c| !c.trim().is_empty())
-        .ok_or("Paramètre `command` manquant (texte attendu)")?;
-    let secs = args
-        .get("timeoutSeconds")
-        .and_then(Value::as_u64)
-        .unwrap_or(DEFAULT_TIMEOUT_S)
-        .clamp(1, MAX_TIMEOUT_S);
-    let run = run_shell(dir, command, Duration::from_secs(secs))?;
-    let (text, id) = store.compact(agent_id, command, run.exit_code, &run.text, threshold_bytes)?;
-    Ok(json!({
-        "exitCode": run.exit_code,
-        "timedOut": run.timed_out,
-        "rawBytes": run.text.len(),
-        "outputId": id,
-        "output": text,
-    }))
-}
+// Outils MCP (appelés par `mcp/tools.rs`), limités à l'agent appelant
 
 /// `search_output` : `{id, query}` (recherche) ou `{id, from, to}` (lecture de lignes).
-pub fn tool_search_output(store: &Store, args: &Value) -> Result<Value, String> {
+pub fn tool_search_output(store: &Store, agent_id: i64, args: &Value) -> Result<Value, String> {
     let id = args
         .get("id")
         .and_then(Value::as_i64)
@@ -502,7 +377,7 @@ pub fn tool_search_output(store: &Store, args: &Value) -> Result<Value, String> 
             .get("limit")
             .and_then(Value::as_u64)
             .map_or(SEARCH_DEFAULT, |n| n as usize);
-        let hits = store.search(id, q, limit)?;
+        let hits = store.search(agent_id, id, q, limit)?;
         return Ok(json!({"id": id, "matches": hits.len(), "excerpts": format_hits(&hits)}));
     }
     let from = args.get("from").and_then(Value::as_i64).unwrap_or(1).max(1);
@@ -511,7 +386,7 @@ pub fn tool_search_output(store: &Store, args: &Value) -> Result<Value, String> 
         .and_then(Value::as_i64)
         .unwrap_or(from + 59)
         .min(from + 199);
-    if !store.exists(id)? {
+    if !store.owns(agent_id, id)? {
         return Err(format!("Sortie {id} inconnue ou purgée"));
     }
     let lines = store.read_lines(id, from, to)?;
@@ -800,9 +675,9 @@ mod tests {
             assert!(text.contains(needle), "manque : {needle}\n{text}");
         }
         // La sortie complète reste cherchable.
-        let hits = st.search(id, "somme inattendue", 5).unwrap();
+        let hits = st.search(1, id, "somme inattendue", 5).unwrap();
         assert!(hits.iter().any(|h| h.text.contains("left")) || !hits.is_empty());
-        let l = st.search(id, "left 820", 5).unwrap();
+        let l = st.search(1, id, "left 820", 5).unwrap();
         assert!(l.iter().any(|h| h.text.contains("820")));
     }
 
@@ -815,7 +690,7 @@ mod tests {
             text.len()
         );
         assert!(text.len() * 4 < GIT_LOG.len());
-        let hits = st.search(id, "Paramètres barre latérale", 5).unwrap();
+        let hits = st.search(1, id, "Paramètres barre latérale", 5).unwrap();
         assert!(!hits.is_empty());
         assert!(hits.iter().any(|h| h.text.contains("Paramètres")));
     }
@@ -846,44 +721,6 @@ mod tests {
         // Hors du dossier : refusé.
         assert!(tool_read_compact(&dir, DEFAULT_THRESHOLD, &json!({"path": "../x"})).is_err());
         let _ = std::fs::remove_dir_all(&dir);
-    }
-
-    #[test]
-    fn run_compact_execute_et_resume() {
-        let dir = std::env::temp_dir();
-        let mut st = Store::open_memory().unwrap();
-        #[cfg(windows)]
-        let cmd = "for /L %i in (1,1,600) do @echo ligne numero %i avec du texte de remplissage";
-        #[cfg(not(windows))]
-        let cmd = "i=1; while [ $i -le 600 ]; do echo ligne numero $i avec du texte de remplissage; i=$((i+1)); done";
-        let v = tool_run_compact(
-            &mut st,
-            &dir,
-            1,
-            DEFAULT_THRESHOLD,
-            &json!({"command": cmd}),
-        )
-        .unwrap();
-        assert_eq!(v["exitCode"], 0);
-        let id = v["outputId"].as_i64().expect("gardée");
-        assert!(v["rawBytes"].as_u64().unwrap() > 20_000);
-        assert!(v["output"].as_str().unwrap().len() < 6_000);
-        let r = tool_search_output(&st, &json!({"id": id, "query": "numero 300"})).unwrap();
-        assert!(r["excerpts"].as_str().unwrap().contains("numero 300"));
-        let r = tool_search_output(&st, &json!({"id": id, "from": 5, "to": 6})).unwrap();
-        assert!(r["excerpts"].as_str().unwrap().contains("L5:"));
-    }
-
-    #[test]
-    fn delai_depasse_arrete_la_commande() {
-        #[cfg(windows)]
-        let cmd = "ping -n 20 127.0.0.1 > nul";
-        #[cfg(not(windows))]
-        let cmd = "sleep 20";
-        let t = Instant::now();
-        let r = run_shell(&std::env::temp_dir(), cmd, Duration::from_millis(300)).unwrap();
-        assert!(r.timed_out);
-        assert!(t.elapsed() < Duration::from_secs(10));
     }
 
     #[test]
@@ -938,5 +775,40 @@ mod tests {
         assert_eq!(configured_threshold(&c), DEFAULT_THRESHOLD);
         crate::settings::update(&c, &json!({"compact": {"enabled": true}})).unwrap();
         assert!(enabled(&c));
+    }
+
+    #[test]
+    fn search_output_limite_aux_sorties_de_l_agent() {
+        let (_, st, id) = run("cargo test", CARGO, Some(101));
+        // L'agent 1 a gardé la sortie ; l'agent 2 ne la voit pas.
+        assert!(tool_search_output(&st, 1, &json!({"id": id, "query": "panicked"})).is_ok());
+        assert!(tool_search_output(&st, 2, &json!({"id": id, "query": "panicked"})).is_err());
+        assert!(tool_search_output(&st, 2, &json!({"id": id, "from": 1, "to": 5})).is_err());
+        assert!(tool_search_output(&st, 1, &json!({"id": id + 99, "query": "x"})).is_err());
+    }
+
+    #[test]
+    fn read_compact_refuse_les_chemins_hors_du_dossier() {
+        let base = std::env::temp_dir().join(format!("psas-compact-esc-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&base);
+        let dir = base.join("agent");
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(base.join("secret.txt"), "secret").unwrap();
+        std::fs::write(dir.join("ok.txt"), "ok").unwrap();
+        let rd = |p: &str| tool_read_compact(&dir, DEFAULT_THRESHOLD, &json!({"path": p}));
+        assert!(rd("ok.txt").is_ok());
+        assert!(rd("../secret.txt").is_err());
+        assert!(rd("sub/../../secret.txt").is_err());
+        assert!(rd(&base.join("secret.txt").to_string_lossy()).is_err());
+        // Lien symbolique sortant (si le système permet d'en créer un).
+        #[cfg(unix)]
+        let link = std::os::unix::fs::symlink(base.join("secret.txt"), dir.join("lien.txt"));
+        #[cfg(windows)]
+        let link =
+            std::os::windows::fs::symlink_file(base.join("secret.txt"), dir.join("lien.txt"));
+        if link.is_ok() {
+            assert!(rd("lien.txt").is_err());
+        }
+        let _ = std::fs::remove_dir_all(&base);
     }
 }
