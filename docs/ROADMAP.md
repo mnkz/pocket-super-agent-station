@@ -33,4 +33,3 @@ Rien ci-dessous n'est promis pour une date. L'ordre suit l'impact attendu.
 - **Écosystème.** Support d'ACP, CLI `station` et API locale pour les scripts et la CI, hooks de station avant et après une tâche, installateur MCP par station.
 - **Plus loin.** Compagnon mobile, exécution distante en SSH, agent local pour les tâches triviales.
 
-Le catalogue complet des idées, avec ce que font les autres outils, est dans les [notes de conception](internal/IDEES-TOP1.md).

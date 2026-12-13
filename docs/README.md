@@ -30,11 +30,3 @@ Index de toute la documentation. Les pages sont en français ou en anglais selon
 
 Logo, bannière, captures et démo : [media/](media/).
 
-## Notes internes
-
-Notes de conception et journal de développement, en français : [internal/](internal/README.md).
-
-- [PRD.md](internal/PRD.md) : plan et jalons.
-- [STATE.md](internal/STATE.md) : état courant et journal.
-- [QA.md](internal/QA.md) : questions et réponses du cadrage.
-- [IDEES-TOP1.md](internal/IDEES-TOP1.md) : veille du marché et catalogue d'idées.

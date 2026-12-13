@@ -14,3 +14,6 @@ dist-ssr
 .idea
 src-tauri/gen/schemas
 site/
+
+# Notes internes, gardées en local
+docs/internal/

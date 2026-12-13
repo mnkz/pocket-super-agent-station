@@ -48,7 +48,7 @@ A light desktop app (Tauri 2, Rust core, React UI), native on Windows. It drives
 
 ## What works today
 
-Everything below is implemented and tested end to end on Windows. Known gaps are listed in [docs/internal/STATE.md](docs/internal/STATE.md) (in French).
+Everything below is implemented and tested end to end on Windows. Known gaps are listed in the [roadmap](docs/ROADMAP.md).
 
 | Area | What it does |
 |---|---|
@@ -112,7 +112,7 @@ Today this applies to Claude Code agents; Codex, agy and grok have no equivalent
 
 ## How it compares
 
-Facts come from our market notes of 2026-12-11 ([docs/internal/IDEES-TOP1.md](docs/internal/IDEES-TOP1.md), in French). "To verify" means our notes do not cover it. Corrections are welcome.
+Facts come from our market notes of 2026-12-11. "To verify" means our notes do not cover it. Corrections are welcome.
 
 | Tool | Form | Windows | Agent CLIs | Cost in $ | Environment isolation | Where it is ahead of us |
 |---|---|---|---|---|---|---|
@@ -195,7 +195,6 @@ The project is young. Issues, bug reports and corrections to the comparison tabl
 - UI text goes in the i18n files (English and French), never hard-coded.
 - TypeScript is strict, no `any`.
 - Before a pull request: `pnpm lint`, `pnpm build`, then in `src-tauri/`: `cargo fmt --check`, `cargo clippy -- -D warnings`, `cargo test`. The CI workflow is manual for now, so run these locally.
-- Plan and milestones: [docs/internal/PRD.md](docs/internal/PRD.md). Current state: [docs/internal/STATE.md](docs/internal/STATE.md). Both in French.
 
 ## License
 

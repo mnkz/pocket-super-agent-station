@@ -48,7 +48,7 @@ Une app desktop légère (Tauri 2, cœur en Rust, interface React), native sous 
 
 ## Ce qui marche aujourd'hui
 
-Tout ce qui suit est implémenté et testé de bout en bout sous Windows. Les manques connus sont listés dans [docs/internal/STATE.md](docs/internal/STATE.md).
+Tout ce qui suit est implémenté et testé de bout en bout sous Windows. Les manques connus sont listés dans la [feuille de route](docs/ROADMAP.md).
 
 | Brique | Ce qu'elle fait |
 |---|---|
@@ -112,7 +112,7 @@ Aujourd'hui cela vaut pour les agents Claude Code ; Codex, agy et grok n'ont pas
 
 ## Comparatif
 
-Les faits viennent de notre veille du 2026-12-11 ([docs/internal/IDEES-TOP1.md](docs/internal/IDEES-TOP1.md)). « À vérifier » veut dire que notre veille ne couvre pas le point. Les corrections sont bienvenues.
+Les faits viennent de notre veille du 2026-12-11. « À vérifier » veut dire que notre veille ne couvre pas le point. Les corrections sont bienvenues.
 
 | Outil | Forme | Windows | CLI d'agents | Coût en $ | Isolation de l'environnement | Où il est en avance sur nous |
 |---|---|---|---|---|---|---|
@@ -195,7 +195,6 @@ Le projet est jeune. Les issues, rapports de bug et corrections du comparatif so
 - Les textes d'interface vont dans les fichiers i18n (français et anglais), jamais en dur.
 - TypeScript en mode strict, sans `any`.
 - Avant une pull request : `pnpm lint`, `pnpm build`, puis dans `src-tauri/` : `cargo fmt --check`, `cargo clippy -- -D warnings`, `cargo test`. Le workflow de CI est manuel pour l'instant : lance ces commandes en local.
-- Plan et jalons : [docs/internal/PRD.md](docs/internal/PRD.md). État courant : [docs/internal/STATE.md](docs/internal/STATE.md).
 
 ## Licence
 
