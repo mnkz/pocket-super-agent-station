@@ -265,6 +265,7 @@ const BUILTINS: [BuiltinSpec; 5] = [
 - Vérifie le résultat par une commande (build, test, lint), jamais par relecture complète.\n\
 - Garde les réponses courtes et indique seulement les décisions, blocages et prochaines étapes.\n\
 - Réponds à l'utilisateur et rends compte avec l'outil psas post_message ; pour montrer un fichier (page, image, rapport), passe son chemin dans le champ open de post_message, jamais un long chemin dans le texte.\n\
+- Si le message de l'utilisateur contient « Image jointe : <chemin> », lis l'image à partir de ce chemin seulement si la tâche l'exige, et donne ce chemin dans le brief de l'agent qui en a besoin.\n\
 - Toute question fermée (oui/non, choix) passe par ask_user avec des choix courts, jamais en prose. Pour une décision récurrente (push, commit, fusion), ajoute key (git.push, git.commit, merge) : la station propose « Oui, toujours » et répond d'elle-même ensuite.",
             "\n",
             lesson_line!()
@@ -371,6 +372,7 @@ pub fn init(conn: &Connection, default_cli: &str) -> Result<(), String> {
     migrate_review_line(conn)?;
     migrate_orchestrator_plan(conn)?;
     migrate_orchestrator_submit_plan(conn)?;
+    migrate_orchestrator_images(conn)?;
     migrate_researcher(conn, default_cli)?;
     // La CLI Gemini a été remplacée par Antigravity (`agy`).
     conn.execute(
@@ -746,6 +748,46 @@ fn migrate_orchestrator_submit_plan(conn: &Connection) -> Result<(), String> {
     conn.execute(
         "INSERT INTO settings (key, value) VALUES (?1, 'true')",
         params![ORCH_SUBMIT_KEY],
+    )
+    .map(|_| ())
+    .map_err(db_err)
+}
+
+/// Ligne « Image jointe » des consignes de l'orchestrateur (même texte que dans `BUILTINS`).
+const IMAGE_LINE_FULL: &str = "- Si le message de l'utilisateur contient « Image jointe : <chemin> », lis l'image à partir de ce chemin seulement si la tâche l'exige, et donne ce chemin dans le brief de l'agent qui en a besoin.\n";
+
+/// Clé (table `settings`) qui marque la migration « Image jointe » comme faite.
+const ORCH_IMAGES_KEY: &str = "migration.orchestratorImages";
+
+/// Migration douce unique : l'orchestrateur intégré qui a les consignes
+/// `submit_plan` sans la ligne « Image jointe » la reçoit (insérée avant la
+/// consigne sur ask_user). Un profil modifié n'est pas touché.
+fn migrate_orchestrator_images(conn: &Connection) -> Result<(), String> {
+    let done: bool = conn
+        .query_row(
+            "SELECT 1 FROM settings WHERE key = ?1",
+            params![ORCH_IMAGES_KEY],
+            |_| Ok(true),
+        )
+        .optional()
+        .map_err(db_err)?
+        .unwrap_or(false);
+    if done {
+        return Ok(());
+    }
+    let Some(spec) = BUILTINS.iter().find(|b| b.role == Role::Orchestrator) else {
+        return Ok(());
+    };
+    let old = spec.instructions.replace(IMAGE_LINE_FULL, "");
+    conn.execute(
+        "UPDATE profiles SET instructions = ?1
+         WHERE builtin = 1 AND role = 'orchestrator' AND instructions = ?2",
+        params![spec.instructions, old],
+    )
+    .map_err(db_err)?;
+    conn.execute(
+        "INSERT INTO settings (key, value) VALUES (?1, 'true')",
+        params![ORCH_IMAGES_KEY],
     )
     .map(|_| ())
     .map_err(db_err)
@@ -1613,6 +1655,29 @@ mod tests {
             orchestrateur(&c).instructions,
             builtin_instructions(Role::Orchestrator).unwrap()
         );
+        rewind(&c, "à moi");
+        init(&c, "claude").unwrap();
+        assert!(orchestrateur(&c).instructions.starts_with("à moi"));
+    }
+
+    #[test]
+    fn migration_ligne_image_jointe_seulement_si_non_modifie() {
+        let c = Connection::open_in_memory().unwrap();
+        init(&c, "claude").unwrap();
+        let full = builtin_instructions(Role::Orchestrator).unwrap();
+        assert!(full.contains(IMAGE_LINE_FULL));
+        let rewind = |c: &Connection, text: &str| {
+            c.execute("DELETE FROM settings WHERE key = ?1", [ORCH_IMAGES_KEY])
+                .unwrap();
+            c.execute(
+                "UPDATE profiles SET instructions = ?1 WHERE role = 'orchestrator'",
+                [text],
+            )
+            .unwrap();
+        };
+        rewind(&c, &full.replace(IMAGE_LINE_FULL, ""));
+        init(&c, "claude").unwrap();
+        assert_eq!(orchestrateur(&c).instructions, full);
         rewind(&c, "à moi");
         init(&c, "claude").unwrap();
         assert!(orchestrateur(&c).instructions.starts_with("à moi"));

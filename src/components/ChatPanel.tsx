@@ -1,5 +1,5 @@
 import Splitter, { usePaneSize } from "./Splitter";
-import { useCallback, useEffect, useRef, useState, type KeyboardEvent } from "react";
+import { useCallback, useEffect, useRef, useState, type ClipboardEvent, type DragEvent, type KeyboardEvent } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { ask } from "@tauri-apps/plugin-dialog";
@@ -9,6 +9,8 @@ import {
   CircleHelp,
   ExternalLink,
   Lightbulb,
+  Paperclip,
+  X,
   Zap,
   MessageSquareText,
   MessageSquare,
@@ -32,6 +34,74 @@ import { formatUsd } from "../format";
 import { clisRes } from "../hooks/data";
 
 const COLLAPSED_KEY = "chat.collapsed";
+const MAX_IMAGES = 5;
+const MAX_IMAGE_BYTES = 10 * 1024 * 1024;
+const IMAGE_TYPES = ["image/png", "image/jpeg", "image/webp", "image/gif"];
+
+interface Draft {
+  id: number;
+  /** URL `data:` de l'image (aperçu et envoi). */
+  url: string;
+}
+
+function readAsDataUrl(file: File): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const r = new FileReader();
+    r.onload = () => (typeof r.result === "string" ? resolve(r.result) : reject(new Error("read")));
+    r.onerror = () => reject(new Error("read"));
+    r.readAsDataURL(file);
+  });
+}
+
+const imageCache = new Map<string, string>();
+
+/** Miniature d'une image du chat ; un clic l'agrandit dans une surcouche. */
+function ChatImage({ projectId, path }: { projectId: number; path: string }) {
+  const { t } = useTranslation();
+  const [url, setUrl] = useState<string | null>(imageCache.get(path) ?? null);
+  const [failed, setFailed] = useState<boolean>(false);
+  const [big, setBig] = useState<boolean>(false);
+  useEffect(() => {
+    if (url !== null) return;
+    let alive = true;
+    invoke<string>("attachment_data", { projectId, path })
+      .then((u) => {
+        imageCache.set(path, u);
+        if (alive) setUrl(u);
+      })
+      .catch(() => {
+        if (alive) setFailed(true);
+      });
+    return () => {
+      alive = false;
+    };
+  }, [projectId, path, url]);
+  useEffect(() => {
+    if (!big) return;
+    const onKey = (e: globalThis.KeyboardEvent) => {
+      if (e.key === "Escape") setBig(false);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [big]);
+  if (failed) return <span className="muted small">{t("chat.imageUnreadable")}</span>;
+  if (url === null) return <span className="chat-thumb chat-thumb--loading" aria-hidden="true" />;
+  return (
+    <>
+      <button type="button" className="chat-thumb-btn" aria-label={t("chat.imageAlt")} onClick={() => setBig(true)}>
+        <img className="chat-thumb" src={url} alt={t("chat.imageAlt")} />
+      </button>
+      {big && (
+        <div className="image-overlay" role="dialog" aria-modal="true" aria-label={t("chat.imageAlt")} onClick={() => setBig(false)}>
+          <img src={url} alt={t("chat.imageAlt")} />
+          <button type="button" className="icon-btn image-overlay-close" aria-label={t("chat.imageClose")} onClick={() => setBig(false)}>
+            <X size={16} aria-hidden="true" />
+          </button>
+        </div>
+      )}
+    </>
+  );
+}
 const EXAMPLES = ["tests", "review", "bug"] as const;
 const STATUS_POLL_MS = 5000;
 /** Sous cette largeur, le chat est replié tant que l'utilisateur ne l'a pas ouvert. */
@@ -237,7 +307,14 @@ function Bubble({ m, answerable }: { m: ChatMessage; answerable: boolean }) {
   if (m.role === "user") {
     return (
       <li className="chat-msg chat-msg--user">
-        <div className="chat-bubble">{m.text}</div>
+        {m.text !== "" && <div className="chat-bubble">{m.text}</div>}
+        {(m.meta?.images ?? []).length > 0 && (
+          <div className="chat-thumbs">
+            {(m.meta?.images ?? []).map((p) => (
+              <ChatImage key={p} projectId={m.projectId} path={p} />
+            ))}
+          </div>
+        )}
         <span className="chat-meta mono">
           {t("chat.you")} · {time}
         </span>
@@ -285,6 +362,9 @@ function ChatPanel({ projectId, onSelectAgent, onOpenTerminal }: Props) {
   const [collapsed, setCollapsed] = useState<boolean>(initialCollapsed);
   const [draft, setDraft] = useState<string>("");
   const [sending, setSending] = useState<boolean>(false);
+  const [images, setImages] = useState<Draft[]>([]);
+  const nextImage = useRef<number>(1);
+  const fileRef = useRef<HTMLInputElement>(null);
   const [error, setError] = useState<string>("");
   const listRef = useRef<HTMLUListElement>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
@@ -326,22 +406,58 @@ function ChatPanel({ projectId, onSelectAgent, onOpenTerminal }: Props) {
     });
   };
 
+  const addFiles = useCallback(
+    async (files: File[]) => {
+      const pics = files.filter((f) => IMAGE_TYPES.includes(f.type) && f.size <= MAX_IMAGE_BYTES);
+      if (pics.length < files.length) setError(t("chat.imageRejected"));
+      if (pics.length === 0) return;
+      try {
+        const urls = await Promise.all(pics.map(readAsDataUrl));
+        setImages((cur) => {
+          if (cur.length + urls.length > MAX_IMAGES) setError(t("chat.imageTooMany"));
+          return [...cur, ...urls.map((url) => ({ id: nextImage.current++, url }))].slice(0, MAX_IMAGES);
+        });
+      } catch {
+        setError(t("chat.imageUnreadable"));
+      }
+    },
+    [t],
+  );
+
+  const onPaste = (e: ClipboardEvent<HTMLTextAreaElement>) => {
+    const files = Array.from(e.clipboardData.files).filter((f) => f.type.startsWith("image/"));
+    if (files.length > 0) {
+      e.preventDefault();
+      void addFiles(files);
+    }
+  };
+
+  const onDrop = (e: DragEvent<HTMLFormElement>) => {
+    const files = Array.from(e.dataTransfer.files);
+    if (files.length > 0) {
+      e.preventDefault();
+      void addFiles(files);
+    }
+  };
+
   const send = useCallback(
     async (raw: string) => {
       const text = raw.trim();
-      if (text === "" || sending) return;
+      if ((text === "" && images.length === 0) || sending) return;
+      const pics = images.map((i) => i.url);
       setSending(true);
       setError("");
       try {
         try {
-          await invoke("send_chat", { projectId, text });
+          await invoke("send_chat", { projectId, text, images: pics });
         } catch (e) {
           // Aucun orchestrateur : rien ne part sans l'accord de l'utilisateur.
           if (errMsg(e) !== "needs-orchestrator") throw e;
           if (!(await ask(t("chat.startOrchestrator"), { kind: "info" }))) return;
-          await invoke("send_chat", { projectId, text, startOrchestrator: true });
+          await invoke("send_chat", { projectId, text, startOrchestrator: true, images: pics });
         }
         setDraft("");
+        setImages([]);
         await Promise.all([chatRes.reload(projectId), orchestratorRes.reload(projectId)]);
       } catch (e) {
         setError(`${t("chat.sendFailed")} : ${errMsg(e)}`);
@@ -349,7 +465,7 @@ function ChatPanel({ projectId, onSelectAgent, onOpenTerminal }: Props) {
         setSending(false);
       }
     },
-    [projectId, sending, t],
+    [projectId, sending, images, t],
   );
 
   // La zone est désactivée pendant l'envoi : on lui rend le focus ensuite.
@@ -462,13 +578,57 @@ function ChatPanel({ projectId, onSelectAgent, onOpenTerminal }: Props) {
       )}
       <form
         className="chat-form"
+        onDragOver={(e) => {
+          if (e.dataTransfer.types.includes("Files")) e.preventDefault();
+        }}
+        onDrop={onDrop}
         onSubmit={(e) => {
           e.preventDefault();
           void send(draft);
         }}
       >
         {error !== "" && <p role="alert" className="alert alert--inline">{error}</p>}
+        {images.length > 0 && (
+          <ul className="chat-drafts" aria-label={t("chat.imageAlt")}>
+            {images.map((i) => (
+              <li key={i.id} className="chat-draft">
+                <img className="chat-thumb" src={i.url} alt={t("chat.imageAlt")} />
+                <button
+                  type="button"
+                  className="chat-draft-x"
+                  aria-label={t("chat.removeImage")}
+                  title={t("chat.removeImage")}
+                  onClick={() => setImages((cur) => cur.filter((x) => x.id !== i.id))}
+                >
+                  <X size={11} aria-hidden="true" />
+                </button>
+              </li>
+            ))}
+          </ul>
+        )}
         <div className="chat-input-row">
+          <input
+            ref={fileRef}
+            type="file"
+            accept={IMAGE_TYPES.join(",")}
+            multiple
+            hidden
+            data-testid="chat-file"
+            onChange={(e) => {
+              void addFiles(Array.from(e.target.files ?? []));
+              e.target.value = "";
+            }}
+          />
+          <button
+            type="button"
+            className="icon-btn"
+            aria-label={t("chat.attach")}
+            title={t("chat.attach")}
+            disabled={sending || images.length >= MAX_IMAGES}
+            onClick={() => fileRef.current?.click()}
+          >
+            <Paperclip size={14} aria-hidden="true" />
+          </button>
           <textarea
             ref={inputRef}
             className="chat-input"
@@ -479,11 +639,12 @@ function ChatPanel({ projectId, onSelectAgent, onOpenTerminal }: Props) {
             aria-label={t("chat.placeholder")}
             onChange={(e) => setDraft(e.target.value)}
             onKeyDown={onKeyDown}
+            onPaste={onPaste}
           />
           <button
             type="submit"
             className="btn btn--primary chat-send"
-            disabled={sending || draft.trim() === ""}
+            disabled={sending || (draft.trim() === "" && images.length === 0)}
             aria-label={sending ? t("chat.sending") : t("chat.send")}
             title={sending ? t("chat.sending") : t("chat.send")}
           >

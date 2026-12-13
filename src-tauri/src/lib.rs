@@ -2,6 +2,7 @@ mod adapters;
 mod agent_models;
 mod agents;
 mod alerts;
+mod attachments;
 mod audit;
 mod backstage;
 mod bench;
@@ -189,6 +190,15 @@ pub fn run() {
             conflicts::start(app.handle().clone());
             preview::start(app.handle().clone());
             resume::auto_resume_on_start(app.handle());
+            // Pièces jointes du chat de plus de 30 jours : supprimées au démarrage.
+            let attach_root = dir.join("attachments");
+            std::thread::spawn(move || {
+                attachments::purge_old(
+                    &attach_root,
+                    attachments::MAX_AGE,
+                    std::time::SystemTime::now(),
+                );
+            });
             app.manage(update::UpdateRuntime::default());
             update::start(app.handle());
             // Détection des CLI en arrière-plan : l'interface ne l'attend jamais.
@@ -278,6 +288,7 @@ pub fn run() {
             chat::answer_ask,
             chat::chat_always_set,
             chat::open_chat_file,
+            attachments::attachment_data,
             toast::debug_toast_click,
             demo::demo_status,
             demo::demo_start,

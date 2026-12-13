@@ -627,7 +627,25 @@ pub fn deliver(
     text: &str,
     start_orchestrator_ok: bool,
 ) -> Result<ChatMessage, String> {
-    let text = clean_text(text)?;
+    deliver_with(app, project_id, to_agent, text, start_orchestrator_ok, &[])
+}
+
+/// Comme `deliver`, avec des images jointes déjà enregistrées : leurs chemins
+/// suivent le texte dans le message envoyé à la session.
+pub fn deliver_with(
+    app: &tauri::AppHandle,
+    project_id: i64,
+    to_agent: Option<i64>,
+    text: &str,
+    start_orchestrator_ok: bool,
+    images: &[std::path::PathBuf],
+) -> Result<ChatMessage, String> {
+    // Des images sans texte sont permises.
+    let text = if images.is_empty() || !text.trim().is_empty() {
+        clean_text(text)?
+    } else {
+        String::new()
+    };
     // Mode « Spec d'abord » : consigne ajoutée à la demande envoyée à
     // l'orchestrateur ; le chat garde le texte de l'utilisateur.
     let sent = match to_agent {
@@ -641,6 +659,7 @@ pub fn deliver(
         }
         Some(_) => text.clone(),
     };
+    let sent = crate::attachments::compose_if(&sent, images);
     let terminals = app.state::<Terminals>();
     let session = match to_agent {
         Some(aid) => Some(
@@ -671,7 +690,8 @@ pub fn deliver(
     let msg = {
         let db = app.state::<Db>();
         let conn = db.0.lock().map_err(|e| e.to_string())?;
-        add(&conn, project_id, ROLE_USER, &text, None, "", None)?
+        let meta = (!images.is_empty()).then(|| json!({ "images": images }));
+        add(&conn, project_id, ROLE_USER, &text, None, "", meta.as_ref())?
     };
     notify(app, project_id);
     Ok(msg)
@@ -684,9 +704,24 @@ pub async fn send_chat(
     project_id: i64,
     text: String,
     start_orchestrator: Option<bool>,
+    images: Option<Vec<String>>,
 ) -> Result<ChatMessage, String> {
     let ok = start_orchestrator.unwrap_or(false);
-    crate::blocking(move || deliver(&app, project_id, None, &text, ok)).await
+    crate::blocking(move || {
+        let images = images.unwrap_or_default();
+        let paths = if images.is_empty() {
+            Vec::new()
+        } else {
+            let bytes = images
+                .iter()
+                .map(|b| crate::attachments::decode_base64(b))
+                .collect::<Result<Vec<_>, _>>()?;
+            let data = app.path().app_data_dir().map_err(|e| e.to_string())?;
+            crate::attachments::save_all(&data, project_id, &bytes)?
+        };
+        deliver_with(&app, project_id, None, &text, ok, &paths)
+    })
+    .await
 }
 
 /// Répond à la demande (`ask_user`) d'un agent : même chemin que le chat.

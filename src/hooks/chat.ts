@@ -30,6 +30,8 @@ export interface ChatMeta {
   key?: string;
   /** Message : fichier à ouvrir (le chemin est revalidé côté Rust au clic). */
   open?: string;
+  /** Message de l'utilisateur : chemins des images jointes. */
+  images?: string[];
   /** Message d'un agent qui n'est pas l'orchestrateur : son nom et son rôle. */
   from?: string;
   fromRole?: Role;
