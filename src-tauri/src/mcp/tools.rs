@@ -950,7 +950,7 @@ fn submit_spec(host: &dyn Host, grant: Grant, args: &Value) -> ToolResult {
         host,
         grant,
         &format!(
-            "{name} de la spec « {} » est prêt dans l'onglet Spec ({}) : valide-le ou demande des changements.",
+            "{name} de la spec « {} » est prêt dans le panneau Spec ({}) : valide-le ou demande des changements.",
             done.flow.title, done.path
         ),
         "",

@@ -4751,3 +4751,10 @@ button.dl-gutter:hover {
   gap: 8px;
   margin-top: 8px;
 }
+.spec-doc li:has(> input[type="checkbox"]) {
+  list-style: none;
+  margin-left: -1.1em;
+}
+.spec-doc li > input[type="checkbox"] {
+  margin-right: 6px;
+}

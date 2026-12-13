@@ -449,6 +449,50 @@ fn pending_flow(conn: &Connection, id: i64) -> Result<Flow, String> {
     Ok(f)
 }
 
+/// Tâches de `tasks.md` avec l'ordre Spec Kit dans une phase : une tâche sans
+/// `[P]` attend toutes celles qui la précèdent dans la phase, une tâche `[P]`
+/// attend seulement la dernière tâche sans `[P]`. Les dépendances écrites
+/// (« depends on ») sont gardées telles quelles.
+pub fn task_defs(tasks_md: &str) -> Vec<crate::taskgraph::TaskDef> {
+    let mut defs = crate::taskgraph::parse_speckit(tasks_md);
+    let flag = |id: &str, f: &dyn Fn(&str) -> bool| {
+        tasks_md
+            .lines()
+            .find(|l| l.split_whitespace().any(|w| w == id))
+            .is_some_and(f)
+    };
+    let mut phase_ids: Vec<String> = Vec::new();
+    let mut barrier: Option<String> = None;
+    let mut phase = String::new();
+    for d in &mut defs {
+        if d.detail != phase {
+            phase = d.detail.clone();
+            phase_ids.clear();
+            barrier = None;
+        }
+        let id = d.ext_id.clone();
+        let parallel = flag(&id, &|l| l.contains("[P]"));
+        let explicit = flag(&id, &|l| l.to_lowercase().contains("depends on"));
+        if !explicit {
+            let extra: Vec<String> = if parallel {
+                barrier.iter().cloned().collect()
+            } else {
+                phase_ids.clone()
+            };
+            for dep in extra {
+                if !d.deps.contains(&dep) {
+                    d.deps.push(dep);
+                }
+            }
+        }
+        if !parallel {
+            barrier = Some(id.clone());
+        }
+        phase_ids.push(id);
+    }
+    defs
+}
+
 /// Valide le document en attente et passe à l'étape suivante. À l'étape des
 /// tâches, elles rejoignent le graphe (remplacé s'il n'y a aucun agent en cours).
 pub fn validate(conn: &Connection, id: i64) -> Result<Transition, String> {
@@ -469,7 +513,7 @@ pub fn validate(conn: &Connection, id: i64) -> Result<Transition, String> {
             t.short = "Plan validé".into();
         }
         _ => {
-            let defs = crate::taskgraph::parse_speckit(&f.tasks_md);
+            let defs = task_defs(&f.tasks_md);
             if defs.is_empty() {
                 return Err("Aucune tâche reconnue dans tasks.md".into());
             }
@@ -809,8 +853,11 @@ mod tests {
         let t2 = tasks.iter().find(|t| t.ext_id == "T002").unwrap();
         let t3 = tasks.iter().find(|t| t.ext_id == "T003").unwrap();
         assert_eq!(t2.level, t3.level);
-        assert!(t2.deps.is_empty() || t2.deps == ["T001"]);
+        assert_eq!(t2.deps, ["T001"]);
         assert!(!t3.deps.contains(&"T002".to_string()));
+        // La tâche sans [P] attend toutes les précédentes de sa phase.
+        let t4 = tasks.iter().find(|t| t.ext_id == "T004").unwrap();
+        assert!(t4.deps.contains(&"T002".to_string()) && t4.deps.contains(&"T003".to_string()));
         assert!(crate::taskgraph::is_auto(&c, p));
         // Brief des tâches et des relecteurs : critères de succès.
         assert!(task_addendum(&c, p).contains("SC-001"));

@@ -41,7 +41,7 @@ function SpecPanel({ projectId }: Props) {
 
   useEffect(() => {
     const reload = () => void specRes.reload(projectId);
-    const offs = ["spec-changed", "taskgraph-changed"].map((ev) => listen(ev, reload));
+    const offs = ["spec-changed", "chat-changed", "taskgraph-changed"].map((ev) => listen(ev, reload));
     return () => offs.forEach((o) => void o.then((f) => f()));
   }, [projectId]);
 
