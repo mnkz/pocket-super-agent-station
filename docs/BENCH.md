@@ -1,46 +1,88 @@
 # Banc d'essai
 
-Le banc mesure ce que coûte une tâche de code quand on la confie à une CLI d'agent, avec et sans les réglages d'économie de la station. Rien n'est annoncé sans être passé par lui.
+Le banc mesure ce que coûte une tâche de code confiée à une CLI d'agent, avec et sans les réglages d'économie de la station. Rien n'est annoncé sans être passé par lui.
+
+## La réponse
+
+**−92 % de coût par tâche, même réussite (14/14).** De 0,254 $ à 0,020 $ en moyenne par tâche, sur Claude Code, 7 tâches vérifiées automatiquement.
+
+Le réglage gagnant : couper le contexte inutile de la CLI, baisser le raisonnement sur les tâches simples et confier les tâches légères à un modèle léger (`lean-effort-routed`).
 
 <!-- site:skip-start -->
 
-Ce document a deux parties : [Comment ça marche](#comment-ça-marche), puis [Résultats](#résultats). Le détail brut de chaque run est en [annexe](#annexe--détail-des-runs).
-
-## Comment ça marche
-
-### Technologie
-
-- **Cœur en Rust** : le module `src-tauri/src/bench/` fait tout (matrice, lancement, collecte, vérification, statistiques). L'interface React affiche seulement l'avancement et les tableaux.
-- **Tauri 2** : l'interface appelle des commandes Tauri (lancer, annuler, supprimer un run, exporter) et reçoit l'événement `bench-progress`.
-- **SQLite** : chaque exécution est une ligne de la table `bench_results` (même fichier que le reste des données de l'app). Les statistiques sont recalculées à la lecture.
-- **Adaptateurs déclaratifs TOML** : les drapeaux de chaque CLI ne sont pas dans le code mais dans `src-tauri/adapters/*.toml` (`claude`, `codex`, `agy`, `grok`). Le banc y lit le lancement non interactif (`[headless]`), le contexte minimal (`[lean]`), l'effort (`[effort]`) et les modèles par niveau (`[model]`). Format : [ADAPTERS.md](ADAPTERS.md).
-- **CLI factice** : les builds debug embarquent une fausse CLI. Les tests et l'interface se vérifient avec elle, sans consommer de quota. Un vrai run ne part que sur demande explicite.
-
-### Le pipeline
-
 ```mermaid
-flowchart TD
-    A["Suite de tâches « shop »<br/>7 tâches sur un dépôt Python de 46 fichiers"] --> B["Matrice<br/>CLI × variante × répétition"]
-    B --> C["Copie du dépôt fixture<br/>dossier temporaire neuf à chaque exécution"]
-    C --> D["Lancement de la CLI en mode headless<br/>drapeaux de base + drapeaux de la variante<br/>lus dans l'adaptateur TOML"]
-    D --> E["Collecte des tokens<br/>sortie JSON de la CLI, sinon journaux locaux<br/>filtrés sur le dossier du run"]
-    E --> F["Critère de réussite automatique<br/>tests, recherche de texte, mutations"]
-    F --> G[("SQLite<br/>table bench_results")]
-    G --> H["Statistiques<br/>moyenne, écart type, coût"]
-    H --> I["Page Banc de l'app"]
-    H --> J["Page publique<br/>pnpm bench:site"]
+xychart-beta
+    title "Coût moyen par tâche ($, runs 4 et 5)"
+    x-axis ["baseline", "lean", "lean-effort", "lean-effort-routed"]
+    y-axis "Dollars par tâche" 0 --> 0.3
+    bar [0.254, 0.084, 0.072, 0.020]
 ```
 
-Détails de chaque étape :
+<!-- site:skip-end -->
 
-- **Ordre des exécutions** : tâche, puis CLI, puis répétition, puis variante. Les variantes d'une même répétition se suivent, pour qu'une dérive (charge de la machine, quota) touche toutes les variantes de la même façon. L'exécution est séquentielle et annulable.
-- **Dépôt fixture** : le dépôt de test est écrit dans un dossier temporaire neuf pour chaque exécution. Une variante ne peut donc pas profiter du travail d'une exécution précédente.
-- **Lancement** : la CLI tourne dans ce dossier, sans interface, avec le prompt de la tâche. Pour Claude Code : `<prompt> -p --output-format json --permission-mode acceptEdits`, puis les drapeaux de la variante. Un délai maximal par tâche (900 s par défaut) coupe les exécutions bloquées.
-- **Tokens** : entrée + sortie + cache lu + cache écrit, comme partout dans l'app. La source est d'abord la sortie JSON de la CLI. À défaut, le banc lit les journaux locaux de la CLI (module `usage`) et ne garde que les événements dont le dossier de travail est celui du run. Le coût vient du champ de coût de la CLI quand il existe, sinon d'une estimation au prix moyen de l'adaptateur. Le récepteur OTLP de l'app ne sert qu'au coût en direct des agents, pas au banc.
-- **Critère de réussite** : toujours automatique et binaire. Selon la tâche : les tests du dépôt passent, un texte est présent ou absent dans un fichier, la réponse de l'agent cite un nom précis, ou les tests écrits par l'agent échouent bien sur une version mutée du code.
-- **Statistiques** : par variante et par tâche, moyenne et écart type du coût, des tokens et de la durée, taux de réussite, variation par rapport à la référence. Avec moins de 3 répétitions, la matrice « modèle × classe » reste un indicatif.
+## Réglage par réglage
 
-### Les variantes et leurs leviers
+| Réglage | Ce qu'il fait | Coût moyen par tâche | Gain | Réussite |
+|---|---|--:|--:|--:|
+| Référence | La CLI telle quelle, sans rien changer (`baseline`) | 0,254 $ | — | 21/21 |
+| Contexte minimal | Coupe ce que la CLI relit à chaque tour sans en avoir besoin : serveurs MCP globaux, outils inutilisés, skills (`lean`) | 0,084 $ | −67 % | 21/21 |
+| Contexte minimal, skills gardées | Pareil, mais les skills restent disponibles (`lean-skills`) | 0,089 $ | −65 % | 13/14 |
+| Raisonnement réduit | Contexte minimal, plus un effort bas ou moyen selon la tâche (`lean-effort`) | 0,072 $ | −72 % | 21/21 |
+| Consigne système courte | Contexte minimal, plus un prompt système de 400 tokens au plus ; option, car il remplace les consignes de Claude Code (`short-prompt`) | 0,057 $ | −77 % | 21/21 |
+| Modèle léger sur le mécanique | Réglage précédent, plus Haiku pour les tâches mécaniques seulement (`lean-effort-routed`, run 4) | 0,053 $ | −79 % | 21/21 |
+| **Modèle adapté à chaque tâche** | Raisonnement réduit, plus Haiku, Sonnet ou Opus selon la tâche : le réglage de production (`lean-effort-routed`, run 5) | **0,020 $** | **−92 %** | **14/14** |
+
+À retenir :
+
+- Le contexte de base de la CLI pesait environ deux tiers du coût de chaque tâche. Le couper divise le coût par 3, sans échec.
+- L'effort réduit ajoute environ 15 % d'économie, le routage du modèle le reste. Un modèle léger lit plus de tokens mais coûte environ 15 fois moins que Sonnet et 27 fois moins qu'Opus (run 3) : l'indicateur à suivre est le coût, pas le nombre de tokens.
+- Les écarts entre répétitions sont faibles : le gain n'est pas du bruit. Le run 1, à une seule répétition, montrait pourtant le contraire : les conclusions s'appuient sur les runs 4 et 5.
+
+Limites :
+
+- Tâches petites, dépôt de 46 fichiers, critères binaires : le banc ne mesure ni la qualité fine du code ni les tâches longues.
+- Une seule CLI mesurée, Claude Code. Codex, agy et grok ont les mêmes leviers dans leurs adaptateurs, mais aucun vrai run.
+- Un échec isolé au run 5 (`shop-bug` en Opus, l'autre répétition réussit) : à surveiller, pas de tendance.
+
+## Comment on mesure
+
+- **Suite « shop »** : 7 tâches sur un petit dépôt Python de 46 fichiers (renommer, documenter, corriger un bug, ajouter une fonction, répondre à une question, relire, écrire des tests). Détail en annexe.
+- **Matrice** : tâche, CLI, répétition, variante, en séquence. Les variantes d'une même répétition se suivent pour qu'une dérive touche tout le monde pareil.
+- **Dépôt neuf** : copié dans un dossier temporaire à chaque exécution, aucune variante ne profite d'un run précédent.
+- **Réussite** : critère automatique et binaire : tests verts, texte présent ou absent, réponse qui cite le bon nom, ou tests écrits par l'agent qui échouent sur du code muté.
+- **Coût et tokens** : lus dans la sortie JSON de la CLI, sinon dans ses journaux locaux filtrés sur le dossier du run. Tokens = entrée + sortie + cache lu + cache écrit.
+- **CLI factice** : les builds debug embarquent une fausse CLI pour tester le banc sans consommer de quota. Un vrai run ne part que sur demande explicite.
+- **Cœur en Rust** (`src-tauri/src/bench/`), résultats en SQLite, drapeaux de chaque CLI dans des adaptateurs TOML ([ADAPTERS.md](ADAPTERS.md)).
+
+<!-- site:skip-start -->
+
+```mermaid
+flowchart LR
+    A["Suite « shop »<br/>7 tâches"] --> B["Matrice<br/>CLI × variante × répétition"]
+    B --> C["Dépôt neuf<br/>à chaque exécution"]
+    C --> D["CLI en headless<br/>drapeaux de l'adaptateur TOML"]
+    D --> E["Collecte<br/>tokens et coût"]
+    E --> F["Réussite automatique"]
+    F --> G[("SQLite")]
+    G --> H["Statistiques<br/>page Banc et page publique"]
+```
+
+<!-- site:skip-end -->
+
+## Prochaines suites
+
+- **Indépendant** : suite agentique de ponytail (MIT, 39 tâches, vérifications cachées). À venir.
+- **Référence** : échantillon de 20 tickets SWE-bench Verified. À venir.
+
+## Annexe : détail des runs
+
+Mesures brutes de chaque run, telles qu'elles ont été relevées.
+
+<!-- site:skip-start -->
+
+### Leviers, routage et suite « shop » (détail technique)
+
+#### Les variantes et leurs leviers
 
 Une variante est une liste de leviers appliqués par-dessus le lancement de base. La **référence** (`baseline`) n'ajoute rien : c'est la CLI telle quelle.
 
@@ -80,7 +122,7 @@ Variantes mesurées :
 | `model-light`, `model-standard`, `model-heavy` | aucun levier, seul le modèle est forcé (pour le choix du modèle par classe d'agent) |
 | `optimized`, `routed` | anciennes variantes : consignes concises, carte du projet `AGENTS.md`, limite de tours, et pour `routed` le modèle léger sur les tâches mécaniques. Gardées pour comparer aux premiers runs. |
 
-### Le routage du niveau de tâche
+#### Le routage du niveau de tâche
 
 Le classifieur est celui des vrais agents : une heuristique sans IA, qui lit la première ligne de la tâche (200 caractères) et y cherche des mots-clés. Un mot de fond (architecture, refonte, sécurité, concurrence, redesign, rewrite…) donne `heavy`. Sinon un mot mécanique (renommer, typo, formatage, mise à jour de la doc ou des imports…) donne `light`. Sinon `standard`. Les listes de mots sont consultables dans les réglages.
 
@@ -97,7 +139,7 @@ flowchart LR
 
 La table niveau → modèle et effort vient de l'adaptateur (`claude.toml`) et se modifie dans les réglages. Un profil dont le modèle est explicite n'est jamais remplacé. Au run 5, ce routage envoie 4 tâches sur 7 vers Haiku et 3 vers Sonnet.
 
-### La suite « shop »
+#### La suite « shop »
 
 Sept tâches sur un petit dépôt Python (`shopkit`, 46 fichiers : panier, remises, livraison, stock, docs). Chaque tâche appartient à une classe, qui sert à choisir le modèle le moins cher qui réussit.
 
@@ -111,52 +153,11 @@ Sept tâches sur un petit dépôt Python (`shopkit`, 46 fichiers : panier, remis
 | `shop-review` | relecture | Relire un diff qui contient un bug planté | La réponse cite le bon fichier et la bonne fonction (`reserve`), code non modifié |
 | `shop-tests` | tests | Écrire des tests pour une fonction non couverte | Tests présents et verts, et qui échouent sur deux versions mutées de la fonction |
 
-### Et les packs de skills ?
+#### Et les packs de skills ?
 
 Les packs de skills (curation de skills installables par type de projet, module `skill_packs`) **n'interviennent pas au banc** : le dépôt fixture est neuf, aucun pack n'y est installé, et aucun run n'en a mesuré l'effet. Le seul lien est indirect : la variante `lean-skills` laisse disponibles les skills déjà installées sur la machine, alors que `lean` les coupe. Au run 5, les garder a coûté presque rien (0,089 $ contre 0,084 $ par exécution). Mesurer l'effet des packs eux-mêmes reste à faire.
 
 <!-- site:skip-end -->
-
-## Résultats
-
-Résultats réels, Claude Code, suite « shop », critères de réussite vérifiés automatiquement. Chaque run réel a été lancé avec l'accord du propriétaire du projet et un plafond de quota.
-
-| Run | Plan | Exécutions | Résultat |
-|---|---|--:|---|
-| 1 | 4 tâches, `baseline` contre `optimized`, 1 répétition | 8 | Tokens +12,6 % pour `optimized`, 4/4 des deux côtés. Aucune économie démontrée, non significatif. |
-| 2 | 5 tâches, `baseline` contre `routed`, 1 répétition | 10 | Coût −41 % (1,30 $ vers 0,76 $). −95 % sur les deux tâches routées vers Haiku. |
-| 3 | 7 tâches × 3 modèles, 1 répétition | 21 | Les 3 modèles réussissent les 7 tâches. Total : Haiku 0,064 $, Sonnet 0,952 $, Opus 1,720 $. |
-| 4 | 7 tâches × 5 variantes de contexte, 3 répétitions | 105 | Contexte minimal : −67 %. Réglage complet jusqu'à −79 %. 21/21 partout. |
-| 5 | 7 tâches × 2 variantes, 2 répétitions | 28 | Réglage par défaut : −92 % (0,020 $ par tâche), 14/14. |
-
-Coût moyen par exécution, runs 4 et 5 (écart par rapport à la référence du run 4) :
-
-| Variante | Réussite | Coût moyen | Écart | Durée |
-|---|--:|--:|--:|--:|
-| baseline | 21/21 | 0,254 $ | — | 27 s |
-| lean | 21/21 | 0,084 $ | −67 % | 24 s |
-| lean-skills | 13/14 | 0,089 $ | −65 % | 24 s |
-| lean-effort | 21/21 | 0,072 $ | −72 % | 21 s |
-| short-prompt | 21/21 | 0,057 $ | −77 % | 20 s |
-| lean-effort-routed (run 4, tâches mécaniques routées) | 21/21 | 0,053 $ | −79 % | 19 s |
-| **lean-effort-routed (run 5, routage de production)** | **14/14** | **0,020 $** | **−92 %** | **16 s** |
-
-Ce qu'il faut en retenir :
-
-- Le contexte de base de la CLI (serveurs MCP globaux, outils inutilisés, sections dynamiques) pesait environ deux tiers du coût de chaque tâche. Le couper divise le coût par 3 sans échec.
-- L'effort réduit ajoute environ 15 % d'économie, le routage du modèle le reste. Un modèle léger lit plus de tokens mais coûte environ 15 fois moins que Sonnet et 27 fois moins qu'Opus par tâche (run 3) : l'indicateur à suivre est le coût, pas le nombre de tokens.
-- Les écarts entre répétitions sont faibles : le gain n'est pas du bruit. Le run 1, à une seule répétition, montrait pourtant le contraire : c'est pourquoi les conclusions s'appuient sur les runs 4 et 5.
-
-Limites :
-
-- Tâches petites, sur un dépôt de 46 fichiers, critères binaires. Le banc ne mesure ni la qualité fine du code ni les tâches longues, où un modèle plus fort peut se justifier.
-- Une seule CLI mesurée : Claude Code. Codex, agy et grok ont les mêmes leviers dans leurs adaptateurs, mais aucun vrai run.
-- Le prompt court remplace les consignes de Claude Code : il reste une option.
-- Un échec isolé au run 5 (`shop-bug` en Opus, l'autre répétition réussit) : à surveiller, pas de tendance.
-
-## Annexe : détail des runs
-
-Mesures brutes de chaque run, telles qu'elles ont été relevées.
 
 ### Run 1 : baseline contre optimized (4 tâches, 1 répétition)
 

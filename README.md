@@ -108,7 +108,7 @@ Latest real runs (Claude Code, 7 tasks, 133 real runs in total):
 
 <p align="center"><img src="docs/media/shot-bench.png" alt="Benchmark view: cost per task, reference against the default setting (demo data)" width="100%"><br><sub>Benchmark view: cost per task, reference against the default setting (demo data)</sub></p>
 
-How it works (pipeline, variants and their flags, task routing, the 7 tasks), full numbers and limits: [docs/BENCH.md](docs/BENCH.md) (in French). Report: [docs/reports/2026-12-en.md](docs/reports/2026-12-en.md).
+The answer in one chart, a table of settings, method (pipeline, the 7 tasks), full numbers and limits: [docs/BENCH.md](docs/BENCH.md) (in French). Report: [docs/reports/2026-12-en.md](docs/reports/2026-12-en.md).
 
 ## How it saves tokens
 

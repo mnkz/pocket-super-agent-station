@@ -108,7 +108,7 @@ Derniers vrais runs (Claude Code, 7 tâches, 133 exécutions réelles au total) 
 
 <p align="center"><img src="docs/media/shot-bench.png" alt="Page du banc : coût par tâche, référence contre réglage par défaut (données de démonstration)" width="100%"><br><sub>Page du banc : coût par tâche, référence contre réglage par défaut (données de démonstration)</sub></p>
 
-Comment ça marche (pipeline, variantes et leurs drapeaux, routage des tâches, les 7 tâches), chiffres complets et limites : [docs/BENCH.md](docs/BENCH.md). Rapport : [docs/reports/2026-12-fr.md](docs/reports/2026-12-fr.md).
+Réponse en un graphique, tableau des réglages, méthode (pipeline, les 7 tâches), chiffres complets et limites : [docs/BENCH.md](docs/BENCH.md). Rapport : [docs/reports/2026-12-fr.md](docs/reports/2026-12-fr.md).
 
 ## Comment il économise des tokens
 

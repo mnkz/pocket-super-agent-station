@@ -7,7 +7,7 @@ Index de toute la documentation. Les pages sont en français ou en anglais selon
 | Page | Contenu | Langue |
 |---|---|---|
 | [ARCHITECTURE.md](ARCHITECTURE.md) | Vue d'ensemble, cycle de vie d'un agent, orchestrateur et délégation MCP (schémas Mermaid) | en |
-| [BENCH.md](BENCH.md) | Comment fonctionne le banc d'essai, puis ses résultats et le détail de chaque run | fr |
+| [BENCH.md](BENCH.md) | Le banc d'essai : la réponse (−92 % de coût), le tableau des réglages, la méthode, puis le détail de chaque run | fr |
 | [ADAPTERS.md](ADAPTERS.md) | Ajouter une CLI d'agent par un fichier TOML | fr |
 | [ROADMAP.md](ROADMAP.md) | Ce qui est fait, ce qui vient | fr |
 | [RELEASE.md](RELEASE.md) | Publier une release (pour le mainteneur) | fr |
