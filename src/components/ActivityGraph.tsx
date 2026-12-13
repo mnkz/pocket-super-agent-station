@@ -634,7 +634,8 @@ function ActivityGraph({ project, agentsVersion, onOpenSettings, onOpenTerminal,
               setSelected(selected === a.id ? null : a.id);
               // Ouvre aussi le terminal de l'agent : sa session en cours, sinon la dernière.
               const own = sessions.filter((x) => x.agentId === a.id);
-              const sid = (own.filter((x) => x.status === "running").at(-1) ?? own.at(-1))?.sessionId;
+              const running = own.filter((x) => x.status === "running");
+              const sid = (running[running.length - 1] ?? own[own.length - 1])?.sessionId;
               if (selected !== a.id && sid !== undefined) onOpenTerminal(sid);
             }}
           >
