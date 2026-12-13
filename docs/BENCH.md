@@ -71,8 +71,10 @@ flowchart LR
 
 ## Prochaines suites
 
-- **Indépendant** : suite agentique de ponytail (MIT, 39 tâches, vérifications cachées). À venir.
-- **Référence** : échantillon de 20 tickets SWE-bench Verified. À venir.
+Branchées et validées avec la CLI factice, pas encore mesurées sur une vraie CLI (détail dans [Suites](#suites)) :
+
+- **Indépendant** : suite agentique de ponytail (MIT, 19 tâches, code produit exécuté sur des entrées piégées).
+- **Référence** : 20 tickets SWE-bench Verified (`psf/requests` et `pytest-dev/pytest`), jugés par le harnais officiel dans Docker.
 
 ## Annexe : détail des runs
 
