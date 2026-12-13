@@ -1,4 +1,5 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { categoryOfBlock, type SettingsCategoryId } from "./SettingsNav";
 import VaultPanel from "./VaultPanel";
 import SkillsLibSettings from "./SkillsLibSettings";
 import AdaptersPanel from "./AdaptersPanel";
@@ -6,7 +7,6 @@ import { invoke } from "@tauri-apps/api/core";
 import { ask, open } from "@tauri-apps/plugin-dialog";
 import { useTranslation } from "react-i18next";
 import {
-  ArrowLeft,
   Bell,
   FlaskConical,
   FolderOpen,
@@ -18,7 +18,6 @@ import {
   LogOut,
   Play,
   Rocket,
-  Settings as SettingsIcon,
   UserCog,
   SlidersHorizontal,
   SquareTerminal,
@@ -363,7 +362,8 @@ function CliRow({ cli, isDefault, budget }: CliRowProps) {
 }
 
 interface Props {
-  onClose: () => void;
+  /** Catégorie affichée (une seule à la fois). */
+  category: SettingsCategoryId;
   /** Identifiant de la section à faire défiler à l'ouverture. */
   section?: string | null;
   /** Relance le parcours de prise en main. */
@@ -417,7 +417,7 @@ function GuidePanel({ onOnboarding, onDemoChanged }: Pick<Props, "onOnboarding" 
   );
 }
 
-function SettingsView({ onClose, section = null, onOnboarding, onDemoChanged }: Props) {
+function SettingsView({ category, section = null, onOnboarding, onDemoChanged }: Props) {
   const { t } = useTranslation();
   const mcp = useMcpInfo();
   const toast = useToast();
@@ -466,9 +466,16 @@ function SettingsView({ onClose, section = null, onOnboarding, onDemoChanged }: 
   useEffect(() => {
     if (section === null || !ready) return;
     document.getElementById(section)?.scrollIntoView({ block: "start" });
-  }, [section, ready]);
+  }, [section, ready, category]);
 
   const clis = clisState.data;
+  const show = (id: string): boolean => categoryOfBlock(id) === category;
+  const rootRef = useRef<HTMLElement>(null);
+
+  // Changement de catégorie sans ancre : retour en haut de la page.
+  useEffect(() => {
+    if (section === null && rootRef.current?.parentElement) rootRef.current.parentElement.scrollTop = 0;
+  }, [category, section]);
 
   const changeLanguage = async (language: LanguageSetting) => {
     setLangSaving(true);
@@ -508,15 +515,10 @@ function SettingsView({ onClose, section = null, onOnboarding, onDemoChanged }: 
   const defaultValue = options.some((c) => c.id === data?.defaultCliId) ? (data?.defaultCliId ?? "") : "";
 
   return (
-    <section className="settings" aria-label={t("settings.title")}>
+    <section ref={rootRef} className="settings" aria-label={t("settings.title")}>
       <header className="settings-head">
-        <button type="button" className="btn btn--ghost" onClick={onClose}>
-          <ArrowLeft size={14} aria-hidden="true" /> {t("settings.back")}
-        </button>
-        <h2 className="settings-title with-icon">
-          <SettingsIcon size={16} aria-hidden="true" />
-          {t("settings.title")}
-        </h2>
+        <h2 className="settings-title">{t(`settings.nav.categories.${category}.title`)}</h2>
+        <p className="settings-intro">{t(`settings.nav.categories.${category}.intro`)}</p>
       </header>
 
       {data === undefined && settings.loading && (
@@ -537,12 +539,13 @@ function SettingsView({ onClose, section = null, onOnboarding, onDemoChanged }: 
 
       {data !== undefined && (
         <>
+          {show("set-general") && (
           <div className="settings-block" aria-labelledby="set-general">
             <h3 id="set-general" className="settings-h with-icon">
               <SlidersHorizontal size={14} aria-hidden="true" />
               {t("settings.general.title")}
             </h3>
-            <div className="field">
+            <div className="field field--row">
               <span id="set-lang">{t("settings.general.language")}</span>
               <div className="seg seg--wide" role="group" aria-labelledby="set-lang" aria-busy={langSaving}>
                 {LANGUAGES.map((l) => (
@@ -559,7 +562,9 @@ function SettingsView({ onClose, section = null, onOnboarding, onDemoChanged }: 
               </div>
             </div>
           </div>
+          )}
 
+          {show("set-notif") && (
           <div className="settings-block" aria-labelledby="set-notif">
             <h3 id="set-notif" className="settings-h with-icon">
               <Bell size={14} aria-hidden="true" />
@@ -567,7 +572,9 @@ function SettingsView({ onClose, section = null, onOnboarding, onDemoChanged }: 
             </h3>
             <NotificationFields value={data.notifications} />
           </div>
+          )}
 
+          {show("set-clis") && (
           <div className="settings-block" aria-labelledby="set-clis">
             <h3 id="set-clis" className="settings-h with-icon">
               <SquareTerminal size={14} aria-hidden="true" />
@@ -605,7 +612,9 @@ function SettingsView({ onClose, section = null, onOnboarding, onDemoChanged }: 
             </ul>
             <AdaptersPanel />
           </div>
+          )}
 
+          {show("set-profiles") && (
           <div className="settings-block" aria-labelledby="set-profiles">
             <h3 id="set-profiles" className="settings-h with-icon">
               <UserCog size={14} aria-hidden="true" />
@@ -613,7 +622,9 @@ function SettingsView({ onClose, section = null, onOnboarding, onDemoChanged }: 
             </h3>
             <ProfilesPanel />
           </div>
+          )}
 
+          {show("set-routing") && (
           <div className="settings-block" aria-labelledby="set-routing">
             <h3 id="set-routing" className="settings-h with-icon">
               <Gauge size={14} aria-hidden="true" />
@@ -621,7 +632,9 @@ function SettingsView({ onClose, section = null, onOnboarding, onDemoChanged }: 
             </h3>
             <RoutingPanel />
           </div>
+          )}
 
+          {show("set-disk") && (
           <div className="settings-block" aria-labelledby="set-disk">
             <h3 id="set-disk" className="settings-h with-icon">
               <HardDrive size={14} aria-hidden="true" />
@@ -630,7 +643,9 @@ function SettingsView({ onClose, section = null, onOnboarding, onDemoChanged }: 
             <p className="muted small">{t("disk.hint")}</p>
             <DiskPanel projectId={null} />
           </div>
+          )}
 
+          {show("set-guide") && (
           <div className="settings-block" aria-labelledby="set-guide">
             <h3 id="set-guide" className="settings-h with-icon">
               <Rocket size={14} aria-hidden="true" />
@@ -638,7 +653,9 @@ function SettingsView({ onClose, section = null, onOnboarding, onDemoChanged }: 
             </h3>
             <GuidePanel onOnboarding={onOnboarding} onDemoChanged={onDemoChanged} />
           </div>
+          )}
 
+          {show("set-advanced") && (
           <div className="settings-block" aria-labelledby="set-advanced">
             <h3 id="set-advanced" className="settings-h with-icon">
               <Network size={14} aria-hidden="true" />
@@ -695,18 +712,24 @@ function SettingsView({ onClose, section = null, onOnboarding, onDemoChanged }: 
             <p className="muted small">{t("settings.advanced.otelHint")}</p>
             <p className="muted small">{t("settings.advanced.autoResumeHint")}</p>
           </div>
+          )}
 
+          {show("set-skills-lib") && (
           <div className="settings-block" aria-labelledby="set-skills-lib" data-testid="settings-skills-lib">
             <h3 id="set-skills-lib" className="settings-h">
               {t("skillsLib.settings.title")}
             </h3>
             <SkillsLibSettings />
           </div>
+          )}
 
+          {show("set-vault") && (
           <div className="settings-block" data-testid="settings-secrets">
             <VaultPanel />
           </div>
+          )}
 
+          {show("set-about") && (
           <div className="settings-block" aria-labelledby="set-about">
             <h3 id="set-about" className="settings-h with-icon">
               <Info size={14} aria-hidden="true" />
@@ -786,6 +809,7 @@ function SettingsView({ onClose, section = null, onOnboarding, onDemoChanged }: 
             </ul>
             <p className="muted small">{t("settings.about.update.onStartHint")}</p>
           </div>
+          )}
         </>
       )}
     </section>

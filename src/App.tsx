@@ -6,6 +6,12 @@ import { LANG_STORAGE_KEY, resolveLanguage } from "./i18n";
 import Projects, { type Project } from "./components/Projects";
 import StatusBar from "./components/StatusBar";
 import SettingsView from "./components/Settings";
+import SettingsNav, {
+  SETTINGS_CAT_STORAGE_KEY,
+  categoryOfBlock,
+  isCategoryId,
+  type SettingsCategoryId,
+} from "./components/SettingsNav";
 import Dashboard from "./components/Dashboard";
 import Bench from "./components/Bench";
 import CliView from "./components/CliView";
@@ -46,6 +52,11 @@ function App() {
   const [showMission, setShowMission] = useState<boolean>(false);
   const [showSkills, setShowSkills] = useState<boolean>(false);
   const [settingsSection, setSettingsSection] = useState<string | null>(null);
+  const [settingsCat, setSettingsCat] = useState<SettingsCategoryId>(() => {
+    const saved = localStorage.getItem(SETTINGS_CAT_STORAGE_KEY);
+    return isCategoryId(saved) ? saved : "general";
+  });
+  const [settingsQuery, setSettingsQuery] = useState<string>("");
   const [onboardingOpen, setOnboardingOpen] = useState<boolean>(false);
   const settingsData = settingsRes.use("all").data;
   const language = settingsData?.language;
@@ -108,6 +119,33 @@ function App() {
       );
   };
 
+  const selectSettings = useCallback((cat: SettingsCategoryId, block: string | null) => {
+    localStorage.setItem(SETTINGS_CAT_STORAGE_KEY, cat);
+    setSettingsCat(cat);
+    setSettingsSection(block);
+  }, []);
+
+  const openSettingsAt = useCallback(
+    (block: string) => {
+      const cat = categoryOfBlock(block);
+      if (cat !== null) selectSettings(cat, block);
+      setShowSettings(true);
+    },
+    [selectSettings],
+  );
+
+  // Échap : efface la recherche, puis quitte les paramètres (la vue précédente revient).
+  useEffect(() => {
+    if (!showSettings) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== "Escape" || e.defaultPrevented) return;
+      if (settingsQuery !== "") setSettingsQuery("");
+      else setShowSettings(false);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [showSettings, settingsQuery]);
+
   // Navigation pour la palette de commandes et le mission control.
   const nav = useMemo<PaletteNav>(() => {
     const reset = () => {
@@ -135,7 +173,6 @@ function App() {
         setShowSkills(true);
       },
       settings: () => {
-        reset();
         setSettingsSection(null);
         setShowSettings(true);
       },
@@ -168,6 +205,15 @@ function App() {
 
   return (
     <div className="app">
+      {showSettings ? (
+        <SettingsNav
+          category={settingsCat}
+          query={settingsQuery}
+          onQuery={setSettingsQuery}
+          onSelect={selectSettings}
+          onBack={() => setShowSettings(false)}
+        />
+      ) : (
       <aside className="sidebar">
         <header className="brand">
           <GitFork className="brand-mark" size={20} strokeWidth={1.5} aria-hidden="true" />
@@ -250,17 +296,14 @@ function App() {
             aria-pressed={showSettings}
             onClick={() => {
               setSettingsSection(null);
-              setShowSettings((v) => !v);
-              setShowBench(false);
-              setShowClis(false);
-              setShowMission(false);
-              setShowSkills(false);
+              setShowSettings(true);
             }}
           >
             <SettingsIcon size={14} aria-hidden="true" /> {t("settings.open")}
           </button>
         </footer>
       </aside>
+      )}
       <main className="main">
         <DemoBar
           onQuit={() => {
@@ -281,7 +324,7 @@ function App() {
             />
           ) : showSettings ? (
             <SettingsView
-              onClose={() => setShowSettings(false)}
+              category={settingsCat}
               section={settingsSection}
               onOnboarding={() => {
                 setShowSettings(false);
@@ -316,10 +359,7 @@ function App() {
           ) : (
             <ActivityGraph key={project?.id ?? 0} project={project} agentsVersion={agentsVersion}
               onOpenTerminal={setActiveId}
-              onOpenSettings={() => {
-                setSettingsSection("set-clis");
-                setShowSettings(true);
-              }}
+              onOpenSettings={() => openSettingsAt("set-clis")}
             />
           )}
         </div>
@@ -328,10 +368,7 @@ function App() {
       <CommandPalette project={project} nav={nav} onOpenTerminal={setActiveId} />
       <StatusBar
         sessions={sessions}
-        onOpenCliSettings={() => {
-          setSettingsSection("set-clis");
-          setShowSettings(true);
-        }}
+        onOpenCliSettings={() => openSettingsAt("set-clis")}
       />
     </div>
   );

@@ -333,7 +333,7 @@
     "saved": "Settings saved",
     "saveFailed": "Could not save settings",
     "general": {
-      "title": "General",
+      "title": "Language",
       "language": "Language",
       "lang": {
         "system": "System",
@@ -424,6 +424,54 @@
       "hint": "Go through the getting-started tour again, or try the app with simulated agents, no CLI or account needed.",
       "relaunch": "Restart getting started",
       "demo": "Try the demo"
+    },
+    "nav": {
+      "back": "Back",
+      "esc": "Esc",
+      "label": "Settings categories",
+      "search": "Search settings",
+      "searchLabel": "Search in settings",
+      "clear": "Clear search",
+      "noResults": "No setting matches.",
+      "categories": {
+        "general": {
+          "title": "General",
+          "intro": "Language, alerts and getting started with the app."
+        },
+        "agents": {
+          "title": "Agents and CLIs",
+          "intro": "Detected command-line tools, adapters, paths, budgets and agent profiles."
+        },
+        "routing": {
+          "title": "Savings and routing",
+          "intro": "Pick the model per task to keep token usage down."
+        },
+        "data": {
+          "title": "Data and advanced",
+          "intro": "Disk space, online skills library, local server, telemetry and automatic resume."
+        },
+        "about": {
+          "title": "About",
+          "intro": "Version, data folder and updates."
+        },
+        "vault": {
+          "title": "Vault",
+          "intro": "Vault secrets, allowed projects, injection history and denials."
+        }
+      },
+      "kw": {
+        "general": "language french english system theme",
+        "notif": "alerts notifications thresholds session end waiting drift",
+        "guide": "getting started demo onboarding tutorial",
+        "clis": "cli agents claude codex gemini path budget quota tokens adapters login models",
+        "profiles": "profiles roles agents",
+        "routing": "models savings tokens routing cost",
+        "skillsLib": "skills library online github token privacy network",
+        "disk": "disk space worktrees cleanup storage",
+        "advanced": "mcp local server otel telemetry auto resume",
+        "about": "version folder data update startup",
+        "vault": "vault secrets keys tokens environment variables history denials allowed projects"
+      }
     }
   },
   "bestof": {

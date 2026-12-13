@@ -333,7 +333,7 @@
     "saved": "Paramètres enregistrés",
     "saveFailed": "Impossible d'enregistrer les paramètres",
     "general": {
-      "title": "Général",
+      "title": "Langue",
       "language": "Langue",
       "lang": {
         "system": "Système",
@@ -424,6 +424,54 @@
       "hint": "Refais le parcours de prise en main, ou essaie l'app avec des agents simulés, sans CLI ni compte.",
       "relaunch": "Relancer la prise en main",
       "demo": "Essayer la démo"
+    },
+    "nav": {
+      "back": "Retour",
+      "esc": "Échap",
+      "label": "Catégories des paramètres",
+      "search": "Rechercher un réglage",
+      "searchLabel": "Rechercher dans les paramètres",
+      "clear": "Effacer la recherche",
+      "noResults": "Aucun réglage ne correspond.",
+      "categories": {
+        "general": {
+          "title": "Général",
+          "intro": "Langue, alertes et prise en main de l'application."
+        },
+        "agents": {
+          "title": "Agents et CLI",
+          "intro": "Outils en ligne de commande détectés, adaptateurs, chemins, budgets et profils d'agents."
+        },
+        "routing": {
+          "title": "Économie et routage",
+          "intro": "Choix du modèle selon la tâche pour limiter la consommation de tokens."
+        },
+        "data": {
+          "title": "Données et avancé",
+          "intro": "Espace disque, bibliothèque de skills en ligne, serveur local, télémétrie et reprise automatique."
+        },
+        "about": {
+          "title": "À propos",
+          "intro": "Version, dossier de données et mises à jour."
+        },
+        "vault": {
+          "title": "Coffre",
+          "intro": "Secrets du coffre, projets autorisés, historique d'injection et refus."
+        }
+      },
+      "kw": {
+        "general": "langue français anglais système thème",
+        "notif": "alertes notifications seuils fin de session attente dérive",
+        "guide": "prise en main démo onboarding tutoriel",
+        "clis": "cli agents claude codex gemini chemin budget quota tokens adaptateurs connexion modèles",
+        "profiles": "profils rôles agents",
+        "routing": "modèles économie tokens routage coût",
+        "skillsLib": "skills bibliothèque en ligne github jeton confidentialité réseau",
+        "disk": "disque espace worktrees nettoyage stockage",
+        "advanced": "mcp serveur local otel télémétrie reprise automatique",
+        "about": "version dossier données mise à jour démarrage",
+        "vault": "coffre secrets clés jetons variables environnement historique refus projets autorisés"
+      }
     }
   },
   "bestof": {
