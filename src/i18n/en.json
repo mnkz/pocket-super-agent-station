@@ -848,6 +848,21 @@
     "cli": "CLI",
     "model": "Model",
     "modelPlaceholder": "CLI default, or \"auto\" (model matched to the task)",
+    "modelDefault": "CLI default",
+    "modelAuto": "auto (matched to the task)",
+    "modelOther": "Other…",
+    "modelCustom": "custom",
+    "presets": {
+      "add": "Add from a preset",
+      "title": "Agent presets",
+      "use": "Add",
+      "added": "Profile {{name}} added.",
+      "unavailable": {
+        "missing": "{{cli}} is not installed.",
+        "disabled": "{{cli}} is turned off in settings.",
+        "disconnected": "{{cli}} is not signed in."
+      }
+    },
     "permissions": "Permissions",
     "mode": {
       "ask": "Ask",
@@ -877,7 +892,7 @@
     "copyName": "{{name}} (copy)",
     "confirmDelete": "Delete profile \"{{name}}\"? Agents using it keep their CLI.",
     "reset": "Reset built-in profiles",
-    "confirmReset": "Restore the 4 built-in profiles to their original state (default CLI included)? Your custom profiles are kept.",
+    "confirmReset": "Restore the built-in profiles to their original state (default CLI included)? Your custom profiles are kept.",
     "resetDone": "Built-in profiles reset",
     "resetFailed": "Could not reset"
   },

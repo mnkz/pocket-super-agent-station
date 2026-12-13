@@ -76,6 +76,57 @@ pub struct Model {
     pub standard: String,
     pub heavy: String,
     pub suggestions: Vec<String>,
+    /// Catalogue du menu déroulant des profils (`[[model.options]]`) ; absent :
+    /// les `suggestions` en tiennent lieu.
+    pub options: Vec<ModelOption>,
+}
+
+/// Un modèle du menu déroulant : identifiant passé à la CLI, libellé affiché,
+/// et vrai s'il est recommandé.
+#[derive(Debug, Clone, Default, Deserialize, Serialize, PartialEq, Eq)]
+#[serde(deny_unknown_fields, default, rename_all = "camelCase")]
+pub struct ModelOption {
+    pub id: String,
+    pub label: String,
+    pub recommended: bool,
+}
+
+/// Catalogue de modèles d'une CLI, dans l'ordre d'affichage.
+pub fn model_options(a: &Adapter) -> Vec<ModelOption> {
+    if !a.model.options.is_empty() {
+        return a
+            .model
+            .options
+            .iter()
+            .map(|o| ModelOption {
+                label: if o.label.is_empty() {
+                    o.id.clone()
+                } else {
+                    o.label.clone()
+                },
+                ..o.clone()
+            })
+            .collect();
+    }
+    a.model
+        .suggestions
+        .iter()
+        .map(|s| ModelOption {
+            id: s.clone(),
+            label: s.clone(),
+            recommended: false,
+        })
+        .collect()
+}
+
+/// Catalogue de chaque CLI connue (menus déroulants). La CLI n'expose pas de
+/// liste purement locale : le catalogue est statique.
+#[tauri::command]
+pub fn model_catalog() -> std::collections::BTreeMap<String, Vec<ModelOption>> {
+    all()
+        .into_iter()
+        .map(|a| (a.id.clone(), model_options(a)))
+        .collect()
 }
 
 #[derive(Debug, Clone, Default, Deserialize)]
@@ -943,6 +994,39 @@ pub fn new_adapter(app: tauri::AppHandle) -> Result<String, String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn catalogue_de_modeles_de_chaque_adapter() {
+        for a in all() {
+            let opts = model_options(a);
+            assert!(!opts.is_empty(), "{}", a.id);
+            let mut ids: Vec<&str> = opts.iter().map(|o| o.id.as_str()).collect();
+            assert!(
+                opts.iter()
+                    .all(|o| !o.id.trim().is_empty() && !o.label.is_empty())
+            );
+            assert!(
+                opts.iter().all(|o| a.accepts_model(&o.id)),
+                "{} : modèle refusé par l'adapter",
+                a.id
+            );
+            ids.sort_unstable();
+            ids.dedup();
+            assert_eq!(ids.len(), opts.len(), "{} : doublon", a.id);
+        }
+        let claude = model_options(get("claude").unwrap());
+        for id in [
+            "opus",
+            "sonnet",
+            "haiku",
+            "claude-opus-5-5",
+            "claude-sonnet-5-5",
+            "claude-haiku-5-5",
+            "claude-fable-5-2",
+        ] {
+            assert!(claude.iter().any(|o| o.id == id), "{id}");
+        }
+    }
 
     #[test]
     fn modeles_par_prefixe_et_ecrans_integres() {

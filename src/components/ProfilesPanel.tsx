@@ -2,12 +2,14 @@ import { useState } from "react";
 import InfoTip from "./InfoTip";
 import { ask } from "@tauri-apps/plugin-dialog";
 import { useTranslation } from "react-i18next";
-import { Copy, Loader2, Pencil, RotateCcw, Trash2 } from "lucide-react";
+import { Copy, Loader2, Pencil, Plus, RotateCcw, Trash2 } from "lucide-react";
 import { clisRes } from "../hooks/data";
 import {
   PERMISSION_MODES,
   deleteProfile,
   CONTEXT_MODES,
+  addProfileFromPreset,
+  presetsRes,
   profileContextRes,
   profilesRes,
   resetBuiltinProfiles,
@@ -20,6 +22,7 @@ import {
 } from "../hooks/profiles";
 import { errMsg } from "../hooks/resource";
 import { useToast } from "../hooks/useToast";
+import ModelSelect from "./ModelSelect";
 import RoleBadge from "./RoleBadge";
 
 interface Draft {
@@ -110,12 +113,7 @@ function ProfileEditor({ profile, onDone }: { profile: Profile; onDone: () => vo
         </label>
         <label className="field">
           <span>{t("profiles.model")}</span>
-          <input
-            value={draft.model}
-            placeholder={t("profiles.modelPlaceholder")}
-            disabled={busy}
-            onChange={(e) => set("model", e.target.value)}
-          />
+          <ModelSelect cliId={draft.cliId} value={draft.model} disabled={busy} onChange={(v) => set("model", v)} />
         </label>
       </div>
       <div className="field">
@@ -223,8 +221,10 @@ function ProfilesPanel() {
   const toast = useToast();
   const state = profilesRes.use("all");
   const clis = clisRes.use("all").data ?? [];
+  const presets = presetsRes.use("all").data ?? [];
   const [editing, setEditing] = useState<number | null>(null);
   const [busy, setBusy] = useState<boolean>(false);
+  const [presetsOpen, setPresetsOpen] = useState<boolean>(false);
   const profiles = state.data ?? [];
 
   const run = async (fn: () => Promise<void>, failed: string) => {
@@ -237,6 +237,14 @@ function ProfilesPanel() {
       setBusy(false);
     }
   };
+
+  const addPreset = (id: string) =>
+    run(async () => {
+      const created = await addProfileFromPreset(id);
+      setPresetsOpen(false);
+      setEditing(created.id);
+      toast.success(t("profiles.presets.added", { name: created.name }));
+    }, t("profiles.saveFailed"));
 
   const duplicate = (p: Profile) =>
     run(async () => {
@@ -335,7 +343,41 @@ function ProfilesPanel() {
           </li>
         ))}
       </ul>
+      {presetsOpen && (
+        <ul className="cli-cards" aria-label={t("profiles.presets.title")}>
+          {presets.map((p) => (
+            <li key={p.id} className="cli-card profile-card">
+              <div className="cli-card-head">
+                <strong className="cli-card-name">{p.name}</strong>
+                <RoleBadge role={p.role} />
+                <span className="badge">{p.cliName}</span>
+                <span className="profile-actions">
+                  <button
+                    type="button"
+                    className="btn btn--soft"
+                    disabled={busy || p.unavailable !== null}
+                    title={p.unavailable === null ? undefined : t(`profiles.presets.unavailable.${p.unavailable}`, { cli: p.cliName })}
+                    onClick={() => void addPreset(p.id)}
+                  >
+                    {t("profiles.presets.use")}
+                  </button>
+                </span>
+              </div>
+              <p className="cli-card-meta muted small">{p.description}</p>
+            </li>
+          ))}
+        </ul>
+      )}
       <div className="row-actions">
+        <button
+          type="button"
+          className="btn btn--soft"
+          aria-expanded={presetsOpen}
+          disabled={busy}
+          onClick={() => setPresetsOpen(!presetsOpen)}
+        >
+          <Plus size={14} aria-hidden="true" /> {t("profiles.presets.add")}
+        </button>
         <button type="button" className="btn btn--soft" disabled={busy} onClick={() => void reset()}>
           <RotateCcw size={14} aria-hidden="true" /> {t("profiles.reset")}
         </button>

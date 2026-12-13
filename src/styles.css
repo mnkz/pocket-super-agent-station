@@ -5065,3 +5065,8 @@ button:focus:not(:focus-visible),
 .app-ctx button:disabled {
   color: var(--text-faint);
 }
+.model-select {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}

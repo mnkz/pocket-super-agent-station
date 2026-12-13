@@ -55,6 +55,39 @@ export async function saveProfileContext(profileId: number, context: ContextMode
   await profileContextRes.reload("all");
 }
 
+export interface ModelOption {
+  id: string;
+  label: string;
+  recommended: boolean;
+}
+
+/** Catalogue de modèles par CLI (menus déroulants), statique côté Rust. */
+export const modelCatalogRes = createResource<"all", Record<string, ModelOption[]>>(() =>
+  invoke<Record<string, ModelOption[]>>("model_catalog"),
+);
+
+export type PresetUnavailable = "missing" | "disabled" | "disconnected";
+
+export interface PresetInfo {
+  id: string;
+  name: string;
+  description: string;
+  role: Role;
+  cliId: string;
+  cliName: string;
+  model: string | null;
+  unavailable: PresetUnavailable | null;
+}
+
+export const presetsRes = createResource<"all", PresetInfo[]>(() => invoke<PresetInfo[]>("list_presets"));
+
+/** Crée un profil normal depuis un preset. */
+export async function addProfileFromPreset(id: string): Promise<Profile> {
+  const saved = await invoke<Profile>("add_profile_from_preset", { id });
+  await profilesRes.reload("all");
+  return saved;
+}
+
 export async function saveProfile(input: ProfileInput): Promise<Profile> {
   const saved = await invoke<Profile>("save_profile", { profile: input });
   await profilesRes.reload("all");

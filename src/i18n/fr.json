@@ -848,6 +848,21 @@
     "cli": "CLI",
     "model": "Modèle",
     "modelPlaceholder": "Défaut de la CLI, ou « auto » (modèle adapté à la tâche)",
+    "modelDefault": "Défaut de la CLI",
+    "modelAuto": "auto (selon la tâche)",
+    "modelOther": "Autre…",
+    "modelCustom": "personnalisé",
+    "presets": {
+      "add": "Ajouter depuis un preset",
+      "title": "Presets d'agent",
+      "use": "Ajouter",
+      "added": "Profil {{name}} ajouté.",
+      "unavailable": {
+        "missing": "{{cli}} n'est pas installée.",
+        "disabled": "{{cli}} est désactivée dans les réglages.",
+        "disconnected": "{{cli}} n'est pas connectée."
+      }
+    },
     "permissions": "Permissions",
     "mode": {
       "ask": "Demander",
@@ -877,7 +892,7 @@
     "copyName": "{{name}} (copie)",
     "confirmDelete": "Supprimer le profil « {{name}} » ? Les agents qui l'utilisent gardent leur CLI.",
     "reset": "Réinitialiser les profils intégrés",
-    "confirmReset": "Remettre les 4 profils intégrés à leur état d'origine (CLI par défaut comprise) ? Tes profils personnalisés sont conservés.",
+    "confirmReset": "Remettre les profils intégrés à leur état d'origine (CLI par défaut comprise) ? Tes profils personnalisés sont conservés.",
     "resetDone": "Profils intégrés réinitialisés",
     "resetFailed": "Réinitialisation impossible"
   },

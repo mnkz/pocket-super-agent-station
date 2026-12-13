@@ -21,6 +21,41 @@ standard = "sonnet"
 heavy = "opus"
 suggestions = ["haiku", "sonnet", "opus", "fable"]
 
+[[model.options]]
+id = "opus"
+label = "Opus (alias)"
+recommended = true
+
+[[model.options]]
+id = "sonnet"
+label = "Sonnet (alias)"
+recommended = true
+
+[[model.options]]
+id = "haiku"
+label = "Haiku (alias)"
+recommended = true
+
+[[model.options]]
+id = "fable"
+label = "Fable (alias)"
+
+[[model.options]]
+id = "claude-opus-5-5"
+label = "Opus 5.5"
+
+[[model.options]]
+id = "claude-sonnet-5-5"
+label = "Sonnet 5.5"
+
+[[model.options]]
+id = "claude-haiku-5-5"
+label = "Haiku 5.5"
+
+[[model.options]]
+id = "claude-fable-5-2"
+label = "Fable 5.2"
+
 [permissions]
 ask = ["--permission-mode", "manual"]
 auto_edit = ["--permission-mode", "acceptEdits"]

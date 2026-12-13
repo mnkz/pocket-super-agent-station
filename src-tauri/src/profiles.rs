@@ -208,6 +208,11 @@ const RESEARCHER_INSTRUCTIONS: &str = "Tu es chercheur : tu cherches (web, docum
 - N'écris aucun fichier, sauf un fichier de notes si le brief le demande.\n\
 - Rends un rapport de 20 lignes maximum : réponse d'abord, puis sources, puis ce qui reste incertain.";
 
+/// Consignes du chercheur intégré (réutilisées par les presets).
+pub fn researcher_instructions() -> &'static str {
+    RESEARCHER_INSTRUCTIONS
+}
+
 /// Consignes de l'orchestrateur intégré avant la version « plan et parallèle ».
 const OLD_ORCHESTRATOR_INSTRUCTIONS: &str = concat!(
     "Tu es l'orchestrateur : tu ne codes pas toi-même.\n\

@@ -24,6 +24,7 @@ mod mission;
 mod night;
 mod onboarding;
 mod otel;
+mod presets;
 mod preview;
 mod profiles;
 mod project_types;
@@ -235,6 +236,9 @@ pub fn run() {
             profiles::save_profile,
             profiles::delete_profile,
             profiles::reset_builtin_profiles,
+            presets::list_presets,
+            presets::add_profile_from_preset,
+            adapters::model_catalog,
             skills::list_skills,
             skills_lib::skills_lib_config,
             skills_lib::skills_lib_set_config,

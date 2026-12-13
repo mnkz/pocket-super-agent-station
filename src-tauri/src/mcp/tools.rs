@@ -91,7 +91,9 @@ fn handle_one(host: &dyn Host, grant: Grant, msg: &Value) -> Option<Value> {
                     "serverInfo": {"name": "psas", "title": "Pocket Super Agent Station",
                         "version": env!("CARGO_PKG_VERSION")},
                     "instructions": "Orchestration d'agents de la station : spawn_agent crée un agent \
-                        (worktree + terminal) avec une tâche, get_status et read_result suivent son avancement."
+                        (worktree + terminal) avec une tâche, get_status et read_result suivent son avancement. \
+                        list_profiles donne les profils avec une description : choisis le plus adapté à la tâche \
+                        (par exemple un profil de recherche X et Reddit pour des avis ou des tendances)."
                 }),
             )
         }
@@ -416,6 +418,12 @@ fn compact_tool(host: &dyn Host, grant: Grant, name: &str, args: &Value) -> Tool
     }
 }
 
+/// Description d'une ligne d'un profil : la première ligne de ses consignes.
+fn profile_description(instructions: &str) -> String {
+    let line = instructions.lines().map(str::trim).find(|l| !l.is_empty());
+    line.unwrap_or_default().chars().take(160).collect()
+}
+
 fn list_profiles(host: &dyn Host) -> ToolResult {
     let list = profiles::list(&*lock(host)?)?;
     Ok(json!(
@@ -423,6 +431,7 @@ fn list_profiles(host: &dyn Host) -> ToolResult {
             .map(|p| json!({
                 "id": p.id, "name": p.name, "role": role_str(p.role),
                 "cli": p.cli_id, "model": p.model,
+                "description": profile_description(&p.instructions),
             }))
             .collect::<Vec<_>>()
     ))
@@ -1578,11 +1587,13 @@ mod tests {
         assert_eq!(r["profile"], "Chercheur");
         assert_eq!(r["tier"], "light");
         let (_, l) = call(&f, &f.tok_a, "list_profiles", json!({}));
+        let l = l.as_array().unwrap();
+        let r = l.iter().find(|p| p["role"] == "researcher").unwrap();
         assert!(
-            l.as_array()
+            r["description"]
+                .as_str()
                 .unwrap()
-                .iter()
-                .any(|p| p["role"] == "researcher")
+                .starts_with("Tu es chercheur")
         );
     }
 
