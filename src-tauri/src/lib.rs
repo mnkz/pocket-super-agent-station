@@ -187,7 +187,8 @@ pub fn run() {
             conflicts::start(app.handle().clone());
             preview::start(app.handle().clone());
             resume::auto_resume_on_start(app.handle());
-            update::check_on_start(app.handle());
+            app.manage(update::UpdateRuntime::default());
+            update::start(app.handle());
             // Détection des CLI en arrière-plan : l'interface ne l'attend jamais.
             let handle = app.handle().clone();
             tauri::async_runtime::spawn_blocking(move || {
@@ -202,7 +203,9 @@ pub fn run() {
         })
         .invoke_handler(tauri::generate_handler![
             app_version,
+            update::update_state,
             update::update_check,
+            update::update_debug_inject,
             update::update_install,
             data_dir,
             open_data_dir,
@@ -366,6 +369,7 @@ pub fn run() {
         .run(|app, event| {
             if let tauri::RunEvent::Exit = event {
                 resume::begin_shutdown();
+                update::install_on_exit(app);
                 app.state::<terminal::Terminals>().kill_all();
             }
         });

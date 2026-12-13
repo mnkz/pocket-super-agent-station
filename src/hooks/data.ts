@@ -91,8 +91,8 @@ export interface Settings {
   compact: { enabled: boolean; thresholdBytes: number };
   /** Reprend seuls les agents interrompus au démarrage. */
   autoResume: boolean;
-  /** Vérifie les mises à jour au démarrage (désactivé par défaut). */
-  updateCheckOnStart: boolean;
+  /** Mises à jour : ne pas vérifier, prévenir (défaut) ou installer seul. */
+  updateMode: UpdateMode;
   /** La prise en main a été faite ou passée. */
   onboardingDone: boolean;
   /** Dossier de travail et de cache du banc ; vide : dossier de données de l'application. */
@@ -110,7 +110,7 @@ export interface SettingsPatch {
   telemetry?: { injectOtel?: boolean };
   compact?: { enabled?: boolean; thresholdBytes?: number };
   autoResume?: boolean;
-  updateCheckOnStart?: boolean;
+  updateMode?: UpdateMode;
   onboardingDone?: boolean;
   benchWorkDir?: string | null;
 }
@@ -170,7 +170,19 @@ export async function updateSettings(patch: SettingsPatch): Promise<Settings> {
   return next;
 }
 
+export type UpdateMode = "off" | "notify" | "auto";
+
+interface UpdateInfo {
+  version: string;
+  current: string;
+  notes: string | null;
+}
+
+/** État de la mise à jour, calculé et diffusé par Rust (événement `update-state`). */
 export type UpdateStatus =
   | { status: "disabled" }
   | { status: "upToDate" }
-  | { status: "available"; version: string; current: string; notes: string | null };
+  | ({ status: "available" } & UpdateInfo)
+  | ({ status: "downloading"; percent: number } & UpdateInfo)
+  | ({ status: "ready" } & UpdateInfo)
+  | { status: "error"; message: string };

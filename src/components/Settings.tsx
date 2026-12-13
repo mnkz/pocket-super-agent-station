@@ -1,10 +1,10 @@
-import { useEffect, useRef, useState } from "react";
+﻿import { useEffect, useRef, useState } from "react";
 import { categoryOfBlock, type SettingsCategoryId } from "./SettingsNav";
 import VaultPanel from "./VaultPanel";
 import SkillsLibSettings from "./SkillsLibSettings";
 import AdaptersPanel from "./AdaptersPanel";
 import { invoke } from "@tauri-apps/api/core";
-import { ask, open } from "@tauri-apps/plugin-dialog";
+import { open } from "@tauri-apps/plugin-dialog";
 import { useTranslation } from "react-i18next";
 import {
   Bell,
@@ -40,6 +40,7 @@ import { resolveLanguage } from "../i18n";
 import { errMsg } from "../hooks/resource";
 import { useToast } from "../hooks/useToast";
 import { useMcpInfo } from "../hooks/mcp";
+import { useUpdateState, confirmAndInstall } from "../hooks/update";
 import InfoTip from "./InfoTip";
 import DiskPanel from "./DiskPanel";
 import ProfilesPanel from "./ProfilesPanel";
@@ -490,6 +491,7 @@ function SettingsView({ category, section = null, onOnboarding, onDemoChanged }:
   const [defaultSaving, setDefaultSaving] = useState<boolean>(false);
   const [opening, setOpening] = useState<boolean>(false);
   const [upd, setUpd] = useState<UpdateStatus | null>(null);
+  const [live] = useUpdateState();
   const [updBusy, setUpdBusy] = useState<"check" | "install" | null>(null);
 
   const checkUpdate = async () => {
@@ -505,15 +507,12 @@ function SettingsView({ category, section = null, onOnboarding, onDemoChanged }:
   };
 
   const installUpdate = async (version: string) => {
-    if (!(await ask(t("settings.about.update.confirm", { version })))) return;
     setUpdBusy("install");
-    try {
-      await invoke<void>("update_install");
-    } catch (e) {
-      toast.error(`${t("settings.about.update.installFailed")} : ${errMsg(e)}`);
-    } finally {
-      setUpdBusy(null);
-    }
+    const sessions = await invoke<{ status: string }[]>("list_sessions").catch(() => []);
+    const running = sessions.filter((x) => x.status === "running").length;
+    const err = await confirmAndInstall(t, version, running);
+    setUpdBusy(null);
+    if (err !== null) toast.error(`${t("update.installFailed")} : ${err}`);
   };
 
   useEffect(() => {
@@ -852,27 +851,37 @@ function SettingsView({ category, section = null, onOnboarding, onDemoChanged }:
               {upd?.status === "available" &&
                 t("settings.about.update.available", { version: upd.version, current: upd.current })}
             </p>
-            <ul className="notif-switches">
-              <li className="notif-row">
-                <span>{t("settings.about.update.onStart")}</span>
-                <label className="switch">
+            <p className="small" role="status" data-testid="update-live">
+              {live?.status === "downloading" &&
+                t("update.state.downloading", { version: live.version, percent: live.percent })}
+              {live?.status === "ready" && t("update.state.ready", { version: live.version })}
+              {live?.status === "error" && t("update.state.error", { message: live.message })}
+            </p>
+            <fieldset className="update-modes" data-testid="update-mode">
+              <legend className="small">
+                {t("update.modeLabel")} <InfoTip label={t("update.tipLabel")} testId="update-tip">{t("update.tip")}</InfoTip>
+              </legend>
+              {(["off", "notify", "auto"] as const).map((m) => (
+                <label key={m} className="update-mode">
                   <input
-                    type="checkbox"
-                    role="switch"
-                    checked={data.updateCheckOnStart}
-                    aria-label={t("settings.about.update.onStart")}
-                    data-testid="update-on-start-switch"
-                    onChange={(e) =>
-                      void updateSettings({ updateCheckOnStart: e.target.checked }).catch((err: unknown) =>
-                        toast.error(`${t("settings.saveFailed")} : ${errMsg(err)}`),
+                    type="radio"
+                    name="update-mode"
+                    value={m}
+                    checked={data.updateMode === m}
+                    data-testid={`update-mode-${m}`}
+                    onChange={() =>
+                      void updateSettings({ updateMode: m }).catch((err: unknown) =>
+                        toast.error(`${t("update.saveFailed")} : ${errMsg(err)}`),
                       )
                     }
                   />
-                  <span className="switch-track" aria-hidden="true" />
+                  <span>
+                    <strong>{t(`update.mode.${m}`)}</strong>
+                    <span className="muted small update-mode-hint">{t(`update.mode.${m}Hint`)}</span>
+                  </span>
                 </label>
-              </li>
-            </ul>
-            <p className="muted small">{t("settings.about.update.onStartHint")}</p>
+              ))}
+            </fieldset>
           </div>
           )}
         </>

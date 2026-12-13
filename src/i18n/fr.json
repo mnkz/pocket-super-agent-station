@@ -419,10 +419,7 @@
         "install": "Installer la version {{version}}",
         "confirm": "Télécharger et installer la version {{version}} ? L'app va redémarrer. La mise à jour est vérifiée avec la clé de signature du projet.",
         "installing": "Installation…",
-        "installFailed": "La mise à jour a échoué",
-        "onStart": "Vérifier les mises à jour au démarrage",
-        "onStartHint": "Désactivé par défaut. Activé, l'app interroge GitHub au démarrage et vous prévient seulement. Rien n'est installé sans votre confirmation.",
-        "startupToast": "La version {{version}} est disponible. Voir Paramètres > À propos."
+        "installFailed": "La mise à jour a échoué"
       }
     },
     "notifications": {
@@ -740,6 +737,46 @@
       "night": "Nuit",
       "trust": "Confiance",
       "permission": "Permission"
+    }
+  },
+  "update": {
+    "modeLabel": "Mises à jour automatiques",
+    "mode": {
+      "off": "Ne pas vérifier",
+      "offHint": "Aucune requête : vous cherchez vous-même avec le bouton ci-dessus.",
+      "notify": "Vérifier et me prévenir",
+      "notifyHint": "Au démarrage puis toutes les 6 h. Un indicateur apparaît dans la barre d'état ; rien n'est installé sans votre clic.",
+      "auto": "Installer automatiquement",
+      "autoHint": "Télécharge en arrière-plan puis installe au prochain redémarrage de l'app (ou tout de suite avec « Redémarrer maintenant »)."
+    },
+    "tip": "L'app contacte uniquement github.com (la page des versions du projet) et n'envoie aucune donnée vous concernant. Chaque mise à jour est vérifiée avec la clé de signature du projet avant d'être installée : une archive modifiée est refusée.",
+    "tipLabel": "Ce que contacte la mise à jour",
+    "saveFailed": "Réglage non enregistré",
+    "confirm": "Installer la version {{version}} et redémarrer l'app ? La mise à jour est vérifiée avec la clé de signature du projet.",
+    "confirmAgents_one": "{{count}} agent en cours sera arrêté.",
+    "confirmAgents_other": "{{count}} agents en cours seront arrêtés.",
+    "installFailed": "La mise à jour a échoué",
+    "bar": {
+      "available": "Mise à jour {{version}} disponible",
+      "downloading": "Mise à jour {{version}} : {{percent}} %",
+      "ready": "Mise à jour {{version}} prête, redémarrer",
+      "open": "Voir la mise à jour"
+    },
+    "panel": {
+      "title": "Mise à jour disponible",
+      "versions": "Version {{version}} (vous avez la {{current}}).",
+      "downloading": "Téléchargement : {{percent}} %",
+      "readyHint": "Déjà téléchargée et vérifiée. Elle s'installe au prochain redémarrage, ou maintenant.",
+      "notes": "Nouveautés",
+      "noNotes": "Aucune note de version fournie.",
+      "later": "Plus tard",
+      "installRestart": "Installer et redémarrer",
+      "restartNow": "Redémarrer maintenant"
+    },
+    "state": {
+      "downloading": "Téléchargement de la version {{version}} : {{percent}} %",
+      "ready": "La version {{version}} est prête : elle s'installe au prochain redémarrage.",
+      "error": "Dernière vérification en échec : {{message}}"
     }
   },
   "statusbar": {

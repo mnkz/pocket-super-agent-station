@@ -9,6 +9,7 @@ import { formatReset } from "../format";
 import { useTodayShare } from "../hooks/share";
 import { TodayCost } from "./CostShare";
 import StatusDot from "./StatusDot";
+import UpdateItem from "./UpdateItem";
 import { gaugeLevel } from "./QuotaGauges";
 import { paceTip } from "./PaceLines";
 import { paceRes } from "../hooks/live";
@@ -124,6 +125,7 @@ function StatusBar({ sessions, onOpenCliSettings, onOpenSavings }: Props) {
         )}
       </ul>
       <div className="statusbar-right">
+        <UpdateItem running={running} />
         {running > 0 && (
           <span className="statusbar-stat" title={t("statusbar.running", { count: running })}>
             <span className="dot dot--running" aria-hidden="true" />

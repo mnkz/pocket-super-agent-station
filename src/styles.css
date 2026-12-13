@@ -4815,4 +4815,92 @@ button.dl-gutter:hover {
   .statusbar-stat {
     display: none;
   }
+
+/* Mises à jour : élément de barre d'état, panneau, choix du mode */
+.update-item {
+  position: relative;
+}
+.update-item-btn {
+  color: var(--accent, var(--text));
+}
+.update-panel {
+  position: absolute;
+  right: 0;
+  bottom: calc(100% + 6px);
+  z-index: 30;
+  width: 340px;
+  max-width: 90vw;
+  padding: 12px 14px;
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
+  color: var(--text);
+  white-space: normal;
+}
+.update-panel-title {
+  margin: 0 0 6px;
+  font-size: 14px;
+}
+.update-panel-sub {
+  margin: 10px 0 4px;
+  font-size: 12px;
+  color: var(--text-dim);
+}
+.update-notes {
+  max-height: 160px;
+  margin: 0;
+  padding: 8px;
+  overflow: auto;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font-family: inherit;
+  background: var(--surface-1);
+  border-radius: 6px;
+}
+.update-progress {
+  height: 6px;
+  margin: 6px 0;
+  background: var(--surface-3);
+  border-radius: 3px;
+  overflow: hidden;
+}
+.update-progress-fill {
+  display: block;
+  height: 100%;
+  background: var(--accent, #4285f4);
+  transition: width var(--ease);
+}
+.update-warn {
+  margin: 8px 0 0;
+  color: var(--warn, #e0a030);
+}
+.update-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 12px;
+}
+.update-modes {
+  margin: 10px 0 0;
+  padding: 0;
+  border: 0;
+}
+.update-modes legend {
+  padding: 0;
+  margin-bottom: 6px;
+  color: var(--text-dim);
+}
+.update-mode {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 4px 0;
+  cursor: pointer;
+}
+.update-mode input {
+  margin-top: 3px;
+}
+.update-mode-hint {
+  display: block;
 }

@@ -111,6 +111,17 @@ impl Default for Compact {
     }
 }
 
+/// Politique de mise à jour. `Notify` : on prévient, rien n'est installé sans clic.
+/// `Auto` : téléchargement en arrière-plan, installation au prochain redémarrage.
+#[derive(Debug, Clone, Copy, Default, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub enum UpdateMode {
+    Off,
+    #[default]
+    Notify,
+    Auto,
+}
+
 #[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]
 #[serde(rename_all = "camelCase", default)]
 pub struct Settings {
@@ -126,9 +137,8 @@ pub struct Settings {
     pub compact: Compact,
     /// Reprend seuls les agents interrompus au démarrage (M8.3).
     pub auto_resume: bool,
-    /// Vérifie les mises à jour au démarrage (M12.1) : désactivé par défaut,
-    /// aucune requête réseau sans opt-in.
-    pub update_check_on_start: bool,
+    /// Mises à jour : ne pas vérifier, prévenir (défaut) ou installer seul.
+    pub update_mode: UpdateMode,
     /// La prise en main (onboarding) a été faite ou passée (M9.2).
     pub onboarding_done: bool,
     /// Dossier de travail et de cache du banc (suites externes, images, dépôts) ;
@@ -185,6 +195,13 @@ pub fn load(conn: &Connection) -> Result<Settings, String> {
         if let Ok(v) = serde_json::from_str::<Value>(&v) {
             obj.insert(k, v);
         }
+    }
+    // Migration de l'ancien interrupteur : activé -> prévenir, désactivé -> ne pas vérifier.
+    if !obj.contains_key("updateMode")
+        && let Some(old) = obj.get("updateCheckOnStart").and_then(Value::as_bool)
+    {
+        let mode = if old { "notify" } else { "off" };
+        obj.insert("updateMode".into(), Value::String(mode.into()));
     }
     let mut candidate = obj.clone();
     loop {
@@ -290,6 +307,28 @@ mod tests {
         let c = Connection::open_in_memory().unwrap();
         init(&c).unwrap();
         c
+    }
+
+    #[test]
+    fn mode_de_mise_a_jour_defaut_et_migration() {
+        assert_eq!(load(&mem()).unwrap().update_mode, UpdateMode::Notify);
+        for (old, expected) in [("true", UpdateMode::Notify), ("false", UpdateMode::Off)] {
+            let c = mem();
+            c.execute(
+                "INSERT INTO settings (key, value) VALUES ('updateCheckOnStart', ?1)",
+                [old],
+            )
+            .unwrap();
+            assert_eq!(load(&c).unwrap().update_mode, expected);
+        }
+        // Le nouveau réglage l'emporte sur l'ancien.
+        let c = mem();
+        c.execute(
+            "INSERT INTO settings (key, value) VALUES ('updateCheckOnStart', 'false'), ('updateMode', '\"auto\"')",
+            [],
+        )
+        .unwrap();
+        assert_eq!(load(&c).unwrap().update_mode, UpdateMode::Auto);
     }
 
     #[test]

@@ -61,3 +61,20 @@ Releases > le brouillon `v0.1.0` : vérifie les fichiers (`*-setup.exe`, `*-setu
 ## SmartScreen
 
 Aucun certificat Authenticode n'est acheté : l'installateur n'est pas signé au sens Windows. À la première installation (téléchargement navigateur ou `install.ps1`), SmartScreen peut afficher « Windows a protégé votre ordinateur » : « Informations complémentaires », puis « Exécuter quand même ». La réputation se construit avec les téléchargements. La signature Tauri (étape 1) protège les mises à jour, pas cet avertissement. Les README le disent aux utilisateurs.
+
+## Publier une nouvelle version (cas courant)
+
+1. Monte la version aux trois endroits, identique partout : `package.json`, `src-tauri/Cargo.toml` (`version`), `src-tauri/tauri.conf.json` (`version`). Commite.
+2. Pose le tag `vX.Y.Z` sur ce commit et pousse-le (`git tag vX.Y.Z && git push origin vX.Y.Z`).
+3. Le workflow `release.yml` construit, signe (secrets `TAURI_SIGNING_PRIVATE_KEY` et `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`) et crée une release en brouillon avec l'installateur, sa signature `.sig` et `latest.json`. Le champ `notes` de `latest.json` vient du corps de la release : c'est ce que l'app affiche comme « Nouveautés ».
+4. Publie le brouillon : tant qu'il n'est pas publié, personne ne le reçoit.
+
+## Comment l'app reçoit la mise à jour
+
+- Réglage Paramètres > À propos > Mises à jour : « Ne pas vérifier », « Vérifier et me prévenir » (défaut) ou « Installer automatiquement ». L'ancien interrupteur est migré (activé : prévenir, désactivé : ne pas vérifier).
+- Hors « Ne pas vérifier », le cœur Rust (`src-tauri/src/update.rs`) interroge `releases/latest/download/latest.json` au démarrage puis toutes les 6 h. Seul github.com est contacté, sans donnée envoyée. Un changement de réglage s'applique en une minute.
+- L'état (à jour, disponible, téléchargement n %, prêt, erreur) est diffusé par l'événement `update-state`. La barre d'état affiche « Mise à jour X disponible » ; le clic ouvre un panneau (version, notes, « Installer et redémarrer » ou « Plus tard »). À jour : rien.
+- « Prévenir » : rien n'est téléchargé ni installé sans clic. « Automatique » : téléchargement en arrière-plan ; la version prête s'installe à la fermeture de l'app, ou tout de suite avec « Redémarrer maintenant ».
+- Avant d'installer, l'app prévient si des agents tournent (ils sont arrêtés) et demande confirmation.
+- L'updater vérifie la signature avec la clé publique de `tauri.conf.json` : une archive non signée par la clé du projet est refusée.
+- Tests : `cargo test update` (machine à états, planification, faux client sans réseau). En build debug, la commande `update_debug_inject` impose un état pour vérifier l'interface sans serveur.

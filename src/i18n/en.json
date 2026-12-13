@@ -419,10 +419,7 @@
         "install": "Install version {{version}}",
         "confirm": "Download and install version {{version}}? The app will restart. The update is verified against the project signing key.",
         "installing": "Installing…",
-        "installFailed": "Update failed",
-        "onStart": "Check for updates at startup",
-        "onStartHint": "Off by default. When on, the app asks GitHub for the latest release at startup and only tells you. Nothing is installed without your confirmation.",
-        "startupToast": "Version {{version}} is available. See Settings > About."
+        "installFailed": "Update failed"
       }
     },
     "notifications": {
@@ -740,6 +737,46 @@
       "night": "Night",
       "trust": "Trust",
       "permission": "Permission"
+    }
+  },
+  "update": {
+    "modeLabel": "Automatic updates",
+    "mode": {
+      "off": "Do not check",
+      "offHint": "No requests: you search yourself with the button above.",
+      "notify": "Check and notify me",
+      "notifyHint": "At startup, then every 6 hours. An indicator appears in the status bar; nothing is installed without your click.",
+      "auto": "Install automatically",
+      "autoHint": "Downloads in the background, then installs at the next app restart (or right away with \"Restart now\")."
+    },
+    "tip": "The app only contacts github.com (the project's releases page) and sends no data about you. Every update is checked against the project's signing key before it is installed: a tampered archive is refused.",
+    "tipLabel": "What the updater contacts",
+    "saveFailed": "Setting not saved",
+    "confirm": "Install version {{version}} and restart the app? The update is verified with the project's signing key.",
+    "confirmAgents_one": "{{count}} running agent will be stopped.",
+    "confirmAgents_other": "{{count}} running agents will be stopped.",
+    "installFailed": "The update failed",
+    "bar": {
+      "available": "Update {{version}} available",
+      "downloading": "Update {{version}}: {{percent}}%",
+      "ready": "Update {{version}} ready, restart",
+      "open": "View the update"
+    },
+    "panel": {
+      "title": "Update available",
+      "versions": "Version {{version}} (you have {{current}}).",
+      "downloading": "Downloading: {{percent}}%",
+      "readyHint": "Already downloaded and verified. It installs at the next restart, or now.",
+      "notes": "What's new",
+      "noNotes": "No release notes provided.",
+      "later": "Later",
+      "installRestart": "Install and restart",
+      "restartNow": "Restart now"
+    },
+    "state": {
+      "downloading": "Downloading version {{version}}: {{percent}}%",
+      "ready": "Version {{version}} is ready: it installs at the next restart.",
+      "error": "Last check failed: {{message}}"
     }
   },
   "statusbar": {
