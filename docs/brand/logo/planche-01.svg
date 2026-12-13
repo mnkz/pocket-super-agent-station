@@ -1,0 +1,456 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1848" height="1556" viewBox="0 0 1848 1556">
+<style>@import url('https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@500;600;700;800&amp;family=JetBrains+Mono:wght@500&amp;display=block');
+text{font-family:'Plus Jakarta Sans',sans-serif}.mono{font-family:'JetBrains Mono',monospace}</style>
+<defs><linearGradient id="g" x1=".1" y1=".95" x2=".85" y2=".05">
+<stop offset="0" stop-color="#FF2A00"/><stop offset=".45" stop-color="#FF7A00"/><stop offset="1" stop-color="#FFE45C"/></linearGradient>
+<linearGradient id="gw" x1="0" y1="1" x2="1" y2="0"><stop offset="0" stop-color="#FF2A00"/><stop offset=".45" stop-color="#FF7A00"/><stop offset="1" stop-color="#FFE45C"/></linearGradient></defs>
+<rect width="1848" height="1556" fill="#16161B"/>
+<text x="48" y="74" font-size="34" font-weight="700" fill="#F5F6FA" letter-spacing="-1">Planche 01 — logo PSAS</text>
+<text x="48" y="104" class="mono" font-size="14" fill="#8E93A4">12 symboles · dégradé sur le symbole seul · haut : sombre · bas : clair, icône d’app, 48 / 32 / 16 px</text>
+<g transform="translate(48,130)">
+<clipPath id="cl0"><rect width="420" height="330" rx="18"/></clipPath><g clip-path="url(#cl0)">
+<rect width="420" height="190" fill="#0A0A0D"/><rect y="190" width="420" height="140" fill="#F4F2EE"/></g>
+<text x="22" y="30" class="mono" font-size="12" fill="#8E93A4">01  Voyants</text>
+<svg x="30" y="62" width="92" height="92" viewBox="0 0 100 100" style="color:#F5F6FA" overflow="visible">
+<rect x="8" y="27" width="84" height="46" rx="23" fill="none" stroke="currentColor" stroke-width="6"/>
+<circle cx="27" cy="50" r="6" fill="currentColor" opacity=".25"/>
+<circle cx="42" cy="50" r="6" fill="currentColor" opacity=".5"/>
+<circle cx="69" cy="50" r="12" fill="url(#g)"/></svg>
+<text x="146" y="114" font-size="46" font-weight="800" fill="#F5F6FA" letter-spacing="-1.6">PSAS</text>
+<text x="148" y="138" font-size="12.5" font-weight="500" fill="#F5F6FA" opacity=".55" letter-spacing=".3">Pocket Super Agent Station</text>
+<rect x="24" y="218" width="84" height="84" rx="20" fill="#0A0A0D"/>
+<svg x="38" y="232" width="56" height="56" viewBox="0 0 100 100" style="color:#F5F6FA" overflow="visible">
+<rect x="8" y="27" width="84" height="46" rx="23" fill="none" stroke="currentColor" stroke-width="6"/>
+<circle cx="27" cy="50" r="6" fill="currentColor" opacity=".25"/>
+<circle cx="42" cy="50" r="6" fill="currentColor" opacity=".5"/>
+<circle cx="69" cy="50" r="12" fill="url(#g)"/></svg>
+<svg x="136" y="232" width="56" height="56" viewBox="0 0 100 100" style="color:#121217" overflow="visible">
+<rect x="8" y="27" width="84" height="46" rx="23" fill="none" stroke="currentColor" stroke-width="6"/>
+<circle cx="27" cy="50" r="6" fill="currentColor" opacity=".25"/>
+<circle cx="42" cy="50" r="6" fill="currentColor" opacity=".5"/>
+<circle cx="69" cy="50" r="12" fill="url(#g)"/></svg>
+<svg x="220" y="244" width="32" height="32" viewBox="0 0 100 100" style="color:#121217" overflow="visible">
+<rect x="8" y="27" width="84" height="46" rx="23" fill="none" stroke="currentColor" stroke-width="6"/>
+<circle cx="27" cy="50" r="6" fill="currentColor" opacity=".25"/>
+<circle cx="42" cy="50" r="6" fill="currentColor" opacity=".5"/>
+<circle cx="69" cy="50" r="12" fill="url(#g)"/></svg>
+<svg x="280" y="252" width="16" height="16" viewBox="0 0 100 100" style="color:#121217" overflow="visible">
+<rect x="8" y="27" width="84" height="46" rx="23" fill="none" stroke="currentColor" stroke-width="6"/>
+<circle cx="27" cy="50" r="6" fill="currentColor" opacity=".25"/>
+<circle cx="42" cy="50" r="6" fill="currentColor" opacity=".5"/>
+<circle cx="69" cy="50" r="12" fill="url(#g)"/></svg>
+<rect x="318" y="244" width="32" height="32" rx="8" fill="#0A0A0D"/>
+<svg x="326" y="252" width="16" height="16" viewBox="0 0 100 100" style="color:#F5F6FA" overflow="visible">
+<rect x="8" y="27" width="84" height="46" rx="23" fill="none" stroke="currentColor" stroke-width="6"/>
+<circle cx="27" cy="50" r="6" fill="currentColor" opacity=".25"/>
+<circle cx="42" cy="50" r="6" fill="currentColor" opacity=".5"/>
+<circle cx="69" cy="50" r="12" fill="url(#g)"/></svg>
+<text x="372" y="266" font-size="15" font-weight="800" fill="#121217" letter-spacing="-.4">PSAS</text>
+</g>
+<g transform="translate(492,130)">
+<clipPath id="cl1"><rect width="420" height="330" rx="18"/></clipPath><g clip-path="url(#cl1)">
+<rect width="420" height="190" fill="#0A0A0D"/><rect y="190" width="420" height="140" fill="#F4F2EE"/></g>
+<text x="22" y="30" class="mono" font-size="12" fill="#8E93A4">02  Dock</text>
+<svg x="30" y="62" width="92" height="92" viewBox="0 0 100 100" style="color:#F5F6FA" overflow="visible">
+<path d="M14 48 A36 36 0 0 0 86 48" fill="none" stroke="currentColor" stroke-width="9" stroke-linecap="round"/>
+<circle cx="50" cy="46" r="21" fill="url(#g)"/>
+<circle cx="18" cy="16" r="5" fill="currentColor" opacity=".25"/>
+<circle cx="29" cy="25" r="6" fill="currentColor" opacity=".5"/></svg>
+<text x="146" y="114" font-size="46" font-weight="800" fill="#F5F6FA" letter-spacing="-1.6">PSAS</text>
+<text x="148" y="138" font-size="12.5" font-weight="500" fill="#F5F6FA" opacity=".55" letter-spacing=".3">Pocket Super Agent Station</text>
+<rect x="24" y="218" width="84" height="84" rx="20" fill="#0A0A0D"/>
+<svg x="38" y="232" width="56" height="56" viewBox="0 0 100 100" style="color:#F5F6FA" overflow="visible">
+<path d="M14 48 A36 36 0 0 0 86 48" fill="none" stroke="currentColor" stroke-width="9" stroke-linecap="round"/>
+<circle cx="50" cy="46" r="21" fill="url(#g)"/>
+<circle cx="18" cy="16" r="5" fill="currentColor" opacity=".25"/>
+<circle cx="29" cy="25" r="6" fill="currentColor" opacity=".5"/></svg>
+<svg x="136" y="232" width="56" height="56" viewBox="0 0 100 100" style="color:#121217" overflow="visible">
+<path d="M14 48 A36 36 0 0 0 86 48" fill="none" stroke="currentColor" stroke-width="9" stroke-linecap="round"/>
+<circle cx="50" cy="46" r="21" fill="url(#g)"/>
+<circle cx="18" cy="16" r="5" fill="currentColor" opacity=".25"/>
+<circle cx="29" cy="25" r="6" fill="currentColor" opacity=".5"/></svg>
+<svg x="220" y="244" width="32" height="32" viewBox="0 0 100 100" style="color:#121217" overflow="visible">
+<path d="M14 48 A36 36 0 0 0 86 48" fill="none" stroke="currentColor" stroke-width="9" stroke-linecap="round"/>
+<circle cx="50" cy="46" r="21" fill="url(#g)"/>
+<circle cx="18" cy="16" r="5" fill="currentColor" opacity=".25"/>
+<circle cx="29" cy="25" r="6" fill="currentColor" opacity=".5"/></svg>
+<svg x="280" y="252" width="16" height="16" viewBox="0 0 100 100" style="color:#121217" overflow="visible">
+<path d="M14 48 A36 36 0 0 0 86 48" fill="none" stroke="currentColor" stroke-width="9" stroke-linecap="round"/>
+<circle cx="50" cy="46" r="21" fill="url(#g)"/>
+<circle cx="18" cy="16" r="5" fill="currentColor" opacity=".25"/>
+<circle cx="29" cy="25" r="6" fill="currentColor" opacity=".5"/></svg>
+<rect x="318" y="244" width="32" height="32" rx="8" fill="#0A0A0D"/>
+<svg x="326" y="252" width="16" height="16" viewBox="0 0 100 100" style="color:#F5F6FA" overflow="visible">
+<path d="M14 48 A36 36 0 0 0 86 48" fill="none" stroke="currentColor" stroke-width="9" stroke-linecap="round"/>
+<circle cx="50" cy="46" r="21" fill="url(#g)"/>
+<circle cx="18" cy="16" r="5" fill="currentColor" opacity=".25"/>
+<circle cx="29" cy="25" r="6" fill="currentColor" opacity=".5"/></svg>
+<text x="372" y="266" font-size="15" font-weight="800" fill="#121217" letter-spacing="-.4">PSAS</text>
+</g>
+<g transform="translate(936,130)">
+<clipPath id="cl2"><rect width="420" height="330" rx="18"/></clipPath><g clip-path="url(#cl2)">
+<rect width="420" height="190" fill="#0A0A0D"/><rect y="190" width="420" height="140" fill="#F4F2EE"/></g>
+<text x="22" y="30" class="mono" font-size="12" fill="#8E93A4">03  Poche</text>
+<svg x="30" y="62" width="92" height="92" viewBox="0 0 100 100" style="color:#F5F6FA" overflow="visible">
+<path d="M18 40 H82 V64 Q82 86 50 93 Q18 86 18 64 Z" fill="none" stroke="currentColor" stroke-width="6" stroke-linejoin="round"/>
+<path d="M27 50 H73" stroke="currentColor" stroke-width="3" stroke-dasharray="4 5" opacity=".5"/>
+<path d="M31 34 A19 19 0 0 1 69 34 Z" fill="url(#g)"/></svg>
+<text x="146" y="114" font-size="46" font-weight="800" fill="#F5F6FA" letter-spacing="-1.6">PSAS</text>
+<text x="148" y="138" font-size="12.5" font-weight="500" fill="#F5F6FA" opacity=".55" letter-spacing=".3">Pocket Super Agent Station</text>
+<rect x="24" y="218" width="84" height="84" rx="20" fill="#0A0A0D"/>
+<svg x="38" y="232" width="56" height="56" viewBox="0 0 100 100" style="color:#F5F6FA" overflow="visible">
+<path d="M18 40 H82 V64 Q82 86 50 93 Q18 86 18 64 Z" fill="none" stroke="currentColor" stroke-width="6" stroke-linejoin="round"/>
+<path d="M27 50 H73" stroke="currentColor" stroke-width="3" stroke-dasharray="4 5" opacity=".5"/>
+<path d="M31 34 A19 19 0 0 1 69 34 Z" fill="url(#g)"/></svg>
+<svg x="136" y="232" width="56" height="56" viewBox="0 0 100 100" style="color:#121217" overflow="visible">
+<path d="M18 40 H82 V64 Q82 86 50 93 Q18 86 18 64 Z" fill="none" stroke="currentColor" stroke-width="6" stroke-linejoin="round"/>
+<path d="M27 50 H73" stroke="currentColor" stroke-width="3" stroke-dasharray="4 5" opacity=".5"/>
+<path d="M31 34 A19 19 0 0 1 69 34 Z" fill="url(#g)"/></svg>
+<svg x="220" y="244" width="32" height="32" viewBox="0 0 100 100" style="color:#121217" overflow="visible">
+<path d="M18 40 H82 V64 Q82 86 50 93 Q18 86 18 64 Z" fill="none" stroke="currentColor" stroke-width="6" stroke-linejoin="round"/>
+<path d="M27 50 H73" stroke="currentColor" stroke-width="3" stroke-dasharray="4 5" opacity=".5"/>
+<path d="M31 34 A19 19 0 0 1 69 34 Z" fill="url(#g)"/></svg>
+<svg x="280" y="252" width="16" height="16" viewBox="0 0 100 100" style="color:#121217" overflow="visible">
+<path d="M18 40 H82 V64 Q82 86 50 93 Q18 86 18 64 Z" fill="none" stroke="currentColor" stroke-width="6" stroke-linejoin="round"/>
+<path d="M27 50 H73" stroke="currentColor" stroke-width="3" stroke-dasharray="4 5" opacity=".5"/>
+<path d="M31 34 A19 19 0 0 1 69 34 Z" fill="url(#g)"/></svg>
+<rect x="318" y="244" width="32" height="32" rx="8" fill="#0A0A0D"/>
+<svg x="326" y="252" width="16" height="16" viewBox="0 0 100 100" style="color:#F5F6FA" overflow="visible">
+<path d="M18 40 H82 V64 Q82 86 50 93 Q18 86 18 64 Z" fill="none" stroke="currentColor" stroke-width="6" stroke-linejoin="round"/>
+<path d="M27 50 H73" stroke="currentColor" stroke-width="3" stroke-dasharray="4 5" opacity=".5"/>
+<path d="M31 34 A19 19 0 0 1 69 34 Z" fill="url(#g)"/></svg>
+<text x="372" y="266" font-size="15" font-weight="800" fill="#121217" letter-spacing="-.4">PSAS</text>
+</g>
+<g transform="translate(1380,130)">
+<clipPath id="cl3"><rect width="420" height="330" rx="18"/></clipPath><g clip-path="url(#cl3)">
+<rect width="420" height="190" fill="#0A0A0D"/><rect y="190" width="420" height="140" fill="#F4F2EE"/></g>
+<text x="22" y="30" class="mono" font-size="12" fill="#8E93A4">04  Quatre (P·S·A·S)</text>
+<svg x="30" y="62" width="92" height="92" viewBox="0 0 100 100" style="color:#F5F6FA" overflow="visible">
+<rect x="9" y="9" width="82" height="82" rx="24" fill="none" stroke="currentColor" stroke-width="6"/>
+<circle cx="36" cy="36" r="9" fill="currentColor" opacity=".3"/>
+<circle cx="64" cy="36" r="9" fill="currentColor" opacity=".3"/>
+<circle cx="36" cy="64" r="9" fill="currentColor" opacity=".3"/>
+<circle cx="64" cy="64" r="12" fill="url(#g)"/></svg>
+<text x="146" y="114" font-size="46" font-weight="800" fill="#F5F6FA" letter-spacing="-1.6">PSAS</text>
+<text x="148" y="138" font-size="12.5" font-weight="500" fill="#F5F6FA" opacity=".55" letter-spacing=".3">Pocket Super Agent Station</text>
+<rect x="24" y="218" width="84" height="84" rx="20" fill="#0A0A0D"/>
+<svg x="38" y="232" width="56" height="56" viewBox="0 0 100 100" style="color:#F5F6FA" overflow="visible">
+<rect x="9" y="9" width="82" height="82" rx="24" fill="none" stroke="currentColor" stroke-width="6"/>
+<circle cx="36" cy="36" r="9" fill="currentColor" opacity=".3"/>
+<circle cx="64" cy="36" r="9" fill="currentColor" opacity=".3"/>
+<circle cx="36" cy="64" r="9" fill="currentColor" opacity=".3"/>
+<circle cx="64" cy="64" r="12" fill="url(#g)"/></svg>
+<svg x="136" y="232" width="56" height="56" viewBox="0 0 100 100" style="color:#121217" overflow="visible">
+<rect x="9" y="9" width="82" height="82" rx="24" fill="none" stroke="currentColor" stroke-width="6"/>
+<circle cx="36" cy="36" r="9" fill="currentColor" opacity=".3"/>
+<circle cx="64" cy="36" r="9" fill="currentColor" opacity=".3"/>
+<circle cx="36" cy="64" r="9" fill="currentColor" opacity=".3"/>
+<circle cx="64" cy="64" r="12" fill="url(#g)"/></svg>
+<svg x="220" y="244" width="32" height="32" viewBox="0 0 100 100" style="color:#121217" overflow="visible">
+<rect x="9" y="9" width="82" height="82" rx="24" fill="none" stroke="currentColor" stroke-width="6"/>
+<circle cx="36" cy="36" r="9" fill="currentColor" opacity=".3"/>
+<circle cx="64" cy="36" r="9" fill="currentColor" opacity=".3"/>
+<circle cx="36" cy="64" r="9" fill="currentColor" opacity=".3"/>
+<circle cx="64" cy="64" r="12" fill="url(#g)"/></svg>
+<svg x="280" y="252" width="16" height="16" viewBox="0 0 100 100" style="color:#121217" overflow="visible">
+<rect x="9" y="9" width="82" height="82" rx="24" fill="none" stroke="currentColor" stroke-width="6"/>
+<circle cx="36" cy="36" r="9" fill="currentColor" opacity=".3"/>
+<circle cx="64" cy="36" r="9" fill="currentColor" opacity=".3"/>
+<circle cx="36" cy="64" r="9" fill="currentColor" opacity=".3"/>
+<circle cx="64" cy="64" r="12" fill="url(#g)"/></svg>
+<rect x="318" y="244" width="32" height="32" rx="8" fill="#0A0A0D"/>
+<svg x="326" y="252" width="16" height="16" viewBox="0 0 100 100" style="color:#F5F6FA" overflow="visible">
+<rect x="9" y="9" width="82" height="82" rx="24" fill="none" stroke="currentColor" stroke-width="6"/>
+<circle cx="36" cy="36" r="9" fill="currentColor" opacity=".3"/>
+<circle cx="64" cy="36" r="9" fill="currentColor" opacity=".3"/>
+<circle cx="36" cy="64" r="9" fill="currentColor" opacity=".3"/>
+<circle cx="64" cy="64" r="12" fill="url(#g)"/></svg>
+<text x="372" y="266" font-size="15" font-weight="800" fill="#121217" letter-spacing="-.4">PSAS</text>
+</g>
+<g transform="translate(48,484)">
+<clipPath id="cl4"><rect width="420" height="330" rx="18"/></clipPath><g clip-path="url(#cl4)">
+<rect width="420" height="190" fill="#0A0A0D"/><rect y="190" width="420" height="140" fill="#F4F2EE"/></g>
+<text x="22" y="30" class="mono" font-size="12" fill="#8E93A4">05  P solaire</text>
+<svg x="30" y="62" width="92" height="92" viewBox="0 0 100 100" style="color:#F5F6FA" overflow="visible">
+<rect x="16" y="12" width="18" height="78" rx="9" fill="currentColor"/>
+<circle cx="58" cy="38" r="26" fill="url(#g)"/></svg>
+<text x="146" y="114" font-size="46" font-weight="800" fill="#F5F6FA" letter-spacing="-1.6">PSAS</text>
+<text x="148" y="138" font-size="12.5" font-weight="500" fill="#F5F6FA" opacity=".55" letter-spacing=".3">Pocket Super Agent Station</text>
+<rect x="24" y="218" width="84" height="84" rx="20" fill="#0A0A0D"/>
+<svg x="38" y="232" width="56" height="56" viewBox="0 0 100 100" style="color:#F5F6FA" overflow="visible">
+<rect x="16" y="12" width="18" height="78" rx="9" fill="currentColor"/>
+<circle cx="58" cy="38" r="26" fill="url(#g)"/></svg>
+<svg x="136" y="232" width="56" height="56" viewBox="0 0 100 100" style="color:#121217" overflow="visible">
+<rect x="16" y="12" width="18" height="78" rx="9" fill="currentColor"/>
+<circle cx="58" cy="38" r="26" fill="url(#g)"/></svg>
+<svg x="220" y="244" width="32" height="32" viewBox="0 0 100 100" style="color:#121217" overflow="visible">
+<rect x="16" y="12" width="18" height="78" rx="9" fill="currentColor"/>
+<circle cx="58" cy="38" r="26" fill="url(#g)"/></svg>
+<svg x="280" y="252" width="16" height="16" viewBox="0 0 100 100" style="color:#121217" overflow="visible">
+<rect x="16" y="12" width="18" height="78" rx="9" fill="currentColor"/>
+<circle cx="58" cy="38" r="26" fill="url(#g)"/></svg>
+<rect x="318" y="244" width="32" height="32" rx="8" fill="#0A0A0D"/>
+<svg x="326" y="252" width="16" height="16" viewBox="0 0 100 100" style="color:#F5F6FA" overflow="visible">
+<rect x="16" y="12" width="18" height="78" rx="9" fill="currentColor"/>
+<circle cx="58" cy="38" r="26" fill="url(#g)"/></svg>
+<text x="372" y="266" font-size="15" font-weight="800" fill="#121217" letter-spacing="-.4">PSAS</text>
+</g>
+<g transform="translate(492,484)">
+<clipPath id="cl5"><rect width="420" height="330" rx="18"/></clipPath><g clip-path="url(#cl5)">
+<rect width="420" height="190" fill="#0A0A0D"/><rect y="190" width="420" height="140" fill="#F4F2EE"/></g>
+<text x="22" y="30" class="mono" font-size="12" fill="#8E93A4">06  Fente</text>
+<svg x="30" y="62" width="92" height="92" viewBox="0 0 100 100" style="color:#F5F6FA" overflow="visible">
+<path d="M26 34 A24 24 0 0 1 74 34 Z" fill="url(#g)"/>
+<rect x="12" y="40" width="76" height="48" rx="14" fill="currentColor"/></svg>
+<text x="146" y="114" font-size="46" font-weight="800" fill="#F5F6FA" letter-spacing="-1.6">PSAS</text>
+<text x="148" y="138" font-size="12.5" font-weight="500" fill="#F5F6FA" opacity=".55" letter-spacing=".3">Pocket Super Agent Station</text>
+<rect x="24" y="218" width="84" height="84" rx="20" fill="#0A0A0D"/>
+<svg x="38" y="232" width="56" height="56" viewBox="0 0 100 100" style="color:#F5F6FA" overflow="visible">
+<path d="M26 34 A24 24 0 0 1 74 34 Z" fill="url(#g)"/>
+<rect x="12" y="40" width="76" height="48" rx="14" fill="currentColor"/></svg>
+<svg x="136" y="232" width="56" height="56" viewBox="0 0 100 100" style="color:#121217" overflow="visible">
+<path d="M26 34 A24 24 0 0 1 74 34 Z" fill="url(#g)"/>
+<rect x="12" y="40" width="76" height="48" rx="14" fill="currentColor"/></svg>
+<svg x="220" y="244" width="32" height="32" viewBox="0 0 100 100" style="color:#121217" overflow="visible">
+<path d="M26 34 A24 24 0 0 1 74 34 Z" fill="url(#g)"/>
+<rect x="12" y="40" width="76" height="48" rx="14" fill="currentColor"/></svg>
+<svg x="280" y="252" width="16" height="16" viewBox="0 0 100 100" style="color:#121217" overflow="visible">
+<path d="M26 34 A24 24 0 0 1 74 34 Z" fill="url(#g)"/>
+<rect x="12" y="40" width="76" height="48" rx="14" fill="currentColor"/></svg>
+<rect x="318" y="244" width="32" height="32" rx="8" fill="#0A0A0D"/>
+<svg x="326" y="252" width="16" height="16" viewBox="0 0 100 100" style="color:#F5F6FA" overflow="visible">
+<path d="M26 34 A24 24 0 0 1 74 34 Z" fill="url(#g)"/>
+<rect x="12" y="40" width="76" height="48" rx="14" fill="currentColor"/></svg>
+<text x="372" y="266" font-size="15" font-weight="800" fill="#121217" letter-spacing="-.4">PSAS</text>
+</g>
+<g transform="translate(936,484)">
+<clipPath id="cl6"><rect width="420" height="330" rx="18"/></clipPath><g clip-path="url(#cl6)">
+<rect width="420" height="190" fill="#0A0A0D"/><rect y="190" width="420" height="140" fill="#F4F2EE"/></g>
+<text x="22" y="30" class="mono" font-size="12" fill="#8E93A4">07  Colonne</text>
+<svg x="30" y="62" width="92" height="92" viewBox="0 0 100 100" style="color:#F5F6FA" overflow="visible">
+<rect x="29" y="5" width="42" height="90" rx="21" fill="none" stroke="currentColor" stroke-width="6"/>
+<circle cx="50" cy="27" r="8" fill="currentColor" opacity=".25"/>
+<circle cx="50" cy="46" r="8" fill="currentColor" opacity=".5"/>
+<circle cx="50" cy="71" r="13" fill="url(#g)"/></svg>
+<text x="146" y="114" font-size="46" font-weight="800" fill="#F5F6FA" letter-spacing="-1.6">PSAS</text>
+<text x="148" y="138" font-size="12.5" font-weight="500" fill="#F5F6FA" opacity=".55" letter-spacing=".3">Pocket Super Agent Station</text>
+<rect x="24" y="218" width="84" height="84" rx="20" fill="#0A0A0D"/>
+<svg x="38" y="232" width="56" height="56" viewBox="0 0 100 100" style="color:#F5F6FA" overflow="visible">
+<rect x="29" y="5" width="42" height="90" rx="21" fill="none" stroke="currentColor" stroke-width="6"/>
+<circle cx="50" cy="27" r="8" fill="currentColor" opacity=".25"/>
+<circle cx="50" cy="46" r="8" fill="currentColor" opacity=".5"/>
+<circle cx="50" cy="71" r="13" fill="url(#g)"/></svg>
+<svg x="136" y="232" width="56" height="56" viewBox="0 0 100 100" style="color:#121217" overflow="visible">
+<rect x="29" y="5" width="42" height="90" rx="21" fill="none" stroke="currentColor" stroke-width="6"/>
+<circle cx="50" cy="27" r="8" fill="currentColor" opacity=".25"/>
+<circle cx="50" cy="46" r="8" fill="currentColor" opacity=".5"/>
+<circle cx="50" cy="71" r="13" fill="url(#g)"/></svg>
+<svg x="220" y="244" width="32" height="32" viewBox="0 0 100 100" style="color:#121217" overflow="visible">
+<rect x="29" y="5" width="42" height="90" rx="21" fill="none" stroke="currentColor" stroke-width="6"/>
+<circle cx="50" cy="27" r="8" fill="currentColor" opacity=".25"/>
+<circle cx="50" cy="46" r="8" fill="currentColor" opacity=".5"/>
+<circle cx="50" cy="71" r="13" fill="url(#g)"/></svg>
+<svg x="280" y="252" width="16" height="16" viewBox="0 0 100 100" style="color:#121217" overflow="visible">
+<rect x="29" y="5" width="42" height="90" rx="21" fill="none" stroke="currentColor" stroke-width="6"/>
+<circle cx="50" cy="27" r="8" fill="currentColor" opacity=".25"/>
+<circle cx="50" cy="46" r="8" fill="currentColor" opacity=".5"/>
+<circle cx="50" cy="71" r="13" fill="url(#g)"/></svg>
+<rect x="318" y="244" width="32" height="32" rx="8" fill="#0A0A0D"/>
+<svg x="326" y="252" width="16" height="16" viewBox="0 0 100 100" style="color:#F5F6FA" overflow="visible">
+<rect x="29" y="5" width="42" height="90" rx="21" fill="none" stroke="currentColor" stroke-width="6"/>
+<circle cx="50" cy="27" r="8" fill="currentColor" opacity=".25"/>
+<circle cx="50" cy="46" r="8" fill="currentColor" opacity=".5"/>
+<circle cx="50" cy="71" r="13" fill="url(#g)"/></svg>
+<text x="372" y="266" font-size="15" font-weight="800" fill="#121217" letter-spacing="-.4">PSAS</text>
+</g>
+<g transform="translate(1380,484)">
+<clipPath id="cl7"><rect width="420" height="330" rx="18"/></clipPath><g clip-path="url(#cl7)">
+<rect width="420" height="190" fill="#0A0A0D"/><rect y="190" width="420" height="140" fill="#F4F2EE"/></g>
+<text x="22" y="30" class="mono" font-size="12" fill="#8E93A4">08  Socle</text>
+<svg x="30" y="62" width="92" height="92" viewBox="0 0 100 100" style="color:#F5F6FA" overflow="visible">
+<circle cx="50" cy="38" r="26" fill="url(#g)"/>
+<path d="M20 88 H80 L71 72 H29 Z" fill="currentColor" stroke="currentColor" stroke-width="4" stroke-linejoin="round"/></svg>
+<text x="146" y="114" font-size="46" font-weight="800" fill="#F5F6FA" letter-spacing="-1.6">PSAS</text>
+<text x="148" y="138" font-size="12.5" font-weight="500" fill="#F5F6FA" opacity=".55" letter-spacing=".3">Pocket Super Agent Station</text>
+<rect x="24" y="218" width="84" height="84" rx="20" fill="#0A0A0D"/>
+<svg x="38" y="232" width="56" height="56" viewBox="0 0 100 100" style="color:#F5F6FA" overflow="visible">
+<circle cx="50" cy="38" r="26" fill="url(#g)"/>
+<path d="M20 88 H80 L71 72 H29 Z" fill="currentColor" stroke="currentColor" stroke-width="4" stroke-linejoin="round"/></svg>
+<svg x="136" y="232" width="56" height="56" viewBox="0 0 100 100" style="color:#121217" overflow="visible">
+<circle cx="50" cy="38" r="26" fill="url(#g)"/>
+<path d="M20 88 H80 L71 72 H29 Z" fill="currentColor" stroke="currentColor" stroke-width="4" stroke-linejoin="round"/></svg>
+<svg x="220" y="244" width="32" height="32" viewBox="0 0 100 100" style="color:#121217" overflow="visible">
+<circle cx="50" cy="38" r="26" fill="url(#g)"/>
+<path d="M20 88 H80 L71 72 H29 Z" fill="currentColor" stroke="currentColor" stroke-width="4" stroke-linejoin="round"/></svg>
+<svg x="280" y="252" width="16" height="16" viewBox="0 0 100 100" style="color:#121217" overflow="visible">
+<circle cx="50" cy="38" r="26" fill="url(#g)"/>
+<path d="M20 88 H80 L71 72 H29 Z" fill="currentColor" stroke="currentColor" stroke-width="4" stroke-linejoin="round"/></svg>
+<rect x="318" y="244" width="32" height="32" rx="8" fill="#0A0A0D"/>
+<svg x="326" y="252" width="16" height="16" viewBox="0 0 100 100" style="color:#F5F6FA" overflow="visible">
+<circle cx="50" cy="38" r="26" fill="url(#g)"/>
+<path d="M20 88 H80 L71 72 H29 Z" fill="currentColor" stroke="currentColor" stroke-width="4" stroke-linejoin="round"/></svg>
+<text x="372" y="266" font-size="15" font-weight="800" fill="#121217" letter-spacing="-.4">PSAS</text>
+</g>
+<g transform="translate(48,838)">
+<clipPath id="cl8"><rect width="420" height="330" rx="18"/></clipPath><g clip-path="url(#cl8)">
+<rect width="420" height="190" fill="#0A0A0D"/><rect y="190" width="420" height="140" fill="#F4F2EE"/></g>
+<text x="22" y="30" class="mono" font-size="12" fill="#8E93A4">09  Arrimage</text>
+<svg x="30" y="62" width="92" height="92" viewBox="0 0 100 100" style="color:#F5F6FA" overflow="visible">
+<path d="M80 34 A33 33 0 1 1 66 21" fill="none" stroke="currentColor" stroke-width="7" stroke-linecap="round"/>
+<circle cx="50" cy="50" r="17" fill="url(#g)"/>
+<circle cx="82" cy="17" r="6" fill="currentColor"/></svg>
+<text x="146" y="114" font-size="46" font-weight="800" fill="#F5F6FA" letter-spacing="-1.6">PSAS</text>
+<text x="148" y="138" font-size="12.5" font-weight="500" fill="#F5F6FA" opacity=".55" letter-spacing=".3">Pocket Super Agent Station</text>
+<rect x="24" y="218" width="84" height="84" rx="20" fill="#0A0A0D"/>
+<svg x="38" y="232" width="56" height="56" viewBox="0 0 100 100" style="color:#F5F6FA" overflow="visible">
+<path d="M80 34 A33 33 0 1 1 66 21" fill="none" stroke="currentColor" stroke-width="7" stroke-linecap="round"/>
+<circle cx="50" cy="50" r="17" fill="url(#g)"/>
+<circle cx="82" cy="17" r="6" fill="currentColor"/></svg>
+<svg x="136" y="232" width="56" height="56" viewBox="0 0 100 100" style="color:#121217" overflow="visible">
+<path d="M80 34 A33 33 0 1 1 66 21" fill="none" stroke="currentColor" stroke-width="7" stroke-linecap="round"/>
+<circle cx="50" cy="50" r="17" fill="url(#g)"/>
+<circle cx="82" cy="17" r="6" fill="currentColor"/></svg>
+<svg x="220" y="244" width="32" height="32" viewBox="0 0 100 100" style="color:#121217" overflow="visible">
+<path d="M80 34 A33 33 0 1 1 66 21" fill="none" stroke="currentColor" stroke-width="7" stroke-linecap="round"/>
+<circle cx="50" cy="50" r="17" fill="url(#g)"/>
+<circle cx="82" cy="17" r="6" fill="currentColor"/></svg>
+<svg x="280" y="252" width="16" height="16" viewBox="0 0 100 100" style="color:#121217" overflow="visible">
+<path d="M80 34 A33 33 0 1 1 66 21" fill="none" stroke="currentColor" stroke-width="7" stroke-linecap="round"/>
+<circle cx="50" cy="50" r="17" fill="url(#g)"/>
+<circle cx="82" cy="17" r="6" fill="currentColor"/></svg>
+<rect x="318" y="244" width="32" height="32" rx="8" fill="#0A0A0D"/>
+<svg x="326" y="252" width="16" height="16" viewBox="0 0 100 100" style="color:#F5F6FA" overflow="visible">
+<path d="M80 34 A33 33 0 1 1 66 21" fill="none" stroke="currentColor" stroke-width="7" stroke-linecap="round"/>
+<circle cx="50" cy="50" r="17" fill="url(#g)"/>
+<circle cx="82" cy="17" r="6" fill="currentColor"/></svg>
+<text x="372" y="266" font-size="15" font-weight="800" fill="#121217" letter-spacing="-.4">PSAS</text>
+</g>
+<g transform="translate(492,838)">
+<clipPath id="cl9"><rect width="420" height="330" rx="18"/></clipPath><g clip-path="url(#cl9)">
+<rect width="420" height="190" fill="#0A0A0D"/><rect y="190" width="420" height="140" fill="#F4F2EE"/></g>
+<text x="22" y="30" class="mono" font-size="12" fill="#8E93A4">10  Boîtier</text>
+<svg x="30" y="62" width="92" height="92" viewBox="0 0 100 100" style="color:#F5F6FA" overflow="visible">
+<mask id="mcconsole3062"><rect width="100" height="100" fill="#fff"/><rect x="29" y="16" width="42" height="32" rx="6" fill="#000"/></mask>
+<rect x="20" y="7" width="60" height="86" rx="15" fill="currentColor" mask="url(#mcconsole3062)"/>
+<circle cx="50" cy="70" r="11" fill="url(#g)"/></svg>
+<text x="146" y="114" font-size="46" font-weight="800" fill="#F5F6FA" letter-spacing="-1.6">PSAS</text>
+<text x="148" y="138" font-size="12.5" font-weight="500" fill="#F5F6FA" opacity=".55" letter-spacing=".3">Pocket Super Agent Station</text>
+<rect x="24" y="218" width="84" height="84" rx="20" fill="#0A0A0D"/>
+<svg x="38" y="232" width="56" height="56" viewBox="0 0 100 100" style="color:#F5F6FA" overflow="visible">
+<mask id="mcconsole38232"><rect width="100" height="100" fill="#fff"/><rect x="29" y="16" width="42" height="32" rx="6" fill="#000"/></mask>
+<rect x="20" y="7" width="60" height="86" rx="15" fill="currentColor" mask="url(#mcconsole38232)"/>
+<circle cx="50" cy="70" r="11" fill="url(#g)"/></svg>
+<svg x="136" y="232" width="56" height="56" viewBox="0 0 100 100" style="color:#121217" overflow="visible">
+<mask id="mcconsole136232"><rect width="100" height="100" fill="#fff"/><rect x="29" y="16" width="42" height="32" rx="6" fill="#000"/></mask>
+<rect x="20" y="7" width="60" height="86" rx="15" fill="currentColor" mask="url(#mcconsole136232)"/>
+<circle cx="50" cy="70" r="11" fill="url(#g)"/></svg>
+<svg x="220" y="244" width="32" height="32" viewBox="0 0 100 100" style="color:#121217" overflow="visible">
+<mask id="mcconsole220244"><rect width="100" height="100" fill="#fff"/><rect x="29" y="16" width="42" height="32" rx="6" fill="#000"/></mask>
+<rect x="20" y="7" width="60" height="86" rx="15" fill="currentColor" mask="url(#mcconsole220244)"/>
+<circle cx="50" cy="70" r="11" fill="url(#g)"/></svg>
+<svg x="280" y="252" width="16" height="16" viewBox="0 0 100 100" style="color:#121217" overflow="visible">
+<mask id="mcconsole280252"><rect width="100" height="100" fill="#fff"/><rect x="29" y="16" width="42" height="32" rx="6" fill="#000"/></mask>
+<rect x="20" y="7" width="60" height="86" rx="15" fill="currentColor" mask="url(#mcconsole280252)"/>
+<circle cx="50" cy="70" r="11" fill="url(#g)"/></svg>
+<rect x="318" y="244" width="32" height="32" rx="8" fill="#0A0A0D"/>
+<svg x="326" y="252" width="16" height="16" viewBox="0 0 100 100" style="color:#F5F6FA" overflow="visible">
+<mask id="mcconsole326252"><rect width="100" height="100" fill="#fff"/><rect x="29" y="16" width="42" height="32" rx="6" fill="#000"/></mask>
+<rect x="20" y="7" width="60" height="86" rx="15" fill="currentColor" mask="url(#mcconsole326252)"/>
+<circle cx="50" cy="70" r="11" fill="url(#g)"/></svg>
+<text x="372" y="266" font-size="15" font-weight="800" fill="#121217" letter-spacing="-.4">PSAS</text>
+</g>
+<g transform="translate(936,838)">
+<clipPath id="cl10"><rect width="420" height="330" rx="18"/></clipPath><g clip-path="url(#cl10)">
+<rect width="420" height="190" fill="#0A0A0D"/><rect y="190" width="420" height="140" fill="#F4F2EE"/></g>
+<text x="22" y="30" class="mono" font-size="12" fill="#8E93A4">11  Duo (S)</text>
+<svg x="30" y="62" width="92" height="92" viewBox="0 0 100 100" style="color:#F5F6FA" overflow="visible">
+<circle cx="40" cy="31" r="21" fill="currentColor"/>
+<circle cx="60" cy="69" r="21" fill="url(#g)"/></svg>
+<text x="146" y="114" font-size="46" font-weight="800" fill="#F5F6FA" letter-spacing="-1.6">PSAS</text>
+<text x="148" y="138" font-size="12.5" font-weight="500" fill="#F5F6FA" opacity=".55" letter-spacing=".3">Pocket Super Agent Station</text>
+<rect x="24" y="218" width="84" height="84" rx="20" fill="#0A0A0D"/>
+<svg x="38" y="232" width="56" height="56" viewBox="0 0 100 100" style="color:#F5F6FA" overflow="visible">
+<circle cx="40" cy="31" r="21" fill="currentColor"/>
+<circle cx="60" cy="69" r="21" fill="url(#g)"/></svg>
+<svg x="136" y="232" width="56" height="56" viewBox="0 0 100 100" style="color:#121217" overflow="visible">
+<circle cx="40" cy="31" r="21" fill="currentColor"/>
+<circle cx="60" cy="69" r="21" fill="url(#g)"/></svg>
+<svg x="220" y="244" width="32" height="32" viewBox="0 0 100 100" style="color:#121217" overflow="visible">
+<circle cx="40" cy="31" r="21" fill="currentColor"/>
+<circle cx="60" cy="69" r="21" fill="url(#g)"/></svg>
+<svg x="280" y="252" width="16" height="16" viewBox="0 0 100 100" style="color:#121217" overflow="visible">
+<circle cx="40" cy="31" r="21" fill="currentColor"/>
+<circle cx="60" cy="69" r="21" fill="url(#g)"/></svg>
+<rect x="318" y="244" width="32" height="32" rx="8" fill="#0A0A0D"/>
+<svg x="326" y="252" width="16" height="16" viewBox="0 0 100 100" style="color:#F5F6FA" overflow="visible">
+<circle cx="40" cy="31" r="21" fill="currentColor"/>
+<circle cx="60" cy="69" r="21" fill="url(#g)"/></svg>
+<text x="372" y="266" font-size="15" font-weight="800" fill="#121217" letter-spacing="-.4">PSAS</text>
+</g>
+<g transform="translate(1380,838)">
+<clipPath id="cl11"><rect width="420" height="330" rx="18"/></clipPath><g clip-path="url(#cl11)">
+<rect width="420" height="190" fill="#0A0A0D"/><rect y="190" width="420" height="140" fill="#F4F2EE"/></g>
+<text x="22" y="30" class="mono" font-size="12" fill="#8E93A4">12  Arrivée</text>
+<svg x="30" y="62" width="92" height="92" viewBox="0 0 100 100" style="color:#F5F6FA" overflow="visible">
+<circle cx="18" cy="46" r="11" fill="currentColor" opacity=".18"/>
+<circle cx="34" cy="46" r="11" fill="currentColor" opacity=".38"/>
+<circle cx="50" cy="46" r="11" fill="currentColor" opacity=".65"/>
+<circle cx="72" cy="46" r="17" fill="url(#g)"/>
+<rect x="6" y="74" width="88" height="7" rx="3.5" fill="currentColor"/></svg>
+<text x="146" y="114" font-size="46" font-weight="800" fill="#F5F6FA" letter-spacing="-1.6">PSAS</text>
+<text x="148" y="138" font-size="12.5" font-weight="500" fill="#F5F6FA" opacity=".55" letter-spacing=".3">Pocket Super Agent Station</text>
+<rect x="24" y="218" width="84" height="84" rx="20" fill="#0A0A0D"/>
+<svg x="38" y="232" width="56" height="56" viewBox="0 0 100 100" style="color:#F5F6FA" overflow="visible">
+<circle cx="18" cy="46" r="11" fill="currentColor" opacity=".18"/>
+<circle cx="34" cy="46" r="11" fill="currentColor" opacity=".38"/>
+<circle cx="50" cy="46" r="11" fill="currentColor" opacity=".65"/>
+<circle cx="72" cy="46" r="17" fill="url(#g)"/>
+<rect x="6" y="74" width="88" height="7" rx="3.5" fill="currentColor"/></svg>
+<svg x="136" y="232" width="56" height="56" viewBox="0 0 100 100" style="color:#121217" overflow="visible">
+<circle cx="18" cy="46" r="11" fill="currentColor" opacity=".18"/>
+<circle cx="34" cy="46" r="11" fill="currentColor" opacity=".38"/>
+<circle cx="50" cy="46" r="11" fill="currentColor" opacity=".65"/>
+<circle cx="72" cy="46" r="17" fill="url(#g)"/>
+<rect x="6" y="74" width="88" height="7" rx="3.5" fill="currentColor"/></svg>
+<svg x="220" y="244" width="32" height="32" viewBox="0 0 100 100" style="color:#121217" overflow="visible">
+<circle cx="18" cy="46" r="11" fill="currentColor" opacity=".18"/>
+<circle cx="34" cy="46" r="11" fill="currentColor" opacity=".38"/>
+<circle cx="50" cy="46" r="11" fill="currentColor" opacity=".65"/>
+<circle cx="72" cy="46" r="17" fill="url(#g)"/>
+<rect x="6" y="74" width="88" height="7" rx="3.5" fill="currentColor"/></svg>
+<svg x="280" y="252" width="16" height="16" viewBox="0 0 100 100" style="color:#121217" overflow="visible">
+<circle cx="18" cy="46" r="11" fill="currentColor" opacity=".18"/>
+<circle cx="34" cy="46" r="11" fill="currentColor" opacity=".38"/>
+<circle cx="50" cy="46" r="11" fill="currentColor" opacity=".65"/>
+<circle cx="72" cy="46" r="17" fill="url(#g)"/>
+<rect x="6" y="74" width="88" height="7" rx="3.5" fill="currentColor"/></svg>
+<rect x="318" y="244" width="32" height="32" rx="8" fill="#0A0A0D"/>
+<svg x="326" y="252" width="16" height="16" viewBox="0 0 100 100" style="color:#F5F6FA" overflow="visible">
+<circle cx="18" cy="46" r="11" fill="currentColor" opacity=".18"/>
+<circle cx="34" cy="46" r="11" fill="currentColor" opacity=".38"/>
+<circle cx="50" cy="46" r="11" fill="currentColor" opacity=".65"/>
+<circle cx="72" cy="46" r="17" fill="url(#g)"/>
+<rect x="6" y="74" width="88" height="7" rx="3.5" fill="currentColor"/></svg>
+<text x="372" y="266" font-size="15" font-weight="800" fill="#121217" letter-spacing="-.4">PSAS</text>
+</g>
+<text x="48" y="1200" class="mono" font-size="14" fill="#8E93A4">Pistes de mot seul : la lettre cachée</text>
+<rect x="48" y="1218" width="568" height="270" rx="18" fill="#0A0A0D"/>
+<text x="108" y="1383" font-size="110" font-weight="800" fill="#F5F6FA" letter-spacing="-5">psas</text>
+<circle cx="360" cy="1369" r="15" fill="url(#gw)"/>
+<text x="70" y="1248" class="mono" font-size="12" fill="#8E93A4">W1  le point = la station</text>
+<rect x="640" y="1218" width="568" height="270" rx="18" fill="#F4F2EE"/>
+<text x="700" y="1383" font-size="110" font-weight="800" fill="#121217" letter-spacing="-4">PS</text>
+<path d="M850 1383 L888 1303 H906 L944 1383 H922 L897 1327 L872 1383 Z" fill="#121217"/>
+<circle cx="897" cy="1365" r="13" fill="url(#gw)"/>
+<text x="950" y="1383" font-size="110" font-weight="800" fill="#121217" letter-spacing="-4">S</text>
+<text x="662" y="1248" class="mono" font-size="12" fill="#8E93A4">W2  le A en dock, la barre devient voyant</text>
+<rect x="1232" y="1218" width="568" height="270" rx="18" fill="#0A0A0D"/>
+<text x="1292" y="1383" font-size="96" font-weight="800" fill="#F5F6FA" letter-spacing="-3.5">p</text>
+
+
+
+<circle cx="1378" cy="1357" r="26" fill="url(#gw)"/>
+<text x="1410" y="1383" font-size="96" font-weight="800" fill="#F5F6FA" letter-spacing="-3.5">cket</text>
+<text x="1294" y="1423" font-size="15" font-weight="600" fill="#F5F6FA" opacity=".5" letter-spacing="3">SUPER AGENT STATION</text>
+<text x="1254" y="1248" class="mono" font-size="12" fill="#8E93A4">W3  « pocket », le o allumé</text>
+</svg>

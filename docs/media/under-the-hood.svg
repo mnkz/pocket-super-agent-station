@@ -1,377 +1,377 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="1800" height="1850" viewBox="0 0 1800 1850">
 <defs>
-<marker id="m-cmd" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#fbefe0"/></marker>
-<marker id="m-data" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#b9a6c9"/></marker>
-<marker id="m-mcp" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#ff2e88"/></marker>
-<pattern id="grid" width="40" height="40" patternUnits="userSpaceOnUse"><path d="M40,0 H0 V40" fill="none" stroke="rgba(164,75,255,.09)" stroke-width="1"/></pattern>
-<radialGradient id="halo" cx="1500" cy="40" r="900" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#ff2e88" stop-opacity=".16"/><stop offset=".6" stop-color="#7b2ff7" stop-opacity=".05"/><stop offset="1" stop-color="#7b2ff7" stop-opacity="0"/></radialGradient>
-<linearGradient id="bar" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#ffc233"/><stop offset=".55" stop-color="#ff3d8f"/><stop offset="1" stop-color="#9b3bff"/></linearGradient>
+<marker id="m-cmd" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#F5F6FA"/></marker>
+<marker id="m-data" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#A3A8B6"/></marker>
+<marker id="m-mcp" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#FF4D1A"/></marker>
+<pattern id="grid" width="40" height="40" patternUnits="userSpaceOnUse"><path d="M40,0 H0 V40" fill="none" stroke="rgba(255,210,74,.09)" stroke-width="1"/></pattern>
+<radialGradient id="halo" cx="1500" cy="40" r="900" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#FF4D1A" stop-opacity=".16"/><stop offset=".6" stop-color="#FF2A00" stop-opacity=".05"/><stop offset="1" stop-color="#FF2A00" stop-opacity="0"/></radialGradient>
+<linearGradient id="bar" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#FFE45C"/><stop offset=".55" stop-color="#FF7A00"/><stop offset="1" stop-color="#FF2A00"/></linearGradient>
 </defs>
-<rect width="1800" height="1850" fill="#07050d"/><rect width="1800" height="1850" fill="url(#halo)"/><rect width="1800" height="1850" fill="url(#grid)"/>
-<text x="40" y="48" font-family="Consolas,'Cascadia Mono','DejaVu Sans Mono',monospace" font-size="15" font-weight="700" fill="#ff9a3c" text-anchor="start" letter-spacing="5" >UNDER THE HOOD</text>
-<text x="40" y="88" font-family="Bahnschrift,'Segoe UI',Arial,sans-serif" font-size="32" font-weight="600" fill="#fbefe0" text-anchor="start" letter-spacing="1" >What the app does, behind what you see</text>
+<rect width="1800" height="1850" fill="#0A0A0D"/><rect width="1800" height="1850" fill="url(#halo)"/><rect width="1800" height="1850" fill="url(#grid)"/>
+<text x="40" y="48" font-family="Consolas,'Cascadia Mono','DejaVu Sans Mono',monospace" font-size="15" font-weight="700" fill="#FF8A1F" text-anchor="start" letter-spacing="5" >UNDER THE HOOD</text>
+<text x="40" y="88" font-family="'Plus Jakarta Sans','Segoe UI',Arial,sans-serif" font-size="32" font-weight="600" fill="#F5F6FA" text-anchor="start" letter-spacing="1" >What the app does, behind what you see</text>
 <rect x="40" y="100" width="260" height="3" fill="url(#bar)"/>
-<text x="1760" y="88" font-family="Consolas,'Cascadia Mono','DejaVu Sans Mono',monospace" font-size="15" font-weight="400" fill="#b9a6c9" text-anchor="end" letter-spacing="0" >Pocket Super Agent Station - all on your machine</text>
-<rect x="40" y="120" width="1720" height="148" rx="12" fill="rgba(20,12,36,.55)" stroke="#43305f" stroke-width="1.5"/>
-<text x="60" y="146" font-family="Consolas,'Cascadia Mono','DejaVu Sans Mono',monospace" font-size="14" font-weight="700" fill="#ff9a3c" text-anchor="start" letter-spacing="3" >YOU</text>
-<text x="1740" y="146" font-family="Consolas,'Cascadia Mono','DejaVu Sans Mono',monospace" font-size="13.5" font-weight="400" fill="#b9a6c9" text-anchor="end" letter-spacing="0" >what you see and do</text>
-<rect x="60" y="150" width="300" height="104" rx="8" fill="rgba(255,255,255,.04)" stroke="#ff9a3c" stroke-width="1.5"/>
-<text x="72" y="174" font-family="Bahnschrift,'Segoe UI',Arial,sans-serif" font-size="16" font-weight="600" fill="#fbefe0" text-anchor="start" letter-spacing="0" >You</text>
-<text x="72" y="193" font-family="Consolas,'Cascadia Mono','DejaVu Sans Mono',monospace" font-size="13.5" font-weight="400" fill="#cdbfe0" text-anchor="start" letter-spacing="0" >Ask, approve, answer,</text>
-<text x="72" y="212" font-family="Consolas,'Cascadia Mono','DejaVu Sans Mono',monospace" font-size="13.5" font-weight="400" fill="#cdbfe0" text-anchor="start" letter-spacing="0" >review the diff, merge</text>
-<rect x="400" y="150" width="1340" height="104" rx="8" fill="rgba(255,255,255,.04)" stroke="#5a3f80" stroke-width="1.5"/>
-<text x="414" y="172" font-family="Bahnschrift,'Segoe UI',Arial,sans-serif" font-size="16" font-weight="600" fill="#fbefe0" text-anchor="start" letter-spacing="0" >App window</text>
-<text x="520" y="172" font-family="Consolas,'Cascadia Mono','DejaVu Sans Mono',monospace" font-size="13.5" font-weight="400" fill="#cdbfe0" text-anchor="start" letter-spacing="0" >React + TypeScript webview, src/components/. It only displays state and sends commands.</text>
-<rect x="414" y="188" width="152" height="50" rx="6" fill="rgba(164,75,255,.12)" stroke="#7a4cb0" stroke-width="1.2"/>
-<text x="490.0" y="218" font-family="Bahnschrift,'Segoe UI',Arial,sans-serif" font-size="14" font-weight="400" fill="#fbefe0" text-anchor="middle" letter-spacing="0" >Projects sidebar</text>
-<rect x="574" y="188" width="152" height="50" rx="6" fill="rgba(164,75,255,.12)" stroke="#7a4cb0" stroke-width="1.2"/>
-<text x="650.0" y="218" font-family="Bahnschrift,'Segoe UI',Arial,sans-serif" font-size="14" font-weight="400" fill="#fbefe0" text-anchor="middle" letter-spacing="0" >Task graph</text>
-<rect x="734" y="188" width="152" height="50" rx="6" fill="rgba(164,75,255,.12)" stroke="#7a4cb0" stroke-width="1.2"/>
-<text x="810.0" y="208" font-family="Bahnschrift,'Segoe UI',Arial,sans-serif" font-size="14" font-weight="400" fill="#fbefe0" text-anchor="middle" letter-spacing="0" >Orchestrator</text>
-<text x="810.0" y="226" font-family="Bahnschrift,'Segoe UI',Arial,sans-serif" font-size="14" font-weight="400" fill="#fbefe0" text-anchor="middle" letter-spacing="0" >chat</text>
-<rect x="894" y="188" width="152" height="50" rx="6" fill="rgba(164,75,255,.12)" stroke="#7a4cb0" stroke-width="1.2"/>
-<text x="970.0" y="208" font-family="Bahnschrift,'Segoe UI',Arial,sans-serif" font-size="14" font-weight="400" fill="#fbefe0" text-anchor="middle" letter-spacing="0" >Terminals</text>
-<text x="970.0" y="226" font-family="Bahnschrift,'Segoe UI',Arial,sans-serif" font-size="14" font-weight="400" fill="#fbefe0" text-anchor="middle" letter-spacing="0" >(xterm)</text>
-<rect x="1054" y="188" width="152" height="50" rx="6" fill="rgba(164,75,255,.12)" stroke="#7a4cb0" stroke-width="1.2"/>
-<text x="1130.0" y="218" font-family="Bahnschrift,'Segoe UI',Arial,sans-serif" font-size="14" font-weight="400" fill="#fbefe0" text-anchor="middle" letter-spacing="0" >Mission control</text>
-<rect x="1214" y="188" width="152" height="50" rx="6" fill="rgba(164,75,255,.12)" stroke="#7a4cb0" stroke-width="1.2"/>
-<text x="1290.0" y="218" font-family="Bahnschrift,'Segoe UI',Arial,sans-serif" font-size="14" font-weight="400" fill="#fbefe0" text-anchor="middle" letter-spacing="0" >Diff and review</text>
-<rect x="1374" y="188" width="152" height="50" rx="6" fill="rgba(164,75,255,.12)" stroke="#7a4cb0" stroke-width="1.2"/>
-<text x="1450.0" y="218" font-family="Bahnschrift,'Segoe UI',Arial,sans-serif" font-size="14" font-weight="400" fill="#fbefe0" text-anchor="middle" letter-spacing="0" >Bench</text>
-<rect x="1534" y="188" width="152" height="50" rx="6" fill="rgba(164,75,255,.12)" stroke="#7a4cb0" stroke-width="1.2"/>
-<text x="1610.0" y="218" font-family="Bahnschrift,'Segoe UI',Arial,sans-serif" font-size="14" font-weight="400" fill="#fbefe0" text-anchor="middle" letter-spacing="0" >Settings</text>
-<path d="M360,202 L400,202" fill="none" stroke="#fbefe0" stroke-width="2" marker-end="url(#m-cmd)"/>
-<path d="M620,268 L620,312" fill="none" stroke="#fbefe0" stroke-width="2" marker-end="url(#m-cmd)"/>
-<text x="632" y="294" font-family="Consolas,'Cascadia Mono','DejaVu Sans Mono',monospace" font-size="13.5" font-weight="400" fill="#fbefe0" text-anchor="start" letter-spacing="0" >invoke</text>
-<path d="M1000,312 L1000,268" fill="none" stroke="#b9a6c9" stroke-width="2" stroke-dasharray="7 5" marker-end="url(#m-data)"/>
-<text x="1012" y="294" font-family="Consolas,'Cascadia Mono','DejaVu Sans Mono',monospace" font-size="13.5" font-weight="400" fill="#b9a6c9" text-anchor="start" letter-spacing="0" >events</text>
-<rect x="40" y="312" width="1290" height="334" rx="12" fill="rgba(20,12,36,.55)" stroke="#43305f" stroke-width="1.5"/>
-<text x="60" y="338" font-family="Consolas,'Cascadia Mono','DejaVu Sans Mono',monospace" font-size="14" font-weight="700" fill="#ff9a3c" text-anchor="start" letter-spacing="3" >RUST CORE  -  src-tauri/src</text>
-<text x="1310" y="338" font-family="Consolas,'Cascadia Mono','DejaVu Sans Mono',monospace" font-size="13.5" font-weight="400" fill="#b9a6c9" text-anchor="end" letter-spacing="0" >one process: Tauri 2</text>
-<rect x="60" y="348" width="300" height="88" rx="8" fill="rgba(255,255,255,.04)" stroke="#5a3f80" stroke-width="1.5"/>
-<text x="72" y="372" font-family="Bahnschrift,'Segoe UI',Arial,sans-serif" font-size="16" font-weight="600" fill="#fbefe0" text-anchor="start" letter-spacing="0" >Commands and events</text>
-<text x="72" y="392" font-family="Consolas,'Cascadia Mono','DejaVu Sans Mono',monospace" font-size="13" font-weight="400" fill="#ff9a3c" text-anchor="start" letter-spacing="0" >lib.rs, mission.rs, chat.rs</text>
-<text x="72" y="411" font-family="Consolas,'Cascadia Mono','DejaVu Sans Mono',monospace" font-size="13.5" font-weight="400" fill="#cdbfe0" text-anchor="start" letter-spacing="0" >invoke handlers, events to UI</text>
-<text x="72" y="430" font-family="Consolas,'Cascadia Mono','DejaVu Sans Mono',monospace" font-size="13.5" font-weight="400" fill="#cdbfe0" text-anchor="start" letter-spacing="0" >Mission control aggregate</text>
-<rect x="378" y="348" width="300" height="88" rx="8" fill="rgba(255,255,255,.04)" stroke="#5a3f80" stroke-width="1.5"/>
-<text x="390" y="372" font-family="Bahnschrift,'Segoe UI',Arial,sans-serif" font-size="16" font-weight="600" fill="#fbefe0" text-anchor="start" letter-spacing="0" >SQLite</text>
-<text x="390" y="392" font-family="Consolas,'Cascadia Mono','DejaVu Sans Mono',monospace" font-size="13" font-weight="400" fill="#ff9a3c" text-anchor="start" letter-spacing="0" >projects.rs, history.rs</text>
-<text x="390" y="411" font-family="Consolas,'Cascadia Mono','DejaVu Sans Mono',monospace" font-size="13.5" font-weight="400" fill="#cdbfe0" text-anchor="start" letter-spacing="0" >projects, agents, history, chat,</text>
-<text x="390" y="430" font-family="Consolas,'Cascadia Mono','DejaVu Sans Mono',monospace" font-size="13.5" font-weight="400" fill="#cdbfe0" text-anchor="start" letter-spacing="0" >usage, quotas, bench results</text>
-<rect x="696" y="348" width="300" height="88" rx="8" fill="rgba(255,255,255,.04)" stroke="#5a3f80" stroke-width="1.5"/>
-<text x="708" y="372" font-family="Bahnschrift,'Segoe UI',Arial,sans-serif" font-size="16" font-weight="600" fill="#fbefe0" text-anchor="start" letter-spacing="0" >PTY sessions (ConPTY)</text>
-<text x="708" y="392" font-family="Consolas,'Cascadia Mono','DejaVu Sans Mono',monospace" font-size="13" font-weight="400" fill="#ff9a3c" text-anchor="start" letter-spacing="0" >terminal.rs</text>
-<text x="708" y="411" font-family="Consolas,'Cascadia Mono','DejaVu Sans Mono',monospace" font-size="13.5" font-weight="400" fill="#cdbfe0" text-anchor="start" letter-spacing="0" >one per agent and terminal</text>
-<text x="708" y="430" font-family="Consolas,'Cascadia Mono','DejaVu Sans Mono',monospace" font-size="13.5" font-weight="400" fill="#cdbfe0" text-anchor="start" letter-spacing="0" >replayed on reattach</text>
-<rect x="1014" y="348" width="300" height="88" rx="8" fill="rgba(255,255,255,.04)" stroke="#5a3f80" stroke-width="1.5"/>
-<text x="1026" y="372" font-family="Bahnschrift,'Segoe UI',Arial,sans-serif" font-size="16" font-weight="600" fill="#fbefe0" text-anchor="start" letter-spacing="0" >Adapters (TOML)</text>
-<text x="1026" y="392" font-family="Consolas,'Cascadia Mono','DejaVu Sans Mono',monospace" font-size="13" font-weight="400" fill="#ff9a3c" text-anchor="start" letter-spacing="0" >adapters.rs, adapters/*.toml</text>
-<text x="1026" y="411" font-family="Consolas,'Cascadia Mono','DejaVu Sans Mono',monospace" font-size="13.5" font-weight="400" fill="#cdbfe0" text-anchor="start" letter-spacing="0" >claude, codex, agy, grok + yours</text>
-<text x="1026" y="430" font-family="Consolas,'Cascadia Mono','DejaVu Sans Mono',monospace" font-size="13.5" font-weight="400" fill="#cdbfe0" text-anchor="start" letter-spacing="0" >command, flags, resume, trust</text>
-<rect x="60" y="444" width="300" height="88" rx="8" fill="rgba(255,255,255,.04)" stroke="#5a3f80" stroke-width="1.5"/>
-<text x="72" y="468" font-family="Bahnschrift,'Segoe UI',Arial,sans-serif" font-size="16" font-weight="600" fill="#fbefe0" text-anchor="start" letter-spacing="0" >Minimal context and tiers</text>
-<text x="72" y="488" font-family="Consolas,'Cascadia Mono','DejaVu Sans Mono',monospace" font-size="13" font-weight="400" fill="#ff9a3c" text-anchor="start" letter-spacing="0" >lean.rs, routing.rs</text>
-<text x="72" y="507" font-family="Consolas,'Cascadia Mono','DejaVu Sans Mono',monospace" font-size="13.5" font-weight="400" fill="#cdbfe0" text-anchor="start" letter-spacing="0" >lean flags, effort per tier,</text>
-<text x="72" y="526" font-family="Consolas,'Cascadia Mono','DejaVu Sans Mono',monospace" font-size="13.5" font-weight="400" fill="#cdbfe0" text-anchor="start" letter-spacing="0" >classifier picks the model</text>
-<rect x="378" y="444" width="300" height="88" rx="8" fill="rgba(255,255,255,.04)" stroke="#5a3f80" stroke-width="1.5"/>
-<text x="390" y="468" font-family="Bahnschrift,'Segoe UI',Arial,sans-serif" font-size="16" font-weight="600" fill="#fbefe0" text-anchor="start" letter-spacing="0" >Trust screen</text>
-<text x="390" y="488" font-family="Consolas,'Cascadia Mono','DejaVu Sans Mono',monospace" font-size="13" font-weight="400" fill="#ff9a3c" text-anchor="start" letter-spacing="0" >trust.rs</text>
-<text x="390" y="507" font-family="Consolas,'Cascadia Mono','DejaVu Sans Mono',monospace" font-size="13.5" font-weight="400" fill="#cdbfe0" text-anchor="start" letter-spacing="0" >detects &quot;trust this folder&quot;,</text>
-<text x="390" y="526" font-family="Consolas,'Cascadia Mono','DejaVu Sans Mono',monospace" font-size="13.5" font-weight="400" fill="#cdbfe0" text-anchor="start" letter-spacing="0" >accepts it, holds input until ready</text>
-<rect x="696" y="444" width="300" height="88" rx="8" fill="rgba(255,255,255,.04)" stroke="#5a3f80" stroke-width="1.5"/>
-<text x="708" y="468" font-family="Bahnschrift,'Segoe UI',Arial,sans-serif" font-size="16" font-weight="600" fill="#fbefe0" text-anchor="start" letter-spacing="0" >Agents and worktrees</text>
-<text x="708" y="488" font-family="Consolas,'Cascadia Mono','DejaVu Sans Mono',monospace" font-size="13" font-weight="400" fill="#ff9a3c" text-anchor="start" letter-spacing="0" >agents.rs, git.rs</text>
-<text x="708" y="507" font-family="Consolas,'Cascadia Mono','DejaVu Sans Mono',monospace" font-size="13.5" font-weight="400" fill="#cdbfe0" text-anchor="start" letter-spacing="0" >git worktree add, branch psas/*</text>
-<text x="708" y="526" font-family="Consolas,'Cascadia Mono','DejaVu Sans Mono',monospace" font-size="13.5" font-weight="400" fill="#cdbfe0" text-anchor="start" letter-spacing="0" >merge, cleanup, conflicts.rs</text>
-<rect x="1014" y="444" width="300" height="88" rx="8" fill="rgba(255,255,255,.04)" stroke="#5a3f80" stroke-width="1.5"/>
-<text x="1026" y="468" font-family="Bahnschrift,'Segoe UI',Arial,sans-serif" font-size="16" font-weight="600" fill="#fbefe0" text-anchor="start" letter-spacing="0" >Station env</text>
-<text x="1026" y="488" font-family="Consolas,'Cascadia Mono','DejaVu Sans Mono',monospace" font-size="13" font-weight="400" fill="#ff9a3c" text-anchor="start" letter-spacing="0" >station.rs, disk.rs, dedup.rs</text>
-<text x="1026" y="507" font-family="Consolas,'Cascadia Mono','DejaVu Sans Mono',monospace" font-size="13.5" font-weight="400" fill="#cdbfe0" text-anchor="start" letter-spacing="0" >cache modes, TEMP, ports,</text>
-<text x="1026" y="526" font-family="Consolas,'Cascadia Mono','DejaVu Sans Mono',monospace" font-size="13.5" font-weight="400" fill="#cdbfe0" text-anchor="start" letter-spacing="0" >hardlink dedup of shared caches</text>
-<rect x="60" y="540" width="300" height="88" rx="8" fill="rgba(255,255,255,.04)" stroke="#5a3f80" stroke-width="1.5"/>
-<text x="72" y="564" font-family="Bahnschrift,'Segoe UI',Arial,sans-serif" font-size="16" font-weight="600" fill="#fbefe0" text-anchor="start" letter-spacing="0" >Modes</text>
-<text x="72" y="584" font-family="Consolas,'Cascadia Mono','DejaVu Sans Mono',monospace" font-size="13" font-weight="400" fill="#ff9a3c" text-anchor="start" letter-spacing="0" >taskgraph.rs, bestof.rs, night.rs</text>
-<text x="72" y="603" font-family="Consolas,'Cascadia Mono','DejaVu Sans Mono',monospace" font-size="13.5" font-weight="400" fill="#cdbfe0" text-anchor="start" letter-spacing="0" >task graph, best-of-N, night,</text>
-<text x="72" y="622" font-family="Consolas,'Cascadia Mono','DejaVu Sans Mono',monospace" font-size="13.5" font-weight="400" fill="#cdbfe0" text-anchor="start" letter-spacing="0" >resume.rs: --continue after crash</text>
-<rect x="378" y="540" width="300" height="88" rx="8" fill="rgba(255,255,255,.04)" stroke="#5a3f80" stroke-width="1.5"/>
-<text x="390" y="564" font-family="Bahnschrift,'Segoe UI',Arial,sans-serif" font-size="16" font-weight="600" fill="#fbefe0" text-anchor="start" letter-spacing="0" >Review</text>
-<text x="390" y="584" font-family="Consolas,'Cascadia Mono','DejaVu Sans Mono',monospace" font-size="13" font-weight="400" fill="#ff9a3c" text-anchor="start" letter-spacing="0" >diff_comments.rs, conflicts.rs</text>
-<text x="390" y="603" font-family="Consolas,'Cascadia Mono','DejaVu Sans Mono',monospace" font-size="13.5" font-weight="400" fill="#cdbfe0" text-anchor="start" letter-spacing="0" >line comments back to the agent,</text>
-<text x="390" y="622" font-family="Consolas,'Cascadia Mono','DejaVu Sans Mono',monospace" font-size="13.5" font-weight="400" fill="#cdbfe0" text-anchor="start" letter-spacing="0" >cross review, early conflict check</text>
-<rect x="696" y="540" width="300" height="88" rx="8" fill="rgba(255,255,255,.04)" stroke="#5a3f80" stroke-width="1.5"/>
-<text x="708" y="564" font-family="Bahnschrift,'Segoe UI',Arial,sans-serif" font-size="16" font-weight="600" fill="#fbefe0" text-anchor="start" letter-spacing="0" >Usage and budget</text>
-<text x="708" y="584" font-family="Consolas,'Cascadia Mono','DejaVu Sans Mono',monospace" font-size="13" font-weight="400" fill="#ff9a3c" text-anchor="start" letter-spacing="0" >usage/, budget.rs, alerts.rs</text>
-<text x="708" y="603" font-family="Consolas,'Cascadia Mono','DejaVu Sans Mono',monospace" font-size="13.5" font-weight="400" fill="#cdbfe0" text-anchor="start" letter-spacing="0" >tokens and cost from CLI logs,</text>
-<text x="708" y="622" font-family="Consolas,'Cascadia Mono','DejaVu Sans Mono',monospace" font-size="13.5" font-weight="400" fill="#cdbfe0" text-anchor="start" letter-spacing="0" >hard budgets, alerts</text>
-<rect x="1014" y="540" width="300" height="88" rx="8" fill="rgba(255,255,255,.04)" stroke="#5a3f80" stroke-width="1.5"/>
-<text x="1026" y="564" font-family="Bahnschrift,'Segoe UI',Arial,sans-serif" font-size="16" font-weight="600" fill="#fbefe0" text-anchor="start" letter-spacing="0" >Secrets in the output</text>
-<text x="1026" y="584" font-family="Consolas,'Cascadia Mono','DejaVu Sans Mono',monospace" font-size="13" font-weight="400" fill="#ff9a3c" text-anchor="start" letter-spacing="0" >secrets.rs (Masker)</text>
-<text x="1026" y="603" font-family="Consolas,'Cascadia Mono','DejaVu Sans Mono',monospace" font-size="13.5" font-weight="400" fill="#cdbfe0" text-anchor="start" letter-spacing="0" >values from the vault are masked</text>
-<text x="1026" y="622" font-family="Consolas,'Cascadia Mono','DejaVu Sans Mono',monospace" font-size="13.5" font-weight="400" fill="#cdbfe0" text-anchor="start" letter-spacing="0" >before they reach the screen</text>
-<rect x="1400" y="312" width="360" height="1068" rx="12" fill="rgba(20,12,36,.55)" stroke="#43305f" stroke-width="1.5"/>
-<text x="1420" y="338" font-family="Consolas,'Cascadia Mono','DejaVu Sans Mono',monospace" font-size="14" font-weight="700" fill="#ff2e88" text-anchor="start" letter-spacing="3" >LOCAL SERVER</text>
-<text x="1420" y="358" font-family="Consolas,'Cascadia Mono','DejaVu Sans Mono',monospace" font-size="13.5" font-weight="400" fill="#b9a6c9" text-anchor="start" letter-spacing="0" >127.0.0.1 only, same process as the core</text>
-<rect x="1416" y="368" width="328" height="262" rx="8" fill="rgba(255,255,255,.04)" stroke="#ff2e88" stroke-width="1.5"/>
-<text x="1428" y="392" font-family="Bahnschrift,'Segoe UI',Arial,sans-serif" font-size="16" font-weight="600" fill="#fbefe0" text-anchor="start" letter-spacing="0" >MCP   POST /mcp</text>
-<text x="1428" y="412" font-family="Consolas,'Cascadia Mono','DejaVu Sans Mono',monospace" font-size="13" font-weight="400" fill="#ff9a3c" text-anchor="start" letter-spacing="0" >mcp/mod.rs, mcp/tools.rs</text>
-<text x="1428" y="431" font-family="Consolas,'Cascadia Mono','DejaVu Sans Mono',monospace" font-size="13.5" font-weight="400" fill="#cdbfe0" text-anchor="start" letter-spacing="0" >bearer token per orchestrator,</text>
-<text x="1428" y="450" font-family="Consolas,'Cascadia Mono','DejaVu Sans Mono',monospace" font-size="13.5" font-weight="400" fill="#cdbfe0" text-anchor="start" letter-spacing="0" >scoped to its project and role</text>
-<text x="1428" y="469" font-family="Consolas,'Cascadia Mono','DejaVu Sans Mono',monospace" font-size="13.5" font-weight="400" fill="#cdbfe0" text-anchor="start" letter-spacing="0" >Orchestrator: spawn_agent,</text>
-<text x="1428" y="488" font-family="Consolas,'Cascadia Mono','DejaVu Sans Mono',monospace" font-size="13.5" font-weight="400" fill="#cdbfe0" text-anchor="start" letter-spacing="0" >list_agents, list_profiles, get_status,</text>
-<text x="1428" y="507" font-family="Consolas,'Cascadia Mono','DejaVu Sans Mono',monospace" font-size="13.5" font-weight="400" fill="#cdbfe0" text-anchor="start" letter-spacing="0" >read_result, send_input, stop_agent,</text>
-<text x="1428" y="526" font-family="Consolas,'Cascadia Mono','DejaVu Sans Mono',monospace" font-size="13.5" font-weight="400" fill="#cdbfe0" text-anchor="start" letter-spacing="0" >post_message, ask_user, propose_lesson</text>
-<text x="1428" y="545" font-family="Consolas,'Cascadia Mono','DejaVu Sans Mono',monospace" font-size="13.5" font-weight="400" fill="#cdbfe0" text-anchor="start" letter-spacing="0" >Worker: task_done</text>
-<text x="1428" y="564" font-family="Consolas,'Cascadia Mono','DejaVu Sans Mono',monospace" font-size="13.5" font-weight="400" fill="#cdbfe0" text-anchor="start" letter-spacing="0" >Reviewer: submit_review</text>
-<rect x="1416" y="650" width="328" height="106" rx="8" fill="rgba(255,255,255,.04)" stroke="#7a4cb0" stroke-width="1.5"/>
-<text x="1428" y="674" font-family="Bahnschrift,'Segoe UI',Arial,sans-serif" font-size="16" font-weight="600" fill="#fbefe0" text-anchor="start" letter-spacing="0" >OTLP   POST /v1/metrics</text>
-<text x="1428" y="694" font-family="Consolas,'Cascadia Mono','DejaVu Sans Mono',monospace" font-size="13" font-weight="400" fill="#ff9a3c" text-anchor="start" letter-spacing="0" >otel.rs</text>
-<text x="1428" y="713" font-family="Consolas,'Cascadia Mono','DejaVu Sans Mono',monospace" font-size="13.5" font-weight="400" fill="#cdbfe0" text-anchor="start" letter-spacing="0" >live cost of Claude Code</text>
-<text x="1428" y="732" font-family="Consolas,'Cascadia Mono','DejaVu Sans Mono',monospace" font-size="13.5" font-weight="400" fill="#cdbfe0" text-anchor="start" letter-spacing="0" >metrics only, never prompts</text>
-<rect x="1416" y="776" width="328" height="106" rx="8" fill="rgba(255,255,255,.04)" stroke="#7a4cb0" stroke-width="1.5"/>
-<text x="1428" y="800" font-family="Bahnschrift,'Segoe UI',Arial,sans-serif" font-size="16" font-weight="600" fill="#fbefe0" text-anchor="start" letter-spacing="0" >statusLine   /psas/statusline</text>
-<text x="1428" y="820" font-family="Consolas,'Cascadia Mono','DejaVu Sans Mono',monospace" font-size="13" font-weight="400" fill="#ff9a3c" text-anchor="start" letter-spacing="0" >statusline.rs</text>
-<text x="1428" y="839" font-family="Consolas,'Cascadia Mono','DejaVu Sans Mono',monospace" font-size="13.5" font-weight="400" fill="#cdbfe0" text-anchor="start" letter-spacing="0" >real 5 h and weekly quota %</text>
-<text x="1428" y="858" font-family="Consolas,'Cascadia Mono','DejaVu Sans Mono',monospace" font-size="13.5" font-weight="400" fill="#cdbfe0" text-anchor="start" letter-spacing="0" >own run token, no MCP rights</text>
-<rect x="1416" y="902" width="328" height="150" rx="8" fill="rgba(255,255,255,.04)" stroke="#43305f" stroke-width="1.5"/>
-<text x="1428" y="926" font-family="Bahnschrift,'Segoe UI',Arial,sans-serif" font-size="16" font-weight="600" fill="#fbefe0" text-anchor="start" letter-spacing="0" >What comes back to the core</text>
-<text x="1428" y="945" font-family="Consolas,'Cascadia Mono','DejaVu Sans Mono',monospace" font-size="13.5" font-weight="400" fill="#cdbfe0" text-anchor="start" letter-spacing="0" >task_done: agent state, session closes</text>
-<text x="1428" y="964" font-family="Consolas,'Cascadia Mono','DejaVu Sans Mono',monospace" font-size="13.5" font-weight="400" fill="#cdbfe0" text-anchor="start" letter-spacing="0" >submit_review: comments on the diff</text>
-<text x="1428" y="983" font-family="Consolas,'Cascadia Mono','DejaVu Sans Mono',monospace" font-size="13.5" font-weight="400" fill="#cdbfe0" text-anchor="start" letter-spacing="0" >post_message, ask_user: chat thread</text>
-<text x="1428" y="1002" font-family="Consolas,'Cascadia Mono','DejaVu Sans Mono',monospace" font-size="13.5" font-weight="400" fill="#cdbfe0" text-anchor="start" letter-spacing="0" >metrics: cost. statusLine: quota gauges</text>
-<text x="1416" y="1086" font-family="Consolas,'Cascadia Mono','DejaVu Sans Mono',monospace" font-size="13.5" font-weight="400" fill="#cdbfe0" text-anchor="start" letter-spacing="0" >Spawned agents get the MCP config</text>
-<text x="1416" y="1105" font-family="Consolas,'Cascadia Mono','DejaVu Sans Mono',monospace" font-size="13.5" font-weight="400" fill="#cdbfe0" text-anchor="start" letter-spacing="0" >injected for Claude Code and Codex;</text>
-<text x="1416" y="1124" font-family="Consolas,'Cascadia Mono','DejaVu Sans Mono',monospace" font-size="13.5" font-weight="400" fill="#cdbfe0" text-anchor="start" letter-spacing="0" >only the app server stays active in</text>
-<text x="1416" y="1143" font-family="Consolas,'Cascadia Mono','DejaVu Sans Mono',monospace" font-size="13.5" font-weight="400" fill="#cdbfe0" text-anchor="start" letter-spacing="0" >minimal-context mode (--strict-mcp-config).</text>
-<path d="M1330,420 L1400,420" fill="none" stroke="#b9a6c9" stroke-width="2" stroke-dasharray="7 5" marker-end="url(#m-data)"/>
-<path d="M1400,470 L1330,470" fill="none" stroke="#b9a6c9" stroke-width="2" stroke-dasharray="7 5" marker-end="url(#m-data)"/>
-<text x="1365" y="408" font-family="Consolas,'Cascadia Mono','DejaVu Sans Mono',monospace" font-size="13" font-weight="400" fill="#b9a6c9" text-anchor="middle" letter-spacing="0" >state</text>
-<text x="1365" y="496" font-family="Consolas,'Cascadia Mono','DejaVu Sans Mono',monospace" font-size="13" font-weight="400" fill="#b9a6c9" text-anchor="middle" letter-spacing="0" >calls</text>
-<rect x="40" y="680" width="1290" height="512" rx="12" fill="rgba(20,12,36,.55)" stroke="#43305f" stroke-width="1.5"/>
-<text x="60" y="706" font-family="Consolas,'Cascadia Mono','DejaVu Sans Mono',monospace" font-size="14" font-weight="700" fill="#ff9a3c" text-anchor="start" letter-spacing="3" >COMPARTMENTS  -  one station per project, one worktree per agent</text>
-<path d="M150,646 L150,680" fill="none" stroke="#fbefe0" stroke-width="2" marker-end="url(#m-cmd)"/>
-<text x="162" y="668" font-family="Consolas,'Cascadia Mono','DejaVu Sans Mono',monospace" font-size="13.5" font-weight="400" fill="#fbefe0" text-anchor="start" letter-spacing="0" >worktree, env, ports</text>
-<path d="M770,646 L770,680" fill="none" stroke="#fbefe0" stroke-width="2" marker-end="url(#m-cmd)"/>
-<path d="M1200,646 L1200,680" fill="none" stroke="#fbefe0" stroke-width="2" marker-end="url(#m-cmd)"/>
-<rect x="60" y="716" width="440" height="462" rx="8" fill="rgba(255,255,255,.035)" stroke="#a44bff" stroke-width="1.8"/>
-<text x="74" y="742" font-family="Bahnschrift,'Segoe UI',Arial,sans-serif" font-size="16" font-weight="600" fill="#fbefe0" text-anchor="start" letter-spacing="0" >STATION   per project</text>
-<text x="74" y="762" font-family="Consolas,'Cascadia Mono','DejaVu Sans Mono',monospace" font-size="13" font-weight="400" fill="#ff9a3c" text-anchor="start" letter-spacing="0" >&lt;app_data&gt;/stations/&lt;id&gt;/{cache,tmp,data}</text>
-<text x="74" y="786" font-family="Consolas,'Cascadia Mono','DejaVu Sans Mono',monospace" font-size="13.5" font-weight="400" fill="#cdbfe0" text-anchor="start" letter-spacing="0" >Mode per resource (filled = default):</text>
-<text x="74" y="820" font-family="Bahnschrift,'Segoe UI',Arial,sans-serif" font-size="15" font-weight="500" fill="#fbefe0" text-anchor="start" letter-spacing="0" >Node caches</text>
-<text x="74" y="838" font-family="Consolas,'Cascadia Mono','DejaVu Sans Mono',monospace" font-size="13" font-weight="400" fill="#cdbfe0" text-anchor="start" letter-spacing="0" >npm pnpm yarn</text>
-<rect x="292" y="808" width="80" height="26" rx="13" fill="none" stroke="#a44bff" stroke-width="1.4"/>
-<text x="332.0" y="826" font-family="Bahnschrift,'Segoe UI',Arial,sans-serif" font-size="13.5" font-weight="400" fill="#a44bff" text-anchor="middle" letter-spacing="0" >Isolated</text>
-<rect x="378" y="808" width="68" height="26" rx="13" fill="#ffb347" stroke="#ffb347" stroke-width="1.4"/>
-<text x="412.0" y="826" font-family="Bahnschrift,'Segoe UI',Arial,sans-serif" font-size="13.5" font-weight="600" fill="#07050d" text-anchor="middle" letter-spacing="0" >Shared</text>
-<rect x="452" y="808" width="44" height="26" rx="13" fill="none" stroke="#7d7390" stroke-width="1.4"/>
-<text x="474.0" y="826" font-family="Bahnschrift,'Segoe UI',Arial,sans-serif" font-size="13.5" font-weight="400" fill="#7d7390" text-anchor="middle" letter-spacing="0" >Off</text>
-<text x="74" y="874" font-family="Bahnschrift,'Segoe UI',Arial,sans-serif" font-size="15" font-weight="500" fill="#fbefe0" text-anchor="start" letter-spacing="0" >Python caches</text>
-<text x="74" y="892" font-family="Consolas,'Cascadia Mono','DejaVu Sans Mono',monospace" font-size="13" font-weight="400" fill="#cdbfe0" text-anchor="start" letter-spacing="0" >pip uv</text>
-<rect x="292" y="862" width="80" height="26" rx="13" fill="none" stroke="#a44bff" stroke-width="1.4"/>
-<text x="332.0" y="880" font-family="Bahnschrift,'Segoe UI',Arial,sans-serif" font-size="13.5" font-weight="400" fill="#a44bff" text-anchor="middle" letter-spacing="0" >Isolated</text>
-<rect x="378" y="862" width="68" height="26" rx="13" fill="#ffb347" stroke="#ffb347" stroke-width="1.4"/>
-<text x="412.0" y="880" font-family="Bahnschrift,'Segoe UI',Arial,sans-serif" font-size="13.5" font-weight="600" fill="#07050d" text-anchor="middle" letter-spacing="0" >Shared</text>
-<rect x="452" y="862" width="44" height="26" rx="13" fill="none" stroke="#7d7390" stroke-width="1.4"/>
-<text x="474.0" y="880" font-family="Bahnschrift,'Segoe UI',Arial,sans-serif" font-size="13.5" font-weight="400" fill="#7d7390" text-anchor="middle" letter-spacing="0" >Off</text>
-<text x="74" y="928" font-family="Bahnschrift,'Segoe UI',Arial,sans-serif" font-size="15" font-weight="500" fill="#fbefe0" text-anchor="start" letter-spacing="0" >Model caches</text>
-<text x="74" y="946" font-family="Consolas,'Cascadia Mono','DejaVu Sans Mono',monospace" font-size="13" font-weight="400" fill="#cdbfe0" text-anchor="start" letter-spacing="0" >HF_HOME TORCH_HOME</text>
-<rect x="292" y="916" width="80" height="26" rx="13" fill="none" stroke="#a44bff" stroke-width="1.4"/>
-<text x="332.0" y="934" font-family="Bahnschrift,'Segoe UI',Arial,sans-serif" font-size="13.5" font-weight="400" fill="#a44bff" text-anchor="middle" letter-spacing="0" >Isolated</text>
-<rect x="378" y="916" width="68" height="26" rx="13" fill="#ffb347" stroke="#ffb347" stroke-width="1.4"/>
-<text x="412.0" y="934" font-family="Bahnschrift,'Segoe UI',Arial,sans-serif" font-size="13.5" font-weight="600" fill="#07050d" text-anchor="middle" letter-spacing="0" >Shared</text>
-<rect x="452" y="916" width="44" height="26" rx="13" fill="none" stroke="#7d7390" stroke-width="1.4"/>
-<text x="474.0" y="934" font-family="Bahnschrift,'Segoe UI',Arial,sans-serif" font-size="13.5" font-weight="400" fill="#7d7390" text-anchor="middle" letter-spacing="0" >Off</text>
-<text x="74" y="982" font-family="Bahnschrift,'Segoe UI',Arial,sans-serif" font-size="15" font-weight="500" fill="#fbefe0" text-anchor="start" letter-spacing="0" >XDG caches</text>
-<text x="74" y="1000" font-family="Consolas,'Cascadia Mono','DejaVu Sans Mono',monospace" font-size="13" font-weight="400" fill="#cdbfe0" text-anchor="start" letter-spacing="0" >XDG_CACHE_HOME</text>
-<rect x="292" y="970" width="80" height="26" rx="13" fill="#a44bff" stroke="#a44bff" stroke-width="1.4"/>
-<text x="332.0" y="988" font-family="Bahnschrift,'Segoe UI',Arial,sans-serif" font-size="13.5" font-weight="600" fill="#07050d" text-anchor="middle" letter-spacing="0" >Isolated</text>
-<rect x="378" y="970" width="68" height="26" rx="13" fill="none" stroke="#ffb347" stroke-width="1.4"/>
-<text x="412.0" y="988" font-family="Bahnschrift,'Segoe UI',Arial,sans-serif" font-size="13.5" font-weight="400" fill="#ffb347" text-anchor="middle" letter-spacing="0" >Shared</text>
-<rect x="452" y="970" width="44" height="26" rx="13" fill="none" stroke="#7d7390" stroke-width="1.4"/>
-<text x="474.0" y="988" font-family="Bahnschrift,'Segoe UI',Arial,sans-serif" font-size="13.5" font-weight="400" fill="#7d7390" text-anchor="middle" letter-spacing="0" >Off</text>
-<text x="74" y="1036" font-family="Bahnschrift,'Segoe UI',Arial,sans-serif" font-size="15" font-weight="500" fill="#fbefe0" text-anchor="start" letter-spacing="0" >Temp files</text>
-<text x="74" y="1054" font-family="Consolas,'Cascadia Mono','DejaVu Sans Mono',monospace" font-size="13" font-weight="400" fill="#cdbfe0" text-anchor="start" letter-spacing="0" >TMP TEMP</text>
-<rect x="292" y="1024" width="80" height="26" rx="13" fill="#a44bff" stroke="#a44bff" stroke-width="1.4"/>
-<text x="332.0" y="1042" font-family="Bahnschrift,'Segoe UI',Arial,sans-serif" font-size="13.5" font-weight="600" fill="#07050d" text-anchor="middle" letter-spacing="0" >Isolated</text>
-<rect x="378" y="1024" width="68" height="26" rx="13" fill="none" stroke="#ffb347" stroke-width="1.4"/>
-<text x="412.0" y="1042" font-family="Bahnschrift,'Segoe UI',Arial,sans-serif" font-size="13.5" font-weight="400" fill="#ffb347" text-anchor="middle" letter-spacing="0" >Shared</text>
-<rect x="452" y="1024" width="44" height="26" rx="13" fill="none" stroke="#7d7390" stroke-width="1.4"/>
-<text x="474.0" y="1042" font-family="Bahnschrift,'Segoe UI',Arial,sans-serif" font-size="13.5" font-weight="400" fill="#7d7390" text-anchor="middle" letter-spacing="0" >Off</text>
-<rect x="70" y="1070" width="420" height="1" rx="8" fill="#43305f" stroke="none" stroke-width="0"/>
-<text x="74" y="1096" font-family="Bahnschrift,'Segoe UI',Arial,sans-serif" font-size="14" font-weight="500" fill="#fbefe0" text-anchor="start" letter-spacing="0" >Ports: block of 20 from 41000, 4 per agent</text>
-<text x="74" y="1118" font-family="Consolas,'Cascadia Mono','DejaVu Sans Mono',monospace" font-size="13" font-weight="400" fill="#cdbfe0" text-anchor="start" letter-spacing="0" >PORT and PSAS_PORTS env, project terminal first</text>
-<text x="74" y="1144" font-family="Bahnschrift,'Segoe UI',Arial,sans-serif" font-size="14" font-weight="500" fill="#fbefe0" text-anchor="start" letter-spacing="0" >Max agents: up to 4. Hard budgets in $.</text>
-<text x="74" y="1166" font-family="Consolas,'Cascadia Mono','DejaVu Sans Mono',monospace" font-size="13" font-weight="400" fill="#cdbfe0" text-anchor="start" letter-spacing="0" >CLI login variables are never touched.</text>
-<rect x="520" y="716" width="300" height="288" rx="8" fill="rgba(255,179,71,.06)" stroke="#ffb347" stroke-width="1.8"/>
-<text x="534" y="742" font-family="Bahnschrift,'Segoe UI',Arial,sans-serif" font-size="16" font-weight="600" fill="#ffb347" text-anchor="start" letter-spacing="0" >SHARED by agents of a project</text>
-<text x="534" y="768" font-family="Bahnschrift,'Segoe UI',Arial,sans-serif" font-size="14.5" font-weight="500" fill="#fbefe0" text-anchor="start" letter-spacing="0" >One git repository</text>
-<text x="534" y="786" font-family="Consolas,'Cascadia Mono','DejaVu Sans Mono',monospace" font-size="13" font-weight="400" fill="#cdbfe0" text-anchor="start" letter-spacing="0" >.git objects, base branch (git.rs)</text>
-<text x="534" y="810" font-family="Bahnschrift,'Segoe UI',Arial,sans-serif" font-size="14.5" font-weight="500" fill="#fbefe0" text-anchor="start" letter-spacing="0" >One SQLite database</text>
-<text x="534" y="828" font-family="Consolas,'Cascadia Mono','DejaVu Sans Mono',monospace" font-size="13" font-weight="400" fill="#cdbfe0" text-anchor="start" letter-spacing="0" >agents, history, usage (projects.rs)</text>
-<text x="534" y="852" font-family="Bahnschrift,'Segoe UI',Arial,sans-serif" font-size="14.5" font-weight="500" fill="#fbefe0" text-anchor="start" letter-spacing="0" >One quota and budget</text>
-<text x="534" y="870" font-family="Consolas,'Cascadia Mono','DejaVu Sans Mono',monospace" font-size="13" font-weight="400" fill="#cdbfe0" text-anchor="start" letter-spacing="0" >5 h, weekly, $ per day (budget.rs)</text>
-<text x="534" y="894" font-family="Bahnschrift,'Segoe UI',Arial,sans-serif" font-size="14.5" font-weight="500" fill="#fbefe0" text-anchor="start" letter-spacing="0" >Station caches and temp</text>
-<text x="534" y="912" font-family="Consolas,'Cascadia Mono','DejaVu Sans Mono',monospace" font-size="13" font-weight="400" fill="#cdbfe0" text-anchor="start" letter-spacing="0" >env points all agents to the same</text>
-<text x="534" y="929" font-family="Consolas,'Cascadia Mono','DejaVu Sans Mono',monospace" font-size="13" font-weight="400" fill="#cdbfe0" text-anchor="start" letter-spacing="0" >folders (private to the project</text>
-<text x="534" y="946" font-family="Consolas,'Cascadia Mono','DejaVu Sans Mono',monospace" font-size="13" font-weight="400" fill="#cdbfe0" text-anchor="start" letter-spacing="0" >when the mode is Isolated)</text>
-<text x="534" y="970" font-family="Bahnschrift,'Segoe UI',Arial,sans-serif" font-size="14.5" font-weight="500" fill="#fbefe0" text-anchor="start" letter-spacing="0" >One chat thread</text>
-<text x="534" y="988" font-family="Consolas,'Cascadia Mono','DejaVu Sans Mono',monospace" font-size="13" font-weight="400" fill="#cdbfe0" text-anchor="start" letter-spacing="0" >orchestrator and you (chat.rs)</text>
-<rect x="520" y="1022" width="300" height="156" rx="8" fill="rgba(255,179,71,.06)" stroke="#ffb347" stroke-width="1.8" stroke-dasharray="6 4"/>
-<text x="534" y="1048" font-family="Bahnschrift,'Segoe UI',Arial,sans-serif" font-size="16" font-weight="600" fill="#ffb347" text-anchor="start" letter-spacing="0" >SHARED across projects</text>
-<text x="534" y="1070" font-family="Consolas,'Cascadia Mono','DejaVu Sans Mono',monospace" font-size="13" font-weight="400" fill="#ff9a3c" text-anchor="start" letter-spacing="0" >&lt;app_data&gt;/shared/</text>
-<text x="534" y="1094" font-family="Consolas,'Cascadia Mono','DejaVu Sans Mono',monospace" font-size="13.5" font-weight="400" fill="#cdbfe0" text-anchor="start" letter-spacing="0" >holds the caches (and temp) of</text>
-<text x="534" y="1113" font-family="Consolas,'Cascadia Mono','DejaVu Sans Mono',monospace" font-size="13.5" font-weight="400" fill="#cdbfe0" text-anchor="start" letter-spacing="0" >every resource set to Shared;</text>
-<text x="534" y="1132" font-family="Consolas,'Cascadia Mono','DejaVu Sans Mono',monospace" font-size="13.5" font-weight="400" fill="#cdbfe0" text-anchor="start" letter-spacing="0" >identical files become hardlinks</text>
-<text x="534" y="1151" font-family="Consolas,'Cascadia Mono','DejaVu Sans Mono',monospace" font-size="13.5" font-weight="400" fill="#cdbfe0" text-anchor="start" letter-spacing="0" >(dedup.rs), one copy on disk</text>
-<rect x="840" y="716" width="474" height="462" rx="8" fill="rgba(164,75,255,.07)" stroke="#a44bff" stroke-width="1.8"/>
-<text x="854" y="742" font-family="Bahnschrift,'Segoe UI',Arial,sans-serif" font-size="16" font-weight="600" fill="#c99bff" text-anchor="start" letter-spacing="0" >ISOLATED per agent</text>
-<rect x="852" y="756" width="450" height="128" rx="8" fill="rgba(255,255,255,.04)" stroke="#7a4cb0" stroke-width="1.3"/>
-<text x="864" y="780" font-family="Bahnschrift,'Segoe UI',Arial,sans-serif" font-size="15" font-weight="600" fill="#fbefe0" text-anchor="start" letter-spacing="0" >Dev agent  -  Claude Code</text>
-<text x="864" y="804" font-family="Consolas,'Cascadia Mono','DejaVu Sans Mono',monospace" font-size="13" font-weight="400" fill="#cdbfe0" text-anchor="start" letter-spacing="0" >worktree &lt;app_data&gt;/worktrees/&lt;project&gt;/&lt;name&gt;-&lt;id&gt;</text>
-<text x="864" y="823" font-family="Consolas,'Cascadia Mono','DejaVu Sans Mono',monospace" font-size="13" font-weight="400" fill="#cdbfe0" text-anchor="start" letter-spacing="0" >branch   psas/&lt;name&gt;-&lt;id&gt;</text>
-<text x="864" y="842" font-family="Consolas,'Cascadia Mono','DejaVu Sans Mono',monospace" font-size="13" font-weight="400" fill="#cdbfe0" text-anchor="start" letter-spacing="0" >ports    41004-41007 (own sub-block)</text>
-<text x="864" y="861" font-family="Consolas,'Cascadia Mono','DejaVu Sans Mono',monospace" font-size="13" font-weight="400" fill="#cdbfe0" text-anchor="start" letter-spacing="0" >session  own PTY, env PSAS_AGENT</text>
-<text x="864" y="878" font-family="Bahnschrift,'Segoe UI',Arial,sans-serif" font-size="13" font-weight="400" fill="#fbefe0" text-anchor="start" letter-spacing="0" ></text>
-<rect x="852" y="896" width="450" height="128" rx="8" fill="rgba(255,255,255,.04)" stroke="#7a4cb0" stroke-width="1.3"/>
-<text x="864" y="920" font-family="Bahnschrift,'Segoe UI',Arial,sans-serif" font-size="15" font-weight="600" fill="#fbefe0" text-anchor="start" letter-spacing="0" >Dev agent  -  Codex</text>
-<text x="864" y="944" font-family="Consolas,'Cascadia Mono','DejaVu Sans Mono',monospace" font-size="13" font-weight="400" fill="#cdbfe0" text-anchor="start" letter-spacing="0" >worktree &lt;app_data&gt;/worktrees/&lt;project&gt;/&lt;name&gt;-&lt;id&gt;</text>
-<text x="864" y="963" font-family="Consolas,'Cascadia Mono','DejaVu Sans Mono',monospace" font-size="13" font-weight="400" fill="#cdbfe0" text-anchor="start" letter-spacing="0" >branch   psas/&lt;name&gt;-&lt;id&gt;</text>
-<text x="864" y="982" font-family="Consolas,'Cascadia Mono','DejaVu Sans Mono',monospace" font-size="13" font-weight="400" fill="#cdbfe0" text-anchor="start" letter-spacing="0" >ports    41008-41011 (own sub-block)</text>
-<text x="864" y="1001" font-family="Consolas,'Cascadia Mono','DejaVu Sans Mono',monospace" font-size="13" font-weight="400" fill="#cdbfe0" text-anchor="start" letter-spacing="0" >session  own PTY, env PSAS_AGENT</text>
-<text x="864" y="1018" font-family="Bahnschrift,'Segoe UI',Arial,sans-serif" font-size="13" font-weight="400" fill="#fbefe0" text-anchor="start" letter-spacing="0" ></text>
-<rect x="852" y="1036" width="450" height="128" rx="8" fill="rgba(255,255,255,.04)" stroke="#7a4cb0" stroke-width="1.3"/>
-<text x="864" y="1060" font-family="Bahnschrift,'Segoe UI',Arial,sans-serif" font-size="15" font-weight="600" fill="#fbefe0" text-anchor="start" letter-spacing="0" >Reviewer  -  agy (another CLI)</text>
-<text x="864" y="1084" font-family="Consolas,'Cascadia Mono','DejaVu Sans Mono',monospace" font-size="13" font-weight="400" fill="#cdbfe0" text-anchor="start" letter-spacing="0" >worktree &lt;app_data&gt;/worktrees/&lt;project&gt;/&lt;name&gt;-&lt;id&gt;</text>
-<text x="864" y="1103" font-family="Consolas,'Cascadia Mono','DejaVu Sans Mono',monospace" font-size="13" font-weight="400" fill="#cdbfe0" text-anchor="start" letter-spacing="0" >branch   psas/&lt;name&gt;-&lt;id&gt;</text>
-<text x="864" y="1122" font-family="Consolas,'Cascadia Mono','DejaVu Sans Mono',monospace" font-size="13" font-weight="400" fill="#cdbfe0" text-anchor="start" letter-spacing="0" >ports    41012-41015 (own sub-block)</text>
-<text x="864" y="1141" font-family="Consolas,'Cascadia Mono','DejaVu Sans Mono',monospace" font-size="13" font-weight="400" fill="#cdbfe0" text-anchor="start" letter-spacing="0" >session  own PTY, env PSAS_AGENT</text>
-<text x="864" y="1158" font-family="Bahnschrift,'Segoe UI',Arial,sans-serif" font-size="13" font-weight="400" fill="#fbefe0" text-anchor="start" letter-spacing="0" ></text>
-<path d="M520,1192 L520,1232" fill="none" stroke="#fbefe0" stroke-width="2" marker-end="url(#m-cmd)"/>
-<path d="M980,1192 L980,1232" fill="none" stroke="#fbefe0" stroke-width="2" marker-end="url(#m-cmd)"/>
-<path d="M1240,1192 L1240,1232" fill="none" stroke="#fbefe0" stroke-width="2" marker-end="url(#m-cmd)"/>
-<text x="532" y="1216" font-family="Consolas,'Cascadia Mono','DejaVu Sans Mono',monospace" font-size="13.5" font-weight="400" fill="#fbefe0" text-anchor="start" letter-spacing="0" >cwd = worktree, env, flags</text>
-<rect x="40" y="1232" width="1290" height="148" rx="12" fill="rgba(20,12,36,.55)" stroke="#43305f" stroke-width="1.5"/>
-<text x="60" y="1258" font-family="Consolas,'Cascadia Mono','DejaVu Sans Mono',monospace" font-size="14" font-weight="700" fill="#ff9a3c" text-anchor="start" letter-spacing="3" >EXTERNAL  -  real CLIs and providers</text>
-<rect x="60" y="1268" width="180" height="100" rx="8" fill="rgba(255,255,255,.04)" stroke="#43305f" stroke-width="1.5"/>
-<text x="72" y="1292" font-family="Bahnschrift,'Segoe UI',Arial,sans-serif" font-size="16" font-weight="600" fill="#fbefe0" text-anchor="start" letter-spacing="0" >Local usage logs</text>
-<text x="72" y="1311" font-family="Consolas,'Cascadia Mono','DejaVu Sans Mono',monospace" font-size="13.5" font-weight="400" fill="#cdbfe0" text-anchor="start" letter-spacing="0" >written by each CLI,</text>
-<text x="72" y="1330" font-family="Consolas,'Cascadia Mono','DejaVu Sans Mono',monospace" font-size="13.5" font-weight="400" fill="#cdbfe0" text-anchor="start" letter-spacing="0" >read only (usage/)</text>
-<rect x="252" y="1268" width="168" height="100" rx="8" fill="rgba(255,255,255,.04)" stroke="#43305f" stroke-width="1.5"/>
-<text x="264" y="1292" font-family="Bahnschrift,'Segoe UI',Arial,sans-serif" font-size="16" font-weight="600" fill="#fbefe0" text-anchor="start" letter-spacing="0" >Providers</text>
-<text x="264" y="1311" font-family="Consolas,'Cascadia Mono','DejaVu Sans Mono',monospace" font-size="13.5" font-weight="400" fill="#cdbfe0" text-anchor="start" letter-spacing="0" >model APIs, called</text>
-<text x="264" y="1330" font-family="Consolas,'Cascadia Mono','DejaVu Sans Mono',monospace" font-size="13.5" font-weight="400" fill="#cdbfe0" text-anchor="start" letter-spacing="0" >by the CLIs directly</text>
-<rect x="432" y="1268" width="214" height="100" rx="8" fill="rgba(255,255,255,.04)" stroke="#7a4cb0" stroke-width="1.5"/>
-<text x="444" y="1292" font-family="Bahnschrift,'Segoe UI',Arial,sans-serif" font-size="16" font-weight="600" fill="#fbefe0" text-anchor="start" letter-spacing="0" >Claude Code</text>
-<text x="444" y="1312" font-family="Consolas,'Cascadia Mono','DejaVu Sans Mono',monospace" font-size="13" font-weight="400" fill="#ff9a3c" text-anchor="start" letter-spacing="0" >adapters/claude.toml</text>
-<text x="444" y="1331" font-family="Consolas,'Cascadia Mono','DejaVu Sans Mono',monospace" font-size="13.5" font-weight="400" fill="#cdbfe0" text-anchor="start" letter-spacing="0" >resume: --continue</text>
-<rect x="654" y="1268" width="214" height="100" rx="8" fill="rgba(255,255,255,.04)" stroke="#7a4cb0" stroke-width="1.5"/>
-<text x="666" y="1292" font-family="Bahnschrift,'Segoe UI',Arial,sans-serif" font-size="16" font-weight="600" fill="#fbefe0" text-anchor="start" letter-spacing="0" >Codex</text>
-<text x="666" y="1312" font-family="Consolas,'Cascadia Mono','DejaVu Sans Mono',monospace" font-size="13" font-weight="400" fill="#ff9a3c" text-anchor="start" letter-spacing="0" >adapters/codex.toml</text>
-<text x="666" y="1331" font-family="Consolas,'Cascadia Mono','DejaVu Sans Mono',monospace" font-size="13.5" font-weight="400" fill="#cdbfe0" text-anchor="start" letter-spacing="0" >resume: resume --last</text>
-<rect x="876" y="1268" width="214" height="100" rx="8" fill="rgba(255,255,255,.04)" stroke="#7a4cb0" stroke-width="1.5"/>
-<text x="888" y="1292" font-family="Bahnschrift,'Segoe UI',Arial,sans-serif" font-size="16" font-weight="600" fill="#fbefe0" text-anchor="start" letter-spacing="0" >Antigravity agy</text>
-<text x="888" y="1312" font-family="Consolas,'Cascadia Mono','DejaVu Sans Mono',monospace" font-size="13" font-weight="400" fill="#ff9a3c" text-anchor="start" letter-spacing="0" >adapters/agy.toml</text>
-<text x="888" y="1331" font-family="Consolas,'Cascadia Mono','DejaVu Sans Mono',monospace" font-size="13.5" font-weight="400" fill="#cdbfe0" text-anchor="start" letter-spacing="0" >resume: --continue</text>
-<rect x="1098" y="1268" width="214" height="100" rx="8" fill="rgba(255,255,255,.04)" stroke="#7a4cb0" stroke-width="1.5"/>
-<text x="1110" y="1292" font-family="Bahnschrift,'Segoe UI',Arial,sans-serif" font-size="16" font-weight="600" fill="#fbefe0" text-anchor="start" letter-spacing="0" >Grok CLI</text>
-<text x="1110" y="1312" font-family="Consolas,'Cascadia Mono','DejaVu Sans Mono',monospace" font-size="13" font-weight="400" fill="#ff9a3c" text-anchor="start" letter-spacing="0" >adapters/grok.toml</text>
-<text x="1110" y="1331" font-family="Consolas,'Cascadia Mono','DejaVu Sans Mono',monospace" font-size="13.5" font-weight="400" fill="#cdbfe0" text-anchor="start" letter-spacing="0" >resume: --continue</text>
-<path d="M1330,1296 L1346,1296 L1346,590 L1400,590" fill="none" stroke="#ff2e88" stroke-width="3" marker-end="url(#m-mcp)"/>
-<circle cx="1330" cy="1296" r="4" fill="#ff2e88"/>
-<path d="M1330,1320 L1364,1320 L1364,704 L1400,704" fill="none" stroke="#b9a6c9" stroke-width="2" stroke-dasharray="7 5" marker-end="url(#m-data)"/>
-<path d="M1330,1344 L1382,1344 L1382,830 L1400,830" fill="none" stroke="#b9a6c9" stroke-width="2" stroke-dasharray="7 5" marker-end="url(#m-data)"/>
-<rect x="40" y="1460" width="1720" height="168" rx="12" fill="rgba(20,12,36,.55)" stroke="#43305f" stroke-width="1.5"/>
-<text x="60" y="1486" font-family="Consolas,'Cascadia Mono','DejaVu Sans Mono',monospace" font-size="14" font-weight="700" fill="#ff9a3c" text-anchor="start" letter-spacing="3" >FLOW OF A REQUEST</text>
-<rect x="60" y="1494" width="194" height="92" rx="8" fill="rgba(255,255,255,.04)" stroke="#ff9a3c" stroke-width="1.5"/>
-<circle cx="78" cy="1514" r="11" fill="#ff2e88"/>
-<text x="78" y="1519" font-family="Bahnschrift,'Segoe UI',Arial,sans-serif" font-size="13.5" font-weight="700" fill="#07050d" text-anchor="middle" letter-spacing="0" >1</text>
-<text x="96" y="1520" font-family="Bahnschrift,'Segoe UI',Arial,sans-serif" font-size="15" font-weight="600" fill="#fbefe0" text-anchor="start" letter-spacing="0" >You</text>
-<text x="72" y="1546" font-family="Consolas,'Cascadia Mono','DejaVu Sans Mono',monospace" font-size="13.5" font-weight="400" fill="#cdbfe0" text-anchor="start" letter-spacing="0" >ask in the chat,</text>
-<text x="72" y="1566" font-family="Consolas,'Cascadia Mono','DejaVu Sans Mono',monospace" font-size="13.5" font-weight="400" fill="#cdbfe0" text-anchor="start" letter-spacing="0" >or load a PRD</text>
-<path d="M255,1540 L270,1540" fill="none" stroke="#fbefe0" stroke-width="2" marker-end="url(#m-cmd)"/>
-<rect x="271" y="1494" width="194" height="92" rx="8" fill="rgba(255,255,255,.04)" stroke="#7a4cb0" stroke-width="1.5"/>
-<circle cx="289" cy="1514" r="11" fill="#ff2e88"/>
-<text x="289" y="1519" font-family="Bahnschrift,'Segoe UI',Arial,sans-serif" font-size="13.5" font-weight="700" fill="#07050d" text-anchor="middle" letter-spacing="0" >2</text>
-<text x="307" y="1520" font-family="Bahnschrift,'Segoe UI',Arial,sans-serif" font-size="15" font-weight="600" fill="#fbefe0" text-anchor="start" letter-spacing="0" >Orchestrator</text>
-<text x="283" y="1546" font-family="Consolas,'Cascadia Mono','DejaVu Sans Mono',monospace" font-size="13.5" font-weight="400" fill="#cdbfe0" text-anchor="start" letter-spacing="0" >plans, picks the</text>
-<text x="283" y="1566" font-family="Consolas,'Cascadia Mono','DejaVu Sans Mono',monospace" font-size="13.5" font-weight="400" fill="#cdbfe0" text-anchor="start" letter-spacing="0" >CLI and tier</text>
-<path d="M466,1540 L481,1540" fill="none" stroke="#fbefe0" stroke-width="2" marker-end="url(#m-cmd)"/>
-<rect x="482" y="1494" width="194" height="92" rx="8" fill="rgba(255,255,255,.04)" stroke="#ff2e88" stroke-width="1.5"/>
-<circle cx="500" cy="1514" r="11" fill="#ff2e88"/>
-<text x="500" y="1519" font-family="Bahnschrift,'Segoe UI',Arial,sans-serif" font-size="13.5" font-weight="700" fill="#07050d" text-anchor="middle" letter-spacing="0" >3</text>
-<text x="518" y="1520" font-family="Bahnschrift,'Segoe UI',Arial,sans-serif" font-size="15" font-weight="600" fill="#fbefe0" text-anchor="start" letter-spacing="0" >spawn_agent</text>
-<text x="494" y="1546" font-family="Consolas,'Cascadia Mono','DejaVu Sans Mono',monospace" font-size="13.5" font-weight="400" fill="#cdbfe0" text-anchor="start" letter-spacing="0" >MCP call, checked</text>
-<text x="494" y="1566" font-family="Consolas,'Cascadia Mono','DejaVu Sans Mono',monospace" font-size="13.5" font-weight="400" fill="#cdbfe0" text-anchor="start" letter-spacing="0" >against its role</text>
-<path d="M677,1540 L692,1540" fill="none" stroke="#fbefe0" stroke-width="2" marker-end="url(#m-cmd)"/>
-<rect x="693" y="1494" width="194" height="92" rx="8" fill="rgba(255,255,255,.04)" stroke="#7a4cb0" stroke-width="1.5"/>
-<circle cx="711" cy="1514" r="11" fill="#ff2e88"/>
-<text x="711" y="1519" font-family="Bahnschrift,'Segoe UI',Arial,sans-serif" font-size="13.5" font-weight="700" fill="#07050d" text-anchor="middle" letter-spacing="0" >4</text>
-<text x="729" y="1520" font-family="Bahnschrift,'Segoe UI',Arial,sans-serif" font-size="15" font-weight="600" fill="#fbefe0" text-anchor="start" letter-spacing="0" >Dev agents</text>
-<text x="705" y="1546" font-family="Consolas,'Cascadia Mono','DejaVu Sans Mono',monospace" font-size="13.5" font-weight="400" fill="#cdbfe0" text-anchor="start" letter-spacing="0" >one worktree each,</text>
-<text x="705" y="1566" font-family="Consolas,'Cascadia Mono','DejaVu Sans Mono',monospace" font-size="13.5" font-weight="400" fill="#cdbfe0" text-anchor="start" letter-spacing="0" >in parallel</text>
-<path d="M888,1540 L903,1540" fill="none" stroke="#fbefe0" stroke-width="2" marker-end="url(#m-cmd)"/>
-<rect x="904" y="1494" width="194" height="92" rx="8" fill="rgba(255,255,255,.04)" stroke="#ff2e88" stroke-width="1.5"/>
-<circle cx="922" cy="1514" r="11" fill="#ff2e88"/>
-<text x="922" y="1519" font-family="Bahnschrift,'Segoe UI',Arial,sans-serif" font-size="13.5" font-weight="700" fill="#07050d" text-anchor="middle" letter-spacing="0" >5</text>
-<text x="940" y="1520" font-family="Bahnschrift,'Segoe UI',Arial,sans-serif" font-size="15" font-weight="600" fill="#fbefe0" text-anchor="start" letter-spacing="0" >task_done</text>
-<text x="916" y="1546" font-family="Consolas,'Cascadia Mono','DejaVu Sans Mono',monospace" font-size="13.5" font-weight="400" fill="#cdbfe0" text-anchor="start" letter-spacing="0" >MCP call, session</text>
-<text x="916" y="1566" font-family="Consolas,'Cascadia Mono','DejaVu Sans Mono',monospace" font-size="13.5" font-weight="400" fill="#cdbfe0" text-anchor="start" letter-spacing="0" >closes, state saved</text>
-<path d="M1099,1540 L1114,1540" fill="none" stroke="#fbefe0" stroke-width="2" marker-end="url(#m-cmd)"/>
-<rect x="1115" y="1494" width="194" height="92" rx="8" fill="rgba(255,255,255,.04)" stroke="#7a4cb0" stroke-width="1.5"/>
-<circle cx="1133" cy="1514" r="11" fill="#ff2e88"/>
-<text x="1133" y="1519" font-family="Bahnschrift,'Segoe UI',Arial,sans-serif" font-size="13.5" font-weight="700" fill="#07050d" text-anchor="middle" letter-spacing="0" >6</text>
-<text x="1151" y="1520" font-family="Bahnschrift,'Segoe UI',Arial,sans-serif" font-size="15" font-weight="600" fill="#fbefe0" text-anchor="start" letter-spacing="0" >Cross review</text>
-<text x="1127" y="1546" font-family="Consolas,'Cascadia Mono','DejaVu Sans Mono',monospace" font-size="13.5" font-weight="400" fill="#cdbfe0" text-anchor="start" letter-spacing="0" >another CLI,</text>
-<text x="1127" y="1566" font-family="Consolas,'Cascadia Mono','DejaVu Sans Mono',monospace" font-size="13.5" font-weight="400" fill="#cdbfe0" text-anchor="start" letter-spacing="0" >submit_review</text>
-<path d="M1310,1540 L1325,1540" fill="none" stroke="#fbefe0" stroke-width="2" marker-end="url(#m-cmd)"/>
-<rect x="1326" y="1494" width="194" height="92" rx="8" fill="rgba(255,255,255,.04)" stroke="#7a4cb0" stroke-width="1.5"/>
-<circle cx="1344" cy="1514" r="11" fill="#ff2e88"/>
-<text x="1344" y="1519" font-family="Bahnschrift,'Segoe UI',Arial,sans-serif" font-size="13.5" font-weight="700" fill="#07050d" text-anchor="middle" letter-spacing="0" >7</text>
-<text x="1362" y="1520" font-family="Bahnschrift,'Segoe UI',Arial,sans-serif" font-size="15" font-weight="600" fill="#fbefe0" text-anchor="start" letter-spacing="0" >Diff and checks</text>
-<text x="1338" y="1546" font-family="Consolas,'Cascadia Mono','DejaVu Sans Mono',monospace" font-size="13.5" font-weight="400" fill="#cdbfe0" text-anchor="start" letter-spacing="0" >comments, conflicts,</text>
-<text x="1338" y="1566" font-family="Consolas,'Cascadia Mono','DejaVu Sans Mono',monospace" font-size="13.5" font-weight="400" fill="#cdbfe0" text-anchor="start" letter-spacing="0" >secret scan</text>
-<path d="M1521,1540 L1536,1540" fill="none" stroke="#fbefe0" stroke-width="2" marker-end="url(#m-cmd)"/>
-<rect x="1537" y="1494" width="194" height="92" rx="8" fill="rgba(255,255,255,.04)" stroke="#ff9a3c" stroke-width="1.5"/>
-<circle cx="1555" cy="1514" r="11" fill="#ff2e88"/>
-<text x="1555" y="1519" font-family="Bahnschrift,'Segoe UI',Arial,sans-serif" font-size="13.5" font-weight="700" fill="#07050d" text-anchor="middle" letter-spacing="0" >8</text>
-<text x="1573" y="1520" font-family="Bahnschrift,'Segoe UI',Arial,sans-serif" font-size="15" font-weight="600" fill="#fbefe0" text-anchor="start" letter-spacing="0" >You merge</text>
-<text x="1549" y="1546" font-family="Consolas,'Cascadia Mono','DejaVu Sans Mono',monospace" font-size="13.5" font-weight="400" fill="#cdbfe0" text-anchor="start" letter-spacing="0" >git merge into</text>
-<text x="1549" y="1566" font-family="Consolas,'Cascadia Mono','DejaVu Sans Mono',monospace" font-size="13.5" font-weight="400" fill="#cdbfe0" text-anchor="start" letter-spacing="0" >the base branch</text>
-<text x="60" y="1612" font-family="Consolas,'Cascadia Mono','DejaVu Sans Mono',monospace" font-size="14" font-weight="400" fill="#ff9a3c" text-anchor="start" letter-spacing="0" >Variants: best-of-N (bestof.rs)   task graph (taskgraph.rs)   night mode (night.rs)   resume after a crash (resume.rs)</text>
-<rect x="40" y="1648" width="1720" height="148" rx="12" fill="rgba(20,12,36,.55)" stroke="#43305f" stroke-width="1.5"/>
-<text x="60" y="1674" font-family="Consolas,'Cascadia Mono','DejaVu Sans Mono',monospace" font-size="14" font-weight="700" fill="#ff9a3c" text-anchor="start" letter-spacing="3" >SECURITY  -  everything stays local</text>
-<text x="1740" y="1674" font-family="Consolas,'Cascadia Mono','DejaVu Sans Mono',monospace" font-size="13.5" font-weight="400" fill="#b9a6c9" text-anchor="end" letter-spacing="0" >no telemetry; network only on request: updates, skills library</text>
-<rect x="60" y="1684" width="410" height="100" rx="8" fill="rgba(255,255,255,.04)" stroke="#7a4cb0" stroke-width="1.5"/>
-<text x="72" y="1708" font-family="Bahnschrift,'Segoe UI',Arial,sans-serif" font-size="16" font-weight="600" fill="#fbefe0" text-anchor="start" letter-spacing="0" >Secrets vault</text>
-<text x="72" y="1728" font-family="Consolas,'Cascadia Mono','DejaVu Sans Mono',monospace" font-size="13" font-weight="400" fill="#ff9a3c" text-anchor="start" letter-spacing="0" >secrets.rs, terminal.rs</text>
-<text x="72" y="1747" font-family="Consolas,'Cascadia Mono','DejaVu Sans Mono',monospace" font-size="13.5" font-weight="400" fill="#cdbfe0" text-anchor="start" letter-spacing="0" >system credential manager; values injected as</text>
-<text x="72" y="1766" font-family="Consolas,'Cascadia Mono','DejaVu Sans Mono',monospace" font-size="13.5" font-weight="400" fill="#cdbfe0" text-anchor="start" letter-spacing="0" >env vars, masked in all terminal output</text>
-<rect x="488" y="1684" width="410" height="100" rx="8" fill="rgba(255,255,255,.04)" stroke="#7a4cb0" stroke-width="1.5"/>
-<text x="500" y="1708" font-family="Bahnschrift,'Segoe UI',Arial,sans-serif" font-size="16" font-weight="600" fill="#fbefe0" text-anchor="start" letter-spacing="0" >Secret scanner</text>
-<text x="500" y="1728" font-family="Consolas,'Cascadia Mono','DejaVu Sans Mono',monospace" font-size="13" font-weight="400" fill="#ff9a3c" text-anchor="start" letter-spacing="0" >secretscan.rs</text>
-<text x="500" y="1747" font-family="Consolas,'Cascadia Mono','DejaVu Sans Mono',monospace" font-size="13.5" font-weight="400" fill="#cdbfe0" text-anchor="start" letter-spacing="0" >scans an agent diff in the diff view and</text>
-<text x="500" y="1766" font-family="Consolas,'Cascadia Mono','DejaVu Sans Mono',monospace" font-size="13.5" font-weight="400" fill="#cdbfe0" text-anchor="start" letter-spacing="0" >before every merge made by the app</text>
-<rect x="916" y="1684" width="410" height="100" rx="8" fill="rgba(255,255,255,.04)" stroke="#7a4cb0" stroke-width="1.5"/>
-<text x="928" y="1708" font-family="Bahnschrift,'Segoe UI',Arial,sans-serif" font-size="16" font-weight="600" fill="#fbefe0" text-anchor="start" letter-spacing="0" >Audit</text>
-<text x="928" y="1728" font-family="Consolas,'Cascadia Mono','DejaVu Sans Mono',monospace" font-size="13" font-weight="400" fill="#ff9a3c" text-anchor="start" letter-spacing="0" >audit.rs</text>
-<text x="928" y="1747" font-family="Consolas,'Cascadia Mono','DejaVu Sans Mono',monospace" font-size="13.5" font-weight="400" fill="#cdbfe0" text-anchor="start" letter-spacing="0" >static check of skills and MCP servers,</text>
-<text x="928" y="1766" font-family="Consolas,'Cascadia Mono','DejaVu Sans Mono',monospace" font-size="13.5" font-weight="400" fill="#cdbfe0" text-anchor="start" letter-spacing="0" >nothing is executed</text>
-<rect x="1344" y="1684" width="410" height="100" rx="8" fill="rgba(255,255,255,.04)" stroke="#7a4cb0" stroke-width="1.5"/>
-<text x="1356" y="1708" font-family="Bahnschrift,'Segoe UI',Arial,sans-serif" font-size="16" font-weight="600" fill="#fbefe0" text-anchor="start" letter-spacing="0" >Autonomy modes</text>
-<text x="1356" y="1728" font-family="Consolas,'Cascadia Mono','DejaVu Sans Mono',monospace" font-size="13" font-weight="400" fill="#ff9a3c" text-anchor="start" letter-spacing="0" >profiles.rs</text>
-<text x="1356" y="1747" font-family="Consolas,'Cascadia Mono','DejaVu Sans Mono',monospace" font-size="13.5" font-weight="400" fill="#cdbfe0" text-anchor="start" letter-spacing="0" >Cautious, Balanced, Autonomous per project;</text>
-<text x="1356" y="1766" font-family="Consolas,'Cascadia Mono','DejaVu Sans Mono',monospace" font-size="13.5" font-weight="400" fill="#cdbfe0" text-anchor="start" letter-spacing="0" >Autonomous requires station isolation</text>
+<text x="1760" y="88" font-family="Consolas,'Cascadia Mono','DejaVu Sans Mono',monospace" font-size="15" font-weight="400" fill="#A3A8B6" text-anchor="end" letter-spacing="0" >Pocket Super Agent Station - all on your machine</text>
+<rect x="40" y="120" width="1720" height="148" rx="12" fill="rgba(18,18,23,.6)" stroke="#32353F" stroke-width="1.5"/>
+<text x="60" y="146" font-family="Consolas,'Cascadia Mono','DejaVu Sans Mono',monospace" font-size="14" font-weight="700" fill="#FF8A1F" text-anchor="start" letter-spacing="3" >YOU</text>
+<text x="1740" y="146" font-family="Consolas,'Cascadia Mono','DejaVu Sans Mono',monospace" font-size="13.5" font-weight="400" fill="#A3A8B6" text-anchor="end" letter-spacing="0" >what you see and do</text>
+<rect x="60" y="150" width="300" height="104" rx="8" fill="rgba(255,255,255,.04)" stroke="#FF8A1F" stroke-width="1.5"/>
+<text x="72" y="174" font-family="'Plus Jakarta Sans','Segoe UI',Arial,sans-serif" font-size="16" font-weight="600" fill="#F5F6FA" text-anchor="start" letter-spacing="0" >You</text>
+<text x="72" y="193" font-family="Consolas,'Cascadia Mono','DejaVu Sans Mono',monospace" font-size="13.5" font-weight="400" fill="#C2C6D2" text-anchor="start" letter-spacing="0" >Ask, approve, answer,</text>
+<text x="72" y="212" font-family="Consolas,'Cascadia Mono','DejaVu Sans Mono',monospace" font-size="13.5" font-weight="400" fill="#C2C6D2" text-anchor="start" letter-spacing="0" >review the diff, merge</text>
+<rect x="400" y="150" width="1340" height="104" rx="8" fill="rgba(255,255,255,.04)" stroke="#454956" stroke-width="1.5"/>
+<text x="414" y="172" font-family="'Plus Jakarta Sans','Segoe UI',Arial,sans-serif" font-size="16" font-weight="600" fill="#F5F6FA" text-anchor="start" letter-spacing="0" >App window</text>
+<text x="520" y="172" font-family="Consolas,'Cascadia Mono','DejaVu Sans Mono',monospace" font-size="13.5" font-weight="400" fill="#C2C6D2" text-anchor="start" letter-spacing="0" >React + TypeScript webview, src/components/. It only displays state and sends commands.</text>
+<rect x="414" y="188" width="152" height="50" rx="6" fill="rgba(255,210,74,.12)" stroke="#5A5F6E" stroke-width="1.2"/>
+<text x="490.0" y="218" font-family="'Plus Jakarta Sans','Segoe UI',Arial,sans-serif" font-size="14" font-weight="400" fill="#F5F6FA" text-anchor="middle" letter-spacing="0" >Projects sidebar</text>
+<rect x="574" y="188" width="152" height="50" rx="6" fill="rgba(255,210,74,.12)" stroke="#5A5F6E" stroke-width="1.2"/>
+<text x="650.0" y="218" font-family="'Plus Jakarta Sans','Segoe UI',Arial,sans-serif" font-size="14" font-weight="400" fill="#F5F6FA" text-anchor="middle" letter-spacing="0" >Task graph</text>
+<rect x="734" y="188" width="152" height="50" rx="6" fill="rgba(255,210,74,.12)" stroke="#5A5F6E" stroke-width="1.2"/>
+<text x="810.0" y="208" font-family="'Plus Jakarta Sans','Segoe UI',Arial,sans-serif" font-size="14" font-weight="400" fill="#F5F6FA" text-anchor="middle" letter-spacing="0" >Orchestrator</text>
+<text x="810.0" y="226" font-family="'Plus Jakarta Sans','Segoe UI',Arial,sans-serif" font-size="14" font-weight="400" fill="#F5F6FA" text-anchor="middle" letter-spacing="0" >chat</text>
+<rect x="894" y="188" width="152" height="50" rx="6" fill="rgba(255,210,74,.12)" stroke="#5A5F6E" stroke-width="1.2"/>
+<text x="970.0" y="208" font-family="'Plus Jakarta Sans','Segoe UI',Arial,sans-serif" font-size="14" font-weight="400" fill="#F5F6FA" text-anchor="middle" letter-spacing="0" >Terminals</text>
+<text x="970.0" y="226" font-family="'Plus Jakarta Sans','Segoe UI',Arial,sans-serif" font-size="14" font-weight="400" fill="#F5F6FA" text-anchor="middle" letter-spacing="0" >(xterm)</text>
+<rect x="1054" y="188" width="152" height="50" rx="6" fill="rgba(255,210,74,.12)" stroke="#5A5F6E" stroke-width="1.2"/>
+<text x="1130.0" y="218" font-family="'Plus Jakarta Sans','Segoe UI',Arial,sans-serif" font-size="14" font-weight="400" fill="#F5F6FA" text-anchor="middle" letter-spacing="0" >Mission control</text>
+<rect x="1214" y="188" width="152" height="50" rx="6" fill="rgba(255,210,74,.12)" stroke="#5A5F6E" stroke-width="1.2"/>
+<text x="1290.0" y="218" font-family="'Plus Jakarta Sans','Segoe UI',Arial,sans-serif" font-size="14" font-weight="400" fill="#F5F6FA" text-anchor="middle" letter-spacing="0" >Diff and review</text>
+<rect x="1374" y="188" width="152" height="50" rx="6" fill="rgba(255,210,74,.12)" stroke="#5A5F6E" stroke-width="1.2"/>
+<text x="1450.0" y="218" font-family="'Plus Jakarta Sans','Segoe UI',Arial,sans-serif" font-size="14" font-weight="400" fill="#F5F6FA" text-anchor="middle" letter-spacing="0" >Bench</text>
+<rect x="1534" y="188" width="152" height="50" rx="6" fill="rgba(255,210,74,.12)" stroke="#5A5F6E" stroke-width="1.2"/>
+<text x="1610.0" y="218" font-family="'Plus Jakarta Sans','Segoe UI',Arial,sans-serif" font-size="14" font-weight="400" fill="#F5F6FA" text-anchor="middle" letter-spacing="0" >Settings</text>
+<path d="M360,202 L400,202" fill="none" stroke="#F5F6FA" stroke-width="2" marker-end="url(#m-cmd)"/>
+<path d="M620,268 L620,312" fill="none" stroke="#F5F6FA" stroke-width="2" marker-end="url(#m-cmd)"/>
+<text x="632" y="294" font-family="Consolas,'Cascadia Mono','DejaVu Sans Mono',monospace" font-size="13.5" font-weight="400" fill="#F5F6FA" text-anchor="start" letter-spacing="0" >invoke</text>
+<path d="M1000,312 L1000,268" fill="none" stroke="#A3A8B6" stroke-width="2" stroke-dasharray="7 5" marker-end="url(#m-data)"/>
+<text x="1012" y="294" font-family="Consolas,'Cascadia Mono','DejaVu Sans Mono',monospace" font-size="13.5" font-weight="400" fill="#A3A8B6" text-anchor="start" letter-spacing="0" >events</text>
+<rect x="40" y="312" width="1290" height="334" rx="12" fill="rgba(18,18,23,.6)" stroke="#32353F" stroke-width="1.5"/>
+<text x="60" y="338" font-family="Consolas,'Cascadia Mono','DejaVu Sans Mono',monospace" font-size="14" font-weight="700" fill="#FF8A1F" text-anchor="start" letter-spacing="3" >RUST CORE  -  src-tauri/src</text>
+<text x="1310" y="338" font-family="Consolas,'Cascadia Mono','DejaVu Sans Mono',monospace" font-size="13.5" font-weight="400" fill="#A3A8B6" text-anchor="end" letter-spacing="0" >one process: Tauri 2</text>
+<rect x="60" y="348" width="300" height="88" rx="8" fill="rgba(255,255,255,.04)" stroke="#454956" stroke-width="1.5"/>
+<text x="72" y="372" font-family="'Plus Jakarta Sans','Segoe UI',Arial,sans-serif" font-size="16" font-weight="600" fill="#F5F6FA" text-anchor="start" letter-spacing="0" >Commands and events</text>
+<text x="72" y="392" font-family="Consolas,'Cascadia Mono','DejaVu Sans Mono',monospace" font-size="13" font-weight="400" fill="#FF8A1F" text-anchor="start" letter-spacing="0" >lib.rs, mission.rs, chat.rs</text>
+<text x="72" y="411" font-family="Consolas,'Cascadia Mono','DejaVu Sans Mono',monospace" font-size="13.5" font-weight="400" fill="#C2C6D2" text-anchor="start" letter-spacing="0" >invoke handlers, events to UI</text>
+<text x="72" y="430" font-family="Consolas,'Cascadia Mono','DejaVu Sans Mono',monospace" font-size="13.5" font-weight="400" fill="#C2C6D2" text-anchor="start" letter-spacing="0" >Mission control aggregate</text>
+<rect x="378" y="348" width="300" height="88" rx="8" fill="rgba(255,255,255,.04)" stroke="#454956" stroke-width="1.5"/>
+<text x="390" y="372" font-family="'Plus Jakarta Sans','Segoe UI',Arial,sans-serif" font-size="16" font-weight="600" fill="#F5F6FA" text-anchor="start" letter-spacing="0" >SQLite</text>
+<text x="390" y="392" font-family="Consolas,'Cascadia Mono','DejaVu Sans Mono',monospace" font-size="13" font-weight="400" fill="#FF8A1F" text-anchor="start" letter-spacing="0" >projects.rs, history.rs</text>
+<text x="390" y="411" font-family="Consolas,'Cascadia Mono','DejaVu Sans Mono',monospace" font-size="13.5" font-weight="400" fill="#C2C6D2" text-anchor="start" letter-spacing="0" >projects, agents, history, chat,</text>
+<text x="390" y="430" font-family="Consolas,'Cascadia Mono','DejaVu Sans Mono',monospace" font-size="13.5" font-weight="400" fill="#C2C6D2" text-anchor="start" letter-spacing="0" >usage, quotas, bench results</text>
+<rect x="696" y="348" width="300" height="88" rx="8" fill="rgba(255,255,255,.04)" stroke="#454956" stroke-width="1.5"/>
+<text x="708" y="372" font-family="'Plus Jakarta Sans','Segoe UI',Arial,sans-serif" font-size="16" font-weight="600" fill="#F5F6FA" text-anchor="start" letter-spacing="0" >PTY sessions (ConPTY)</text>
+<text x="708" y="392" font-family="Consolas,'Cascadia Mono','DejaVu Sans Mono',monospace" font-size="13" font-weight="400" fill="#FF8A1F" text-anchor="start" letter-spacing="0" >terminal.rs</text>
+<text x="708" y="411" font-family="Consolas,'Cascadia Mono','DejaVu Sans Mono',monospace" font-size="13.5" font-weight="400" fill="#C2C6D2" text-anchor="start" letter-spacing="0" >one per agent and terminal</text>
+<text x="708" y="430" font-family="Consolas,'Cascadia Mono','DejaVu Sans Mono',monospace" font-size="13.5" font-weight="400" fill="#C2C6D2" text-anchor="start" letter-spacing="0" >replayed on reattach</text>
+<rect x="1014" y="348" width="300" height="88" rx="8" fill="rgba(255,255,255,.04)" stroke="#454956" stroke-width="1.5"/>
+<text x="1026" y="372" font-family="'Plus Jakarta Sans','Segoe UI',Arial,sans-serif" font-size="16" font-weight="600" fill="#F5F6FA" text-anchor="start" letter-spacing="0" >Adapters (TOML)</text>
+<text x="1026" y="392" font-family="Consolas,'Cascadia Mono','DejaVu Sans Mono',monospace" font-size="13" font-weight="400" fill="#FF8A1F" text-anchor="start" letter-spacing="0" >adapters.rs, adapters/*.toml</text>
+<text x="1026" y="411" font-family="Consolas,'Cascadia Mono','DejaVu Sans Mono',monospace" font-size="13.5" font-weight="400" fill="#C2C6D2" text-anchor="start" letter-spacing="0" >claude, codex, agy, grok + yours</text>
+<text x="1026" y="430" font-family="Consolas,'Cascadia Mono','DejaVu Sans Mono',monospace" font-size="13.5" font-weight="400" fill="#C2C6D2" text-anchor="start" letter-spacing="0" >command, flags, resume, trust</text>
+<rect x="60" y="444" width="300" height="88" rx="8" fill="rgba(255,255,255,.04)" stroke="#454956" stroke-width="1.5"/>
+<text x="72" y="468" font-family="'Plus Jakarta Sans','Segoe UI',Arial,sans-serif" font-size="16" font-weight="600" fill="#F5F6FA" text-anchor="start" letter-spacing="0" >Minimal context and tiers</text>
+<text x="72" y="488" font-family="Consolas,'Cascadia Mono','DejaVu Sans Mono',monospace" font-size="13" font-weight="400" fill="#FF8A1F" text-anchor="start" letter-spacing="0" >lean.rs, routing.rs</text>
+<text x="72" y="507" font-family="Consolas,'Cascadia Mono','DejaVu Sans Mono',monospace" font-size="13.5" font-weight="400" fill="#C2C6D2" text-anchor="start" letter-spacing="0" >lean flags, effort per tier,</text>
+<text x="72" y="526" font-family="Consolas,'Cascadia Mono','DejaVu Sans Mono',monospace" font-size="13.5" font-weight="400" fill="#C2C6D2" text-anchor="start" letter-spacing="0" >classifier picks the model</text>
+<rect x="378" y="444" width="300" height="88" rx="8" fill="rgba(255,255,255,.04)" stroke="#454956" stroke-width="1.5"/>
+<text x="390" y="468" font-family="'Plus Jakarta Sans','Segoe UI',Arial,sans-serif" font-size="16" font-weight="600" fill="#F5F6FA" text-anchor="start" letter-spacing="0" >Trust screen</text>
+<text x="390" y="488" font-family="Consolas,'Cascadia Mono','DejaVu Sans Mono',monospace" font-size="13" font-weight="400" fill="#FF8A1F" text-anchor="start" letter-spacing="0" >trust.rs</text>
+<text x="390" y="507" font-family="Consolas,'Cascadia Mono','DejaVu Sans Mono',monospace" font-size="13.5" font-weight="400" fill="#C2C6D2" text-anchor="start" letter-spacing="0" >detects &quot;trust this folder&quot;,</text>
+<text x="390" y="526" font-family="Consolas,'Cascadia Mono','DejaVu Sans Mono',monospace" font-size="13.5" font-weight="400" fill="#C2C6D2" text-anchor="start" letter-spacing="0" >accepts it, holds input until ready</text>
+<rect x="696" y="444" width="300" height="88" rx="8" fill="rgba(255,255,255,.04)" stroke="#454956" stroke-width="1.5"/>
+<text x="708" y="468" font-family="'Plus Jakarta Sans','Segoe UI',Arial,sans-serif" font-size="16" font-weight="600" fill="#F5F6FA" text-anchor="start" letter-spacing="0" >Agents and worktrees</text>
+<text x="708" y="488" font-family="Consolas,'Cascadia Mono','DejaVu Sans Mono',monospace" font-size="13" font-weight="400" fill="#FF8A1F" text-anchor="start" letter-spacing="0" >agents.rs, git.rs</text>
+<text x="708" y="507" font-family="Consolas,'Cascadia Mono','DejaVu Sans Mono',monospace" font-size="13.5" font-weight="400" fill="#C2C6D2" text-anchor="start" letter-spacing="0" >git worktree add, branch psas/*</text>
+<text x="708" y="526" font-family="Consolas,'Cascadia Mono','DejaVu Sans Mono',monospace" font-size="13.5" font-weight="400" fill="#C2C6D2" text-anchor="start" letter-spacing="0" >merge, cleanup, conflicts.rs</text>
+<rect x="1014" y="444" width="300" height="88" rx="8" fill="rgba(255,255,255,.04)" stroke="#454956" stroke-width="1.5"/>
+<text x="1026" y="468" font-family="'Plus Jakarta Sans','Segoe UI',Arial,sans-serif" font-size="16" font-weight="600" fill="#F5F6FA" text-anchor="start" letter-spacing="0" >Station env</text>
+<text x="1026" y="488" font-family="Consolas,'Cascadia Mono','DejaVu Sans Mono',monospace" font-size="13" font-weight="400" fill="#FF8A1F" text-anchor="start" letter-spacing="0" >station.rs, disk.rs, dedup.rs</text>
+<text x="1026" y="507" font-family="Consolas,'Cascadia Mono','DejaVu Sans Mono',monospace" font-size="13.5" font-weight="400" fill="#C2C6D2" text-anchor="start" letter-spacing="0" >cache modes, TEMP, ports,</text>
+<text x="1026" y="526" font-family="Consolas,'Cascadia Mono','DejaVu Sans Mono',monospace" font-size="13.5" font-weight="400" fill="#C2C6D2" text-anchor="start" letter-spacing="0" >hardlink dedup of shared caches</text>
+<rect x="60" y="540" width="300" height="88" rx="8" fill="rgba(255,255,255,.04)" stroke="#454956" stroke-width="1.5"/>
+<text x="72" y="564" font-family="'Plus Jakarta Sans','Segoe UI',Arial,sans-serif" font-size="16" font-weight="600" fill="#F5F6FA" text-anchor="start" letter-spacing="0" >Modes</text>
+<text x="72" y="584" font-family="Consolas,'Cascadia Mono','DejaVu Sans Mono',monospace" font-size="13" font-weight="400" fill="#FF8A1F" text-anchor="start" letter-spacing="0" >taskgraph.rs, bestof.rs, night.rs</text>
+<text x="72" y="603" font-family="Consolas,'Cascadia Mono','DejaVu Sans Mono',monospace" font-size="13.5" font-weight="400" fill="#C2C6D2" text-anchor="start" letter-spacing="0" >task graph, best-of-N, night,</text>
+<text x="72" y="622" font-family="Consolas,'Cascadia Mono','DejaVu Sans Mono',monospace" font-size="13.5" font-weight="400" fill="#C2C6D2" text-anchor="start" letter-spacing="0" >resume.rs: --continue after crash</text>
+<rect x="378" y="540" width="300" height="88" rx="8" fill="rgba(255,255,255,.04)" stroke="#454956" stroke-width="1.5"/>
+<text x="390" y="564" font-family="'Plus Jakarta Sans','Segoe UI',Arial,sans-serif" font-size="16" font-weight="600" fill="#F5F6FA" text-anchor="start" letter-spacing="0" >Review</text>
+<text x="390" y="584" font-family="Consolas,'Cascadia Mono','DejaVu Sans Mono',monospace" font-size="13" font-weight="400" fill="#FF8A1F" text-anchor="start" letter-spacing="0" >diff_comments.rs, conflicts.rs</text>
+<text x="390" y="603" font-family="Consolas,'Cascadia Mono','DejaVu Sans Mono',monospace" font-size="13.5" font-weight="400" fill="#C2C6D2" text-anchor="start" letter-spacing="0" >line comments back to the agent,</text>
+<text x="390" y="622" font-family="Consolas,'Cascadia Mono','DejaVu Sans Mono',monospace" font-size="13.5" font-weight="400" fill="#C2C6D2" text-anchor="start" letter-spacing="0" >cross review, early conflict check</text>
+<rect x="696" y="540" width="300" height="88" rx="8" fill="rgba(255,255,255,.04)" stroke="#454956" stroke-width="1.5"/>
+<text x="708" y="564" font-family="'Plus Jakarta Sans','Segoe UI',Arial,sans-serif" font-size="16" font-weight="600" fill="#F5F6FA" text-anchor="start" letter-spacing="0" >Usage and budget</text>
+<text x="708" y="584" font-family="Consolas,'Cascadia Mono','DejaVu Sans Mono',monospace" font-size="13" font-weight="400" fill="#FF8A1F" text-anchor="start" letter-spacing="0" >usage/, budget.rs, alerts.rs</text>
+<text x="708" y="603" font-family="Consolas,'Cascadia Mono','DejaVu Sans Mono',monospace" font-size="13.5" font-weight="400" fill="#C2C6D2" text-anchor="start" letter-spacing="0" >tokens and cost from CLI logs,</text>
+<text x="708" y="622" font-family="Consolas,'Cascadia Mono','DejaVu Sans Mono',monospace" font-size="13.5" font-weight="400" fill="#C2C6D2" text-anchor="start" letter-spacing="0" >hard budgets, alerts</text>
+<rect x="1014" y="540" width="300" height="88" rx="8" fill="rgba(255,255,255,.04)" stroke="#454956" stroke-width="1.5"/>
+<text x="1026" y="564" font-family="'Plus Jakarta Sans','Segoe UI',Arial,sans-serif" font-size="16" font-weight="600" fill="#F5F6FA" text-anchor="start" letter-spacing="0" >Secrets in the output</text>
+<text x="1026" y="584" font-family="Consolas,'Cascadia Mono','DejaVu Sans Mono',monospace" font-size="13" font-weight="400" fill="#FF8A1F" text-anchor="start" letter-spacing="0" >secrets.rs (Masker)</text>
+<text x="1026" y="603" font-family="Consolas,'Cascadia Mono','DejaVu Sans Mono',monospace" font-size="13.5" font-weight="400" fill="#C2C6D2" text-anchor="start" letter-spacing="0" >values from the vault are masked</text>
+<text x="1026" y="622" font-family="Consolas,'Cascadia Mono','DejaVu Sans Mono',monospace" font-size="13.5" font-weight="400" fill="#C2C6D2" text-anchor="start" letter-spacing="0" >before they reach the screen</text>
+<rect x="1400" y="312" width="360" height="1068" rx="12" fill="rgba(18,18,23,.6)" stroke="#32353F" stroke-width="1.5"/>
+<text x="1420" y="338" font-family="Consolas,'Cascadia Mono','DejaVu Sans Mono',monospace" font-size="14" font-weight="700" fill="#FF4D1A" text-anchor="start" letter-spacing="3" >LOCAL SERVER</text>
+<text x="1420" y="358" font-family="Consolas,'Cascadia Mono','DejaVu Sans Mono',monospace" font-size="13.5" font-weight="400" fill="#A3A8B6" text-anchor="start" letter-spacing="0" >127.0.0.1 only, same process as the core</text>
+<rect x="1416" y="368" width="328" height="262" rx="8" fill="rgba(255,255,255,.04)" stroke="#FF4D1A" stroke-width="1.5"/>
+<text x="1428" y="392" font-family="'Plus Jakarta Sans','Segoe UI',Arial,sans-serif" font-size="16" font-weight="600" fill="#F5F6FA" text-anchor="start" letter-spacing="0" >MCP   POST /mcp</text>
+<text x="1428" y="412" font-family="Consolas,'Cascadia Mono','DejaVu Sans Mono',monospace" font-size="13" font-weight="400" fill="#FF8A1F" text-anchor="start" letter-spacing="0" >mcp/mod.rs, mcp/tools.rs</text>
+<text x="1428" y="431" font-family="Consolas,'Cascadia Mono','DejaVu Sans Mono',monospace" font-size="13.5" font-weight="400" fill="#C2C6D2" text-anchor="start" letter-spacing="0" >bearer token per orchestrator,</text>
+<text x="1428" y="450" font-family="Consolas,'Cascadia Mono','DejaVu Sans Mono',monospace" font-size="13.5" font-weight="400" fill="#C2C6D2" text-anchor="start" letter-spacing="0" >scoped to its project and role</text>
+<text x="1428" y="469" font-family="Consolas,'Cascadia Mono','DejaVu Sans Mono',monospace" font-size="13.5" font-weight="400" fill="#C2C6D2" text-anchor="start" letter-spacing="0" >Orchestrator: spawn_agent,</text>
+<text x="1428" y="488" font-family="Consolas,'Cascadia Mono','DejaVu Sans Mono',monospace" font-size="13.5" font-weight="400" fill="#C2C6D2" text-anchor="start" letter-spacing="0" >list_agents, list_profiles, get_status,</text>
+<text x="1428" y="507" font-family="Consolas,'Cascadia Mono','DejaVu Sans Mono',monospace" font-size="13.5" font-weight="400" fill="#C2C6D2" text-anchor="start" letter-spacing="0" >read_result, send_input, stop_agent,</text>
+<text x="1428" y="526" font-family="Consolas,'Cascadia Mono','DejaVu Sans Mono',monospace" font-size="13.5" font-weight="400" fill="#C2C6D2" text-anchor="start" letter-spacing="0" >post_message, ask_user, propose_lesson</text>
+<text x="1428" y="545" font-family="Consolas,'Cascadia Mono','DejaVu Sans Mono',monospace" font-size="13.5" font-weight="400" fill="#C2C6D2" text-anchor="start" letter-spacing="0" >Worker: task_done</text>
+<text x="1428" y="564" font-family="Consolas,'Cascadia Mono','DejaVu Sans Mono',monospace" font-size="13.5" font-weight="400" fill="#C2C6D2" text-anchor="start" letter-spacing="0" >Reviewer: submit_review</text>
+<rect x="1416" y="650" width="328" height="106" rx="8" fill="rgba(255,255,255,.04)" stroke="#5A5F6E" stroke-width="1.5"/>
+<text x="1428" y="674" font-family="'Plus Jakarta Sans','Segoe UI',Arial,sans-serif" font-size="16" font-weight="600" fill="#F5F6FA" text-anchor="start" letter-spacing="0" >OTLP   POST /v1/metrics</text>
+<text x="1428" y="694" font-family="Consolas,'Cascadia Mono','DejaVu Sans Mono',monospace" font-size="13" font-weight="400" fill="#FF8A1F" text-anchor="start" letter-spacing="0" >otel.rs</text>
+<text x="1428" y="713" font-family="Consolas,'Cascadia Mono','DejaVu Sans Mono',monospace" font-size="13.5" font-weight="400" fill="#C2C6D2" text-anchor="start" letter-spacing="0" >live cost of Claude Code</text>
+<text x="1428" y="732" font-family="Consolas,'Cascadia Mono','DejaVu Sans Mono',monospace" font-size="13.5" font-weight="400" fill="#C2C6D2" text-anchor="start" letter-spacing="0" >metrics only, never prompts</text>
+<rect x="1416" y="776" width="328" height="106" rx="8" fill="rgba(255,255,255,.04)" stroke="#5A5F6E" stroke-width="1.5"/>
+<text x="1428" y="800" font-family="'Plus Jakarta Sans','Segoe UI',Arial,sans-serif" font-size="16" font-weight="600" fill="#F5F6FA" text-anchor="start" letter-spacing="0" >statusLine   /psas/statusline</text>
+<text x="1428" y="820" font-family="Consolas,'Cascadia Mono','DejaVu Sans Mono',monospace" font-size="13" font-weight="400" fill="#FF8A1F" text-anchor="start" letter-spacing="0" >statusline.rs</text>
+<text x="1428" y="839" font-family="Consolas,'Cascadia Mono','DejaVu Sans Mono',monospace" font-size="13.5" font-weight="400" fill="#C2C6D2" text-anchor="start" letter-spacing="0" >real 5 h and weekly quota %</text>
+<text x="1428" y="858" font-family="Consolas,'Cascadia Mono','DejaVu Sans Mono',monospace" font-size="13.5" font-weight="400" fill="#C2C6D2" text-anchor="start" letter-spacing="0" >own run token, no MCP rights</text>
+<rect x="1416" y="902" width="328" height="150" rx="8" fill="rgba(255,255,255,.04)" stroke="#32353F" stroke-width="1.5"/>
+<text x="1428" y="926" font-family="'Plus Jakarta Sans','Segoe UI',Arial,sans-serif" font-size="16" font-weight="600" fill="#F5F6FA" text-anchor="start" letter-spacing="0" >What comes back to the core</text>
+<text x="1428" y="945" font-family="Consolas,'Cascadia Mono','DejaVu Sans Mono',monospace" font-size="13.5" font-weight="400" fill="#C2C6D2" text-anchor="start" letter-spacing="0" >task_done: agent state, session closes</text>
+<text x="1428" y="964" font-family="Consolas,'Cascadia Mono','DejaVu Sans Mono',monospace" font-size="13.5" font-weight="400" fill="#C2C6D2" text-anchor="start" letter-spacing="0" >submit_review: comments on the diff</text>
+<text x="1428" y="983" font-family="Consolas,'Cascadia Mono','DejaVu Sans Mono',monospace" font-size="13.5" font-weight="400" fill="#C2C6D2" text-anchor="start" letter-spacing="0" >post_message, ask_user: chat thread</text>
+<text x="1428" y="1002" font-family="Consolas,'Cascadia Mono','DejaVu Sans Mono',monospace" font-size="13.5" font-weight="400" fill="#C2C6D2" text-anchor="start" letter-spacing="0" >metrics: cost. statusLine: quota gauges</text>
+<text x="1416" y="1086" font-family="Consolas,'Cascadia Mono','DejaVu Sans Mono',monospace" font-size="13.5" font-weight="400" fill="#C2C6D2" text-anchor="start" letter-spacing="0" >Spawned agents get the MCP config</text>
+<text x="1416" y="1105" font-family="Consolas,'Cascadia Mono','DejaVu Sans Mono',monospace" font-size="13.5" font-weight="400" fill="#C2C6D2" text-anchor="start" letter-spacing="0" >injected for Claude Code and Codex;</text>
+<text x="1416" y="1124" font-family="Consolas,'Cascadia Mono','DejaVu Sans Mono',monospace" font-size="13.5" font-weight="400" fill="#C2C6D2" text-anchor="start" letter-spacing="0" >only the app server stays active in</text>
+<text x="1416" y="1143" font-family="Consolas,'Cascadia Mono','DejaVu Sans Mono',monospace" font-size="13.5" font-weight="400" fill="#C2C6D2" text-anchor="start" letter-spacing="0" >minimal-context mode (--strict-mcp-config).</text>
+<path d="M1330,420 L1400,420" fill="none" stroke="#A3A8B6" stroke-width="2" stroke-dasharray="7 5" marker-end="url(#m-data)"/>
+<path d="M1400,470 L1330,470" fill="none" stroke="#A3A8B6" stroke-width="2" stroke-dasharray="7 5" marker-end="url(#m-data)"/>
+<text x="1365" y="408" font-family="Consolas,'Cascadia Mono','DejaVu Sans Mono',monospace" font-size="13" font-weight="400" fill="#A3A8B6" text-anchor="middle" letter-spacing="0" >state</text>
+<text x="1365" y="496" font-family="Consolas,'Cascadia Mono','DejaVu Sans Mono',monospace" font-size="13" font-weight="400" fill="#A3A8B6" text-anchor="middle" letter-spacing="0" >calls</text>
+<rect x="40" y="680" width="1290" height="512" rx="12" fill="rgba(18,18,23,.6)" stroke="#32353F" stroke-width="1.5"/>
+<text x="60" y="706" font-family="Consolas,'Cascadia Mono','DejaVu Sans Mono',monospace" font-size="14" font-weight="700" fill="#FF8A1F" text-anchor="start" letter-spacing="3" >COMPARTMENTS  -  one station per project, one worktree per agent</text>
+<path d="M150,646 L150,680" fill="none" stroke="#F5F6FA" stroke-width="2" marker-end="url(#m-cmd)"/>
+<text x="162" y="668" font-family="Consolas,'Cascadia Mono','DejaVu Sans Mono',monospace" font-size="13.5" font-weight="400" fill="#F5F6FA" text-anchor="start" letter-spacing="0" >worktree, env, ports</text>
+<path d="M770,646 L770,680" fill="none" stroke="#F5F6FA" stroke-width="2" marker-end="url(#m-cmd)"/>
+<path d="M1200,646 L1200,680" fill="none" stroke="#F5F6FA" stroke-width="2" marker-end="url(#m-cmd)"/>
+<rect x="60" y="716" width="440" height="462" rx="8" fill="rgba(255,255,255,.035)" stroke="#FFD24A" stroke-width="1.8"/>
+<text x="74" y="742" font-family="'Plus Jakarta Sans','Segoe UI',Arial,sans-serif" font-size="16" font-weight="600" fill="#F5F6FA" text-anchor="start" letter-spacing="0" >STATION   per project</text>
+<text x="74" y="762" font-family="Consolas,'Cascadia Mono','DejaVu Sans Mono',monospace" font-size="13" font-weight="400" fill="#FF8A1F" text-anchor="start" letter-spacing="0" >&lt;app_data&gt;/stations/&lt;id&gt;/{cache,tmp,data}</text>
+<text x="74" y="786" font-family="Consolas,'Cascadia Mono','DejaVu Sans Mono',monospace" font-size="13.5" font-weight="400" fill="#C2C6D2" text-anchor="start" letter-spacing="0" >Mode per resource (filled = default):</text>
+<text x="74" y="820" font-family="'Plus Jakarta Sans','Segoe UI',Arial,sans-serif" font-size="15" font-weight="500" fill="#F5F6FA" text-anchor="start" letter-spacing="0" >Node caches</text>
+<text x="74" y="838" font-family="Consolas,'Cascadia Mono','DejaVu Sans Mono',monospace" font-size="13" font-weight="400" fill="#C2C6D2" text-anchor="start" letter-spacing="0" >npm pnpm yarn</text>
+<rect x="292" y="808" width="80" height="26" rx="13" fill="none" stroke="#FFD24A" stroke-width="1.4"/>
+<text x="332.0" y="826" font-family="'Plus Jakarta Sans','Segoe UI',Arial,sans-serif" font-size="13.5" font-weight="400" fill="#FFD24A" text-anchor="middle" letter-spacing="0" >Isolated</text>
+<rect x="378" y="808" width="68" height="26" rx="13" fill="#FFC04A" stroke="#FFC04A" stroke-width="1.4"/>
+<text x="412.0" y="826" font-family="'Plus Jakarta Sans','Segoe UI',Arial,sans-serif" font-size="13.5" font-weight="600" fill="#0A0A0D" text-anchor="middle" letter-spacing="0" >Shared</text>
+<rect x="452" y="808" width="44" height="26" rx="13" fill="none" stroke="#8E93A4" stroke-width="1.4"/>
+<text x="474.0" y="826" font-family="'Plus Jakarta Sans','Segoe UI',Arial,sans-serif" font-size="13.5" font-weight="400" fill="#8E93A4" text-anchor="middle" letter-spacing="0" >Off</text>
+<text x="74" y="874" font-family="'Plus Jakarta Sans','Segoe UI',Arial,sans-serif" font-size="15" font-weight="500" fill="#F5F6FA" text-anchor="start" letter-spacing="0" >Python caches</text>
+<text x="74" y="892" font-family="Consolas,'Cascadia Mono','DejaVu Sans Mono',monospace" font-size="13" font-weight="400" fill="#C2C6D2" text-anchor="start" letter-spacing="0" >pip uv</text>
+<rect x="292" y="862" width="80" height="26" rx="13" fill="none" stroke="#FFD24A" stroke-width="1.4"/>
+<text x="332.0" y="880" font-family="'Plus Jakarta Sans','Segoe UI',Arial,sans-serif" font-size="13.5" font-weight="400" fill="#FFD24A" text-anchor="middle" letter-spacing="0" >Isolated</text>
+<rect x="378" y="862" width="68" height="26" rx="13" fill="#FFC04A" stroke="#FFC04A" stroke-width="1.4"/>
+<text x="412.0" y="880" font-family="'Plus Jakarta Sans','Segoe UI',Arial,sans-serif" font-size="13.5" font-weight="600" fill="#0A0A0D" text-anchor="middle" letter-spacing="0" >Shared</text>
+<rect x="452" y="862" width="44" height="26" rx="13" fill="none" stroke="#8E93A4" stroke-width="1.4"/>
+<text x="474.0" y="880" font-family="'Plus Jakarta Sans','Segoe UI',Arial,sans-serif" font-size="13.5" font-weight="400" fill="#8E93A4" text-anchor="middle" letter-spacing="0" >Off</text>
+<text x="74" y="928" font-family="'Plus Jakarta Sans','Segoe UI',Arial,sans-serif" font-size="15" font-weight="500" fill="#F5F6FA" text-anchor="start" letter-spacing="0" >Model caches</text>
+<text x="74" y="946" font-family="Consolas,'Cascadia Mono','DejaVu Sans Mono',monospace" font-size="13" font-weight="400" fill="#C2C6D2" text-anchor="start" letter-spacing="0" >HF_HOME TORCH_HOME</text>
+<rect x="292" y="916" width="80" height="26" rx="13" fill="none" stroke="#FFD24A" stroke-width="1.4"/>
+<text x="332.0" y="934" font-family="'Plus Jakarta Sans','Segoe UI',Arial,sans-serif" font-size="13.5" font-weight="400" fill="#FFD24A" text-anchor="middle" letter-spacing="0" >Isolated</text>
+<rect x="378" y="916" width="68" height="26" rx="13" fill="#FFC04A" stroke="#FFC04A" stroke-width="1.4"/>
+<text x="412.0" y="934" font-family="'Plus Jakarta Sans','Segoe UI',Arial,sans-serif" font-size="13.5" font-weight="600" fill="#0A0A0D" text-anchor="middle" letter-spacing="0" >Shared</text>
+<rect x="452" y="916" width="44" height="26" rx="13" fill="none" stroke="#8E93A4" stroke-width="1.4"/>
+<text x="474.0" y="934" font-family="'Plus Jakarta Sans','Segoe UI',Arial,sans-serif" font-size="13.5" font-weight="400" fill="#8E93A4" text-anchor="middle" letter-spacing="0" >Off</text>
+<text x="74" y="982" font-family="'Plus Jakarta Sans','Segoe UI',Arial,sans-serif" font-size="15" font-weight="500" fill="#F5F6FA" text-anchor="start" letter-spacing="0" >XDG caches</text>
+<text x="74" y="1000" font-family="Consolas,'Cascadia Mono','DejaVu Sans Mono',monospace" font-size="13" font-weight="400" fill="#C2C6D2" text-anchor="start" letter-spacing="0" >XDG_CACHE_HOME</text>
+<rect x="292" y="970" width="80" height="26" rx="13" fill="#FFD24A" stroke="#FFD24A" stroke-width="1.4"/>
+<text x="332.0" y="988" font-family="'Plus Jakarta Sans','Segoe UI',Arial,sans-serif" font-size="13.5" font-weight="600" fill="#0A0A0D" text-anchor="middle" letter-spacing="0" >Isolated</text>
+<rect x="378" y="970" width="68" height="26" rx="13" fill="none" stroke="#FFC04A" stroke-width="1.4"/>
+<text x="412.0" y="988" font-family="'Plus Jakarta Sans','Segoe UI',Arial,sans-serif" font-size="13.5" font-weight="400" fill="#FFC04A" text-anchor="middle" letter-spacing="0" >Shared</text>
+<rect x="452" y="970" width="44" height="26" rx="13" fill="none" stroke="#8E93A4" stroke-width="1.4"/>
+<text x="474.0" y="988" font-family="'Plus Jakarta Sans','Segoe UI',Arial,sans-serif" font-size="13.5" font-weight="400" fill="#8E93A4" text-anchor="middle" letter-spacing="0" >Off</text>
+<text x="74" y="1036" font-family="'Plus Jakarta Sans','Segoe UI',Arial,sans-serif" font-size="15" font-weight="500" fill="#F5F6FA" text-anchor="start" letter-spacing="0" >Temp files</text>
+<text x="74" y="1054" font-family="Consolas,'Cascadia Mono','DejaVu Sans Mono',monospace" font-size="13" font-weight="400" fill="#C2C6D2" text-anchor="start" letter-spacing="0" >TMP TEMP</text>
+<rect x="292" y="1024" width="80" height="26" rx="13" fill="#FFD24A" stroke="#FFD24A" stroke-width="1.4"/>
+<text x="332.0" y="1042" font-family="'Plus Jakarta Sans','Segoe UI',Arial,sans-serif" font-size="13.5" font-weight="600" fill="#0A0A0D" text-anchor="middle" letter-spacing="0" >Isolated</text>
+<rect x="378" y="1024" width="68" height="26" rx="13" fill="none" stroke="#FFC04A" stroke-width="1.4"/>
+<text x="412.0" y="1042" font-family="'Plus Jakarta Sans','Segoe UI',Arial,sans-serif" font-size="13.5" font-weight="400" fill="#FFC04A" text-anchor="middle" letter-spacing="0" >Shared</text>
+<rect x="452" y="1024" width="44" height="26" rx="13" fill="none" stroke="#8E93A4" stroke-width="1.4"/>
+<text x="474.0" y="1042" font-family="'Plus Jakarta Sans','Segoe UI',Arial,sans-serif" font-size="13.5" font-weight="400" fill="#8E93A4" text-anchor="middle" letter-spacing="0" >Off</text>
+<rect x="70" y="1070" width="420" height="1" rx="8" fill="#32353F" stroke="none" stroke-width="0"/>
+<text x="74" y="1096" font-family="'Plus Jakarta Sans','Segoe UI',Arial,sans-serif" font-size="14" font-weight="500" fill="#F5F6FA" text-anchor="start" letter-spacing="0" >Ports: block of 20 from 41000, 4 per agent</text>
+<text x="74" y="1118" font-family="Consolas,'Cascadia Mono','DejaVu Sans Mono',monospace" font-size="13" font-weight="400" fill="#C2C6D2" text-anchor="start" letter-spacing="0" >PORT and PSAS_PORTS env, project terminal first</text>
+<text x="74" y="1144" font-family="'Plus Jakarta Sans','Segoe UI',Arial,sans-serif" font-size="14" font-weight="500" fill="#F5F6FA" text-anchor="start" letter-spacing="0" >Max agents: up to 4. Hard budgets in $.</text>
+<text x="74" y="1166" font-family="Consolas,'Cascadia Mono','DejaVu Sans Mono',monospace" font-size="13" font-weight="400" fill="#C2C6D2" text-anchor="start" letter-spacing="0" >CLI login variables are never touched.</text>
+<rect x="520" y="716" width="300" height="288" rx="8" fill="rgba(255,192,74,.06)" stroke="#FFC04A" stroke-width="1.8"/>
+<text x="534" y="742" font-family="'Plus Jakarta Sans','Segoe UI',Arial,sans-serif" font-size="16" font-weight="600" fill="#FFC04A" text-anchor="start" letter-spacing="0" >SHARED by agents of a project</text>
+<text x="534" y="768" font-family="'Plus Jakarta Sans','Segoe UI',Arial,sans-serif" font-size="14.5" font-weight="500" fill="#F5F6FA" text-anchor="start" letter-spacing="0" >One git repository</text>
+<text x="534" y="786" font-family="Consolas,'Cascadia Mono','DejaVu Sans Mono',monospace" font-size="13" font-weight="400" fill="#C2C6D2" text-anchor="start" letter-spacing="0" >.git objects, base branch (git.rs)</text>
+<text x="534" y="810" font-family="'Plus Jakarta Sans','Segoe UI',Arial,sans-serif" font-size="14.5" font-weight="500" fill="#F5F6FA" text-anchor="start" letter-spacing="0" >One SQLite database</text>
+<text x="534" y="828" font-family="Consolas,'Cascadia Mono','DejaVu Sans Mono',monospace" font-size="13" font-weight="400" fill="#C2C6D2" text-anchor="start" letter-spacing="0" >agents, history, usage (projects.rs)</text>
+<text x="534" y="852" font-family="'Plus Jakarta Sans','Segoe UI',Arial,sans-serif" font-size="14.5" font-weight="500" fill="#F5F6FA" text-anchor="start" letter-spacing="0" >One quota and budget</text>
+<text x="534" y="870" font-family="Consolas,'Cascadia Mono','DejaVu Sans Mono',monospace" font-size="13" font-weight="400" fill="#C2C6D2" text-anchor="start" letter-spacing="0" >5 h, weekly, $ per day (budget.rs)</text>
+<text x="534" y="894" font-family="'Plus Jakarta Sans','Segoe UI',Arial,sans-serif" font-size="14.5" font-weight="500" fill="#F5F6FA" text-anchor="start" letter-spacing="0" >Station caches and temp</text>
+<text x="534" y="912" font-family="Consolas,'Cascadia Mono','DejaVu Sans Mono',monospace" font-size="13" font-weight="400" fill="#C2C6D2" text-anchor="start" letter-spacing="0" >env points all agents to the same</text>
+<text x="534" y="929" font-family="Consolas,'Cascadia Mono','DejaVu Sans Mono',monospace" font-size="13" font-weight="400" fill="#C2C6D2" text-anchor="start" letter-spacing="0" >folders (private to the project</text>
+<text x="534" y="946" font-family="Consolas,'Cascadia Mono','DejaVu Sans Mono',monospace" font-size="13" font-weight="400" fill="#C2C6D2" text-anchor="start" letter-spacing="0" >when the mode is Isolated)</text>
+<text x="534" y="970" font-family="'Plus Jakarta Sans','Segoe UI',Arial,sans-serif" font-size="14.5" font-weight="500" fill="#F5F6FA" text-anchor="start" letter-spacing="0" >One chat thread</text>
+<text x="534" y="988" font-family="Consolas,'Cascadia Mono','DejaVu Sans Mono',monospace" font-size="13" font-weight="400" fill="#C2C6D2" text-anchor="start" letter-spacing="0" >orchestrator and you (chat.rs)</text>
+<rect x="520" y="1022" width="300" height="156" rx="8" fill="rgba(255,192,74,.06)" stroke="#FFC04A" stroke-width="1.8" stroke-dasharray="6 4"/>
+<text x="534" y="1048" font-family="'Plus Jakarta Sans','Segoe UI',Arial,sans-serif" font-size="16" font-weight="600" fill="#FFC04A" text-anchor="start" letter-spacing="0" >SHARED across projects</text>
+<text x="534" y="1070" font-family="Consolas,'Cascadia Mono','DejaVu Sans Mono',monospace" font-size="13" font-weight="400" fill="#FF8A1F" text-anchor="start" letter-spacing="0" >&lt;app_data&gt;/shared/</text>
+<text x="534" y="1094" font-family="Consolas,'Cascadia Mono','DejaVu Sans Mono',monospace" font-size="13.5" font-weight="400" fill="#C2C6D2" text-anchor="start" letter-spacing="0" >holds the caches (and temp) of</text>
+<text x="534" y="1113" font-family="Consolas,'Cascadia Mono','DejaVu Sans Mono',monospace" font-size="13.5" font-weight="400" fill="#C2C6D2" text-anchor="start" letter-spacing="0" >every resource set to Shared;</text>
+<text x="534" y="1132" font-family="Consolas,'Cascadia Mono','DejaVu Sans Mono',monospace" font-size="13.5" font-weight="400" fill="#C2C6D2" text-anchor="start" letter-spacing="0" >identical files become hardlinks</text>
+<text x="534" y="1151" font-family="Consolas,'Cascadia Mono','DejaVu Sans Mono',monospace" font-size="13.5" font-weight="400" fill="#C2C6D2" text-anchor="start" letter-spacing="0" >(dedup.rs), one copy on disk</text>
+<rect x="840" y="716" width="474" height="462" rx="8" fill="rgba(255,210,74,.07)" stroke="#FFD24A" stroke-width="1.8"/>
+<text x="854" y="742" font-family="'Plus Jakarta Sans','Segoe UI',Arial,sans-serif" font-size="16" font-weight="600" fill="#FFE08A" text-anchor="start" letter-spacing="0" >ISOLATED per agent</text>
+<rect x="852" y="756" width="450" height="128" rx="8" fill="rgba(255,255,255,.04)" stroke="#5A5F6E" stroke-width="1.3"/>
+<text x="864" y="780" font-family="'Plus Jakarta Sans','Segoe UI',Arial,sans-serif" font-size="15" font-weight="600" fill="#F5F6FA" text-anchor="start" letter-spacing="0" >Dev agent  -  Claude Code</text>
+<text x="864" y="804" font-family="Consolas,'Cascadia Mono','DejaVu Sans Mono',monospace" font-size="13" font-weight="400" fill="#C2C6D2" text-anchor="start" letter-spacing="0" >worktree &lt;app_data&gt;/worktrees/&lt;project&gt;/&lt;name&gt;-&lt;id&gt;</text>
+<text x="864" y="823" font-family="Consolas,'Cascadia Mono','DejaVu Sans Mono',monospace" font-size="13" font-weight="400" fill="#C2C6D2" text-anchor="start" letter-spacing="0" >branch   psas/&lt;name&gt;-&lt;id&gt;</text>
+<text x="864" y="842" font-family="Consolas,'Cascadia Mono','DejaVu Sans Mono',monospace" font-size="13" font-weight="400" fill="#C2C6D2" text-anchor="start" letter-spacing="0" >ports    41004-41007 (own sub-block)</text>
+<text x="864" y="861" font-family="Consolas,'Cascadia Mono','DejaVu Sans Mono',monospace" font-size="13" font-weight="400" fill="#C2C6D2" text-anchor="start" letter-spacing="0" >session  own PTY, env PSAS_AGENT</text>
+<text x="864" y="878" font-family="'Plus Jakarta Sans','Segoe UI',Arial,sans-serif" font-size="13" font-weight="400" fill="#F5F6FA" text-anchor="start" letter-spacing="0" ></text>
+<rect x="852" y="896" width="450" height="128" rx="8" fill="rgba(255,255,255,.04)" stroke="#5A5F6E" stroke-width="1.3"/>
+<text x="864" y="920" font-family="'Plus Jakarta Sans','Segoe UI',Arial,sans-serif" font-size="15" font-weight="600" fill="#F5F6FA" text-anchor="start" letter-spacing="0" >Dev agent  -  Codex</text>
+<text x="864" y="944" font-family="Consolas,'Cascadia Mono','DejaVu Sans Mono',monospace" font-size="13" font-weight="400" fill="#C2C6D2" text-anchor="start" letter-spacing="0" >worktree &lt;app_data&gt;/worktrees/&lt;project&gt;/&lt;name&gt;-&lt;id&gt;</text>
+<text x="864" y="963" font-family="Consolas,'Cascadia Mono','DejaVu Sans Mono',monospace" font-size="13" font-weight="400" fill="#C2C6D2" text-anchor="start" letter-spacing="0" >branch   psas/&lt;name&gt;-&lt;id&gt;</text>
+<text x="864" y="982" font-family="Consolas,'Cascadia Mono','DejaVu Sans Mono',monospace" font-size="13" font-weight="400" fill="#C2C6D2" text-anchor="start" letter-spacing="0" >ports    41008-41011 (own sub-block)</text>
+<text x="864" y="1001" font-family="Consolas,'Cascadia Mono','DejaVu Sans Mono',monospace" font-size="13" font-weight="400" fill="#C2C6D2" text-anchor="start" letter-spacing="0" >session  own PTY, env PSAS_AGENT</text>
+<text x="864" y="1018" font-family="'Plus Jakarta Sans','Segoe UI',Arial,sans-serif" font-size="13" font-weight="400" fill="#F5F6FA" text-anchor="start" letter-spacing="0" ></text>
+<rect x="852" y="1036" width="450" height="128" rx="8" fill="rgba(255,255,255,.04)" stroke="#5A5F6E" stroke-width="1.3"/>
+<text x="864" y="1060" font-family="'Plus Jakarta Sans','Segoe UI',Arial,sans-serif" font-size="15" font-weight="600" fill="#F5F6FA" text-anchor="start" letter-spacing="0" >Reviewer  -  agy (another CLI)</text>
+<text x="864" y="1084" font-family="Consolas,'Cascadia Mono','DejaVu Sans Mono',monospace" font-size="13" font-weight="400" fill="#C2C6D2" text-anchor="start" letter-spacing="0" >worktree &lt;app_data&gt;/worktrees/&lt;project&gt;/&lt;name&gt;-&lt;id&gt;</text>
+<text x="864" y="1103" font-family="Consolas,'Cascadia Mono','DejaVu Sans Mono',monospace" font-size="13" font-weight="400" fill="#C2C6D2" text-anchor="start" letter-spacing="0" >branch   psas/&lt;name&gt;-&lt;id&gt;</text>
+<text x="864" y="1122" font-family="Consolas,'Cascadia Mono','DejaVu Sans Mono',monospace" font-size="13" font-weight="400" fill="#C2C6D2" text-anchor="start" letter-spacing="0" >ports    41012-41015 (own sub-block)</text>
+<text x="864" y="1141" font-family="Consolas,'Cascadia Mono','DejaVu Sans Mono',monospace" font-size="13" font-weight="400" fill="#C2C6D2" text-anchor="start" letter-spacing="0" >session  own PTY, env PSAS_AGENT</text>
+<text x="864" y="1158" font-family="'Plus Jakarta Sans','Segoe UI',Arial,sans-serif" font-size="13" font-weight="400" fill="#F5F6FA" text-anchor="start" letter-spacing="0" ></text>
+<path d="M520,1192 L520,1232" fill="none" stroke="#F5F6FA" stroke-width="2" marker-end="url(#m-cmd)"/>
+<path d="M980,1192 L980,1232" fill="none" stroke="#F5F6FA" stroke-width="2" marker-end="url(#m-cmd)"/>
+<path d="M1240,1192 L1240,1232" fill="none" stroke="#F5F6FA" stroke-width="2" marker-end="url(#m-cmd)"/>
+<text x="532" y="1216" font-family="Consolas,'Cascadia Mono','DejaVu Sans Mono',monospace" font-size="13.5" font-weight="400" fill="#F5F6FA" text-anchor="start" letter-spacing="0" >cwd = worktree, env, flags</text>
+<rect x="40" y="1232" width="1290" height="148" rx="12" fill="rgba(18,18,23,.6)" stroke="#32353F" stroke-width="1.5"/>
+<text x="60" y="1258" font-family="Consolas,'Cascadia Mono','DejaVu Sans Mono',monospace" font-size="14" font-weight="700" fill="#FF8A1F" text-anchor="start" letter-spacing="3" >EXTERNAL  -  real CLIs and providers</text>
+<rect x="60" y="1268" width="180" height="100" rx="8" fill="rgba(255,255,255,.04)" stroke="#32353F" stroke-width="1.5"/>
+<text x="72" y="1292" font-family="'Plus Jakarta Sans','Segoe UI',Arial,sans-serif" font-size="16" font-weight="600" fill="#F5F6FA" text-anchor="start" letter-spacing="0" >Local usage logs</text>
+<text x="72" y="1311" font-family="Consolas,'Cascadia Mono','DejaVu Sans Mono',monospace" font-size="13.5" font-weight="400" fill="#C2C6D2" text-anchor="start" letter-spacing="0" >written by each CLI,</text>
+<text x="72" y="1330" font-family="Consolas,'Cascadia Mono','DejaVu Sans Mono',monospace" font-size="13.5" font-weight="400" fill="#C2C6D2" text-anchor="start" letter-spacing="0" >read only (usage/)</text>
+<rect x="252" y="1268" width="168" height="100" rx="8" fill="rgba(255,255,255,.04)" stroke="#32353F" stroke-width="1.5"/>
+<text x="264" y="1292" font-family="'Plus Jakarta Sans','Segoe UI',Arial,sans-serif" font-size="16" font-weight="600" fill="#F5F6FA" text-anchor="start" letter-spacing="0" >Providers</text>
+<text x="264" y="1311" font-family="Consolas,'Cascadia Mono','DejaVu Sans Mono',monospace" font-size="13.5" font-weight="400" fill="#C2C6D2" text-anchor="start" letter-spacing="0" >model APIs, called</text>
+<text x="264" y="1330" font-family="Consolas,'Cascadia Mono','DejaVu Sans Mono',monospace" font-size="13.5" font-weight="400" fill="#C2C6D2" text-anchor="start" letter-spacing="0" >by the CLIs directly</text>
+<rect x="432" y="1268" width="214" height="100" rx="8" fill="rgba(255,255,255,.04)" stroke="#5A5F6E" stroke-width="1.5"/>
+<text x="444" y="1292" font-family="'Plus Jakarta Sans','Segoe UI',Arial,sans-serif" font-size="16" font-weight="600" fill="#F5F6FA" text-anchor="start" letter-spacing="0" >Claude Code</text>
+<text x="444" y="1312" font-family="Consolas,'Cascadia Mono','DejaVu Sans Mono',monospace" font-size="13" font-weight="400" fill="#FF8A1F" text-anchor="start" letter-spacing="0" >adapters/claude.toml</text>
+<text x="444" y="1331" font-family="Consolas,'Cascadia Mono','DejaVu Sans Mono',monospace" font-size="13.5" font-weight="400" fill="#C2C6D2" text-anchor="start" letter-spacing="0" >resume: --continue</text>
+<rect x="654" y="1268" width="214" height="100" rx="8" fill="rgba(255,255,255,.04)" stroke="#5A5F6E" stroke-width="1.5"/>
+<text x="666" y="1292" font-family="'Plus Jakarta Sans','Segoe UI',Arial,sans-serif" font-size="16" font-weight="600" fill="#F5F6FA" text-anchor="start" letter-spacing="0" >Codex</text>
+<text x="666" y="1312" font-family="Consolas,'Cascadia Mono','DejaVu Sans Mono',monospace" font-size="13" font-weight="400" fill="#FF8A1F" text-anchor="start" letter-spacing="0" >adapters/codex.toml</text>
+<text x="666" y="1331" font-family="Consolas,'Cascadia Mono','DejaVu Sans Mono',monospace" font-size="13.5" font-weight="400" fill="#C2C6D2" text-anchor="start" letter-spacing="0" >resume: resume --last</text>
+<rect x="876" y="1268" width="214" height="100" rx="8" fill="rgba(255,255,255,.04)" stroke="#5A5F6E" stroke-width="1.5"/>
+<text x="888" y="1292" font-family="'Plus Jakarta Sans','Segoe UI',Arial,sans-serif" font-size="16" font-weight="600" fill="#F5F6FA" text-anchor="start" letter-spacing="0" >Antigravity agy</text>
+<text x="888" y="1312" font-family="Consolas,'Cascadia Mono','DejaVu Sans Mono',monospace" font-size="13" font-weight="400" fill="#FF8A1F" text-anchor="start" letter-spacing="0" >adapters/agy.toml</text>
+<text x="888" y="1331" font-family="Consolas,'Cascadia Mono','DejaVu Sans Mono',monospace" font-size="13.5" font-weight="400" fill="#C2C6D2" text-anchor="start" letter-spacing="0" >resume: --continue</text>
+<rect x="1098" y="1268" width="214" height="100" rx="8" fill="rgba(255,255,255,.04)" stroke="#5A5F6E" stroke-width="1.5"/>
+<text x="1110" y="1292" font-family="'Plus Jakarta Sans','Segoe UI',Arial,sans-serif" font-size="16" font-weight="600" fill="#F5F6FA" text-anchor="start" letter-spacing="0" >Grok CLI</text>
+<text x="1110" y="1312" font-family="Consolas,'Cascadia Mono','DejaVu Sans Mono',monospace" font-size="13" font-weight="400" fill="#FF8A1F" text-anchor="start" letter-spacing="0" >adapters/grok.toml</text>
+<text x="1110" y="1331" font-family="Consolas,'Cascadia Mono','DejaVu Sans Mono',monospace" font-size="13.5" font-weight="400" fill="#C2C6D2" text-anchor="start" letter-spacing="0" >resume: --continue</text>
+<path d="M1330,1296 L1346,1296 L1346,590 L1400,590" fill="none" stroke="#FF4D1A" stroke-width="3" marker-end="url(#m-mcp)"/>
+<circle cx="1330" cy="1296" r="4" fill="#FF4D1A"/>
+<path d="M1330,1320 L1364,1320 L1364,704 L1400,704" fill="none" stroke="#A3A8B6" stroke-width="2" stroke-dasharray="7 5" marker-end="url(#m-data)"/>
+<path d="M1330,1344 L1382,1344 L1382,830 L1400,830" fill="none" stroke="#A3A8B6" stroke-width="2" stroke-dasharray="7 5" marker-end="url(#m-data)"/>
+<rect x="40" y="1460" width="1720" height="168" rx="12" fill="rgba(18,18,23,.6)" stroke="#32353F" stroke-width="1.5"/>
+<text x="60" y="1486" font-family="Consolas,'Cascadia Mono','DejaVu Sans Mono',monospace" font-size="14" font-weight="700" fill="#FF8A1F" text-anchor="start" letter-spacing="3" >FLOW OF A REQUEST</text>
+<rect x="60" y="1494" width="194" height="92" rx="8" fill="rgba(255,255,255,.04)" stroke="#FF8A1F" stroke-width="1.5"/>
+<circle cx="78" cy="1514" r="11" fill="#FF4D1A"/>
+<text x="78" y="1519" font-family="'Plus Jakarta Sans','Segoe UI',Arial,sans-serif" font-size="13.5" font-weight="700" fill="#0A0A0D" text-anchor="middle" letter-spacing="0" >1</text>
+<text x="96" y="1520" font-family="'Plus Jakarta Sans','Segoe UI',Arial,sans-serif" font-size="15" font-weight="600" fill="#F5F6FA" text-anchor="start" letter-spacing="0" >You</text>
+<text x="72" y="1546" font-family="Consolas,'Cascadia Mono','DejaVu Sans Mono',monospace" font-size="13.5" font-weight="400" fill="#C2C6D2" text-anchor="start" letter-spacing="0" >ask in the chat,</text>
+<text x="72" y="1566" font-family="Consolas,'Cascadia Mono','DejaVu Sans Mono',monospace" font-size="13.5" font-weight="400" fill="#C2C6D2" text-anchor="start" letter-spacing="0" >or load a PRD</text>
+<path d="M255,1540 L270,1540" fill="none" stroke="#F5F6FA" stroke-width="2" marker-end="url(#m-cmd)"/>
+<rect x="271" y="1494" width="194" height="92" rx="8" fill="rgba(255,255,255,.04)" stroke="#5A5F6E" stroke-width="1.5"/>
+<circle cx="289" cy="1514" r="11" fill="#FF4D1A"/>
+<text x="289" y="1519" font-family="'Plus Jakarta Sans','Segoe UI',Arial,sans-serif" font-size="13.5" font-weight="700" fill="#0A0A0D" text-anchor="middle" letter-spacing="0" >2</text>
+<text x="307" y="1520" font-family="'Plus Jakarta Sans','Segoe UI',Arial,sans-serif" font-size="15" font-weight="600" fill="#F5F6FA" text-anchor="start" letter-spacing="0" >Orchestrator</text>
+<text x="283" y="1546" font-family="Consolas,'Cascadia Mono','DejaVu Sans Mono',monospace" font-size="13.5" font-weight="400" fill="#C2C6D2" text-anchor="start" letter-spacing="0" >plans, picks the</text>
+<text x="283" y="1566" font-family="Consolas,'Cascadia Mono','DejaVu Sans Mono',monospace" font-size="13.5" font-weight="400" fill="#C2C6D2" text-anchor="start" letter-spacing="0" >CLI and tier</text>
+<path d="M466,1540 L481,1540" fill="none" stroke="#F5F6FA" stroke-width="2" marker-end="url(#m-cmd)"/>
+<rect x="482" y="1494" width="194" height="92" rx="8" fill="rgba(255,255,255,.04)" stroke="#FF4D1A" stroke-width="1.5"/>
+<circle cx="500" cy="1514" r="11" fill="#FF4D1A"/>
+<text x="500" y="1519" font-family="'Plus Jakarta Sans','Segoe UI',Arial,sans-serif" font-size="13.5" font-weight="700" fill="#0A0A0D" text-anchor="middle" letter-spacing="0" >3</text>
+<text x="518" y="1520" font-family="'Plus Jakarta Sans','Segoe UI',Arial,sans-serif" font-size="15" font-weight="600" fill="#F5F6FA" text-anchor="start" letter-spacing="0" >spawn_agent</text>
+<text x="494" y="1546" font-family="Consolas,'Cascadia Mono','DejaVu Sans Mono',monospace" font-size="13.5" font-weight="400" fill="#C2C6D2" text-anchor="start" letter-spacing="0" >MCP call, checked</text>
+<text x="494" y="1566" font-family="Consolas,'Cascadia Mono','DejaVu Sans Mono',monospace" font-size="13.5" font-weight="400" fill="#C2C6D2" text-anchor="start" letter-spacing="0" >against its role</text>
+<path d="M677,1540 L692,1540" fill="none" stroke="#F5F6FA" stroke-width="2" marker-end="url(#m-cmd)"/>
+<rect x="693" y="1494" width="194" height="92" rx="8" fill="rgba(255,255,255,.04)" stroke="#5A5F6E" stroke-width="1.5"/>
+<circle cx="711" cy="1514" r="11" fill="#FF4D1A"/>
+<text x="711" y="1519" font-family="'Plus Jakarta Sans','Segoe UI',Arial,sans-serif" font-size="13.5" font-weight="700" fill="#0A0A0D" text-anchor="middle" letter-spacing="0" >4</text>
+<text x="729" y="1520" font-family="'Plus Jakarta Sans','Segoe UI',Arial,sans-serif" font-size="15" font-weight="600" fill="#F5F6FA" text-anchor="start" letter-spacing="0" >Dev agents</text>
+<text x="705" y="1546" font-family="Consolas,'Cascadia Mono','DejaVu Sans Mono',monospace" font-size="13.5" font-weight="400" fill="#C2C6D2" text-anchor="start" letter-spacing="0" >one worktree each,</text>
+<text x="705" y="1566" font-family="Consolas,'Cascadia Mono','DejaVu Sans Mono',monospace" font-size="13.5" font-weight="400" fill="#C2C6D2" text-anchor="start" letter-spacing="0" >in parallel</text>
+<path d="M888,1540 L903,1540" fill="none" stroke="#F5F6FA" stroke-width="2" marker-end="url(#m-cmd)"/>
+<rect x="904" y="1494" width="194" height="92" rx="8" fill="rgba(255,255,255,.04)" stroke="#FF4D1A" stroke-width="1.5"/>
+<circle cx="922" cy="1514" r="11" fill="#FF4D1A"/>
+<text x="922" y="1519" font-family="'Plus Jakarta Sans','Segoe UI',Arial,sans-serif" font-size="13.5" font-weight="700" fill="#0A0A0D" text-anchor="middle" letter-spacing="0" >5</text>
+<text x="940" y="1520" font-family="'Plus Jakarta Sans','Segoe UI',Arial,sans-serif" font-size="15" font-weight="600" fill="#F5F6FA" text-anchor="start" letter-spacing="0" >task_done</text>
+<text x="916" y="1546" font-family="Consolas,'Cascadia Mono','DejaVu Sans Mono',monospace" font-size="13.5" font-weight="400" fill="#C2C6D2" text-anchor="start" letter-spacing="0" >MCP call, session</text>
+<text x="916" y="1566" font-family="Consolas,'Cascadia Mono','DejaVu Sans Mono',monospace" font-size="13.5" font-weight="400" fill="#C2C6D2" text-anchor="start" letter-spacing="0" >closes, state saved</text>
+<path d="M1099,1540 L1114,1540" fill="none" stroke="#F5F6FA" stroke-width="2" marker-end="url(#m-cmd)"/>
+<rect x="1115" y="1494" width="194" height="92" rx="8" fill="rgba(255,255,255,.04)" stroke="#5A5F6E" stroke-width="1.5"/>
+<circle cx="1133" cy="1514" r="11" fill="#FF4D1A"/>
+<text x="1133" y="1519" font-family="'Plus Jakarta Sans','Segoe UI',Arial,sans-serif" font-size="13.5" font-weight="700" fill="#0A0A0D" text-anchor="middle" letter-spacing="0" >6</text>
+<text x="1151" y="1520" font-family="'Plus Jakarta Sans','Segoe UI',Arial,sans-serif" font-size="15" font-weight="600" fill="#F5F6FA" text-anchor="start" letter-spacing="0" >Cross review</text>
+<text x="1127" y="1546" font-family="Consolas,'Cascadia Mono','DejaVu Sans Mono',monospace" font-size="13.5" font-weight="400" fill="#C2C6D2" text-anchor="start" letter-spacing="0" >another CLI,</text>
+<text x="1127" y="1566" font-family="Consolas,'Cascadia Mono','DejaVu Sans Mono',monospace" font-size="13.5" font-weight="400" fill="#C2C6D2" text-anchor="start" letter-spacing="0" >submit_review</text>
+<path d="M1310,1540 L1325,1540" fill="none" stroke="#F5F6FA" stroke-width="2" marker-end="url(#m-cmd)"/>
+<rect x="1326" y="1494" width="194" height="92" rx="8" fill="rgba(255,255,255,.04)" stroke="#5A5F6E" stroke-width="1.5"/>
+<circle cx="1344" cy="1514" r="11" fill="#FF4D1A"/>
+<text x="1344" y="1519" font-family="'Plus Jakarta Sans','Segoe UI',Arial,sans-serif" font-size="13.5" font-weight="700" fill="#0A0A0D" text-anchor="middle" letter-spacing="0" >7</text>
+<text x="1362" y="1520" font-family="'Plus Jakarta Sans','Segoe UI',Arial,sans-serif" font-size="15" font-weight="600" fill="#F5F6FA" text-anchor="start" letter-spacing="0" >Diff and checks</text>
+<text x="1338" y="1546" font-family="Consolas,'Cascadia Mono','DejaVu Sans Mono',monospace" font-size="13.5" font-weight="400" fill="#C2C6D2" text-anchor="start" letter-spacing="0" >comments, conflicts,</text>
+<text x="1338" y="1566" font-family="Consolas,'Cascadia Mono','DejaVu Sans Mono',monospace" font-size="13.5" font-weight="400" fill="#C2C6D2" text-anchor="start" letter-spacing="0" >secret scan</text>
+<path d="M1521,1540 L1536,1540" fill="none" stroke="#F5F6FA" stroke-width="2" marker-end="url(#m-cmd)"/>
+<rect x="1537" y="1494" width="194" height="92" rx="8" fill="rgba(255,255,255,.04)" stroke="#FF8A1F" stroke-width="1.5"/>
+<circle cx="1555" cy="1514" r="11" fill="#FF4D1A"/>
+<text x="1555" y="1519" font-family="'Plus Jakarta Sans','Segoe UI',Arial,sans-serif" font-size="13.5" font-weight="700" fill="#0A0A0D" text-anchor="middle" letter-spacing="0" >8</text>
+<text x="1573" y="1520" font-family="'Plus Jakarta Sans','Segoe UI',Arial,sans-serif" font-size="15" font-weight="600" fill="#F5F6FA" text-anchor="start" letter-spacing="0" >You merge</text>
+<text x="1549" y="1546" font-family="Consolas,'Cascadia Mono','DejaVu Sans Mono',monospace" font-size="13.5" font-weight="400" fill="#C2C6D2" text-anchor="start" letter-spacing="0" >git merge into</text>
+<text x="1549" y="1566" font-family="Consolas,'Cascadia Mono','DejaVu Sans Mono',monospace" font-size="13.5" font-weight="400" fill="#C2C6D2" text-anchor="start" letter-spacing="0" >the base branch</text>
+<text x="60" y="1612" font-family="Consolas,'Cascadia Mono','DejaVu Sans Mono',monospace" font-size="14" font-weight="400" fill="#FF8A1F" text-anchor="start" letter-spacing="0" >Variants: best-of-N (bestof.rs)   task graph (taskgraph.rs)   night mode (night.rs)   resume after a crash (resume.rs)</text>
+<rect x="40" y="1648" width="1720" height="148" rx="12" fill="rgba(18,18,23,.6)" stroke="#32353F" stroke-width="1.5"/>
+<text x="60" y="1674" font-family="Consolas,'Cascadia Mono','DejaVu Sans Mono',monospace" font-size="14" font-weight="700" fill="#FF8A1F" text-anchor="start" letter-spacing="3" >SECURITY  -  everything stays local</text>
+<text x="1740" y="1674" font-family="Consolas,'Cascadia Mono','DejaVu Sans Mono',monospace" font-size="13.5" font-weight="400" fill="#A3A8B6" text-anchor="end" letter-spacing="0" >no telemetry; network only on request: updates, skills library</text>
+<rect x="60" y="1684" width="410" height="100" rx="8" fill="rgba(255,255,255,.04)" stroke="#5A5F6E" stroke-width="1.5"/>
+<text x="72" y="1708" font-family="'Plus Jakarta Sans','Segoe UI',Arial,sans-serif" font-size="16" font-weight="600" fill="#F5F6FA" text-anchor="start" letter-spacing="0" >Secrets vault</text>
+<text x="72" y="1728" font-family="Consolas,'Cascadia Mono','DejaVu Sans Mono',monospace" font-size="13" font-weight="400" fill="#FF8A1F" text-anchor="start" letter-spacing="0" >secrets.rs, terminal.rs</text>
+<text x="72" y="1747" font-family="Consolas,'Cascadia Mono','DejaVu Sans Mono',monospace" font-size="13.5" font-weight="400" fill="#C2C6D2" text-anchor="start" letter-spacing="0" >system credential manager; values injected as</text>
+<text x="72" y="1766" font-family="Consolas,'Cascadia Mono','DejaVu Sans Mono',monospace" font-size="13.5" font-weight="400" fill="#C2C6D2" text-anchor="start" letter-spacing="0" >env vars, masked in all terminal output</text>
+<rect x="488" y="1684" width="410" height="100" rx="8" fill="rgba(255,255,255,.04)" stroke="#5A5F6E" stroke-width="1.5"/>
+<text x="500" y="1708" font-family="'Plus Jakarta Sans','Segoe UI',Arial,sans-serif" font-size="16" font-weight="600" fill="#F5F6FA" text-anchor="start" letter-spacing="0" >Secret scanner</text>
+<text x="500" y="1728" font-family="Consolas,'Cascadia Mono','DejaVu Sans Mono',monospace" font-size="13" font-weight="400" fill="#FF8A1F" text-anchor="start" letter-spacing="0" >secretscan.rs</text>
+<text x="500" y="1747" font-family="Consolas,'Cascadia Mono','DejaVu Sans Mono',monospace" font-size="13.5" font-weight="400" fill="#C2C6D2" text-anchor="start" letter-spacing="0" >scans an agent diff in the diff view and</text>
+<text x="500" y="1766" font-family="Consolas,'Cascadia Mono','DejaVu Sans Mono',monospace" font-size="13.5" font-weight="400" fill="#C2C6D2" text-anchor="start" letter-spacing="0" >before every merge made by the app</text>
+<rect x="916" y="1684" width="410" height="100" rx="8" fill="rgba(255,255,255,.04)" stroke="#5A5F6E" stroke-width="1.5"/>
+<text x="928" y="1708" font-family="'Plus Jakarta Sans','Segoe UI',Arial,sans-serif" font-size="16" font-weight="600" fill="#F5F6FA" text-anchor="start" letter-spacing="0" >Audit</text>
+<text x="928" y="1728" font-family="Consolas,'Cascadia Mono','DejaVu Sans Mono',monospace" font-size="13" font-weight="400" fill="#FF8A1F" text-anchor="start" letter-spacing="0" >audit.rs</text>
+<text x="928" y="1747" font-family="Consolas,'Cascadia Mono','DejaVu Sans Mono',monospace" font-size="13.5" font-weight="400" fill="#C2C6D2" text-anchor="start" letter-spacing="0" >static check of skills and MCP servers,</text>
+<text x="928" y="1766" font-family="Consolas,'Cascadia Mono','DejaVu Sans Mono',monospace" font-size="13.5" font-weight="400" fill="#C2C6D2" text-anchor="start" letter-spacing="0" >nothing is executed</text>
+<rect x="1344" y="1684" width="410" height="100" rx="8" fill="rgba(255,255,255,.04)" stroke="#5A5F6E" stroke-width="1.5"/>
+<text x="1356" y="1708" font-family="'Plus Jakarta Sans','Segoe UI',Arial,sans-serif" font-size="16" font-weight="600" fill="#F5F6FA" text-anchor="start" letter-spacing="0" >Autonomy modes</text>
+<text x="1356" y="1728" font-family="Consolas,'Cascadia Mono','DejaVu Sans Mono',monospace" font-size="13" font-weight="400" fill="#FF8A1F" text-anchor="start" letter-spacing="0" >profiles.rs</text>
+<text x="1356" y="1747" font-family="Consolas,'Cascadia Mono','DejaVu Sans Mono',monospace" font-size="13.5" font-weight="400" fill="#C2C6D2" text-anchor="start" letter-spacing="0" >Cautious, Balanced, Autonomous per project;</text>
+<text x="1356" y="1766" font-family="Consolas,'Cascadia Mono','DejaVu Sans Mono',monospace" font-size="13.5" font-weight="400" fill="#C2C6D2" text-anchor="start" letter-spacing="0" >Autonomous requires station isolation</text>
 <rect x="40" y="1812" width="1720" height="26" rx="8" fill="none" stroke="none" stroke-width="1.5"/>
-<path d="M60,1830 L120,1830" fill="none" stroke="#fbefe0" stroke-width="2" marker-end="url(#m-cmd)"/>
-<text x="132" y="1835" font-family="Consolas,'Cascadia Mono','DejaVu Sans Mono',monospace" font-size="14" font-weight="400" fill="#fbefe0" text-anchor="start" letter-spacing="0" >command</text>
-<path d="M250,1830 L310,1830" fill="none" stroke="#b9a6c9" stroke-width="2" stroke-dasharray="7 5" marker-end="url(#m-data)"/>
-<text x="322" y="1835" font-family="Consolas,'Cascadia Mono','DejaVu Sans Mono',monospace" font-size="14" font-weight="400" fill="#fbefe0" text-anchor="start" letter-spacing="0" >data, events</text>
-<path d="M480,1830 L540,1830" fill="none" stroke="#ff2e88" stroke-width="3" marker-end="url(#m-mcp)"/>
-<circle cx="480" cy="1830" r="4" fill="#ff2e88"/>
-<text x="552" y="1835" font-family="Consolas,'Cascadia Mono','DejaVu Sans Mono',monospace" font-size="14" font-weight="400" fill="#fbefe0" text-anchor="start" letter-spacing="0" >MCP call</text>
-<rect x="710" y="1818" width="80" height="26" rx="13" fill="#a44bff" stroke="#a44bff" stroke-width="1.5"/>
-<text x="750" y="1836" font-family="Bahnschrift,'Segoe UI',Arial,sans-serif" font-size="13.5" font-weight="600" fill="#07050d" text-anchor="middle" letter-spacing="0" >Isolated</text>
-<text x="802" y="1835" font-family="Consolas,'Cascadia Mono','DejaVu Sans Mono',monospace" font-size="14" font-weight="400" fill="#fbefe0" text-anchor="start" letter-spacing="0" >private to one agent or project</text>
-<rect x="1110" y="1818" width="70" height="26" rx="13" fill="#ffb347" stroke="#ffb347" stroke-width="1.5"/>
-<text x="1145" y="1836" font-family="Bahnschrift,'Segoe UI',Arial,sans-serif" font-size="13.5" font-weight="600" fill="#07050d" text-anchor="middle" letter-spacing="0" >Shared</text>
-<text x="1192" y="1835" font-family="Consolas,'Cascadia Mono','DejaVu Sans Mono',monospace" font-size="14" font-weight="400" fill="#fbefe0" text-anchor="start" letter-spacing="0" >common to agents or projects</text>
+<path d="M60,1830 L120,1830" fill="none" stroke="#F5F6FA" stroke-width="2" marker-end="url(#m-cmd)"/>
+<text x="132" y="1835" font-family="Consolas,'Cascadia Mono','DejaVu Sans Mono',monospace" font-size="14" font-weight="400" fill="#F5F6FA" text-anchor="start" letter-spacing="0" >command</text>
+<path d="M250,1830 L310,1830" fill="none" stroke="#A3A8B6" stroke-width="2" stroke-dasharray="7 5" marker-end="url(#m-data)"/>
+<text x="322" y="1835" font-family="Consolas,'Cascadia Mono','DejaVu Sans Mono',monospace" font-size="14" font-weight="400" fill="#F5F6FA" text-anchor="start" letter-spacing="0" >data, events</text>
+<path d="M480,1830 L540,1830" fill="none" stroke="#FF4D1A" stroke-width="3" marker-end="url(#m-mcp)"/>
+<circle cx="480" cy="1830" r="4" fill="#FF4D1A"/>
+<text x="552" y="1835" font-family="Consolas,'Cascadia Mono','DejaVu Sans Mono',monospace" font-size="14" font-weight="400" fill="#F5F6FA" text-anchor="start" letter-spacing="0" >MCP call</text>
+<rect x="710" y="1818" width="80" height="26" rx="13" fill="#FFD24A" stroke="#FFD24A" stroke-width="1.5"/>
+<text x="750" y="1836" font-family="'Plus Jakarta Sans','Segoe UI',Arial,sans-serif" font-size="13.5" font-weight="600" fill="#0A0A0D" text-anchor="middle" letter-spacing="0" >Isolated</text>
+<text x="802" y="1835" font-family="Consolas,'Cascadia Mono','DejaVu Sans Mono',monospace" font-size="14" font-weight="400" fill="#F5F6FA" text-anchor="start" letter-spacing="0" >private to one agent or project</text>
+<rect x="1110" y="1818" width="70" height="26" rx="13" fill="#FFC04A" stroke="#FFC04A" stroke-width="1.5"/>
+<text x="1145" y="1836" font-family="'Plus Jakarta Sans','Segoe UI',Arial,sans-serif" font-size="13.5" font-weight="600" fill="#0A0A0D" text-anchor="middle" letter-spacing="0" >Shared</text>
+<text x="1192" y="1835" font-family="Consolas,'Cascadia Mono','DejaVu Sans Mono',monospace" font-size="14" font-weight="400" fill="#F5F6FA" text-anchor="start" letter-spacing="0" >common to agents or projects</text>
 </svg>

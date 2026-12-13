@@ -17,3 +17,4 @@ site/
 
 # Notes internes, gardées en local
 docs/internal/
+__pycache__/

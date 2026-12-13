@@ -28,5 +28,5 @@ Index de toute la documentation. Les pages sont en français ou en anglais selon
 
 ## Médias
 
-Logo, bannière, captures et démo : [media/](media/).
+Logo, bannière, captures et démo : [media/](media/). Charte, fichiers du logo et visuels pour les réseaux : [brand/](brand/).
 

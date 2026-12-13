@@ -90,9 +90,9 @@ flowchart TB
     MASK -.-> PTY
     SEC -.-> CORE
 
-    classDef isolated fill:#2a1647,stroke:#a44bff,color:#fbefe0
-    classDef shared fill:#3a2a10,stroke:#ffb347,color:#fbefe0
-    classDef mcp fill:#3a0f26,stroke:#ff2e88,color:#fbefe0
+    classDef isolated fill:#2e2810,stroke:#FFD24A,color:#F5F6FA
+    classDef shared fill:#33240f,stroke:#FFC04A,color:#F5F6FA
+    classDef mcp fill:#33160c,stroke:#FF4D1A,color:#F5F6FA
     class A1,A2,CFG isolated
     class SHP,GSH shared
     class MCP mcp

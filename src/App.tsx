@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { useTranslation } from "react-i18next";
-import { FolderGit2, GitFork, LayoutDashboard, Library, Settings as SettingsIcon } from "lucide-react";
+import psasMark from "./assets/psas-mark.svg";
+import { FolderGit2, LayoutDashboard, Library, Settings as SettingsIcon } from "lucide-react";
 import { LANG_STORAGE_KEY, resolveLanguage } from "./i18n";
 import Projects, { type Project } from "./components/Projects";
 import StatusBar from "./components/StatusBar";
@@ -199,7 +200,7 @@ function App() {
       ) : (
       <aside className="sidebar">
         <header className="brand">
-          <GitFork className="brand-mark" size={20} strokeWidth={1.5} aria-hidden="true" />
+          <img className="brand-mark" src={psasMark} alt="" width={20} height={20} aria-hidden="true" />
           <div className="brand-text">
             <h1 className="brand-name">{t("app.name")}</h1>
             <span className="mono muted small">v{version}</span>
