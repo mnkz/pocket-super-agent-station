@@ -417,6 +417,11 @@ pub fn execute(job: &Job, task: &Task, cfg: &Cfg, cancel: &AtomicBool) -> BenchR
             let e = suites::evaluate(task, &dir, &cfg.suites);
             res.success = e.ok;
             res.detail = e.detail;
+            if !e.ok {
+                // Réponse finale de la CLI (tronquée) : comprendre un échec sans rejouer.
+                let reply: String = parsed.text.chars().take(600).collect();
+                res.detail = format!("{}\n--- réponse ---\n{reply}", res.detail);
+            }
             res.src_loc = e.src_loc;
         }
         return res;
