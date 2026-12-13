@@ -226,6 +226,13 @@
       "hint": "Ajoute un projet pour suivre ses agents, ses commits et ta consommation."
     }
   },
+  "panes": {
+    "sidebar": "Redimensionner la barre latérale",
+    "chat": "Redimensionner le chat",
+    "drawer": "Redimensionner le panneau de changements",
+    "diffFiles": "Redimensionner la liste des fichiers",
+    "terminal": "Redimensionner le terminal"
+  },
   "nav": {
     "home": "Tableau de bord",
     "label": "Vues",

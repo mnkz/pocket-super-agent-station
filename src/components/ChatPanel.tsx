@@ -1,3 +1,4 @@
+import Splitter, { usePaneSize } from "./Splitter";
 import { useCallback, useEffect, useRef, useState, type KeyboardEvent } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
@@ -230,6 +231,7 @@ function stateLabelKey(s: OrchestratorState): `chat.state.${OrchestratorState}` 
 function ChatPanel({ projectId, onSelectAgent, onOpenTerminal }: Props) {
   const { t } = useTranslation();
   const toast = useToast();
+  const pane = usePaneSize("chat", 320, 240, () => Math.min(640, Math.floor(window.innerWidth * 0.5)));
   const [collapsed, setCollapsed] = useState<boolean>(initialCollapsed);
   const [draft, setDraft] = useState<string>("");
   const [sending, setSending] = useState<boolean>(false);
@@ -333,7 +335,8 @@ function ChatPanel({ projectId, onSelectAgent, onOpenTerminal }: Props) {
   }
 
   return (
-    <aside className="chat" aria-label={t("chat.region")}>
+    <aside className="chat" aria-label={t("chat.region")} style={{ width: pane.size, flexBasis: pane.size }}>
+      <Splitter pane={pane} orientation="vertical" label={t("panes.chat")} />
       <header className="chat-head">
         <div className="chat-head-main">
           <h2 className="chat-title">

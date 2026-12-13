@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState, type CSSProperties } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { useTranslation } from "react-i18next";
 import psasMark from "./assets/psas-mark.svg";
@@ -39,10 +39,25 @@ import { DemoBar } from "./components/DemoBar";
 import { demoRes, listenDemo } from "./hooks/demo";
 import { listen } from "@tauri-apps/api/event";
 import { useToast } from "./hooks/useToast";
+import Splitter, { usePaneSize } from "./components/Splitter";
+
+const SIDEBAR_RAIL = 56;
+const SIDEBAR_MIN = 200;
+/** Sous ce seuil, le glissé replie la barre latérale en icônes. */
+const SIDEBAR_SNAP = 130;
+
+function snapSidebar(v: number, prev: number): number {
+  if (v >= SIDEBAR_SNAP) return Math.max(SIDEBAR_MIN, v);
+  // Clavier : un pas depuis le rail redéplie la barre.
+  if (prev === SIDEBAR_RAIL && v > prev && v - prev <= 16) return SIDEBAR_MIN;
+  return SIDEBAR_RAIL;
+}
 
 function App() {
   const { t, i18n } = useTranslation();
   const [version, setVersion] = useState<string>("");
+  const sidebarPane = usePaneSize("sidebar", 280, SIDEBAR_RAIL, () => Math.min(480, Math.floor(window.innerWidth * 0.5)));
+  const railed = sidebarPane.size <= SIDEBAR_RAIL;
   const toast = useToast();
   const sessions = useSessions();
   const [closing, setClosing] = useState<ReadonlySet<number>>(new Set());
@@ -189,7 +204,10 @@ function App() {
     : (sessions[sessions.length - 1]?.sessionId ?? null);
 
   return (
-    <div className="app">
+    <div
+      className={railed ? "app app--rail" : "app"}
+      style={{ "--sidebar-w": `${sidebarPane.size}px` } as CSSProperties}
+    >
       <TitleBar />
       {showSettings ? (
         <SettingsNav
@@ -201,6 +219,7 @@ function App() {
         />
       ) : (
       <aside className="sidebar">
+        <Splitter pane={sidebarPane} orientation="vertical" label={t("panes.sidebar")} transform={snapSidebar} />
         <header className="brand">
           <img className="brand-mark" src={psasMark} alt="" width={20} height={20} aria-hidden="true" />
           <div className="brand-text">

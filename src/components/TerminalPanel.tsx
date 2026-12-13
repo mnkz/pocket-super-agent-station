@@ -1,4 +1,5 @@
-import { useRef, useState } from "react";
+import { useState } from "react";
+import Splitter, { usePaneSize } from "./Splitter";
 import { useTranslation } from "react-i18next";
 import { ChevronDown, ChevronUp, Loader2, SquareTerminal, X } from "lucide-react";
 import Terminal from "./Terminal";
@@ -30,9 +31,9 @@ function TerminalPanel({ sessions, activeId, onSelect, onClose, closing }: Props
   const agents = agentsRes.useLoaded().flat();
   const profiles = profilesRes.use("all").data ?? [];
   const mcp = useMcpInfo();
-  const [height, setHeight] = useState<number>(320);
+  const pane = usePaneSize("terminal", 320, MIN_H, () => Math.max(MIN_H, window.innerHeight - 180));
+  const height = pane.size;
   const [collapsed, setCollapsed] = useState<boolean>(false);
-  const drag = useRef<{ startY: number; startH: number } | null>(null);
 
   if (sessions.length === 0) return null;
 
@@ -52,35 +53,9 @@ function TerminalPanel({ sessions, activeId, onSelect, onClose, closing }: Props
 
   const tier = (s: SessionInfo) => (s.agentId === null ? null : (agents.find((a) => a.id === s.agentId)?.tier ?? null));
 
-  const maxH = () => Math.max(MIN_H, window.innerHeight - 180);
-  const clamp = (h: number) => Math.min(maxH(), Math.max(MIN_H, h));
-
   return (
     <div className={collapsed ? "termpanel termpanel--collapsed" : "termpanel"} style={collapsed ? undefined : { height }}>
-      <div
-        className="resizer"
-        role="separator"
-        aria-orientation="horizontal"
-        aria-label={t("terminal.resize")}
-        aria-valuenow={height}
-        aria-valuemin={MIN_H}
-        tabIndex={collapsed ? -1 : 0}
-        onPointerDown={(e) => {
-          if (collapsed) return;
-          e.currentTarget.setPointerCapture(e.pointerId);
-          drag.current = { startY: e.clientY, startH: height };
-        }}
-        onPointerMove={(e) => {
-          if (drag.current !== null) setHeight(clamp(drag.current.startH + drag.current.startY - e.clientY));
-        }}
-        onPointerUp={() => {
-          drag.current = null;
-        }}
-        onKeyDown={(e) => {
-          if (e.key === "ArrowUp") setHeight((h) => clamp(h + 24));
-          if (e.key === "ArrowDown") setHeight((h) => clamp(h - 24));
-        }}
-      />
+      {!collapsed && <Splitter pane={pane} orientation="horizontal" reverse label={t("panes.terminal")} />}
       <div className="tabbar">
         <div role="tablist" aria-label={t("terminal.tabs")} className="tabs">
           {sessions.map((s) => {

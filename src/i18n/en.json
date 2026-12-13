@@ -226,6 +226,13 @@
       "hint": "Add a project to follow its agents, commits and usage."
     }
   },
+  "panes": {
+    "sidebar": "Resize sidebar",
+    "chat": "Resize chat",
+    "drawer": "Resize changes panel",
+    "diffFiles": "Resize file list",
+    "terminal": "Resize terminal"
+  },
   "nav": {
     "home": "Dashboard",
     "label": "Views",

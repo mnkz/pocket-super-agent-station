@@ -1,0 +1,96 @@
+.splitter {
+  position: absolute;
+  z-index: 8;
+  touch-action: none;
+  background: transparent;
+  outline: none;
+}
+.splitter--vertical {
+  top: 0;
+  bottom: 0;
+  right: -3px;
+  width: 6px;
+  cursor: col-resize;
+}
+.splitter--vertical.splitter--reverse {
+  right: auto;
+  left: -3px;
+}
+.splitter--horizontal {
+  left: 0;
+  right: 0;
+  bottom: -3px;
+  height: 6px;
+  cursor: row-resize;
+}
+.splitter--horizontal.splitter--reverse {
+  bottom: auto;
+  top: -3px;
+}
+.splitter::after {
+  content: "";
+  position: absolute;
+  background: var(--accent, #f97316);
+  opacity: 0;
+  transition: opacity 120ms;
+}
+.splitter--vertical::after {
+  top: 0;
+  bottom: 0;
+  left: 2px;
+  width: 2px;
+}
+.splitter--horizontal::after {
+  left: 0;
+  right: 0;
+  top: 2px;
+  height: 2px;
+}
+.splitter:hover::after,
+.splitter:focus-visible::after,
+.splitter[data-active="1"]::after {
+  opacity: 1;
+}
+.splitter-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 9999;
+  background: transparent;
+}
+body.splitter-dragging {
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+/* Barre latérale : au-dessus du contenu pour que la poignée déborde sur lui. */
+.sidebar {
+  position: relative;
+  z-index: 6;
+}
+.chat {
+  position: relative;
+}
+.drawer-body {
+  position: relative;
+}
+/* Repli en icônes : seuls les icônes des boutons restent visibles. */
+.app--rail .brand {
+  justify-content: center;
+  padding: 0;
+}
+.app--rail .brand-text,
+.app--rail .brand > :not(.brand-mark),
+.app--rail .sidebar-scroll > :not(.nav-btn),
+.app--rail .sidebar-foot .nav-btn svg ~ * {
+  display: none;
+}
+.app--rail .sidebar-scroll,
+.app--rail .sidebar-foot {
+  padding-left: 8px;
+  padding-right: 8px;
+}
+.app--rail .nav-btn {
+  font-size: 0;
+  gap: 0;
+  justify-content: center;
+}

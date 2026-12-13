@@ -1,3 +1,4 @@
+import Splitter, { usePaneSize } from "./Splitter";
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type MouseEvent } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
@@ -115,6 +116,8 @@ function CommentCard({ c, onDelete }: { c: DiffComment; onDelete: (c: DiffCommen
 
 function DiffView({ agentId, agentName, cliId, isReviewer, refreshKey, onClose }: Props) {
   const { t } = useTranslation();
+  const drawerPane = usePaneSize("drawer", 600, 360, () => Math.max(360, Math.min(1100, window.innerWidth - 460)));
+  const filesPane = usePaneSize("diffFiles", 220, 140, () => Math.max(140, Math.min(420, drawerPane.size - 240)));
   const toast = useToast();
   const [files, setFiles] = useState<FileDiff[] | null>(null);
   const [selected, setSelected] = useState<string | null>(null);
@@ -248,7 +251,8 @@ function DiffView({ agentId, agentName, cliId, isReviewer, refreshKey, onClose }
   const fileCount = (path: string) => comments.filter((c) => c.file === path).length;
 
   return (
-    <aside className="drawer" aria-label={t("diff.title", { name: agentName })} aria-busy={files === null && error === ""}>
+    <aside className="drawer" style={{ width: drawerPane.size }} aria-label={t("diff.title", { name: agentName })} aria-busy={files === null && error === ""}>
+      <Splitter pane={drawerPane} orientation="vertical" reverse label={t("panes.drawer")} />
       <header className="drawer-head">
         <h3>{t("diff.title", { name: agentName })}</h3>
         <div className="drawer-actions">
@@ -361,7 +365,13 @@ function DiffView({ agentId, agentName, cliId, isReviewer, refreshKey, onClose }
       )}
       {files !== null && files.length === 0 && <p className="muted pad">{t("diff.empty")}</p>}
       {files !== null && files.length > 0 && (
-        <div className="drawer-body">
+        <div className="drawer-body" style={{ gridTemplateColumns: `${filesPane.size}px minmax(0, 1fr)` }}>
+          <Splitter
+            pane={filesPane}
+            orientation="vertical"
+            label={t("panes.diffFiles")}
+            style={{ left: filesPane.size - 3, right: "auto" }}
+          />
           <ul aria-label={t("diff.files")} className="diff-files">
             {files.map((f) => (
               <li key={f.path}>
