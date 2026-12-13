@@ -630,7 +630,13 @@ function ActivityGraph({ project, agentsVersion, onOpenSettings, onOpenTerminal,
             className={classes.join(" ")}
             aria-label={t("activity.openDiff", { name: a.name })}
             aria-pressed={selected === a.id}
-            onClick={() => setSelected(selected === a.id ? null : a.id)}
+            onClick={() => {
+              setSelected(selected === a.id ? null : a.id);
+              // Ouvre aussi le terminal de l'agent : sa session en cours, sinon la dernière.
+              const own = sessions.filter((x) => x.agentId === a.id);
+              const sid = (own.filter((x) => x.status === "running").at(-1) ?? own.at(-1))?.sessionId;
+              if (selected !== a.id && sid !== undefined) onOpenTerminal(sid);
+            }}
           >
             <div className="node-top">
               {chief && (
