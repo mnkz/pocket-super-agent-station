@@ -176,6 +176,11 @@ pub struct Lean {
     pub minimal_args: Vec<String>,
     pub bare_args: Vec<String>,
     pub cache_args: Vec<String>,
+    /// Consigne statique ajoutée avec `cache_args` (le dossier de travail n'est plus
+    /// dans l'invite) ; identique pour tous les dossiers, sans chemin. Vide = aucune.
+    pub cache_note: String,
+    /// Gabarit d'ajout à l'invite système de `cache_note` (`{text}`).
+    pub cache_note_args: Vec<String>,
     pub prompt_args: Vec<String>,
     pub prompt_file: Option<LeanFile>,
     pub project_file_args: Vec<String>,
@@ -509,6 +514,10 @@ pub fn validate(a: &Adapter) -> Vec<(String, String)> {
                 "{file} absent alors qu'un fichier est déclaré".into(),
             );
         }
+    }
+    if !a.lean.cache_note.is_empty() && !a.lean.cache_note_args.iter().any(|x| x.contains("{text}"))
+    {
+        err("lean.cache_note_args", "doit contenir {text}".into());
     }
     if !a.lean.project_file_args.is_empty()
         && !a

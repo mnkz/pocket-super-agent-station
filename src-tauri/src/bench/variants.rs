@@ -444,7 +444,32 @@ fn bare(ctx: &Ctx, plan: &mut RunPlan) {
 fn shared_cache(ctx: &Ctx, plan: &mut RunPlan) {
     if let Some(l) = lean_of(ctx.cli) {
         plan.args.extend(l.cache_args.iter().cloned());
+        if !l.cache_args.is_empty() && !l.cache_note.is_empty() {
+            append_prompt(plan, l, &l.cache_note);
+        }
     }
+}
+
+/// Ajoute un texte à l'invite système par fichier. Un seul fichier d'ajout
+/// (`PONYTAIL_FILE`) : s'il existe déjà, le texte y est réuni, car la CLI
+/// n'accepte pas forcément plusieurs ajouts.
+fn append_prompt(plan: &mut RunPlan, l: &crate::adapters::Lean, text: &str) {
+    if let Some(f) = plan.files.iter_mut().find(|f| f.path == PONYTAIL_FILE) {
+        f.content = format!("{}\n\n{text}", f.content);
+        return;
+    }
+    if l.project_file_args.is_empty() {
+        return;
+    }
+    plan.files.push(FileSpec {
+        path: PONYTAIL_FILE.into(),
+        content: text.to_string(),
+    });
+    plan.args.extend(
+        l.project_file_args
+            .iter()
+            .map(|a| a.replace("{file}", PONYTAIL_FILE)),
+    );
 }
 
 /// Niveau de la tâche d'après le classifieur du routage (comme pour un agent).
@@ -479,6 +504,10 @@ fn ponytail(ctx: &Ctx, plan: &mut RunPlan) {
         return;
     }
     let Some(text) = ctx.ponytail else { return };
+    if let Some(f) = plan.files.iter_mut().find(|f| f.path == PONYTAIL_FILE) {
+        f.content = format!("{}\n\n{text}", f.content);
+        return;
+    }
     plan.files.push(FileSpec {
         path: PONYTAIL_FILE.into(),
         content: text.to_string(),
@@ -839,6 +868,8 @@ mod tests {
         "Read,Edit,Write,Bash,Grep,Glob",
     ];
     const CACHE: &str = "--exclude-dynamic-system-prompt-sections";
+    const NOTE_FLAG: &str = "--append-system-prompt-file";
+    const NOTE: &str = "Your working directory is the current directory. Use paths relative to it (e.g. `src/app.py`), never guess an absolute path.";
 
     #[test]
     fn variantes_de_contexte_garde_les_anciennes() {
@@ -876,15 +907,21 @@ mod tests {
         let t = task();
         let mut want: Vec<String> = LEAN_ARGS.iter().map(|s| s.to_string()).collect();
         want.push(CACHE.into());
+        want.extend([NOTE_FLAG.into(), PONYTAIL_FILE.into()]);
         assert_eq!(args_after_prompt("lean", &t), want);
         let mut bare: Vec<String> = LEAN_ARGS.iter().map(|s| s.to_string()).collect();
         bare.push("--bare".into());
         bare.push(CACHE.into());
+        bare.extend([NOTE_FLAG.into(), PONYTAIL_FILE.into()]);
         assert_eq!(args_after_prompt("bare", &t), bare);
         // Le prompt reste en tête (`--tools` est variadique).
         let p = plan("lean", "claude", &t, &Routing::default()).unwrap();
         assert_eq!(p.args[0], t.prompt);
-        assert!(p.files.is_empty());
+        // Consigne statique du dossier de travail, sans chemin (cache partagé).
+        assert_eq!(p.files.len(), 1);
+        assert_eq!(p.files[0].path, PONYTAIL_FILE);
+        assert_eq!(p.files[0].content, NOTE);
+        assert!(!p.files[0].content.contains(":\\") && !p.files[0].content.contains(":/"));
     }
 
     #[test]
@@ -892,16 +929,25 @@ mod tests {
         let mut t = task();
         t.prompt = "Rename the function foo to bar everywhere".into();
         let light = args_after_prompt("lean-effort", &t);
-        assert_eq!(light[LEAN_ARGS.len()..], ["--effort", "low", CACHE]);
+        assert_eq!(
+            light[LEAN_ARGS.len()..],
+            ["--effort", "low", CACHE, NOTE_FLAG, PONYTAIL_FILE]
+        );
         t.prompt =
             "Investigate why the checkout totals are wrong and fix the pricing bug across modules"
                 .into();
         let tier = task_tier(&t);
         let a = args_after_prompt("lean-effort", &t);
         match tier {
-            Tier::Heavy => assert_eq!(a[LEAN_ARGS.len()..], [CACHE]),
-            Tier::Standard => assert_eq!(a[LEAN_ARGS.len()..], ["--effort", "medium", CACHE]),
-            Tier::Light => assert_eq!(a[LEAN_ARGS.len()..], ["--effort", "low", CACHE]),
+            Tier::Heavy => assert_eq!(a[LEAN_ARGS.len()..], [CACHE, NOTE_FLAG, PONYTAIL_FILE]),
+            Tier::Standard => assert_eq!(
+                a[LEAN_ARGS.len()..],
+                ["--effort", "medium", CACHE, NOTE_FLAG, PONYTAIL_FILE]
+            ),
+            Tier::Light => assert_eq!(
+                a[LEAN_ARGS.len()..],
+                ["--effort", "low", CACHE, NOTE_FLAG, PONYTAIL_FILE]
+            ),
         }
     }
 
@@ -957,6 +1003,7 @@ mod tests {
         .map(|s| s.to_string())
         .collect();
         want.push(CACHE.into());
+        want.extend([NOTE_FLAG.into(), PONYTAIL_FILE.into()]);
         assert_eq!(args_after_prompt("lean-skills", &t), want);
         assert!(!want.contains(&"--disable-slash-commands".to_string()));
         assert_eq!(
@@ -1038,6 +1085,18 @@ mod tests {
         .unwrap();
         let f = p.files.iter().find(|f| f.path == PONYTAIL_FILE).unwrap();
         assert_eq!(f.content, "REGLES");
+        // Avec le cache partagé, un seul fichier d'ajout réunit la consigne et ponytail.
+        let c = plan_with(
+            "lean-effort-routed-ponytail",
+            "claude",
+            &t,
+            &Routing::default(),
+            Some("REGLES"),
+        )
+        .unwrap();
+        assert_eq!(c.files.len(), 1);
+        assert_eq!(c.files[0].content, format!("{NOTE}\n\nREGLES"));
+        assert_eq!(c.args.iter().filter(|a| *a == NOTE_FLAG).count(), 1);
         let i = p
             .args
             .iter()

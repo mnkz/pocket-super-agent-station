@@ -1104,6 +1104,7 @@ pub(crate) fn agent_launch(
             launch
                 .args
                 .extend(crate::lean::launch_args(cli, &ctx, tier, &has_env, file.as_deref()).0);
+            crate::lean::fold_append_prompts(cli, &mut launch.args);
         }
         launch
     }))

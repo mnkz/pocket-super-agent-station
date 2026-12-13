@@ -64,6 +64,10 @@ args = ["--strict-mcp-config", "--tools", "Read,Edit,Write,Bash,Grep,Glob"]
 minimal_args = ["--strict-mcp-config", "--disable-slash-commands", "--tools", "Read,Edit,Write,Bash,Grep,Glob"]
 bare_args = ["--bare"]
 cache_args = ["--exclude-dynamic-system-prompt-sections"]
+# Sans les sections dynamiques, claude ne reçoit plus le dossier de travail et
+# devine un chemin absolu faux : consigne statique (aucun chemin, cache partagé).
+cache_note = "Your working directory is the current directory. Use paths relative to it (e.g. `src/app.py`), never guess an absolute path."
+cache_note_args = ["--append-system-prompt", "{text}"]
 prompt_args = ["--system-prompt-file", "{file}"]
 project_file_args = ["--append-system-prompt-file", "{file}"]
 bare_requires_env = "ANTHROPIC_API_KEY"

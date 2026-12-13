@@ -277,7 +277,17 @@ pub fn launch_args(
                 );
             }
         }
-        args.extend(a.lean.cache_args.iter().cloned());
+        if !a.lean.cache_args.is_empty() {
+            args.extend(a.lean.cache_args.iter().cloned());
+            if !a.lean.cache_note.is_empty() {
+                args.extend(
+                    a.lean
+                        .cache_note_args
+                        .iter()
+                        .map(|x| x.replace("{text}", &a.lean.cache_note)),
+                );
+            }
+        }
     }
     if ctx.effort_by_tier {
         let tier = tier.unwrap_or(Tier::Standard);
@@ -286,9 +296,95 @@ pub fn launch_args(
     (args, applied)
 }
 
+/// Réunit en un seul ajout à l'invite système la consigne de cache, les
+/// consignes du profil et le contexte du projet (`--bare`) : la CLI n'accepte
+/// pas forcément plusieurs ajouts ni le mélange texte/fichier. Sans consigne de
+/// cache dans les arguments, ne change rien.
+pub fn fold_append_prompts(cli_id: &str, args: &mut Vec<String>) {
+    let Some(a) = crate::adapters::get(cli_id) else {
+        return;
+    };
+    let (Some(inline), note) = (a.lean.cache_note_args.first(), &a.lean.cache_note) else {
+        return;
+    };
+    if note.is_empty() || !args.windows(2).any(|w| w[0] == *inline && w[1] == *note) {
+        return;
+    }
+    let file_flag = a.lean.project_file_args.first();
+    let mut texts: Vec<String> = Vec::new();
+    let mut first: Option<usize> = None;
+    let mut out: Vec<String> = Vec::with_capacity(args.len());
+    let mut it = std::mem::take(args).into_iter();
+    while let Some(x) = it.next() {
+        let is_inline = x == *inline;
+        let is_file = file_flag.is_some_and(|f| x == *f);
+        if !(is_inline || is_file) {
+            out.push(x);
+            continue;
+        }
+        let Some(v) = it.next() else {
+            out.push(x);
+            break;
+        };
+        if is_file {
+            match std::fs::read_to_string(&v) {
+                Ok(t) => texts.push(t.trim().to_string()),
+                Err(_) => {
+                    out.extend([x, v]);
+                    continue;
+                }
+            }
+        } else {
+            texts.push(v);
+        }
+        if first.is_none() {
+            first = Some(out.len());
+            out.extend([x, String::new()]);
+        }
+    }
+    if let Some(i) = first {
+        // Consignes du profil d'abord, consigne de cache en dernier.
+        texts.sort_by_key(|t| t == note);
+        out[i + 1] = texts.join("\n\n");
+    }
+    *args = out;
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    const NOTE: &str = "Your working directory is the current directory. Use paths relative to it (e.g. `src/app.py`), never guess an absolute path.";
+
+    #[test]
+    fn consigne_de_cache_sans_chemin() {
+        let n = &crate::adapters::get("claude").unwrap().lean.cache_note;
+        assert_eq!(n, NOTE);
+        for bad in [":\\", ":/", "/home", "worktrees", "\\"] {
+            assert!(!n.contains(bad), "{bad}");
+        }
+    }
+
+    #[test]
+    fn fusion_des_ajouts_a_l_invite() {
+        let mut args: Vec<String> = ["--x", "--append-system-prompt", "Profil."]
+            .iter()
+            .map(|s| s.to_string())
+            .collect();
+        args.extend(["--append-system-prompt".into(), NOTE.into()]);
+        fold_append_prompts("claude", &mut args);
+        assert_eq!(
+            args,
+            [
+                "--x",
+                "--append-system-prompt",
+                &format!("Profil.\n\n{NOTE}")
+            ]
+        );
+        let mut seul: Vec<String> = vec!["--append-system-prompt".into(), "Profil.".into()];
+        fold_append_prompts("claude", &mut seul);
+        assert_eq!(seul, ["--append-system-prompt", "Profil."]);
+    }
 
     fn ctx(context: ContextMode, effort: bool) -> ProfileContext {
         ProfileContext {
@@ -348,7 +444,9 @@ mod tests {
                 "--strict-mcp-config",
                 "--tools",
                 "Read,Edit,Write,Bash,Grep,Glob",
-                "--exclude-dynamic-system-prompt-sections"
+                "--exclude-dynamic-system-prompt-sections",
+                "--append-system-prompt",
+                NOTE
             ]
         );
         // Skills gardées ; `--tools` ne vise que les outils intégrés : aucun
@@ -381,7 +479,9 @@ mod tests {
                 "--disable-slash-commands",
                 "--tools",
                 "Read,Edit,Write,Bash,Grep,Glob",
-                "--exclude-dynamic-system-prompt-sections"
+                "--exclude-dynamic-system-prompt-sections",
+                "--append-system-prompt",
+                NOTE
             ]
         );
     }
