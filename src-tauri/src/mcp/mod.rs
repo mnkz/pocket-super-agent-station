@@ -366,6 +366,13 @@ impl Host for AppHost {
             });
         }
     }
+    fn cleanup_merged(&self, project_id: i64) {
+        let app = self.0.clone();
+        // Hors du thread HTTP : git est lent.
+        std::thread::spawn(move || {
+            let _ = crate::cleanup::run(&app, project_id);
+        });
+    }
     fn ask_alert(&self, msg: &crate::chat::ChatMessage) {
         crate::alerts::ask_user(&self.0, msg);
     }

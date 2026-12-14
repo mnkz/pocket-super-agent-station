@@ -405,6 +405,38 @@ pub fn is_clean(repo: &Path) -> Result<bool, String> {
     run(repo, &["status", "--porcelain", "--untracked-files=no"]).map(|s| s.is_empty())
 }
 
+/// Le worktree n'a rien d'à perdre : ni modification, ni fichier non suivi (hors
+/// fichiers de consignes générés par la station et fichiers ignorés).
+pub fn is_pristine(dir: &Path) -> Result<bool, String> {
+    let out = run_raw(dir, &["status", "--porcelain"])?;
+    Ok(out.lines().all(|l| {
+        matches!(
+            l.trim_end(),
+            "?? AGENTS.md" | "?? GEMINI.md" | "?? CLAUDE.md"
+        )
+    }))
+}
+
+/// Branches locales déjà fusionnées dans la branche courante de `repo`.
+pub fn merged_branches(repo: &Path) -> Result<Vec<String>, String> {
+    run_raw(
+        repo,
+        &["branch", "--merged", "HEAD", "--format=%(refname:short)"],
+    )
+    .map(|s| {
+        s.lines()
+            .map(str::trim)
+            .filter(|l| !l.is_empty())
+            .map(str::to_string)
+            .collect()
+    })
+}
+
+/// Supprime une branche seulement si elle est fusionnée (`git branch -d`).
+pub fn branch_delete_merged(repo: &Path, branch: &str) -> Result<(), String> {
+    run(repo, &["branch", "-d", branch]).map(|_| ())
+}
+
 /// Commite tout le travail en cours d'un worktree (suivi, modifié et nouveau),
 /// sauf les fichiers de consignes générés par la station. Retourne `false` s'il
 /// n'y avait rien à commiter.

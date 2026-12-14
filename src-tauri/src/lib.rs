@@ -9,6 +9,7 @@ mod bench;
 mod bestof;
 mod budget;
 mod chat;
+mod cleanup;
 mod clis;
 mod compact;
 mod conflicts;

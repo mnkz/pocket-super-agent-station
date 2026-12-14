@@ -46,6 +46,8 @@ pub trait Host: Send + Sync {
     /// Le graphe de tâches du projet vient d'être alimenté par un plan : à
     /// rafraîchir ; en mode auto, les tâches prêtes sont lancées.
     fn plan_changed(&self, project_id: i64);
+    /// Fin de demande : retire les worktrees des agents terminés et fusionnés.
+    fn cleanup_merged(&self, _project_id: i64) {}
 }
 
 fn rpc_error(id: &Value, code: i64, msg: &str) -> Value {
@@ -915,13 +917,17 @@ fn post_message(host: &dyn Host, grant: Grant, args: &Value) -> ToolResult {
         }
         Some(_) => return Err("Paramètre `open` invalide (texte attendu)".into()),
     };
-    if args.get("final").and_then(Value::as_bool) == Some(true) {
+    let is_final = args.get("final").and_then(Value::as_bool) == Some(true);
+    if is_final {
         let m = meta.get_or_insert_with(|| json!({}));
         if let Some(o) = m.as_object_mut() {
             o.insert("final".into(), json!(true));
         }
     }
     let msg = chat_post(host, grant, str_arg(args, "text")?, "", meta.as_ref())?;
+    if is_final {
+        host.cleanup_merged(grant.project_id);
+    }
     Ok(json!({"posted": true, "messageId": msg.id}))
 }
 

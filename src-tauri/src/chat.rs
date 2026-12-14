@@ -381,6 +381,9 @@ pub fn on_agent_ended(app: &tauri::AppHandle, agent_id: i64, code: Option<u32>, 
         if added.is_ok() {
             notify(&app, agent.project_id);
         }
+        // Ménage des agents terminés, propres et fusionnés (un agent qui a du travail
+        // non commité n'est jamais touché).
+        let _ = crate::cleanup::run(&app, agent.project_id);
     });
 }
 
