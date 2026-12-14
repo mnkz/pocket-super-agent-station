@@ -366,6 +366,11 @@ impl Host for AppHost {
             });
         }
     }
+    fn recipe_changed(&self, project_id: i64) {
+        let _ = self.0.emit("recipe-changed", project_id);
+        // Démarre le moteur hors du thread HTTP (sans effet tant que le run est `proposed`).
+        crate::recipes::spawn_tick(&self.0, project_id);
+    }
     fn cleanup_merged(&self, project_id: i64) {
         let app = self.0.clone();
         // Hors du thread HTTP : git est lent.

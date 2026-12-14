@@ -212,6 +212,15 @@ macro_rules! orch_loop_lines {
 }
 const ORCH_LOOP_LINES: &str = orch_loop_lines!();
 
+/// Lignes « recettes » ajoutées aux consignes de l'orchestrateur : un plan
+/// exécuté par la station, sans lui dans la boucle.
+macro_rules! recipe_lines {
+    () => {
+        "- Demande de plus d'une étape : écris UNE recette avec submit_recipe (elle prime sur submit_plan et spawn_agent). Consulte d'abord list_recipes et rejoue une recette enregistrée (saved) si elle convient. Mets un check (commande de build ou de test, une ligne) sur chaque étape dev, une relecture (review) puis un Testeur Haiku (test) avant la fusion (merge), et le niveau heavy seulement si c'est justifié. Ensuite ne lance, ne relis et ne relance rien : attends le message [station] de fin (la station ne te réveille qu'en cas d'échec définitif, de budget atteint ou à la fin). spawn_agent direct : réservé aux demandes d'une seule étape.\n"
+    };
+}
+const RECIPE_LINES: &str = recipe_lines!();
+
 /// Consignes du chercheur intégré.
 const RESEARCHER_INSTRUCTIONS: &str = "Tu es chercheur : tu cherches (web, documentation, code) et tu rends un rapport sourcé, tu ne modifies pas le code.\n\
 - Cite chaque source avec son lien ; distingue les faits des avis.\n\
@@ -273,6 +282,7 @@ const BUILTINS: [BuiltinSpec; 5] = [
 - Recherche ou collecte d'infos : un chercheur, avant les tâches qui en dépendent ; recopie son rapport dans leur brief.\n\
 - Après les dev, lance un relecteur sur l'ensemble si le changement est conséquent.\n",
             orch_loop_lines!(),
+            recipe_lines!(),
             "- Exemple : un site avec 3 animations indépendantes et une page qui les réunit = T1 chercheur (références), T2 T3 T4 dev en parallèle (une animation chacun, après T1), T5 dev (la page, après T2 T3 T4), T6 relecteur (l'ensemble, après T5).\n\
 - Vérifie le résultat par une commande (build, test, lint), jamais par relecture complète.\n\
 - Garde les réponses courtes et indique seulement les décisions, blocages et prochaines étapes.\n\
@@ -387,6 +397,7 @@ pub fn init(conn: &Connection, default_cli: &str) -> Result<(), String> {
     migrate_orchestrator_images(conn)?;
     migrate_orchestrator_loop(conn)?;
     migrate_researcher(conn, default_cli)?;
+    migrate_orchestrator_recipes(conn)?;
     // La CLI Gemini a été remplacée par Antigravity (`agy`).
     conn.execute(
         "UPDATE profiles SET cli_id = 'agy' WHERE cli_id = 'gemini'",
@@ -839,6 +850,43 @@ fn migrate_orchestrator_loop(conn: &Connection) -> Result<(), String> {
     conn.execute(
         "INSERT INTO settings (key, value) VALUES (?1, 'true')",
         params![ORCH_LOOP_KEY],
+    )
+    .map(|_| ())
+    .map_err(db_err)
+}
+
+/// Clé (table `settings`) qui marque la migration « recettes » comme faite.
+const ORCH_RECIPES_KEY: &str = "migration.orchestratorRecipes";
+
+/// Migration douce unique : l'orchestrateur intégré dont les consignes sont
+/// celles d'avant les recettes reçoit les lignes `submit_recipe`. Un profil
+/// modifié n'est pas touché.
+fn migrate_orchestrator_recipes(conn: &Connection) -> Result<(), String> {
+    let done: bool = conn
+        .query_row(
+            "SELECT 1 FROM settings WHERE key = ?1",
+            params![ORCH_RECIPES_KEY],
+            |_| Ok(true),
+        )
+        .optional()
+        .map_err(db_err)?
+        .unwrap_or(false);
+    if done {
+        return Ok(());
+    }
+    let Some(spec) = BUILTINS.iter().find(|b| b.role == Role::Orchestrator) else {
+        return Ok(());
+    };
+    let old = spec.instructions.replace(RECIPE_LINES, "");
+    conn.execute(
+        "UPDATE profiles SET instructions = ?1
+         WHERE builtin = 1 AND role = 'orchestrator' AND instructions = ?2",
+        params![spec.instructions, old],
+    )
+    .map_err(db_err)?;
+    conn.execute(
+        "INSERT INTO settings (key, value) VALUES (?1, 'true')",
+        params![ORCH_RECIPES_KEY],
     )
     .map(|_| ())
     .map_err(db_err)
@@ -1727,6 +1775,29 @@ mod tests {
             .unwrap();
         };
         rewind(&c, &full.replace(IMAGE_LINE_FULL, ""));
+        init(&c, "claude").unwrap();
+        assert_eq!(orchestrateur(&c).instructions, full);
+        rewind(&c, "à moi");
+        init(&c, "claude").unwrap();
+        assert!(orchestrateur(&c).instructions.starts_with("à moi"));
+    }
+
+    #[test]
+    fn migration_recettes_seulement_si_non_modifie() {
+        let c = Connection::open_in_memory().unwrap();
+        init(&c, "claude").unwrap();
+        let full = builtin_instructions(Role::Orchestrator).unwrap();
+        assert!(full.contains("submit_recipe") && full.contains("list_recipes"));
+        let rewind = |c: &Connection, text: &str| {
+            c.execute("DELETE FROM settings WHERE key = ?1", [ORCH_RECIPES_KEY])
+                .unwrap();
+            c.execute(
+                "UPDATE profiles SET instructions = ?1 WHERE role = 'orchestrator'",
+                [text],
+            )
+            .unwrap();
+        };
+        rewind(&c, &full.replace(RECIPE_LINES, ""));
         init(&c, "claude").unwrap();
         assert_eq!(orchestrateur(&c).instructions, full);
         rewind(&c, "à moi");

@@ -46,6 +46,9 @@ pub trait Host: Send + Sync {
     /// Le graphe de tâches du projet vient d'être alimenté par un plan : à
     /// rafraîchir ; en mode auto, les tâches prêtes sont lancées.
     fn plan_changed(&self, project_id: i64);
+    /// Une recette vient d'être soumise ou son état a changé : événement, et
+    /// démarrage du moteur si le run tourne.
+    fn recipe_changed(&self, _project_id: i64) {}
     /// Fin de demande : retire les worktrees des agents terminés et fusionnés.
     fn cleanup_merged(&self, _project_id: i64) {}
 }
@@ -249,6 +252,26 @@ fn tool_defs() -> Value {
             }, "required": ["tasks"]}
         },
         {
+            "name": "submit_recipe",
+            "description": "Soumet une recette : un plan JSON que la station exécute seule, sans toi (étapes agent, check, review, test, merge). Elle relance un agent dont le check échoue, renvoie les remarques du relecteur à l'auteur et fusionne. Tu n'es réveillé qu'en cas d'échec définitif, de budget atteint ou à la fin (bilan). Vérifie d'abord list_recipes. Réponse : runId et status (proposed = attend la validation de l'utilisateur dans l'app, running = lancée).",
+            "inputSchema": {"type": "object", "properties": {
+                "recipe": {"type": "object", "description": "{name, budgetUsd?, steps:[{id, kind: agent|check|review|test|merge, title?, brief (agent, test), profile?, tier? (light|standard|heavy), check? (commande après l'agent, une ligne ≤300 car.), retries? (0-3, défaut 1), run (kind check), of (review/check: un id ; merge: liste d'ids d'étapes agent), deps:[ids]}]}, 30 étapes max"},
+                "saved": {"type": "string", "description": "Nom d'une recette de list_recipes à rejouer telle quelle (à la place de recipe)"}
+            }}
+        },
+        {
+            "name": "list_recipes",
+            "description": "Liste les recettes enregistrées par l'utilisateur (nom et étapes en résumé). À consulter avant d'en écrire une : rejoue-la avec submit_recipe(saved=nom).",
+            "inputSchema": {"type": "object", "properties": {}}
+        },
+        {
+            "name": "recipe_status",
+            "description": "État d'une recette soumise : statut du run, coût dépensé, et pour chaque étape statut, essais, coût, dernière ligne de sortie.",
+            "inputSchema": {"type": "object", "properties": {
+                "runId": {"type": "integer", "description": "Identifiant renvoyé par submit_recipe"}
+            }, "required": ["runId"]}
+        },
+        {
             "name": "task_done",
             "description": "Signale que ta tâche est terminée : la station traite ta fin de session (suite du graphe, revue, comparaison) puis ferme ton terminal. À appeler en dernier, une seule fois.",
             "inputSchema": {"type": "object", "properties": {}}
@@ -337,6 +360,9 @@ fn call_tool(host: &dyn Host, grant: Grant, name: &str, args: &Value) -> Option<
         "send_review" => send_review(host, grant, args),
         "task_done" => task_done(host, grant),
         "submit_plan" => submit_plan(host, grant, args),
+        "submit_recipe" => submit_recipe(host, grant, args),
+        "list_recipes" => list_recipes(host),
+        "recipe_status" => recipe_status(host, grant, args),
         "spec_template" => spec_template(args),
         "submit_spec" => submit_spec(host, grant, args),
         "search_output" | "read_compact" => compact_tool(host, grant, name, args),
@@ -344,7 +370,10 @@ fn call_tool(host: &dyn Host, grant: Grant, name: &str, args: &Value) -> Option<
     })
 }
 
-const ALL_TOOLS: [&str; 19] = [
+const ALL_TOOLS: [&str; 22] = [
+    "submit_recipe",
+    "list_recipes",
+    "recipe_status",
     "read_review",
     "send_review",
     "spec_template",
@@ -1012,6 +1041,54 @@ fn ask_user(host: &dyn Host, grant: Grant, args: &Value) -> ToolResult {
     }))
 }
 
+/// `submit_recipe` : la recette est validée et enregistrée (`proposed`, ou
+/// `running` si l'autonomie du projet est « Autonome »).
+fn submit_recipe(host: &dyn Host, grant: Grant, args: &Value) -> ToolResult {
+    let recipe = args.get("recipe").filter(|v| !v.is_null());
+    let saved = args.get("saved").and_then(Value::as_str);
+    let done = crate::recipes::submit(
+        &*lock(host)?,
+        grant.project_id,
+        Some(grant.agent_id),
+        recipe,
+        saved,
+    )?;
+    host.recipe_changed(grant.project_id);
+    Ok(json!({
+        "runId": done.run_id, "status": done.status,
+        "note": if done.status == crate::recipes::RUN_RUNNING {
+            "Recette lancée par la station. Ne lance aucun agent toi-même : attends le message de fin."
+        } else {
+            "Recette en attente : l'utilisateur la démarre depuis l'app. Attends le message de fin, ne lance aucun agent toi-même."
+        }
+    }))
+}
+
+/// `list_recipes` : recettes enregistrées, en résumé.
+fn list_recipes(host: &dyn Host) -> ToolResult {
+    let list = crate::recipes::saved_list(&*lock(host)?)?;
+    Ok(json!(
+        list.iter()
+            .map(|r| json!({"name": r.name, "steps": r.steps}))
+            .collect::<Vec<_>>()
+    ))
+}
+
+/// `recipe_status` : état d'un run du projet.
+fn recipe_status(host: &dyn Host, grant: Grant, args: &Value) -> ToolResult {
+    let id = args
+        .get("runId")
+        .and_then(Value::as_i64)
+        .ok_or("Paramètre `runId` manquant (entier attendu)")?;
+    let conn = lock(host)?;
+    let run = crate::recipes::get_run(&conn, id)?;
+    if run.project_id != grant.project_id {
+        return Err("Recette introuvable".into());
+    }
+    let steps = crate::recipes::load_steps(&conn, id)?;
+    Ok(crate::recipes::status_json(&run, &steps))
+}
+
 /// `submit_plan` : le plan de l'orchestrateur rejoint le graphe de tâches du projet.
 fn submit_plan(host: &dyn Host, grant: Grant, args: &Value) -> ToolResult {
     let list = args
@@ -1600,7 +1677,7 @@ mod tests {
             .unwrap();
             f.state.token_for_agent(f.a.project_id, a.id)
         };
-        assert_eq!(listed(&f, &f.tok_a).len(), 17);
+        assert_eq!(listed(&f, &f.tok_a).len(), 20);
         let reviewer = mk(Role::Reviewer, "rel");
         assert_eq!(
             listed(&f, &reviewer),
@@ -1729,6 +1806,9 @@ mod tests {
                 "propose_lesson",
                 "ask_user",
                 "submit_plan",
+                "submit_recipe",
+                "list_recipes",
+                "recipe_status",
                 "task_done",
                 "submit_review",
                 "read_review",
