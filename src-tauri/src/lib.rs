@@ -47,6 +47,7 @@ mod skills_lib;
 mod spec;
 mod station;
 mod statusline;
+mod stuck;
 mod taskgraph;
 mod terminal;
 mod toast;

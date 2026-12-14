@@ -794,14 +794,91 @@ fn permission_alerts(app: &tauri::AppHandle, seen: &mut HashSet<u32>) {
     }
 }
 
+fn msg_stuck(l: Lang, agent: &str, minutes: i64) -> String {
+    match l {
+        Lang::Fr => format!("{agent} ne produit plus rien depuis {minutes} min"),
+        Lang::En => format!("{agent} has produced no output for {minutes} min"),
+    }
+}
+
+/// Agents enfants dont la session ne produit plus rien depuis `STUCK_MS` : un
+/// message `[station]` à leur orchestrateur et une alerte, une fois par silence.
+fn stuck_check(app: &tauri::AppHandle, state: &mut crate::stuck::StuckState) {
+    let terminals = app.state::<Terminals>();
+    let now = ingest::now_ms();
+    let sessions: Vec<SessionInfo> = terminals
+        .list()
+        .into_iter()
+        .filter(|s| s.status == Status::Running && s.agent_id.is_some())
+        .collect();
+    let Some((conn, st)) = open_conn(app) else {
+        return;
+    };
+    let mut probes = Vec::new();
+    let mut agents_of = HashMap::new();
+    let mut asks: HashMap<i64, Vec<ChatMessage>> = HashMap::new();
+    for s in &sessions {
+        let Some(aid) = s.agent_id else { continue };
+        let Ok(agent) = crate::agents::get(&conn, aid) else {
+            continue;
+        };
+        // Seuls les agents lancés par un orchestrateur : l'orchestrateur lui-même
+        // se tait légitimement en attendant ses agents.
+        if agent.parent_agent_id.is_none() {
+            continue;
+        }
+        let msgs = asks
+            .entry(agent.project_id)
+            .or_insert_with(|| chat::list(&conn, agent.project_id).unwrap_or_default());
+        probes.push(crate::stuck::Probe {
+            agent_id: aid,
+            session_id: s.session_id,
+            idle_ms: terminals.idle_ms(s.session_id, now),
+            ask_pending: crate::stuck::ask_pending(msgs, aid),
+        });
+        agents_of.insert(aid, agent);
+    }
+    let lang = lang_of(st.language);
+    for aid in state.update(&probes, crate::stuck::STUCK_MS) {
+        let Some(agent) = agents_of.get(&aid) else {
+            continue;
+        };
+        let minutes = crate::stuck::STUCK_MS / 60_000;
+        if let Some(parent) = agent.parent_agent_id
+            && let Some(target) = terminals
+                .session_for_agent(parent)
+                .filter(|s| s.status == Status::Running)
+        {
+            let _ = terminals.submit_line(
+                target.session_id,
+                &crate::stuck::notice(&agent.name, aid, minutes),
+            );
+        }
+        dispatch(
+            app,
+            AlertKind::Waiting,
+            Some(aid),
+            &agent.name,
+            msg_stuck(lang, &agent.name, minutes),
+            false,
+        );
+    }
+}
+
 /// Surveille le silence des sessions d'agents (une fois par seconde).
 pub fn start(app: tauri::AppHandle) {
     std::thread::spawn(move || {
         // Sessions dont l'écran de permission a déjà été signalé.
         let mut permission_seen: HashSet<u32> = HashSet::new();
+        let mut stuck = crate::stuck::StuckState::default();
+        let mut tick: u32 = 0;
         loop {
             std::thread::sleep(Duration::from_secs(1));
             permission_alerts(&app, &mut permission_seen);
+            tick = tick.wrapping_add(1);
+            if tick.is_multiple_of(15) {
+                stuck_check(&app, &mut stuck);
+            }
             let Some((conn, s)) = open_conn(&app) else {
                 continue;
             };
