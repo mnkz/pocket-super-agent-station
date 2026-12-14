@@ -742,6 +742,7 @@
     },
     "profilesLabel": "Profiles using {{name}}",
     "agents": "{{count}} agent(s)",
+    "delivery": "Skills are delivered to each agent at launch, inside its worktree; your repository is not modified.",
     "agentsTitle": "Project agents that have this skill in their worktree",
     "pickProfiles": "Tick at least one profile.",
     "confirmHigh": "The skill \"{{name}}\" is high risk. Activate it anyway?",

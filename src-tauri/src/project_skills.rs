@@ -1,6 +1,6 @@
 //! Skills d'un projet : vue consolidée (ce qui agit déjà, bibliothèque) et mode
-//! « par profils » (la skill est copiée dans le worktree des seuls agents dont
-//! le profil est coché, au lancement).
+//! « par profils » ou « tout le projet » : dans les deux cas la skill est posée
+//! dans le worktree de chaque agent concerné au lancement, jamais dans le dépôt.
 
 use crate::projects::Db;
 use crate::skills::Skill;
@@ -20,6 +20,13 @@ pub fn init(conn: &Connection) -> Result<(), String> {
             repo TEXT NOT NULL,
             skill TEXT NOT NULL,
             profiles TEXT NOT NULL DEFAULT '[]',
+            PRIMARY KEY (project_id, owner, repo, skill)
+        );
+        CREATE TABLE IF NOT EXISTS project_skills_all (
+            project_id INTEGER NOT NULL,
+            owner TEXT NOT NULL,
+            repo TEXT NOT NULL,
+            skill TEXT NOT NULL,
             PRIMARY KEY (project_id, owner, repo, skill)
         );",
     )
@@ -92,15 +99,55 @@ fn delete_row(
 
 type SkillId = (String, String, String);
 
-/// Skills (owner, repo, skill) à copier dans le worktree d'un agent de ce profil.
-pub fn select_for_profile(rows: &[Row], profile_id: Option<i64>) -> Vec<SkillId> {
-    let Some(pid) = profile_id else {
-        return Vec::new();
+/// Skills livrées à tous les agents du projet (mode « Tout le projet »).
+pub fn all_of(conn: &Connection, project_id: i64) -> Result<Vec<SkillId>, String> {
+    let mut st = conn
+        .prepare(
+            "SELECT owner, repo, skill FROM project_skills_all
+             WHERE project_id = ?1 ORDER BY owner, repo, skill",
+        )
+        .map_err(db_err)?;
+    st.query_map(params![project_id], |r| {
+        Ok((r.get(0)?, r.get(1)?, r.get(2)?))
+    })
+    .map_err(db_err)?
+    .collect::<Result<Vec<_>, _>>()
+    .map_err(db_err)
+}
+
+fn set_all(
+    conn: &Connection,
+    project_id: i64,
+    owner: &str,
+    repo: &str,
+    skill: &str,
+    on: bool,
+) -> Result<(), String> {
+    let sql = if on {
+        "INSERT OR IGNORE INTO project_skills_all (project_id, owner, repo, skill)
+         VALUES (?1, ?2, ?3, ?4)"
+    } else {
+        "DELETE FROM project_skills_all
+         WHERE project_id = ?1 AND owner = ?2 AND repo = ?3 AND skill = ?4"
     };
-    rows.iter()
-        .filter(|r| r.profiles.contains(&pid))
-        .map(|r| (r.owner.clone(), r.repo.clone(), r.skill.clone()))
-        .collect()
+    conn.execute(sql, params![project_id, owner, repo, skill])
+        .map(|_| ())
+        .map_err(db_err)
+}
+
+/// Skills (owner, repo, skill) à poser dans le worktree d'un agent : tout le
+/// projet ∪ celles ciblées sur son profil, sans doublon.
+pub fn select_for_profile(all: &[SkillId], rows: &[Row], profile_id: Option<i64>) -> Vec<SkillId> {
+    let mut out: Vec<SkillId> = all.to_vec();
+    if let Some(pid) = profile_id {
+        for r in rows.iter().filter(|r| r.profiles.contains(&pid)) {
+            let id = (r.owner.clone(), r.repo.clone(), r.skill.clone());
+            if !out.contains(&id) {
+                out.push(id);
+            }
+        }
+    }
+    out
 }
 
 // -------------------------------------------------------------------- Vue
@@ -157,6 +204,7 @@ pub fn consolidate(
     visible: &[Skill],
     installed: &[InstalledSkill],
     rows: &[Row],
+    all: &[SkillId],
     profiles: &[(i64, String)],
     counts: &BTreeMap<String, usize>,
 ) -> View {
@@ -189,7 +237,10 @@ pub fn consolidate(
                     .collect()
             })
             .unwrap_or_default();
-        let mode = if s.active_projects.contains(&project_id) {
+        let in_all = all
+            .iter()
+            .any(|(o, r, n)| *o == s.owner && *r == s.repo && *n == s.skill);
+        let mode = if in_all || s.active_projects.contains(&project_id) {
             "project"
         } else if !ids.is_empty() {
             "profiles"
@@ -245,12 +296,13 @@ pub async fn project_skills_list(app: tauri::AppHandle, project_id: i64) -> Resu
     crate::blocking(move || {
         let lib = skills_lib::library_root(&skills_lib::app_root(&app)?);
         let home = skills_lib::home();
-        let (path, rows, profiles, worktrees) = {
+        let (path, rows, all, profiles, worktrees) = {
             let db = app.state::<Db>();
             let conn = db.0.lock().map_err(|e| e.to_string())?;
             (
                 project_path(&conn, project_id)?,
                 rows_of(&conn, project_id)?,
+                all_of(&conn, project_id)?,
                 crate::profiles::list(&conn)?
                     .into_iter()
                     .map(|p| (p.id, p.name))
@@ -272,7 +324,7 @@ pub async fn project_skills_list(app: tauri::AppHandle, project_id: i64) -> Resu
             counts.insert(key(&s.owner, &s.repo, &s.skill), n);
         }
         Ok(consolidate(
-            project_id, &visible, &installed, &rows, &profiles, &counts,
+            project_id, &visible, &installed, &rows, &all, &profiles, &counts,
         ))
     })
     .await
@@ -316,6 +368,7 @@ pub async fn project_skills_set(
                     let _ = skills_lib::sync_pointer(&base, false);
                 }
                 let conn = db.0.lock().map_err(|e| e.to_string())?;
+                set_all(&conn, project_id, &owner, &repo, &skill, false)?;
                 if mode == "off" {
                     delete_row(&conn, project_id, &owner, &repo, &skill)
                 } else {
@@ -332,18 +385,19 @@ pub async fn project_skills_set(
                 }
             }
             "project" => {
-                skills_lib::activate_checked(
-                    &lib,
-                    &base,
-                    skills_lib::now_secs(),
-                    &owner,
-                    &repo,
-                    &skill,
-                    confirm_high,
-                )?;
-                let _ = skills_lib::sync_pointer(&base, true);
+                // Rien n'est écrit dans le dépôt : la skill est livrée à chaque
+                // agent, dans son worktree, au lancement.
+                let src = skills_lib::skill_dir(&lib, &owner, &repo, &skill);
+                if !src.join("SKILL.md").is_file() {
+                    return Err("Skill non installée".into());
+                }
+                let audit = crate::audit::audit_skill_dir(&src, &skill, "library");
+                if audit.risk == crate::audit::Risk::High && !confirm_high {
+                    return Err("HIGH_RISK".into());
+                }
                 let conn = db.0.lock().map_err(|e| e.to_string())?;
-                delete_row(&conn, project_id, &owner, &repo, &skill)
+                delete_row(&conn, project_id, &owner, &repo, &skill)?;
+                set_all(&conn, project_id, &owner, &repo, &skill, true)
             }
             _ => Err("Mode invalide".into()),
         }
@@ -351,9 +405,21 @@ pub async fn project_skills_set(
     .await
 }
 
-/// Au lancement d'un agent : copie dans son worktree les skills réservées à son
-/// profil. Une seule fois (déjà présente : rien) ; un échec est journalisé et ne
-/// bloque jamais le lancement.
+/// Pose dans le worktree `wt` les skills voulues (copie ignorée par git). Déjà
+/// présente : rien ; un échec est journalisé et ne bloque jamais le lancement.
+pub fn deliver(lib: &Path, wt: &Path, skills: &[SkillId]) {
+    for (o, r, s) in skills {
+        if skills_lib::is_active(wt, o, r, s) {
+            continue;
+        }
+        if let Err(e) = skill_try::attach_with(lib, wt, skills_lib::now_secs(), o, r, s, true) {
+            crate::applog::warn(format!("Skills du projet : copie de {s} impossible : {e}"));
+        }
+    }
+}
+
+/// Au lancement d'un agent : pose dans son worktree les skills du projet entier
+/// et celles ciblées sur son profil.
 pub fn attach_for_agent(
     app: &tauri::AppHandle,
     root: &Path,
@@ -369,9 +435,10 @@ pub fn attach_for_agent(
         let conn = db.0.lock().map_err(|e| e.to_string())?;
         let agent = agents::get(&conn, agent_id)?;
         let rows = rows_of(&conn, project_id)?;
+        let all = all_of(&conn, project_id)?;
         Ok((
             PathBuf::from(agent.worktree_path),
-            select_for_profile(&rows, agent.profile_id),
+            select_for_profile(&all, &rows, agent.profile_id),
         ))
     })();
     let (wt, skills) = match picked {
@@ -381,16 +448,7 @@ pub fn attach_for_agent(
             return;
         }
     };
-    let lib = skills_lib::library_root(root);
-    for (o, r, s) in skills {
-        if skills_lib::is_active(&wt, &o, &r, &s) {
-            continue;
-        }
-        if let Err(e) = skill_try::attach_with(&lib, &wt, skills_lib::now_secs(), &o, &r, &s, true)
-        {
-            crate::applog::warn(format!("Skills par profil : copie de {s} impossible : {e}"));
-        }
-    }
+    deliver(&skills_lib::library_root(root), &wt, &skills);
 }
 
 #[cfg(test)]
@@ -435,7 +493,7 @@ mod tests {
     fn selection_par_profil() {
         let rows = [row("a", &[1, 2]), row("b", &[2]), row("c", &[])];
         let names = |p| {
-            select_for_profile(&rows, p)
+            select_for_profile(&[], &rows, p)
                 .into_iter()
                 .map(|t| t.2)
                 .collect::<Vec<_>>()
@@ -444,6 +502,45 @@ mod tests {
         assert_eq!(names(Some(2)), ["a", "b"]);
         assert!(names(Some(3)).is_empty());
         assert!(names(None).is_empty());
+        // Tout le projet ∪ profil, sans doublon, même sans profil.
+        let all = [("o".to_string(), "r".to_string(), "b".to_string())];
+        let got: Vec<_> = select_for_profile(&all, &rows, Some(2))
+            .into_iter()
+            .map(|t| t.2)
+            .collect();
+        assert_eq!(got, ["b", "a"]);
+        assert_eq!(select_for_profile(&all, &rows, None).len(), 1);
+    }
+
+    #[test]
+    fn mode_projet_en_base_et_livraison_dans_le_worktree() {
+        use crate::git::{self, test_util::temp_repo};
+        let c = Connection::open_in_memory().unwrap();
+        init(&c).unwrap();
+        set_all(&c, 1, "o", "r", "demo", true).unwrap();
+        set_all(&c, 1, "o", "r", "demo", true).unwrap();
+        assert_eq!(all_of(&c, 1).unwrap().len(), 1);
+        assert!(all_of(&c, 2).unwrap().is_empty());
+
+        let repo = temp_repo("psk-deliver");
+        let pid = std::process::id();
+        let lib = std::env::temp_dir().join(format!("psk-lib-{pid}"));
+        let _ = std::fs::remove_dir_all(&lib);
+        let dir = skills_lib::skill_dir(&lib, "o", "r", "demo");
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("SKILL.md"), "---\nname: demo\n---\nx").unwrap();
+        let wt = std::env::temp_dir().join(format!("psk-wt-{pid}"));
+        let _ = std::fs::remove_dir_all(&wt);
+        git::worktree_add(&repo, &wt, "psas/psk", "HEAD").unwrap();
+        let wanted = select_for_profile(&all_of(&c, 1).unwrap(), &[], None);
+        deliver(&lib, &wt, &wanted);
+        assert!(wt.join(".claude/skills/demo/SKILL.md").is_file());
+        // Ni dans le dépôt de l'utilisateur, ni dans le diff de l'agent.
+        assert!(!repo.join(".claude").exists());
+        assert_eq!(git::run(&wt, &["status", "--porcelain"]).unwrap(), "");
+        // Idempotent.
+        deliver(&lib, &wt, &wanted);
+        assert!(wt.join(".claude/skills/demo/SKILL.md").is_file());
     }
 
     #[test]
@@ -454,7 +551,7 @@ mod tests {
         let rows = [row("b", &[1, 9]), row("c", &[9])];
         let profiles = [(1, "Dev".to_string()), (2, "Testeur".to_string())];
         let counts = BTreeMap::from([("o/r/b".to_string(), 2usize)]);
-        let v = consolidate(7, &visible, &installed, &rows, &profiles, &counts);
+        let v = consolidate(7, &visible, &installed, &rows, &[], &profiles, &counts);
         let src: Vec<_> = v
             .active
             .iter()

@@ -113,6 +113,7 @@ export default function ProjectSkillsPanel({ projectId }: { projectId: number })
           <Plus size={14} aria-hidden="true" /> {t("projectSkills.add")}
         </button>
       </div>
+      <p className="muted small">{t("projectSkills.delivery")}</p>
       {adding && (
         <div className="proj-skills-add">
           <input

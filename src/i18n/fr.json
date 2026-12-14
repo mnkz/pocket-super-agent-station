@@ -742,6 +742,7 @@
     },
     "profilesLabel": "Profils concernés par {{name}}",
     "agents": "{{count}} agent(s)",
+    "delivery": "Les skills sont livrées à chaque agent au lancement, dans son worktree ; votre dépôt n'est pas modifié.",
     "agentsTitle": "Agents du projet qui ont ce skill dans leur worktree",
     "pickProfiles": "Cochez au moins un profil.",
     "confirmHigh": "Le skill « {{name}} » présente un risque élevé. L'activer quand même ?",
