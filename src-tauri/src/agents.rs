@@ -227,7 +227,9 @@ pub fn create_from(
     }
     let name = name.trim();
     let current = git::current_branch(repo)?;
-    let base = base.map_or(current.clone(), str::to_string);
+    // Sans base explicite, le diff part de là où l'agent démarre : un agent parti
+    // de l'état d'un autre (dépendance du graphe) ne compte pas son travail.
+    let base = base.or(start).map_or(current.clone(), str::to_string);
     let start = start.map_or(current, str::to_string);
     let s = slug(name);
     let sid = short_id();
@@ -698,6 +700,42 @@ mod tests {
             &["rev-parse", "--verify", "-q", &format!("refs/heads/{b}")],
         )
         .is_ok()
+    }
+
+    #[test]
+    fn le_diff_d_un_agent_parti_de_l_etat_d_un_autre_part_de_ce_point() {
+        let (c, repo, pid, root) = setup("fork");
+        let a = create(&c, &root, pid, "amont", Some("claude"), None).unwrap();
+        std::fs::write(Path::new(&a.worktree_path).join("n1.txt"), "1\n").unwrap();
+        std::fs::write(Path::new(&a.worktree_path).join("n2.txt"), "2\n").unwrap();
+        let snap = git::snapshot_commit(Path::new(&a.worktree_path)).unwrap();
+        let b = create_from(
+            &c,
+            &root,
+            pid,
+            "aval",
+            Some("claude"),
+            None,
+            Some(&snap),
+            None,
+        )
+        .unwrap();
+        assert_eq!(b.base_branch, snap);
+        // Rien de changé depuis le départ de B : pas les fichiers d'A.
+        let st = git::diff_stats(Path::new(&b.worktree_path), &b.base_branch).unwrap();
+        assert_eq!(st.files_changed, 0);
+        std::fs::write(Path::new(&b.worktree_path).join("n3.txt"), "3\n").unwrap();
+        let st = git::diff_stats(Path::new(&b.worktree_path), &b.base_branch).unwrap();
+        assert_eq!(st.files_changed, 1);
+        // Depuis la branche principale, A compte bien ses fichiers.
+        let main = git::current_branch(&repo).unwrap();
+        assert_eq!(
+            git::diff_stats(Path::new(&b.worktree_path), &main)
+                .unwrap()
+                .files_changed,
+            3
+        );
+        let _ = std::fs::remove_dir_all(&root);
     }
 
     #[test]
