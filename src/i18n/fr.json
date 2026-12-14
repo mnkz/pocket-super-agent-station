@@ -1394,6 +1394,7 @@
     "failed": "Reprise impossible"
   },
   "shortcuts": {
+    "closeRunningConfirm": "Agent en cours : refais Ctrl+W pour l'arrêter et fermer l'onglet.",
     "title": "Raccourcis clavier",
     "items": {
       "palette": "Palette de commandes",

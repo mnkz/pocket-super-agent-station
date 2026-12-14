@@ -1394,6 +1394,7 @@
     "failed": "Could not resume"
   },
   "shortcuts": {
+    "closeRunningConfirm": "Agent running: press Ctrl+W again to stop it and close the tab.",
     "title": "Keyboard shortcuts",
     "items": {
       "palette": "Command palette",

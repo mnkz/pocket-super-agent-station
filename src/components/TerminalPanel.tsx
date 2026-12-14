@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import Splitter, { usePaneSize } from "./Splitter";
 import { useTranslation } from "react-i18next";
 import { ChevronDown, ChevronUp, Loader2, SquareTerminal, X } from "lucide-react";
@@ -11,6 +11,7 @@ import { RoleIcon } from "./RoleBadge";
 import TierBadge from "./TierBadge";
 import { DEMO_CLI } from "../hooks/demo";
 import { useShortcuts } from "../shortcuts";
+import { useToast } from "../hooks/useToast";
 import type { SessionInfo } from "../hooks/useSessions";
 
 interface Props {
@@ -37,6 +38,8 @@ function TerminalPanel({ sessions, activeId, onSelect, onClose, closing, hidden 
   const pane = usePaneSize("terminal", 320, MIN_H, () => Math.max(MIN_H, window.innerHeight - 180));
   const height = pane.size;
   const [collapsed, setCollapsed] = useState<boolean>(false);
+  const armed = useRef<{ id: number; at: number } | null>(null);
+  const toast = useToast();
 
   // Raccourcis : sans effet quand le panneau est absent ou masqué.
   const usable = sessions.length > 0 && hidden !== true;
@@ -52,6 +55,15 @@ function TerminalPanel({ sessions, activeId, onSelect, onClose, closing, hidden 
   useShortcuts({
     closeTab: () => {
       if (!usable || activeId === null || closing?.has(activeId) === true) return false;
+      // Un agent en cours serait tué : il faut un second Ctrl+W dans les 3 s.
+      const running = sessions.find((s) => s.sessionId === activeId)?.status === "running";
+      const now = Date.now();
+      if (running && (armed.current?.id !== activeId || now - armed.current.at > 3000)) {
+        armed.current = { id: activeId, at: now };
+        toast.info(t("shortcuts.closeRunningConfirm"));
+        return true;
+      }
+      armed.current = null;
       onClose(activeId);
       return true;
     },
