@@ -1030,7 +1030,7 @@ mod tests {
         let mut want: Vec<String> = [
             "--strict-mcp-config",
             "--tools",
-            "Read,Edit,Write,Bash,Grep,Glob",
+            "Read,Edit,Write,Bash,Grep,Glob,Skill",
         ]
         .iter()
         .map(|s| s.to_string())

@@ -496,7 +496,7 @@ mod tests {
             [
                 "--strict-mcp-config",
                 "--tools",
-                "Read,Edit,Write,Bash,Grep,Glob",
+                "Read,Edit,Write,Bash,Grep,Glob,Skill",
                 "--exclude-dynamic-system-prompt-sections",
             ]
         );
