@@ -19,11 +19,13 @@ interface Props {
   onClose: (id: number) => void;
   /** Sessions en cours de fermeture. */
   closing?: ReadonlySet<number>;
+  /** Masque le panneau sans démonter les terminaux (hors vue projet). */
+  hidden?: boolean;
 }
 
 const MIN_H = 120;
 
-function TerminalPanel({ sessions, activeId, onSelect, onClose, closing }: Props) {
+function TerminalPanel({ sessions, activeId, onSelect, onClose, closing, hidden }: Props) {
   const { t } = useTranslation();
   const projects = projectsRes.use("all").data ?? [];
   const clis = clisRes.use("all").data ?? [];
@@ -54,7 +56,10 @@ function TerminalPanel({ sessions, activeId, onSelect, onClose, closing }: Props
   const tier = (s: SessionInfo) => (s.agentId === null ? null : (agents.find((a) => a.id === s.agentId)?.tier ?? null));
 
   return (
-    <div className={collapsed ? "termpanel termpanel--collapsed" : "termpanel"} style={collapsed ? undefined : { height }}>
+    <div
+      className={collapsed ? "termpanel termpanel--collapsed" : "termpanel"}
+      style={{ ...(collapsed ? {} : { height }), ...(hidden ? { display: "none" } : {}) }}
+    >
       {!collapsed && <Splitter pane={pane} orientation="horizontal" reverse label={t("panes.terminal")} />}
       <div className="tabbar">
         <div role="tablist" aria-label={t("terminal.tabs")} className="tabs">

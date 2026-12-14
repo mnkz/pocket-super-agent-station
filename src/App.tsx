@@ -365,7 +365,8 @@ function App() {
             </div>
           )}
         </div>
-        <TerminalPanel sessions={sessions} activeId={currentId} onSelect={setActiveId} onClose={closeSession} closing={closing} />
+        <TerminalPanel sessions={sessions} activeId={currentId} onSelect={setActiveId} onClose={closeSession} closing={closing}
+          hidden={!showOnboarding && (showSettings || showSavings || section === "skills" || home)} />
       </main>
       <CommandPalette project={project} nav={nav} onOpenTerminal={setActiveId} />
       <StatusBar
