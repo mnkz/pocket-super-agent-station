@@ -19,10 +19,12 @@ import {
   Swords,
   FileInput,
   History,
+  Keyboard,
   Moon,
   type LucideIcon,
 } from "lucide-react";
 import "../palette.css";
+import { runShortcut, shortcutText, useShortcuts, type ShortcutId } from "../shortcuts";
 import { projectsRes, updateSettings, type Project } from "../hooks/data";
 import { errMsg } from "../hooks/resource";
 import { useToast } from "../hooks/useToast";
@@ -52,6 +54,8 @@ interface Item {
   label: string;
   /** Texte secondaire (projet de l'agent…). */
   hint?: string;
+  /** Raccourci clavier affiché à droite. */
+  shortcut?: ShortcutId;
   icon: LucideIcon;
   /** Mots en plus du libellé pour la recherche. */
   keywords?: string;
@@ -161,10 +165,11 @@ function PaletteDialog({ project, nav, onOpenTerminal, recent, remember, onClose
     const out: Item[] = [];
     const add = (i: Item) => out.push(i);
     add({ id: "go:home", section: "go", label: t("palette.home"), icon: LayoutDashboard, run: nav.home });
-    add({ id: "go:mission", section: "go", label: t("palette.mission"), hint: "Ctrl+M", icon: LayoutGrid, keywords: "mission control agents", run: nav.mission });
+    add({ id: "go:mission", section: "go", label: t("palette.mission"), shortcut: "mission", icon: LayoutGrid, keywords: "mission control agents", run: nav.mission });
     add({ id: "go:bench", section: "go", label: t("palette.bench"), icon: FlaskConical, run: nav.bench });
     add({ id: "go:skills", section: "go", label: t("palette.skills"), icon: Library, keywords: "skills bibliotheque library github", run: nav.skills });
-    add({ id: "go:settings", section: "go", label: t("palette.settings"), icon: SettingsIcon, keywords: "reglages options", run: nav.settings });
+    add({ id: "go:settings", section: "go", label: t("palette.settings"), shortcut: "settings", icon: SettingsIcon, keywords: "reglages options", run: nav.settings });
+    add({ id: "go:shortcuts", section: "go", label: t("palette.shortcuts"), shortcut: "help", icon: Keyboard, keywords: "raccourcis clavier keyboard shortcuts keys", run: () => runShortcut("help") });
     for (const p of projects ?? []) {
       add({ id: `go:project:${p.id}`, section: "go", label: t("palette.openProject", { name: p.name }), hint: shortPath(p.path), icon: FolderGit2, keywords: p.name, run: () => nav.project(p.id) });
     }
@@ -365,6 +370,7 @@ function PaletteDialog({ project, nav, onOpenTerminal, recent, remember, onClose
                       <Highlighted text={item.label} at={at} />
                     </span>
                     {item.hint !== undefined && <span className="palette-hint mono">{item.hint}</span>}
+                    {item.shortcut !== undefined && <kbd className="palette-keys">{shortcutText(item.shortcut)}</kbd>}
                   </div>
                 );
               })}
@@ -395,25 +401,14 @@ function CommandPalette(props: Props) {
   const [open, setOpen] = useState<boolean>(false);
   const [recent, setRecent] = useState<string[]>(loadRecent);
 
-  // Raccourcis globaux, en capture : le terminal ne reçoit pas Ctrl+K ni Ctrl+M.
-  useEffect(() => {
-    const onKey = (e: globalThis.KeyboardEvent) => {
-      if (!(e.ctrlKey || e.metaKey) || e.altKey) return;
-      const key = e.key.toLowerCase();
-      if ((key === "k" && !e.shiftKey) || (key === "p" && e.shiftKey)) {
-        e.preventDefault();
-        e.stopPropagation();
-        setOpen((v) => !v);
-      } else if (key === "m" && !e.shiftKey) {
-        e.preventDefault();
-        e.stopPropagation();
-        setOpen(false);
-        nav.mission();
-      }
-    };
-    window.addEventListener("keydown", onKey, true);
-    return () => window.removeEventListener("keydown", onKey, true);
-  }, [nav]);
+  // Raccourcis globaux (module shortcuts) : Ctrl+K / Ctrl+Maj+P et Ctrl+M.
+  useShortcuts({
+    palette: () => setOpen((v) => !v),
+    mission: () => {
+      setOpen(false);
+      nav.mission();
+    },
+  });
 
   const remember = useCallback((id: string) => {
     setRecent((cur) => {

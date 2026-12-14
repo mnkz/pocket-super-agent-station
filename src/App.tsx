@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState, type CSSProperties } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { useTranslation } from "react-i18next";
 import psasMark from "./assets/psas-mark.svg";
@@ -15,7 +15,9 @@ import SettingsNav, {
   type SettingsCategoryId,
 } from "./components/SettingsNav";
 import Dashboard from "./components/Dashboard";
-import ProjectTabs, { type ProjectTab } from "./components/ProjectTabs";
+import ProjectTabs, { PROJECT_TABS, type ProjectTab } from "./components/ProjectTabs";
+import ShortcutsHelp from "./components/ShortcutsHelp";
+import { useShortcuts } from "./shortcuts";
 import "./nav.css";
 import CliView from "./components/CliView";
 import Skills from "./components/Skills";
@@ -196,6 +198,44 @@ function App() {
     return () => void un.then((fn) => fn());
   }, [nav]);
 
+  // Raccourcis clavier globaux (voir shortcuts.ts) : ceux qui n'ont pas de sens ici renvoient false.
+  const lastSidebar = useRef<number>(280);
+  const projectView = !showSettings && !showSavings && !showOnboarding && section === "projects";
+  const stepProject = (step: number): boolean => {
+    const list = projectsRes.peek("all").data ?? [];
+    if (showSettings || list.length === 0) return false;
+    const i = list.findIndex((p) => p.id === project?.id);
+    const next = list[(i + step + list.length) % list.length];
+    if (next === undefined) return false;
+    setProject(next);
+    return true;
+  };
+  useShortcuts({
+    toggleSidebar: () => {
+      if (showSettings) return false;
+      if (railed) sidebarPane.commit(lastSidebar.current);
+      else {
+        lastSidebar.current = sidebarPane.size;
+        sidebarPane.commit(SIDEBAR_RAIL);
+      }
+      return true;
+    },
+    settings: () => {
+      if (showSettings) return false;
+      nav.settings();
+      return true;
+    },
+    projectTab: (e) => {
+      const n = /^(Digit|Numpad)([1-9])$/.exec(e.code)?.[2] ?? e.key;
+      const target = PROJECT_TABS[Number(n) - 1];
+      if (!projectView || target === undefined) return false;
+      setProjectTab(target);
+      return true;
+    },
+    prevProject: () => stepProject(-1),
+    nextProject: () => stepProject(1),
+  });
+
   useEffect(() => registerSkillsNav(nav.skills), [nav]);
   useEffect(() => registerProjectNav(nav.project), [nav]);
 
@@ -369,6 +409,7 @@ function App() {
           hidden={!showOnboarding && (showSettings || showSavings || section === "skills" || home)} />
       </main>
       <CommandPalette project={project} nav={nav} onOpenTerminal={setActiveId} />
+      <ShortcutsHelp />
       <StatusBar
         sessions={sessions}
         onOpenCliSettings={() => openSettingsAt("set-clis")}

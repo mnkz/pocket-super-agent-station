@@ -29,6 +29,7 @@ import {
 } from "lucide-react";
 import { chatRes, knownRule, orchestratorRes, RULE_LABELS, type ChatMessage, type OrchestratorState } from "../hooks/chat";
 import { errMsg } from "../hooks/resource";
+import { useShortcuts } from "../shortcuts";
 import { useToast } from "../hooks/useToast";
 import { RoleIcon } from "./RoleBadge";
 import { formatUsd } from "../format";
@@ -501,6 +502,14 @@ function ChatPanel({ projectId, onSelectAgent, onOpenTerminal }: Props) {
   useEffect(() => {
     if (!sending && !collapsed) inputRef.current?.focus({ preventScroll: true });
   }, [sending, collapsed]);
+
+  // Ctrl+L : déplie le chat s'il est replié et lui donne le focus.
+  useShortcuts({
+    focusChat: () => {
+      if (collapsed) setCollapsed(false);
+      else inputRef.current?.focus();
+    },
+  });
 
   const onKeyDown = (e: KeyboardEvent<HTMLTextAreaElement>) => {
     if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {

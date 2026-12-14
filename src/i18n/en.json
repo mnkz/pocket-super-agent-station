@@ -1393,7 +1393,26 @@
     "resumedCount_other": "{{count}} agents resumed",
     "failed": "Could not resume"
   },
+  "shortcuts": {
+    "title": "Keyboard shortcuts",
+    "items": {
+      "palette": "Command palette",
+      "mission": "Mission control",
+      "closeTab": "Close the active terminal tab",
+      "nextTab": "Next terminal tab",
+      "prevTab": "Previous terminal tab",
+      "toggleTerminal": "Show / collapse terminals",
+      "toggleSidebar": "Collapse / expand the sidebar",
+      "focusChat": "Focus the orchestrator chat",
+      "projectTab": "Project tab n",
+      "prevProject": "Previous project",
+      "nextProject": "Next project",
+      "settings": "Settings",
+      "help": "Keyboard shortcuts"
+    }
+  },
   "palette": {
+    "shortcuts": "Keyboard shortcuts",
     "title": "Command palette",
     "placeholder": "Search a command, project or agent…",
     "results": "Results",

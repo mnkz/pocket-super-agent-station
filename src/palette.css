@@ -100,6 +100,54 @@
   font-size: 11px;
   color: var(--text-faint);
 }
+.palette-keys {
+  flex: none;
+  margin-left: auto;
+  padding: 0 4px;
+  border: 1px solid var(--border-strong);
+  border-radius: 4px;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  color: var(--text-faint);
+}
+.palette-hint + .palette-keys {
+  margin-left: 0;
+}
+.shortcuts-list {
+  flex: 1;
+  margin: 0;
+  padding: 8px 16px 16px;
+  overflow-y: auto;
+  list-style: none;
+}
+.shortcuts-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 5px 0;
+  color: var(--text-dim);
+}
+.shortcuts-keys {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 4px;
+  color: var(--text-faint);
+}
+.shortcuts-keys kbd {
+  padding: 0 5px;
+  border: 1px solid var(--border-strong);
+  border-radius: 4px;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  color: var(--text);
+}
+.shortcuts-title {
+  margin: 0;
+  padding: 14px 16px 6px;
+  font-size: 14px;
+}
 .palette-empty {
   padding: 24px 16px;
   text-align: center;

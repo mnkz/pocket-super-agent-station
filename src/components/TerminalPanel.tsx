@@ -10,6 +10,7 @@ import { useMcpInfo } from "../hooks/mcp";
 import { RoleIcon } from "./RoleBadge";
 import TierBadge from "./TierBadge";
 import { DEMO_CLI } from "../hooks/demo";
+import { useShortcuts } from "../shortcuts";
 import type { SessionInfo } from "../hooks/useSessions";
 
 interface Props {
@@ -36,6 +37,32 @@ function TerminalPanel({ sessions, activeId, onSelect, onClose, closing, hidden 
   const pane = usePaneSize("terminal", 320, MIN_H, () => Math.max(MIN_H, window.innerHeight - 180));
   const height = pane.size;
   const [collapsed, setCollapsed] = useState<boolean>(false);
+
+  // Raccourcis : sans effet quand le panneau est absent ou masqué.
+  const usable = sessions.length > 0 && hidden !== true;
+  const cycle = (step: number): boolean => {
+    if (!usable) return false;
+    const i = sessions.findIndex((s) => s.sessionId === activeId);
+    const next = sessions[(Math.max(i, 0) + step + sessions.length) % sessions.length];
+    if (next === undefined) return false;
+    onSelect(next.sessionId);
+    setCollapsed(false);
+    return true;
+  };
+  useShortcuts({
+    closeTab: () => {
+      if (!usable || activeId === null || closing?.has(activeId) === true) return false;
+      onClose(activeId);
+      return true;
+    },
+    nextTab: () => cycle(1),
+    prevTab: () => cycle(-1),
+    toggleTerminal: () => {
+      if (!usable) return false;
+      setCollapsed((c) => !c);
+      return true;
+    },
+  });
 
   if (sessions.length === 0) return null;
 

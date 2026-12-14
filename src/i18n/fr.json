@@ -1393,7 +1393,26 @@
     "resumedCount_other": "{{count}} agents repris",
     "failed": "Reprise impossible"
   },
+  "shortcuts": {
+    "title": "Raccourcis clavier",
+    "items": {
+      "palette": "Palette de commandes",
+      "mission": "Mission control",
+      "closeTab": "Fermer l'onglet de terminal actif",
+      "nextTab": "Onglet de terminal suivant",
+      "prevTab": "Onglet de terminal précédent",
+      "toggleTerminal": "Afficher / replier les terminaux",
+      "toggleSidebar": "Replier / déplier la barre latérale",
+      "focusChat": "Aller au chat de l'orchestrateur",
+      "projectTab": "Onglet n du projet",
+      "prevProject": "Projet précédent",
+      "nextProject": "Projet suivant",
+      "settings": "Paramètres",
+      "help": "Raccourcis clavier"
+    }
+  },
   "palette": {
+    "shortcuts": "Raccourcis clavier",
     "title": "Palette de commandes",
     "placeholder": "Rechercher une commande, un projet, un agent…",
     "results": "Résultats",
