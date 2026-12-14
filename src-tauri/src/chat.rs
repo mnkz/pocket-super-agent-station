@@ -37,6 +37,8 @@ pub const KIND_REVIEW: &str = "review";
 pub const KIND_TRUST: &str = "trust";
 /// Question fermée tranchée d'avance par une règle « toujours » du projet.
 pub const KIND_AUTO: &str = "auto";
+/// Séparateur « Nouvelle demande » : l'orchestrateur repart de zéro.
+pub const KIND_SEPARATOR: &str = "separator";
 
 #[derive(Debug, Clone, Serialize, PartialEq)]
 #[serde(rename_all = "camelCase")]
@@ -697,6 +699,86 @@ pub fn deliver_with(
     Ok(msg)
 }
 
+/// Erreur renvoyée par `new_request` quand des agents tournent encore et que
+/// leur arrêt n'a pas été confirmé.
+pub const AGENTS_RUNNING: &str = "agents-running";
+
+/// Sessions en cours des agents du projet qui ne sont pas l'orchestrateur.
+fn running_workers(
+    conn: &Connection,
+    terminals: &Terminals,
+    project_id: i64,
+) -> Result<Vec<u32>, String> {
+    let profs = profiles::list(conn)?;
+    let is_orch = |pid: Option<i64>| {
+        pid.and_then(|id| profs.iter().find(|p| p.id == id))
+            .is_some_and(|p| p.role == Role::Orchestrator)
+    };
+    Ok(agents::list(conn, project_id)?
+        .iter()
+        .filter(|a| !is_orch(a.profile_id))
+        .filter_map(|a| {
+            terminals
+                .session_for_agent(a.id)
+                .filter(|s| s.status == Status::Running)
+                .map(|s| s.session_id)
+        })
+        .collect())
+}
+
+/// Refuse tant que des agents tournent sans accord pour les arrêter.
+fn check_new_request(running: usize, stop_agents: bool) -> Result<(), String> {
+    if running > 0 && !stop_agents {
+        return Err(AGENTS_RUNNING.into());
+    }
+    Ok(())
+}
+
+/// « Nouvelle demande » : arrête l'orchestrateur (et les agents si demandé) et
+/// pose un séparateur. Le prochain message démarre un orchestrateur neuf
+/// (`start_orchestrator` crée un nouvel agent, sans reprise native).
+#[tauri::command]
+pub async fn new_request(
+    app: tauri::AppHandle,
+    project_id: i64,
+    stop_agents: bool,
+) -> Result<(), String> {
+    crate::blocking(move || {
+        let terminals = app.state::<Terminals>();
+        let db = app.state::<Db>();
+        let conn = db.0.lock().map_err(|e| e.to_string())?;
+        let workers = running_workers(&conn, &terminals, project_id)?;
+        check_new_request(workers.len(), stop_agents)?;
+        let reason = "Nouvelle demande : arrêt demandé par l'utilisateur";
+        for sid in workers {
+            terminals.kill_with_reason(sid, Some(reason))?;
+        }
+        let orch = orchestrator_status(
+            &conn,
+            &terminals,
+            project_id,
+            crate::usage::ingest::now_ms(),
+            waiting_ms(&conn),
+        )?;
+        if let Some(sid) = orch.session_id {
+            terminals.kill_with_reason(sid, Some(reason))?;
+        }
+        add(
+            &conn,
+            project_id,
+            ROLE_EVENT,
+            "",
+            None,
+            KIND_SEPARATOR,
+            None,
+        )?;
+        drop(conn);
+        notify(&app, project_id);
+        Ok(())
+    })
+    .await
+}
+
 /// Envoie un message à l'orchestrateur (voir `deliver`).
 #[tauri::command]
 pub async fn send_chat(
@@ -911,6 +993,35 @@ mod tests {
         assert_eq!(m["code"], 1);
         assert_eq!(m["diff"]["insertions"], 10);
         assert!(agent_ended_meta("dev", None, None)["diff"].is_null());
+    }
+
+    #[test]
+    fn nouvelle_demande_refusee_si_agents_en_cours() {
+        assert_eq!(check_new_request(2, false), Err(AGENTS_RUNNING.to_string()));
+        assert!(check_new_request(2, true).is_ok());
+        assert!(check_new_request(0, false).is_ok());
+    }
+
+    #[test]
+    fn separateur_ajoute_au_fil() {
+        let (c, a, _) = db("sep");
+        add(&c, a, ROLE_USER, "x", None, "", None).unwrap();
+        add(&c, a, ROLE_EVENT, "", None, KIND_SEPARATOR, None).unwrap();
+        let l = list(&c, a).unwrap();
+        assert_eq!(l[1].kind, KIND_SEPARATOR);
+    }
+
+    #[test]
+    fn aucun_agent_en_cours_sans_session() {
+        let (c, a, _) = db("workers");
+        crate::agents::init(&c).unwrap();
+        crate::station::init(&c).unwrap();
+        profiles::init(&c, "claude").unwrap();
+        assert!(
+            running_workers(&c, &Terminals::default(), a)
+                .unwrap()
+                .is_empty()
+        );
     }
 
     #[test]

@@ -283,6 +283,7 @@ pub fn run() {
             mcp::mcp_debug_token,
             chat::list_chat,
             chat::send_chat,
+            chat::new_request,
             chat::clear_chat,
             chat::chat_status,
             chat::answer_ask,

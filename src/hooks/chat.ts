@@ -3,7 +3,7 @@ import { createResource } from "./resource";
 import type { Role } from "./profiles";
 
 export type ChatRole = "user" | "orchestrator" | "event";
-export type ChatKind = "" | "ask" | "started" | "done" | "failed" | "stopped" | "budget" | "lesson" | "review" | "trust" | "auto";
+export type ChatKind = "" | "ask" | "started" | "done" | "failed" | "stopped" | "budget" | "lesson" | "review" | "trust" | "auto" | "separator";
 
 export interface ChatMeta {
   name?: string | null;

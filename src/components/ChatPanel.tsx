@@ -356,8 +356,10 @@ function stateLabelKey(s: OrchestratorState): `chat.state.${OrchestratorState}` 
 }
 
 function ChatPanel({ projectId, onSelectAgent, onOpenTerminal }: Props) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const toast = useToast();
+  const [confirmStop, setConfirmStop] = useState<boolean>(false);
+  const [restarting, setRestarting] = useState<boolean>(false);
   const pane = usePaneSize("chat", 320, 240, () => Math.min(640, Math.floor(window.innerWidth * 0.5)));
   const [collapsed, setCollapsed] = useState<boolean>(initialCollapsed);
   const [draft, setDraft] = useState<string>("");
@@ -487,6 +489,23 @@ function ChatPanel({ projectId, onSelectAgent, onOpenTerminal }: Props) {
   };
 
   const state: OrchestratorState = status?.state ?? "none";
+  // Échanges depuis le dernier séparateur : seulement alors « Nouvelle demande » a un sens.
+  const sinceSep = messages.slice(messages.map((x) => x.kind).lastIndexOf("separator") + 1);
+  const canRestart = state !== "running" && sinceSep.some((x) => x.role === "user" || x.role === "orchestrator");
+
+  const newRequest = async (stopAgents: boolean) => {
+    setRestarting(true);
+    try {
+      await invoke("new_request", { projectId, stopAgents });
+      setConfirmStop(false);
+      await Promise.all([chatRes.reload(projectId), orchestratorRes.reload(projectId)]);
+    } catch (e) {
+      if (errMsg(e) === "agents-running") setConfirmStop(true);
+      else toast.error(`${t("chat.newRequest.failed")} : ${errMsg(e)}`);
+    } finally {
+      setRestarting(false);
+    }
+  };
 
   if (collapsed) {
     return (
@@ -567,12 +586,44 @@ function ChatPanel({ projectId, onSelectAgent, onOpenTerminal }: Props) {
       ) : (
         <ul className="chat-list" ref={listRef}>
           {messages.map((m, i) =>
-            m.role === "event" ? (
+            m.kind === "separator" ? (
+              <li key={m.id} className="chat-sep" data-testid="chat-sep">
+                <span>{t("chat.newRequest.separator")}</span>
+                <span className="mono">
+                  {new Date(m.createdAt).toLocaleTimeString(i18n.language, { hour: "2-digit", minute: "2-digit" })}
+                </span>
+              </li>
+            ) : m.role === "event" ? (
               <EventLine key={m.id} m={m} onSelectAgent={onSelectAgent} />
             ) : (
               // Une demande reste sans réponse tant qu'aucun message de l'utilisateur ne la suit.
               <Bubble key={m.id} m={m} answerable={!messages.slice(i + 1).some((x) => x.role === "user")} />
             ),
+          )}
+          {canRestart && (
+            <li className="chat-newreq">
+              {confirmStop ? (
+                <>
+                  <span>{t("chat.newRequest.agentsRunning")}</span>
+                  <button type="button" className="btn btn--soft btn--sm" disabled={restarting} onClick={() => void newRequest(true)}>
+                    {t("chat.newRequest.yes")}
+                  </button>
+                  <button type="button" className="btn btn--soft btn--sm" disabled={restarting} onClick={() => setConfirmStop(false)}>
+                    {t("chat.newRequest.cancel")}
+                  </button>
+                </>
+              ) : (
+                <button
+                  type="button"
+                  className="btn btn--soft btn--sm"
+                  data-tip={t("chat.newRequest.tip")}
+                  disabled={restarting}
+                  onClick={() => void newRequest(false)}
+                >
+                  {t("chat.newRequest.button")}
+                </button>
+              )}
+            </li>
           )}
         </ul>
       )}

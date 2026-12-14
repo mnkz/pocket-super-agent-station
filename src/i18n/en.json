@@ -116,6 +116,15 @@
     "sendFailed": "Message not sent",
     "startOrchestrator": "Start an orchestrator for this project?",
     "clearFailed": "Could not clear the chat",
+    "newRequest": {
+      "button": "New request",
+      "separator": "New request",
+      "tip": "Starts a fresh orchestrator without the history: fewer tokens.",
+      "agentsRunning": "Agents are still running. Stop them?",
+      "yes": "Yes",
+      "cancel": "Cancel",
+      "failed": "Could not start a new request"
+    },
     "openAgent": "Show {{name}} in the graph",
     "event": {
       "stopped": "{{name}} stopped",

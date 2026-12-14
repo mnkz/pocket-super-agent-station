@@ -116,6 +116,15 @@
     "sendFailed": "Message non envoyé",
     "startOrchestrator": "Lancer un orchestrateur pour ce projet ?",
     "clearFailed": "Impossible d'effacer le chat",
+    "newRequest": {
+      "button": "Nouvelle demande",
+      "separator": "Nouvelle demande",
+      "tip": "Repart d'un orchestrateur neuf, sans l'historique : moins de tokens.",
+      "agentsRunning": "Des agents tournent encore. Les arrêter ?",
+      "yes": "Oui",
+      "cancel": "Annuler",
+      "failed": "Impossible de lancer une nouvelle demande"
+    },
     "openAgent": "Afficher {{name}} dans le graphe",
     "event": {
       "stopped": "{{name}} arrêté",
