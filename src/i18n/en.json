@@ -134,6 +134,7 @@
       "kept_other": "{{count}} kept",
       "running": "session running",
       "dirty": "uncommitted changes",
+      "locked": "folder locked by a process",
       "unmerged": "unmerged work",
       "base": "base of another agent",
       "repo": "repository not found",

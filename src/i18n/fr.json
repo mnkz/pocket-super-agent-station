@@ -134,6 +134,7 @@
       "kept_other": "{{count}} gardés",
       "running": "session en cours",
       "dirty": "modifications non commitées",
+      "locked": "dossier verrouillé par un processus",
       "unmerged": "travail non fusionné",
       "base": "sert de base à un autre agent",
       "repo": "dépôt introuvable",

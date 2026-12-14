@@ -671,7 +671,13 @@ pub fn remove(db: &Mutex<Connection>, id: i64, delete_branch: bool) -> Result<()
             git::branch_delete(repo, &agent.branch)?;
         }
     }
+    remove_record(db, id)
+}
+
+/// Retire seulement la fiche de l'agent (archive dans l'historique), sans toucher au disque.
+pub fn remove_record(db: &Mutex<Connection>, id: i64) -> Result<(), String> {
     let conn = db.lock().map_err(|e| e.to_string())?;
+    let agent = get(&conn, id)?;
     // Les relecteurs qui attendaient cet agent n'auront plus de diff à relire.
     let _ = cancel_waiting_of(&conn, id);
     // Trace conservée pour l'historique (la suppression reste identique pour l'utilisateur).

@@ -297,17 +297,22 @@ pub fn resume_agent(app: &tauri::AppHandle, agent_id: i64) -> Result<ResumeOutco
     })
 }
 
+/// Agents interrompus à reprendre : un ancien orchestrateur (pas le plus récent
+/// de son projet) n'est jamais relancé.
+pub(crate) const RESUMABLE_SQL: &str = "SELECT a.id FROM agents a
+     WHERE a.session_state = 'interrupted' AND (?1 IS NULL OR a.project_id = ?1)
+     AND NOT (
+       EXISTS (SELECT 1 FROM profiles p WHERE p.id = a.profile_id AND p.role = 'orchestrator')
+       AND a.id < (SELECT MAX(o.id) FROM agents o JOIN profiles q ON q.id = o.profile_id
+                   WHERE q.role = 'orchestrator' AND o.project_id = a.project_id))
+     ORDER BY a.id";
+
 /// Reprend tous les agents interrompus (d'un projet, ou de tous).
 pub fn resume_all(app: &tauri::AppHandle, project_id: Option<i64>) -> Result<ResumeReport, String> {
     let ids: Vec<i64> = {
         let db = app.state::<Db>();
         let conn = db.0.lock().map_err(|e| e.to_string())?;
-        let mut stmt = conn
-            .prepare(
-                "SELECT id FROM agents WHERE session_state = 'interrupted'
-                 AND (?1 IS NULL OR project_id = ?1) ORDER BY id",
-            )
-            .map_err(db_err)?;
+        let mut stmt = conn.prepare(RESUMABLE_SQL).map_err(db_err)?;
         stmt.query_map(params![project_id], |r| r.get(0))
             .map_err(db_err)?
             .collect::<Result<_, _>>()
@@ -361,6 +366,27 @@ pub async fn resume_all_cmd(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn la_reprise_ignore_les_anciens_orchestrateurs() {
+        let c = rusqlite::Connection::open_in_memory().unwrap();
+        c.execute_batch(
+            "CREATE TABLE profiles (id INTEGER PRIMARY KEY, role TEXT);
+             CREATE TABLE agents (id INTEGER PRIMARY KEY, project_id INTEGER,
+               profile_id INTEGER, session_state TEXT);
+             INSERT INTO profiles VALUES (1,'orchestrator'),(2,'dev');
+             INSERT INTO agents VALUES (1,3,1,'interrupted'),(2,3,2,'interrupted'),
+               (20,3,1,'interrupted'),(21,4,1,'interrupted');",
+        )
+        .unwrap();
+        let mut st = c.prepare(RESUMABLE_SQL).unwrap();
+        let ids: Vec<i64> = st
+            .query_map(params![None::<i64>], |r| r.get(0))
+            .unwrap()
+            .map(Result::unwrap)
+            .collect();
+        assert_eq!(ids, vec![2, 20, 21]);
+    }
 
     fn s(v: &[&str]) -> Vec<String> {
         v.iter().map(|x| (*x).to_string()).collect()

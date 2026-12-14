@@ -100,6 +100,40 @@ fn clear_readonly_tree(p: &Path) {
     }
 }
 
+/// Arrête les processus dont l'exécutable ou la ligne de commande est sous `dir`
+/// (serveurs de dev orphelins qui verrouillent un worktree). Renvoie leur nombre.
+#[cfg(windows)]
+pub fn kill_processes_in(dir: &Path) -> usize {
+    use std::os::windows::process::CommandExt;
+    let raw = dir.to_string_lossy();
+    let path = raw.trim_start_matches(r"\\?\").replace('\'', "''");
+    if path.len() < 8 {
+        return 0; // garde-fou : jamais sur une racine
+    }
+    let script = format!(
+        "$p='{path}'; $me=$PID; $n=0; Get-CimInstance Win32_Process | Where-Object {{ $_.ProcessId -ne $me -and (($_.CommandLine -and $_.CommandLine.Contains($p)) -or ($_.ExecutablePath -and $_.ExecutablePath.Contains($p))) }} | ForEach-Object {{ Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue; $n++ }}; $n"
+    );
+    let out = std::process::Command::new("powershell")
+        .args(["-NoProfile", "-NonInteractive", "-Command", &script])
+        .creation_flags(0x0800_0000)
+        .output();
+    let n = out
+        .ok()
+        .and_then(|o| String::from_utf8_lossy(&o.stdout).trim().parse().ok())
+        .unwrap_or(0);
+    if n > 0 {
+        crate::applog::info(format!(
+            "Ménage : {n} processus orphelin(s) arrêté(s) dans {path}"
+        ));
+    }
+    n
+}
+
+#[cfg(not(windows))]
+pub fn kill_processes_in(_dir: &Path) -> usize {
+    0
+}
+
 /// Suppression robuste d'un dossier de worktree : jamais en dehors du garde-fou
 /// `safe_to_wipe`, un lien ou une jonction est délié sans être suivi, les
 /// fichiers en lecture seule sont libérés, et sous Windows le chemin canonique
@@ -126,6 +160,13 @@ pub fn wipe_dir(repo: &Path, dir: &Path) -> Result<(), String> {
         return Ok(());
     }
     clear_readonly_tree(&canon);
+    if std::fs::remove_dir_all(&canon).is_ok() {
+        return Ok(());
+    }
+    // Serveurs de dev laissés par un agent : ils verrouillent le dossier.
+    if kill_processes_in(&canon) > 0 {
+        std::thread::sleep(std::time::Duration::from_millis(500));
+    }
     std::fs::remove_dir_all(&canon).map_err(|e| {
         crate::applog::warn(format!("Ménage : dossier de worktree non supprimé ({e})"));
         e.to_string()
@@ -248,6 +289,7 @@ pub const KEEP_DIRTY: &str = "dirty";
 pub const KEEP_UNMERGED: &str = "unmerged";
 pub const KEEP_BASE: &str = "base";
 pub const KEEP_REPO: &str = "repo";
+pub const KEEP_LOCKED: &str = "locked";
 
 /// Sépare les agents à retirer de la liste de ceux à garder, avec la raison.
 /// Retiré : terminé, propre, et fusionné ou sans rien produit. Jamais
@@ -301,6 +343,26 @@ pub fn plan_close(list: &[CloseCand]) -> (Vec<i64>, Vec<(i64, &'static str)>) {
 pub struct KeptAgent {
     pub name: String,
     pub reason: String,
+    /// Fichiers non suivis ou modifiés (3 premiers) pour la raison « dirty ».
+    pub detail: Option<String>,
+}
+
+/// Les 3 premiers chemins de `git status --porcelain`.
+fn dirty_detail(wt: &Path) -> Option<String> {
+    let out = git::run(wt, &["status", "--porcelain"]).ok()?;
+    let lines: Vec<&str> = out
+        .lines()
+        .map(|l| l.trim_start().split_once(' ').map_or(l, |(_, p)| p.trim()))
+        .collect();
+    if lines.is_empty() {
+        return None;
+    }
+    let more = lines.len().saturating_sub(3);
+    let mut s = lines.iter().take(3).copied().collect::<Vec<_>>().join(", ");
+    if more > 0 {
+        s.push_str(&format!(" (+{more})"));
+    }
+    Some(s)
 }
 
 #[derive(Debug, serde::Serialize)]
@@ -368,6 +430,12 @@ pub async fn close_request(app: tauri::AppHandle, project_id: i64) -> Result<Clo
             .filter(|&(_, &o)| o)
             .map(|(a, _)| a.id)
             .max();
+        // Anciens orchestrateurs : leur session est arrêtée (ils ne sont plus utiles).
+        for (a, _) in list.iter().zip(&orch).filter(|&(_, &o)| o) {
+            if Some(a.id) != latest_orch && is_running(a.id) {
+                terminals.close_agent(a.id, &app);
+            }
+        }
         let repo_canon = std::fs::canonicalize(repo).unwrap_or_else(|_| repo.to_path_buf());
         let cands: Vec<CloseCand> = list
             .iter()
@@ -398,7 +466,7 @@ pub async fn close_request(app: tauri::AppHandle, project_id: i64) -> Result<Clo
                     repo_ok: is_repo,
                     branch_gone,
                     wt_gone,
-                    finished: !running && a.session_state.is_some(),
+                    finished: !running,
                     clean: wt_gone || git::is_pristine(wt).unwrap_or(false),
                     merged: merged.contains(&a.branch),
                     produced,
@@ -413,6 +481,13 @@ pub async fn close_request(app: tauri::AppHandle, project_id: i64) -> Result<Clo
                 cands.iter().find(|c| c.id == *id).map(|c| KeptAgent {
                     name: c.name.clone(),
                     reason: (*reason).to_string(),
+                    detail: if *reason == KEEP_DIRTY {
+                        list.iter()
+                            .find(|a| a.id == c.id)
+                            .and_then(|a| dirty_detail(Path::new(&a.worktree_path)))
+                    } else {
+                        None
+                    },
                 })
             })
             .collect();
@@ -431,26 +506,37 @@ pub async fn close_request(app: tauri::AppHandle, project_id: i64) -> Result<Clo
                         let _ = git::branch_delete_merged(repo, &c.branch);
                     }
                 }
-                Err(_) => {
+                Err(e) => {
                     if let Some(c) = cands.iter().find(|c| c.id == id) {
-                        kept_out.push(KeptAgent {
-                            name: c.name.clone(),
-                            reason: KEEP_DIRTY.into(),
-                        });
+                        crate::applog::warn(format!("Tout clôturer : agent {} non retiré ({e})", c.name));
+                        // Plus de branche ni de worktree git : rien à perdre, la fiche part
+                        // même si le dossier résiduel reste verrouillé.
+                        if c.branch_gone && c.wt_gone && agents::remove_record(&db.0, id).is_ok() {
+                            removed += 1;
+                        } else {
+                            kept_out.push(KeptAgent {
+                                name: c.name.clone(),
+                                reason: if c.clean { KEEP_LOCKED } else { KEEP_DIRTY }.into(),
+                                detail: Some(e),
+                            });
+                        }
                     }
                 }
             }
         }
-        // L'orchestrateur le plus récent reste, mais n'est plus « interrompu ».
-        if let Some(oid) = latest_orch
-            && let Ok(conn) = db.0.lock()
-        {
-            let interrupted = agents::get(&conn, oid)
-                .is_ok_and(|a| a.session_state.as_deref() == Some(crate::resume::INTERRUPTED));
-            if interrupted && !is_running(oid) {
+        // Les orchestrateurs restants (le plus récent, ou un ancien gardé) ne sont plus « interrompus ».
+        if let Ok(conn) = db.0.lock() {
+            for (a, _) in list.iter().zip(&orch).filter(|&(_, &o)| o) {
+                if is_running(a.id) {
+                    continue;
+                }
                 let _ = conn.execute(
-                    "UPDATE agents SET session_state = ?1 WHERE id = ?2",
-                    rusqlite::params![crate::resume::EXITED, oid],
+                    "UPDATE agents SET session_state = ?1 WHERE id = ?2 AND session_state = ?3",
+                    rusqlite::params![
+                        crate::resume::EXITED,
+                        a.id,
+                        crate::resume::INTERRUPTED
+                    ],
                 );
             }
         }
@@ -516,6 +602,35 @@ mod tests {
             merged: false,
             produced: true,
         }
+    }
+
+    #[test]
+    fn le_detail_liste_les_fichiers_non_suivis() {
+        let d = std::env::temp_dir().join(format!("psas-detail-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
+        std::fs::create_dir_all(d.join("captures-ecrans")).unwrap();
+        std::fs::write(d.join("captures-ecrans").join("a.png"), "x").unwrap();
+        std::fs::write(d.join("b.txt"), "x").unwrap();
+        git::run(&d, &["init", "-q"]).unwrap();
+        let det = dirty_detail(&d).unwrap();
+        assert!(
+            det.contains("captures-ecrans/") && det.contains("b.txt"),
+            "{det}"
+        );
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn un_dossier_verrouille_sans_branche_ni_worktree_est_retire() {
+        // Cas bonhomme : branche supprimée, dossier résiduel : plan_close retire la fiche.
+        let mut c = cc(1, "psas/audit");
+        c.branch_gone = true;
+        c.wt_gone = true;
+        c.clean = false;
+        c.produced = false;
+        let (rm, kept) = plan_close(&[c]);
+        assert_eq!(rm, vec![1]);
+        assert!(kept.is_empty());
     }
 
     #[test]
