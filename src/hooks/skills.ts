@@ -266,6 +266,21 @@ export const setProjectSkill = async (args: {
   }
 };
 
+/** Coche ou décoche une colonne entière (« Tous » si `profileId` est null) en un seul appel. */
+export const setProjectSkillColumn = async (args: {
+  projectId: number;
+  skills: { owner: string; repo: string; skill: string }[];
+  profileId: number | null;
+  checked: boolean;
+  confirmHigh: boolean;
+}): Promise<void> => {
+  try {
+    await invoke<void>("project_skills_set_column", args);
+  } finally {
+    await Promise.all([projectSkillsRes.reload(args.projectId), installedRes.reload("all")]);
+  }
+};
+
 /** Retire une skill de ~/.claude/skills (ou ~/.codex/skills) : elle disparaît pour tous les projets. */
 export const removePersonalSkill = async (projectId: number, dir: string): Promise<void> => {
   try {

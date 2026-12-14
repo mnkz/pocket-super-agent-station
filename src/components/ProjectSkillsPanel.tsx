@@ -3,6 +3,7 @@ import { ask } from "@tauri-apps/plugin-dialog";
 import { useTranslation } from "react-i18next";
 import { Plus, TriangleAlert } from "lucide-react";
 import SkillInstall from "./SkillInstall";
+import ColumnCheck from "./ColumnCheck";
 import { ctxProps, type MenuItem } from "./ContextMenu";
 import { openDirAction } from "../hooks/ctxActions";
 import { libErrorText } from "./libErrorText";
@@ -18,6 +19,7 @@ import {
   projectSkillsRes,
   projectTypesRes,
   setProjectSkill,
+  setProjectSkillColumn,
   type InstallTarget,
   type ProjectLibSkill,
 } from "../hooks/skills";
@@ -58,6 +60,28 @@ export default function ProjectSkillsPanel({ projectId }: { projectId: number })
         if (libError(e).code !== "HIGH_RISK") throw e;
         if (!(await ask(t("projectSkills.confirmHigh", { name: s.name }), { kind: "warning" }))) return;
         await setProjectSkill({ ...args, confirmHigh: true });
+      }
+    } catch (e) {
+      toast.error(`${t("projectSkills.saveFailed")} : ${libErrorText(t, e)}`);
+    }
+  };
+
+  const applyColumn = async (profileId: number | null, checked: boolean) => {
+    const skills = (data?.library ?? []).filter((s) => s.source === "library");
+    const args = {
+      projectId,
+      skills: skills.map((s) => ({ owner: s.owner, repo: s.repo, skill: s.skill })),
+      profileId,
+      checked,
+    };
+    setDismissed(true);
+    try {
+      try {
+        await setProjectSkillColumn({ ...args, confirmHigh: false });
+      } catch (e) {
+        if (libError(e).code !== "HIGH_RISK") throw e;
+        if (!(await ask(t("projectSkills.confirmHighColumn"), { kind: "warning" }))) return;
+        await setProjectSkillColumn({ ...args, confirmHigh: true });
       }
     } catch (e) {
       toast.error(`${t("projectSkills.saveFailed")} : ${libErrorText(t, e)}`);
@@ -117,6 +141,7 @@ export default function ProjectSkillsPanel({ projectId }: { projectId: number })
   const data = view.data;
   // Nouveau projet : les skills recommandées pour son type sont pré-cochées dans « Tous » jusqu'à application.
   const proposal = data !== undefined && data.fresh && !dismissed && data.library.some((s) => s.recommended && s.source === "library");
+  const editable = (data?.library ?? []).filter((s) => s.source === "library");
   const applyRecommended = async () => {
     setDismissed(true);
     for (const s of data?.library.filter((x) => x.recommended && x.source === "library") ?? []) await apply(s, true, s.profiles);
@@ -183,11 +208,23 @@ export default function ProjectSkillsPanel({ projectId }: { projectId: number })
             <tr>
               <th scope="col">{t("projectSkills.grid.skill")}</th>
               <th scope="col" title={t("projectSkills.grid.allHint")}>
-                {t("projectSkills.grid.all")}
+                {t("projectSkills.grid.all")}{" "}
+                <ColumnCheck
+                  checked={editable.filter((s) => s.all || (proposal && s.recommended)).length}
+                  total={editable.length}
+                  label={t("projectSkills.grid.column", { who: t("projectSkills.grid.all") })}
+                  onToggle={(next) => void applyColumn(null, next)}
+                />
               </th>
               {data.profiles.map((p) => (
                 <th key={p.id} scope="col">
-                  {p.name}
+                  {p.name}{" "}
+                  <ColumnCheck
+                    checked={editable.filter((s) => s.profiles.includes(p.id)).length}
+                    total={editable.length}
+                    label={t("projectSkills.grid.column", { who: p.name })}
+                    onToggle={(next) => void applyColumn(p.id, next)}
+                  />{" "}
                   {(p.skillsCut || p.cliUnsupported) && (
                     <TriangleAlert
                       size={12}

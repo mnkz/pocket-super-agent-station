@@ -8,7 +8,7 @@ use crate::skills::Skill;
 use crate::skills_lib::{self, InstalledSkill};
 use crate::{agents, skill_try};
 use rusqlite::{Connection, params};
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use tauri::Manager;
@@ -356,6 +356,92 @@ pub fn apply_selection(
             },
         )
     }
+}
+
+/// Coche ou décoche une colonne (« Tous » si `profile` est `None`) pour plusieurs
+/// skills d'un coup, dans une seule transaction.
+pub fn apply_column(
+    conn: &Connection,
+    project_id: i64,
+    ids: &[SkillId],
+    profile: Option<i64>,
+    on: bool,
+) -> Result<(), String> {
+    let tx = conn.unchecked_transaction().map_err(db_err)?;
+    let rows = rows_of(&tx, project_id)?;
+    let all = all_of(&tx, project_id)?;
+    for id in ids {
+        let mut profiles = rows
+            .iter()
+            .find(|r| (&r.owner, &r.repo, &r.skill) == (&id.0, &id.1, &id.2))
+            .map(|r| r.profiles.clone())
+            .unwrap_or_default();
+        let mut is_all = all.contains(id);
+        match profile {
+            None => is_all = on,
+            Some(p) => {
+                profiles.retain(|x| *x != p);
+                if on {
+                    profiles.push(p);
+                }
+            }
+        }
+        apply_selection(&tx, project_id, id, is_all, &profiles)?;
+    }
+    tx.commit().map_err(db_err)
+}
+
+#[derive(Deserialize)]
+pub struct ColumnSkill {
+    owner: String,
+    repo: String,
+    skill: String,
+}
+
+/// Coche ou décoche toute une colonne de la grille Skills × rôles en une fois.
+#[tauri::command]
+pub async fn project_skills_set_column(
+    app: tauri::AppHandle,
+    project_id: i64,
+    skills: Vec<ColumnSkill>,
+    profile_id: Option<i64>,
+    checked: bool,
+    confirm_high: bool,
+) -> Result<(), String> {
+    crate::blocking(move || {
+        let lib = skills_lib::library_root(&skills_lib::app_root(&app)?);
+        let base = skills_lib::scope_base(&app, "project", Some(project_id))?;
+        for s in &skills {
+            skills_lib::check_repo(&s.owner, &s.repo)?;
+            if !skills_lib::valid_part(&s.skill) {
+                return Err("Nom de skill invalide".into());
+            }
+            if checked {
+                let src = skills_lib::skill_dir(&lib, &s.owner, &s.repo, &s.skill);
+                if !src.join("SKILL.md").is_file() {
+                    return Err("Skill non installée".into());
+                }
+                let audit = crate::audit::audit_skill_dir(&src, &s.skill, "library");
+                if audit.risk == crate::audit::Risk::High && !confirm_high {
+                    return Err("HIGH_RISK".into());
+                }
+            }
+        }
+        for s in &skills {
+            if skills_lib::is_active(&base, &s.owner, &s.repo, &s.skill) {
+                skills_lib::deactivate(&base, &s.owner, &s.repo, &s.skill)?;
+                let _ = skills_lib::sync_pointer(&base, false);
+            }
+        }
+        let ids: Vec<SkillId> = skills
+            .into_iter()
+            .map(|s| (s.owner, s.repo, s.skill))
+            .collect();
+        let db = app.state::<Db>();
+        let conn = db.0.lock().map_err(|e| e.to_string())?;
+        apply_column(&conn, project_id, &ids, profile_id, checked)
+    })
+    .await
 }
 
 fn project_path(conn: &Connection, project_id: i64) -> Result<PathBuf, String> {
@@ -763,6 +849,28 @@ mod tests {
         apply_selection(&c, 1, &id("a"), false, &[]).unwrap();
         assert_eq!(rows_of(&c, 1).unwrap().len(), 1);
         assert!(all_of(&c, 2).unwrap().is_empty());
+    }
+
+    #[test]
+    fn colonne_cochee_et_decochee_en_bloc() {
+        let c = Connection::open_in_memory().unwrap();
+        init(&c).unwrap();
+        let id = |s: &str| ("o".to_string(), "r".to_string(), s.to_string());
+        apply_selection(&c, 1, &id("a"), false, &[2]).unwrap();
+        let ids = [id("a"), id("b")];
+        apply_column(&c, 1, &ids, Some(1), true).unwrap();
+        let rows = rows_of(&c, 1).unwrap();
+        assert_eq!(rows.len(), 2);
+        assert_eq!(rows[0].profiles, [2, 1]);
+        assert_eq!(rows[1].profiles, [1]);
+        apply_column(&c, 1, &ids, None, true).unwrap();
+        assert_eq!(all_of(&c, 1).unwrap().len(), 2);
+        apply_column(&c, 1, &ids, Some(1), false).unwrap();
+        apply_column(&c, 1, &ids, None, false).unwrap();
+        let rows = rows_of(&c, 1).unwrap();
+        assert_eq!(rows.len(), 1);
+        assert_eq!(rows[0].profiles, [2]);
+        assert!(all_of(&c, 1).unwrap().is_empty());
     }
 
     #[test]

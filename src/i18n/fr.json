@@ -784,7 +784,8 @@
       "skill": "Skill",
       "all": "Tous",
       "allHint": "Livrée à chaque agent du projet, quel que soit son rôle",
-      "cell": "{{name}} pour {{who}}"
+      "cell": "{{name}} pour {{who}}",
+      "column": "Cocher ou décocher toutes les skills pour {{who}}"
     },
     "delivered": "livrée à {{n}}/{{m}} rôles",
     "warn": {
@@ -801,6 +802,7 @@
     "delivery": "Les skills sont livrées à chaque agent au lancement, dans son worktree ; votre dépôt n'est pas modifié. « Tous » et les rôles se cumulent.",
     "agentsTitle": "Agents du projet qui ont ce skill dans leur worktree",
     "confirmHigh": "Le skill « {{name}} » présente un risque élevé. L'activer quand même ?",
+    "confirmHighColumn": "Certaines de ces skills sont à risque élevé d'après l'audit. Toutes les cocher quand même ?",
     "saveFailed": "Réglage impossible",
     "sourceHint": {
       "global": "Dans votre dossier perso : toute CLI claude la charge, agents compris, dans tous les projets.",

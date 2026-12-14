@@ -784,7 +784,8 @@
       "skill": "Skill",
       "all": "All",
       "allHint": "Delivered to every agent of the project, whatever its role",
-      "cell": "{{name}} for {{who}}"
+      "cell": "{{name}} for {{who}}",
+      "column": "Check or uncheck every skill for {{who}}"
     },
     "delivered": "delivered to {{n}}/{{m}} roles",
     "warn": {
@@ -801,6 +802,7 @@
     "delivery": "Skills are delivered to each agent at launch, inside its worktree; your repository is not modified. \"All\" and roles add up.",
     "agentsTitle": "Project agents that have this skill in their worktree",
     "confirmHigh": "The skill \"{{name}}\" is high risk. Activate it anyway?",
+    "confirmHighColumn": "Some of these skills are high risk according to the audit. Check them all anyway?",
     "saveFailed": "Could not apply",
     "sourceHint": {
       "global": "In your personal folder: every claude CLI loads it, agents included, in all projects.",
