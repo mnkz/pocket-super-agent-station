@@ -421,7 +421,16 @@ pub async fn close_request(app: tauri::AppHandle, project_id: i64) -> Result<Clo
             app.state::<crate::mcp::McpState>().revoke_agent(id);
             app.state::<crate::otel::OtelState>().forget_agent(id);
             match agents::remove(&db.0, id, false) {
-                Ok(()) => removed += 1,
+                Ok(()) => {
+                    removed += 1;
+                    // Branche fusionnée restante (ex. ancien orchestrateur) : `-d` refuse le reste.
+                    if let Some(c) = cands.iter().find(|c| c.id == id)
+                        && is_repo
+                        && c.merged
+                    {
+                        let _ = git::branch_delete_merged(repo, &c.branch);
+                    }
+                }
                 Err(_) => {
                     if let Some(c) = cands.iter().find(|c| c.id == id) {
                         kept_out.push(KeptAgent {
