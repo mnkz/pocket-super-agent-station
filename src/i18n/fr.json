@@ -748,17 +748,28 @@
       "repo": "dépôt",
       "profiles": "profils : {{names}}"
     },
-    "mode": {
-      "label": "Activation de {{name}}",
-      "off": "Désactivé",
-      "project": "Tout le projet",
-      "profiles": "Profils…"
+    "grid": {
+      "label": "Skills livrées par rôle",
+      "skill": "Skill",
+      "all": "Tous",
+      "allHint": "Livrée à chaque agent du projet, quel que soit son rôle",
+      "cell": "{{name}} pour {{who}}"
     },
-    "profilesLabel": "Profils concernés par {{name}}",
+    "delivered": "livrée à {{n}}/{{m}} rôles",
+    "warn": {
+      "cut": "{{names}} : contexte minimal, skills coupées",
+      "cli": "{{names}} : CLI non prise en charge",
+      "colCut": "Contexte minimal : les skills sont coupées pour ce rôle",
+      "colCli": "CLI non prise en charge : ce rôle ne reçoit pas les skills"
+    },
+    "type": "Type de projet : {{name}}",
+    "typeNone": "Type de projet : aucun (réglable dans Type et règles)",
+    "recommended": "recommandé",
+    "preChecked": "Sélection recommandée pour ce type de projet, pas encore appliquée.",
+    "applyRecommended": "Appliquer",
     "agents": "{{count}} agent(s)",
-    "delivery": "Les skills sont livrées à chaque agent au lancement, dans son worktree ; votre dépôt n'est pas modifié.",
+    "delivery": "Les skills sont livrées à chaque agent au lancement, dans son worktree ; votre dépôt n'est pas modifié. « Tous » et les rôles se cumulent.",
     "agentsTitle": "Agents du projet qui ont ce skill dans leur worktree",
-    "pickProfiles": "Cochez au moins un profil.",
     "confirmHigh": "Le skill « {{name}} » présente un risque élevé. L'activer quand même ?",
     "saveFailed": "Réglage impossible"
   },
@@ -1794,7 +1805,7 @@
     "installedDone_other": "{{count}} skills installées : {{name}}.",
     "activateLabel": "Activer :",
     "forAll": "pour tous mes projets",
-    "forProject": "pour {{name}}",
+    "openProject": "activer dans un projet",
     "later": "plus tard",
     "activatedIn": "{{name}} activée ({{where}})",
     "activatedWhere": "Activée : {{where}}.",
@@ -1994,8 +2005,7 @@
     "intro": "Combos de skills les plus cités (curation du {{date}}), installables en un clic : téléchargement, audit obligatoire puis activation. Les données s'affichent sans réseau.",
     "offlineNote": "Bibliothèque en ligne désactivée : le catalogue reste consultable, l'installation demandera de l'activer.",
     "enablePrompt": "L'installation télécharge les skills depuis GitHub (api.github.com et raw.githubusercontent.com, sans compte). Activer la bibliothèque en ligne ?",
-    "target": "Installer dans",
-    "targetGlobal": "Global (~/.claude/skills)",
+    "targetNote": "Les packs s'installent dans la bibliothèque (global). Pour un projet, activez-les dans ses Réglages > Skills.",
     "starsRefreshed": "Étoiles rafraîchies depuis le cache de la bibliothèque.",
     "combos": "Combos",
     "rules": "Règles de cohérence",

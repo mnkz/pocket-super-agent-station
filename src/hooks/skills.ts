@@ -208,8 +208,6 @@ export const removeSkill = async (owner: string, repo: string, skill: string): P
 
 // ---- Skills d'un projet (vue consolidée)
 
-export type SkillMode = "off" | "project" | "profiles";
-
 export interface ProjectActiveSkill {
   name: string;
   description: string;
@@ -223,15 +221,31 @@ export interface ProjectLibSkill {
   skill: string;
   name: string;
   description: string;
-  mode: SkillMode;
+  /** Colonne « Tous ». */
+  all: boolean;
+  /** Colonnes par profil, indépendantes de « Tous ». */
   profiles: number[];
+  /** Rôles qui reçoivent la skill. */
+  roles: number;
+  /** Rôles qui la reçoivent sans pouvoir l'utiliser. */
+  blocked: number[];
+  recommended: boolean;
   agents: number;
+}
+
+export interface ProjectProfileRef {
+  id: number;
+  name: string;
+  skillsCut: boolean;
+  cliUnsupported: boolean;
 }
 
 export interface ProjectSkillsView {
   active: ProjectActiveSkill[];
   library: ProjectLibSkill[];
-  profiles: { id: number; name: string }[];
+  profiles: ProjectProfileRef[];
+  /** Aucune skill n'est encore réglée pour ce projet. */
+  fresh: boolean;
 }
 
 export const projectSkillsRes = createResource<number, ProjectSkillsView>((projectId) =>
@@ -243,7 +257,7 @@ export const setProjectSkill = async (args: {
   owner: string;
   repo: string;
   skill: string;
-  mode: SkillMode;
+  all: boolean;
   profiles: number[];
   confirmHigh: boolean;
 }): Promise<void> => {
@@ -271,10 +285,16 @@ export function registerSkillsNav(fn: () => void): void {
   skillsNav = fn;
 }
 
-let projectNav: ((id: number) => void) | null = null;
+type ProjectNavFn = (id: number, where?: { tab: "settings"; section: "skills" }) => void;
+let projectNav: ProjectNavFn | null = null;
 
-export function registerProjectNav(fn: (id: number) => void): void {
+export function registerProjectNav(fn: ProjectNavFn): void {
   projectNav = fn;
+}
+
+/** « Activer dans un projet » : ouvre Réglages > Skills du projet. */
+export function openProjectSkills(projectId: number): void {
+  projectNav?.(projectId, { tab: "settings", section: "skills" });
 }
 
 /** « Essayer » : ouvre le formulaire d'agent du projet, skill pré-cochée pour cet agent. */

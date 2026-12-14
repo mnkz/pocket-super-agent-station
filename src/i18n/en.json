@@ -748,17 +748,28 @@
       "repo": "repo",
       "profiles": "profiles: {{names}}"
     },
-    "mode": {
-      "label": "Activation of {{name}}",
-      "off": "Disabled",
-      "project": "Whole project",
-      "profiles": "Profiles…"
+    "grid": {
+      "label": "Skills delivered by role",
+      "skill": "Skill",
+      "all": "All",
+      "allHint": "Delivered to every agent of the project, whatever its role",
+      "cell": "{{name}} for {{who}}"
     },
-    "profilesLabel": "Profiles using {{name}}",
+    "delivered": "delivered to {{n}}/{{m}} roles",
+    "warn": {
+      "cut": "{{names}}: minimal context, skills cut",
+      "cli": "{{names}}: CLI not supported",
+      "colCut": "Minimal context: skills are cut for this role",
+      "colCli": "CLI not supported: this role does not receive skills"
+    },
+    "type": "Project type: {{name}}",
+    "typeNone": "Project type: none (set it in Type and rules)",
+    "recommended": "recommended",
+    "preChecked": "Selection recommended for this project type, not applied yet.",
+    "applyRecommended": "Apply",
     "agents": "{{count}} agent(s)",
-    "delivery": "Skills are delivered to each agent at launch, inside its worktree; your repository is not modified.",
+    "delivery": "Skills are delivered to each agent at launch, inside its worktree; your repository is not modified. \"All\" and roles add up.",
     "agentsTitle": "Project agents that have this skill in their worktree",
-    "pickProfiles": "Tick at least one profile.",
     "confirmHigh": "The skill \"{{name}}\" is high risk. Activate it anyway?",
     "saveFailed": "Could not apply"
   },
@@ -1794,7 +1805,7 @@
     "installedDone_other": "{{count}} skills installed: {{name}}.",
     "activateLabel": "Activate:",
     "forAll": "for all my projects",
-    "forProject": "for {{name}}",
+    "openProject": "activate in a project",
     "later": "later",
     "activatedIn": "{{name}} activated ({{where}})",
     "activatedWhere": "Activated: {{where}}.",
@@ -1994,8 +2005,7 @@
     "intro": "The most cited skill combos (curated {{date}}), installable in one click: download, mandatory audit, then activation. Data shows without any network.",
     "offlineNote": "Online library disabled: the catalog stays browsable, installing will ask you to enable it.",
     "enablePrompt": "Installing downloads skills from GitHub (api.github.com and raw.githubusercontent.com, no account). Enable the online library?",
-    "target": "Install in",
-    "targetGlobal": "Global (~/.claude/skills)",
+    "targetNote": "Packs are installed in the library (global). To use them in a project, enable them in its Settings > Skills.",
     "starsRefreshed": "Stars refreshed from the library cache.",
     "combos": "Combos",
     "rules": "Consistency rules",

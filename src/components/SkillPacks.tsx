@@ -25,6 +25,7 @@ import { projectsRes } from "../hooks/data";
 import { libErrorText } from "./libErrorText";
 import {
   activateSkill,
+  openProjectSkills,
   exclusionError,
   installPack,
   libConfigRes,
@@ -148,23 +149,19 @@ export function usePackInstaller(): {
   return { busy, run };
 }
 
-const GLOBAL = "global";
-
 function PackCard({
   pack,
-  target,
   onInstall,
   busy,
 }: {
   pack: PackInfo;
-  target: string;
   onInstall: () => void;
   busy: boolean;
 }) {
   const { t } = useTranslation();
   const toast = useToast();
   const projects = projectsRes.use("all").data ?? [];
-  const activeHere = target === GLOBAL ? pack.activeGlobal : pack.activeProjects.includes(Number(target));
+  const activeHere = pack.activeGlobal;
   const where = [
     ...(pack.activeGlobal ? [t("skillsLib.activeGlobal")] : []),
     ...pack.activeProjects.map((id) => projects.find((p) => p.id === id)?.name ?? `#${id}`),
@@ -387,14 +384,10 @@ function SkillPacks({ currentProjectId = null }: { currentProjectId?: number | n
   const lang = i18n.language.startsWith("fr") ? "fr" : "en";
   const cat = packsRes.use(lang);
   const projects = projectsRes.use("all").data ?? [];
-  const [picked, setPicked] = useState<string | null>(null);
   const installer = usePackInstaller();
   const catalog = cat.data;
-  // Cible par défaut : le projet courant, sinon le premier projet, sinon global.
-  const defaultProject = projects.find((p) => p.id === currentProjectId) ?? projects[0];
-  const target = picked ?? (defaultProject !== undefined ? String(defaultProject.id) : GLOBAL);
-  const scope: Scope = target === GLOBAL ? "global" : "project";
-  const projectId = target === GLOBAL ? null : Number(target);
+  // Installer = dans la bibliothèque (global) ; activer pour un projet = dans ses Réglages > Skills.
+  const projectId = currentProjectId ?? projects[0]?.id ?? null;
 
   if (catalog === undefined) {
     return (
@@ -403,7 +396,7 @@ function SkillPacks({ currentProjectId = null }: { currentProjectId?: number | n
       </p>
     );
   }
-  const install = (id: string, label: string) => void installer.run(id, label, scope, projectId);
+  const install = (id: string, label: string) => void installer.run(id, label, "global", null);
 
   return (
     <div className="packs" data-testid="skills-packs">
@@ -417,17 +410,17 @@ function SkillPacks({ currentProjectId = null }: { currentProjectId?: number | n
         </p>
       )}
       <div className="packs-target">
-        <label className="field field--narrow">
-          <span>{t("packs.target")}</span>
-          <select value={target} data-testid="packs-target" onChange={(e) => setPicked(e.target.value)}>
-            <option value={GLOBAL}>{t("packs.targetGlobal")}</option>
-            {projects.map((p) => (
-              <option key={p.id} value={String(p.id)}>
-                {p.name}
-              </option>
-            ))}
-          </select>
-        </label>
+        <span className="muted small">{t("packs.targetNote")}</span>
+        {projectId !== null && (
+          <button
+            type="button"
+            className="btn btn--ghost btn--sm"
+            data-testid="packs-open-project"
+            onClick={() => openProjectSkills(projectId)}
+          >
+            {t("skillsLib.openProject")}
+          </button>
+        )}
         {catalog.starsRefreshed && <span className="muted small">{t("packs.starsRefreshed")}</span>}
       </div>
 
@@ -467,7 +460,6 @@ function SkillPacks({ currentProjectId = null }: { currentProjectId?: number | n
                 <PackCard
                   key={p.id}
                   pack={p}
-                  target={target}
                   busy={installer.busy !== null}
                   onInstall={() => install(p.id, p.name)}
                 />

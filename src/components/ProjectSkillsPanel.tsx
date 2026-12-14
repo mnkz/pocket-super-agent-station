@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { ask } from "@tauri-apps/plugin-dialog";
 import { useTranslation } from "react-i18next";
-import { Plus } from "lucide-react";
+import { Plus, TriangleAlert } from "lucide-react";
 import SkillInstall from "./SkillInstall";
 import { libErrorText } from "./libErrorText";
 import { useToast } from "../hooks/useToast";
@@ -9,24 +9,26 @@ import {
   installedRes,
   libError,
   parseTarget,
+  appliedTypeRes,
   projectSkillsRes,
+  projectTypesRes,
   setProjectSkill,
   type InstallTarget,
   type ProjectLibSkill,
-  type SkillMode,
 } from "../hooks/skills";
 
-const MODES: readonly SkillMode[] = ["off", "project", "profiles"];
-const isMode = (v: string): v is SkillMode => MODES.some((m) => m === v);
 const idOf = (s: ProjectLibSkill): string => `${s.owner}/${s.repo}/${s.skill}`;
 
 /** Onglet Skills d'un projet : ce qui agit déjà, et le réglage de la bibliothèque. */
 export default function ProjectSkillsPanel({ projectId }: { projectId: number }) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const toast = useToast();
   const view = projectSkillsRes.use(projectId);
   const installed = installedRes.use("all").data;
-  const [draft, setDraft] = useState<Record<string, number[]>>({});
+  const lang = i18n.language.startsWith("fr") ? "fr" : "en";
+  const typeId = appliedTypeRes.use(projectId).data?.typeId ?? null;
+  const typeName = projectTypesRes.use(lang).data?.find((x) => x.id === typeId)?.name ?? null;
+  const [dismissed, setDismissed] = useState<boolean>(false);
   const [adding, setAdding] = useState<boolean>(false);
   const [input, setInput] = useState<string>("");
   const [err, setErr] = useState<string>("");
@@ -42,8 +44,8 @@ export default function ProjectSkillsPanel({ projectId }: { projectId: number })
     void projectSkillsRes.reload(projectId);
   }, [installed, projectId]);
 
-  const apply = async (s: ProjectLibSkill, mode: SkillMode, profiles: number[]) => {
-    const args = { projectId, owner: s.owner, repo: s.repo, skill: s.skill, mode, profiles };
+  const apply = async (s: ProjectLibSkill, all: boolean, profiles: number[]) => {
+    const args = { projectId, owner: s.owner, repo: s.repo, skill: s.skill, all, profiles };
     try {
       try {
         await setProjectSkill({ ...args, confirmHigh: false });
@@ -55,25 +57,6 @@ export default function ProjectSkillsPanel({ projectId }: { projectId: number })
     } catch (e) {
       toast.error(`${t("projectSkills.saveFailed")} : ${libErrorText(t, e)}`);
     }
-  };
-
-  const onMode = (s: ProjectLibSkill, value: string) => {
-    if (!isMode(value)) return;
-    const k = idOf(s);
-    if (value === "profiles") {
-      setDraft((d) => ({ ...d, [k]: s.profiles }));
-      return;
-    }
-    setDraft((d) => Object.fromEntries(Object.entries(d).filter(([key]) => key !== k)));
-    void apply(s, value, []);
-  };
-
-  const toggle = (s: ProjectLibSkill, id: number) => {
-    const cur = draft[idOf(s)] ?? s.profiles;
-    const next = cur.includes(id) ? cur.filter((x) => x !== id) : [...cur, id];
-    setDraft((d) => ({ ...d, [idOf(s)]: next }));
-    if (next.length > 0) void apply(s, "profiles", next);
-    else void apply(s, "off", []);
   };
 
   const submit = () => {
@@ -88,6 +71,12 @@ export default function ProjectSkillsPanel({ projectId }: { projectId: number })
   };
 
   const data = view.data;
+  // Nouveau projet : les skills recommandées pour son type sont pré-cochées dans « Tous » jusqu'à application.
+  const proposal = data !== undefined && data.fresh && !dismissed && data.library.some((s) => s.recommended);
+  const applyRecommended = async () => {
+    setDismissed(true);
+    for (const s of data?.library.filter((x) => x.recommended) ?? []) await apply(s, true, s.profiles);
+  };
   return (
     <section className="proj-skills" data-testid="project-skills">
       <h3>{t("projectSkills.active")}</h3>
@@ -113,7 +102,18 @@ export default function ProjectSkillsPanel({ projectId }: { projectId: number })
           <Plus size={14} aria-hidden="true" /> {t("projectSkills.add")}
         </button>
       </div>
+      <p className="small" data-testid="project-skills-type">
+        {typeName === null ? t("projectSkills.typeNone") : t("projectSkills.type", { name: typeName })}
+      </p>
       <p className="muted small">{t("projectSkills.delivery")}</p>
+      {proposal && (
+        <p className="alert alert--warn small" data-testid="project-skills-proposal">
+          {t("projectSkills.preChecked")}{" "}
+          <button type="button" className="btn btn--soft btn--sm" onClick={() => void applyRecommended()}>
+            {t("projectSkills.applyRecommended")}
+          </button>
+        </p>
+      )}
       {adding && (
         <div className="proj-skills-add">
           <input
@@ -142,56 +142,87 @@ export default function ProjectSkillsPanel({ projectId }: { projectId: number })
       {data !== undefined && data.library.length === 0 && (
         <p className="muted small">{t("projectSkills.libraryEmpty")}</p>
       )}
-      <ul className="proj-skills-list">
-        {(data?.library ?? []).map((s) => {
-          const k = idOf(s);
-          const picked = draft[k];
-          const value: SkillMode = picked !== undefined ? "profiles" : s.mode;
-          return (
-            <li key={k} className="proj-skill proj-skill--lib">
-              <strong>{s.name}</strong>
-              <select
-                className="proj-skill-mode"
-                value={value}
-                aria-label={t("projectSkills.mode.label", { name: s.name })}
-                onChange={(e) => onMode(s, e.target.value)}
-              >
-                {MODES.map((m) => (
-                  <option key={m} value={m}>
-                    {t(`projectSkills.mode.${m}`)}
-                  </option>
-                ))}
-              </select>
-              {s.agents > 0 && (
-                <span className="muted small" title={t("projectSkills.agentsTitle")}>
-                  {t("projectSkills.agents", { count: s.agents })}
-                </span>
-              )}
-              {value === "profiles" && (
-                <div
-                  className="proj-skill-chips"
-                  role="group"
-                  aria-label={t("projectSkills.profilesLabel", { name: s.name })}
-                >
-                  {(data?.profiles ?? []).map((p) => (
-                    <label key={p.id} className="proj-skill-chip">
+      {data !== undefined && data.library.length > 0 && (
+        <table className="proj-skills-grid" aria-label={t("projectSkills.grid.label")} data-testid="project-skills-grid">
+          <thead>
+            <tr>
+              <th scope="col">{t("projectSkills.grid.skill")}</th>
+              <th scope="col" title={t("projectSkills.grid.allHint")}>
+                {t("projectSkills.grid.all")}
+              </th>
+              {data.profiles.map((p) => (
+                <th key={p.id} scope="col">
+                  {p.name}
+                  {(p.skillsCut || p.cliUnsupported) && (
+                    <TriangleAlert
+                      size={12}
+                      className="proj-skill-warn"
+                      aria-label={p.skillsCut ? t("projectSkills.warn.colCut") : t("projectSkills.warn.colCli")}
+                    />
+                  )}
+                </th>
+              ))}
+            </tr>
+          </thead>
+          <tbody>
+            {data.library.map((s) => {
+              const preset = proposal && s.recommended;
+              const all = s.all || preset;
+              const cut = data.profiles.filter((p) => s.blocked.includes(p.id) && p.skillsCut).map((p) => p.name);
+              const cli = data.profiles.filter((p) => s.blocked.includes(p.id) && p.cliUnsupported).map((p) => p.name);
+              return (
+                <tr key={idOf(s)} className="proj-skill--lib">
+                  <th scope="row">
+                    <strong>{s.name}</strong>
+                    {s.recommended && <span className="tag tag--muted">{t("projectSkills.recommended")}</span>}
+                    <span className="muted small proj-skill-roles">
+                      {t("projectSkills.delivered", { n: preset ? data.profiles.length : s.roles, m: data.profiles.length })}
+                      {s.agents > 0 && (
+                        <span title={t("projectSkills.agentsTitle")}> · {t("projectSkills.agents", { count: s.agents })}</span>
+                      )}
+                    </span>
+                    {cut.length > 0 && (
+                      <span className="small proj-skill-warning" role="note">
+                        <TriangleAlert size={12} aria-hidden="true" /> {t("projectSkills.warn.cut", { names: cut.join(", ") })}
+                      </span>
+                    )}
+                    {cli.length > 0 && (
+                      <span className="small proj-skill-warning" role="note">
+                        <TriangleAlert size={12} aria-hidden="true" /> {t("projectSkills.warn.cli", { names: cli.join(", ") })}
+                      </span>
+                    )}
+                  </th>
+                  <td>
+                    <input
+                      type="checkbox"
+                      checked={all}
+                      aria-label={t("projectSkills.grid.cell", { name: s.name, who: t("projectSkills.grid.all") })}
+                      onChange={() => {
+                        setDismissed(true);
+                        void apply(s, !all, s.profiles);
+                      }}
+                    />
+                  </td>
+                  {data.profiles.map((p) => (
+                    <td key={p.id}>
                       <input
                         type="checkbox"
-                        checked={(picked ?? s.profiles).includes(p.id)}
-                        onChange={() => toggle(s, p.id)}
+                        checked={s.profiles.includes(p.id)}
+                        aria-label={t("projectSkills.grid.cell", { name: s.name, who: p.name })}
+                        onChange={() => {
+                          setDismissed(true);
+                          const next = s.profiles.includes(p.id) ? s.profiles.filter((x) => x !== p.id) : [...s.profiles, p.id];
+                          void apply(s, all, next);
+                        }}
                       />
-                      {p.name}
-                    </label>
+                    </td>
                   ))}
-                  {(picked ?? s.profiles).length === 0 && (
-                    <span className="muted small">{t("projectSkills.pickProfiles")}</span>
-                  )}
-                </div>
-              )}
-            </li>
-          );
-        })}
-      </ul>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      )}
     </section>
   );
 }

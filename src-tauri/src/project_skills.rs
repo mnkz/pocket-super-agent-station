@@ -1,6 +1,7 @@
-//! Skills d'un projet : vue consolidée (ce qui agit déjà, bibliothèque) et mode
-//! « par profils » ou « tout le projet » : dans les deux cas la skill est posée
-//! dans le worktree de chaque agent concerné au lancement, jamais dans le dépôt.
+//! Skills d'un projet : vue consolidée (ce qui agit déjà, bibliothèque) et grille
+//! « Tous » + une colonne par profil, cases indépendantes (l'union s'applique) :
+//! la skill est posée dans le worktree de chaque agent concerné au lancement,
+//! jamais dans le dépôt.
 
 use crate::projects::Db;
 use crate::skills::Skill;
@@ -171,17 +172,29 @@ pub struct LibSkill {
     pub skill: String,
     pub name: String,
     pub description: String,
-    /// `off`, `project` ou `profiles`.
-    pub mode: String,
+    /// Colonne « Tous » : livrée à chaque agent du projet.
+    pub all: bool,
+    /// Colonnes par profil, indépendantes de « Tous » (l'union s'applique).
     pub profiles: Vec<i64>,
+    /// Nombre de profils (rôles) qui reçoivent la skill.
+    pub roles: usize,
+    /// Profils qui la reçoivent sans pouvoir l'utiliser (contexte minimal ou CLI non prise en charge).
+    pub blocked: Vec<i64>,
+    /// Correspond au type de projet appliqué.
+    pub recommended: bool,
     /// Agents du projet dont le worktree contient la skill.
     pub agents: usize,
 }
 
 #[derive(Debug, Clone, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
 pub struct ProfileRef {
     pub id: i64,
     pub name: String,
+    /// Contexte `minimal` ou `bare` : les skills sont coupées.
+    pub skills_cut: bool,
+    /// La CLI du profil ne reçoit pas les skills de la bibliothèque.
+    pub cli_unsupported: bool,
 }
 
 #[derive(Debug, Clone, Serialize, PartialEq, Eq)]
@@ -190,6 +203,16 @@ pub struct View {
     pub active: Vec<ActiveSkill>,
     pub library: Vec<LibSkill>,
     pub profiles: Vec<ProfileRef>,
+    /// Aucune skill n'est encore réglée pour ce projet.
+    pub fresh: bool,
+}
+
+/// Skill dont le nom ou le dossier contient l'un des mots du type de projet.
+fn matches_type(s: &InstalledSkill, queries: &[String]) -> bool {
+    let hay = format!("{} {} {}", s.name, s.skill, s.repo).to_lowercase();
+    queries
+        .iter()
+        .any(|q| !q.trim().is_empty() && hay.contains(&q.to_lowercase()))
 }
 
 fn key(o: &str, r: &str, s: &str) -> String {
@@ -199,13 +222,15 @@ fn key(o: &str, r: &str, s: &str) -> String {
 /// Vue consolidée : `visible` = skills lues par les CLI (globales + dépôt),
 /// `installed` = bibliothèque (activation pour CE projet dans `active_projects`),
 /// `counts` = agents porteurs, par `owner/repo/skill`.
+#[allow(clippy::too_many_arguments)]
 pub fn consolidate(
     project_id: i64,
     visible: &[Skill],
     installed: &[InstalledSkill],
     rows: &[Row],
     all: &[SkillId],
-    profiles: &[(i64, String)],
+    profiles: &[ProfileRef],
+    queries: &[String],
     counts: &BTreeMap<String, usize>,
 ) -> View {
     let mut active: Vec<ActiveSkill> = visible
@@ -232,54 +257,83 @@ pub fn consolidate(
             .map(|r| {
                 profiles
                     .iter()
-                    .map(|(id, _)| *id)
+                    .map(|p| p.id)
                     .filter(|id| r.profiles.contains(id))
                     .collect()
             })
             .unwrap_or_default();
-        let in_all = all
-            .iter()
-            .any(|(o, r, n)| *o == s.owner && *r == s.repo && *n == s.skill);
-        let mode = if in_all || s.active_projects.contains(&project_id) {
-            "project"
-        } else if !ids.is_empty() {
-            "profiles"
-        } else {
-            "off"
-        };
-        if mode == "profiles" {
+        // Une activation héritée du dossier du projet vaut « Tous ».
+        let in_all = s.active_projects.contains(&project_id)
+            || all
+                .iter()
+                .any(|(o, r, n)| *o == s.owner && *r == s.repo && *n == s.skill);
+        if !in_all && !ids.is_empty() {
             active.push(ActiveSkill {
                 name: s.name.clone(),
                 description: s.description.clone(),
                 source: "profiles".into(),
                 profiles: profiles
                     .iter()
-                    .filter(|(id, _)| ids.contains(id))
-                    .map(|(_, n)| n.clone())
+                    .filter(|p| ids.contains(&p.id))
+                    .map(|p| p.name.clone())
                     .collect(),
             });
         }
+        let delivered: Vec<&ProfileRef> = profiles
+            .iter()
+            .filter(|p| in_all || ids.contains(&p.id))
+            .collect();
         library.push(LibSkill {
             owner: s.owner.clone(),
             repo: s.repo.clone(),
             skill: s.skill.clone(),
             name: s.name.clone(),
             description: s.description.clone(),
-            mode: mode.into(),
-            profiles: if mode == "profiles" { ids } else { Vec::new() },
+            all: in_all,
+            profiles: ids,
+            roles: delivered.len(),
+            blocked: delivered
+                .iter()
+                .filter(|p| p.skills_cut || p.cli_unsupported)
+                .map(|p| p.id)
+                .collect(),
+            recommended: matches_type(s, queries),
             agents: counts.get(&k).copied().unwrap_or(0),
         });
     }
+    let fresh = !library.iter().any(|l| l.all || !l.profiles.is_empty());
     View {
         active,
         library,
-        profiles: profiles
-            .iter()
-            .map(|(id, name)| ProfileRef {
-                id: *id,
-                name: name.clone(),
-            })
-            .collect(),
+        profiles: profiles.to_vec(),
+        fresh,
+    }
+}
+
+/// Enregistre le choix d'une skill : colonne « Tous » et colonnes par profil sont
+/// indépendantes ; rien de coché = skill retirée du projet.
+pub fn apply_selection(
+    conn: &Connection,
+    project_id: i64,
+    id: &SkillId,
+    all: bool,
+    profiles: &[i64],
+) -> Result<(), String> {
+    let (owner, repo, skill) = (&id.0, &id.1, &id.2);
+    set_all(conn, project_id, owner, repo, skill, all)?;
+    if profiles.is_empty() {
+        delete_row(conn, project_id, owner, repo, skill)
+    } else {
+        save_row(
+            conn,
+            project_id,
+            &Row {
+                owner: owner.clone(),
+                repo: repo.clone(),
+                skill: skill.clone(),
+                profiles: profiles.to_vec(),
+            },
+        )
     }
 }
 
@@ -296,17 +350,36 @@ pub async fn project_skills_list(app: tauri::AppHandle, project_id: i64) -> Resu
     crate::blocking(move || {
         let lib = skills_lib::library_root(&skills_lib::app_root(&app)?);
         let home = skills_lib::home();
-        let (path, rows, all, profiles, worktrees) = {
+        let (path, rows, all, profiles, queries, worktrees) = {
             let db = app.state::<Db>();
             let conn = db.0.lock().map_err(|e| e.to_string())?;
+            let mut profiles = Vec::new();
+            for p in crate::profiles::list(&conn)? {
+                let ctx = crate::lean::get(&conn, p.id)?.context;
+                profiles.push(ProfileRef {
+                    id: p.id,
+                    name: p.name,
+                    skills_cut: matches!(
+                        ctx,
+                        crate::lean::ContextMode::Minimal | crate::lean::ContextMode::Bare
+                    ),
+                    cli_unsupported: !skill_try::supports_cli(Some(p.cli_id.as_str())),
+                });
+            }
+            let queries = match crate::project_types::recall(&conn, project_id)? {
+                Some((type_id, _)) => crate::project_types::builtin("en")
+                    .into_iter()
+                    .find(|t| t.id == type_id)
+                    .map(|t| t.skills.into_iter().map(|s| s.query).collect())
+                    .unwrap_or_default(),
+                None => Vec::new(),
+            };
             (
                 project_path(&conn, project_id)?,
                 rows_of(&conn, project_id)?,
                 all_of(&conn, project_id)?,
-                crate::profiles::list(&conn)?
-                    .into_iter()
-                    .map(|p| (p.id, p.name))
-                    .collect::<Vec<_>>(),
+                profiles,
+                queries,
                 agents::list(&conn, project_id)?
                     .into_iter()
                     .map(|a| PathBuf::from(a.worktree_path))
@@ -324,7 +397,7 @@ pub async fn project_skills_list(app: tauri::AppHandle, project_id: i64) -> Resu
             counts.insert(key(&s.owner, &s.repo, &s.skill), n);
         }
         Ok(consolidate(
-            project_id, &visible, &installed, &rows, &all, &profiles, &counts,
+            project_id, &visible, &installed, &rows, &all, &profiles, &queries, &counts,
         ))
     })
     .await
@@ -338,7 +411,7 @@ pub async fn project_skills_set(
     owner: String,
     repo: String,
     skill: String,
-    mode: String,
+    all: bool,
     profiles: Vec<i64>,
     confirm_high: bool,
 ) -> Result<(), String> {
@@ -351,56 +424,25 @@ pub async fn project_skills_set(
         let base = skills_lib::scope_base(&app, "project", Some(project_id))?;
         let was_active = skills_lib::is_active(&base, &owner, &repo, &skill);
         let db = app.state::<Db>();
-        match mode.as_str() {
-            "off" | "profiles" => {
-                if mode == "profiles" {
-                    if profiles.is_empty() {
-                        return Err("Aucun profil choisi".into());
-                    }
-                    let src = skills_lib::skill_dir(&lib, &owner, &repo, &skill);
-                    let audit = crate::audit::audit_skill_dir(&src, &skill, "library");
-                    if audit.risk == crate::audit::Risk::High && !confirm_high {
-                        return Err("HIGH_RISK".into());
-                    }
-                }
-                if was_active {
-                    skills_lib::deactivate(&base, &owner, &repo, &skill)?;
-                    let _ = skills_lib::sync_pointer(&base, false);
-                }
-                let conn = db.0.lock().map_err(|e| e.to_string())?;
-                set_all(&conn, project_id, &owner, &repo, &skill, false)?;
-                if mode == "off" {
-                    delete_row(&conn, project_id, &owner, &repo, &skill)
-                } else {
-                    save_row(
-                        &conn,
-                        project_id,
-                        &Row {
-                            owner,
-                            repo,
-                            skill,
-                            profiles,
-                        },
-                    )
-                }
+        // Rien n'est écrit dans le dépôt : la skill est livrée à chaque agent
+        // concerné, dans son worktree, au lancement.
+        if all || !profiles.is_empty() {
+            let src = skills_lib::skill_dir(&lib, &owner, &repo, &skill);
+            if !src.join("SKILL.md").is_file() {
+                return Err("Skill non installée".into());
             }
-            "project" => {
-                // Rien n'est écrit dans le dépôt : la skill est livrée à chaque
-                // agent, dans son worktree, au lancement.
-                let src = skills_lib::skill_dir(&lib, &owner, &repo, &skill);
-                if !src.join("SKILL.md").is_file() {
-                    return Err("Skill non installée".into());
-                }
-                let audit = crate::audit::audit_skill_dir(&src, &skill, "library");
-                if audit.risk == crate::audit::Risk::High && !confirm_high {
-                    return Err("HIGH_RISK".into());
-                }
-                let conn = db.0.lock().map_err(|e| e.to_string())?;
-                delete_row(&conn, project_id, &owner, &repo, &skill)?;
-                set_all(&conn, project_id, &owner, &repo, &skill, true)
+            let audit = crate::audit::audit_skill_dir(&src, &skill, "library");
+            if audit.risk == crate::audit::Risk::High && !confirm_high {
+                return Err("HIGH_RISK".into());
             }
-            _ => Err("Mode invalide".into()),
         }
+        // L'ancienne activation dans le dossier du projet est remplacée par les deux colonnes.
+        if was_active {
+            skills_lib::deactivate(&base, &owner, &repo, &skill)?;
+            let _ = skills_lib::sync_pointer(&base, false);
+        }
+        let conn = db.0.lock().map_err(|e| e.to_string())?;
+        apply_selection(&conn, project_id, &(owner, repo, skill), all, &profiles)
     })
     .await
 }
@@ -549,9 +591,12 @@ mod tests {
         let installed = [inst("a", &[7]), inst("b", &[]), inst("c", &[])];
         // `b` : profil 1 existant et profil 9 disparu ; `c` : seul un profil disparu.
         let rows = [row("b", &[1, 9]), row("c", &[9])];
-        let profiles = [(1, "Dev".to_string()), (2, "Testeur".to_string())];
+        let profiles = [
+            pref(1, "Dev", false, false),
+            pref(2, "Testeur", false, false),
+        ];
         let counts = BTreeMap::from([("o/r/b".to_string(), 2usize)]);
-        let v = consolidate(7, &visible, &installed, &rows, &[], &profiles, &counts);
+        let v = consolidate(7, &visible, &installed, &rows, &[], &profiles, &[], &counts);
         let src: Vec<_> = v
             .active
             .iter()
@@ -559,12 +604,96 @@ mod tests {
             .collect();
         assert_eq!(src, [("g", "global"), ("p", "repo"), ("b", "profiles")]);
         assert_eq!(v.active[2].profiles, ["Dev"]);
-        let modes: Vec<_> = v.library.iter().map(|l| l.mode.as_str()).collect();
-        assert_eq!(modes, ["project", "profiles", "off"]);
+        let alls: Vec<_> = v.library.iter().map(|l| l.all).collect();
+        assert_eq!(alls, [true, false, false]);
+        assert!(v.library[2].profiles.is_empty());
         assert_eq!(v.library[1].profiles, [1]);
         assert_eq!(v.library[1].agents, 2);
         assert_eq!(v.library[0].agents, 0);
         assert_eq!(v.profiles.len(), 2);
+    }
+
+    fn pref(id: i64, name: &str, cut: bool, cli: bool) -> ProfileRef {
+        ProfileRef {
+            id,
+            name: name.into(),
+            skills_cut: cut,
+            cli_unsupported: cli,
+        }
+    }
+
+    #[test]
+    fn cas_mixtes_tous_et_profils_se_cumulent() {
+        let c = Connection::open_in_memory().unwrap();
+        init(&c).unwrap();
+        let id = |s: &str| ("o".to_string(), "r".to_string(), s.to_string());
+        // « Tous » et un profil en même temps : les deux colonnes sont gardées.
+        apply_selection(&c, 1, &id("a"), true, &[2]).unwrap();
+        apply_selection(&c, 1, &id("b"), false, &[1, 2]).unwrap();
+        apply_selection(&c, 1, &id("c"), true, &[]).unwrap();
+        let (all, rows) = (all_of(&c, 1).unwrap(), rows_of(&c, 1).unwrap());
+        assert_eq!(all, [id("a"), id("c")]);
+        assert_eq!(rows.len(), 2);
+        let names = |p| {
+            select_for_profile(&all, &rows, p)
+                .into_iter()
+                .map(|t| t.2)
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(names(Some(1)), ["a", "c", "b"]);
+        assert_eq!(names(Some(2)), ["a", "c", "b"]);
+        assert_eq!(names(Some(3)), ["a", "c"]);
+        // Décocher « Tous » garde les profils ; tout décocher retire la skill.
+        apply_selection(&c, 1, &id("a"), false, &[2]).unwrap();
+        assert_eq!(all_of(&c, 1).unwrap(), [id("c")]);
+        assert_eq!(rows_of(&c, 1).unwrap().len(), 2);
+        apply_selection(&c, 1, &id("a"), false, &[]).unwrap();
+        assert_eq!(rows_of(&c, 1).unwrap().len(), 1);
+        assert!(all_of(&c, 2).unwrap().is_empty());
+    }
+
+    #[test]
+    fn livree_a_n_roles_et_avertissements() {
+        let installed = [inst("a", &[]), inst("b", &[]), inst("react-kit", &[])];
+        let profiles = [
+            pref(1, "Dev", false, false),
+            pref(2, "Relecteur", true, false),
+            pref(3, "Testeur", false, true),
+        ];
+        let rows = [row("a", &[2, 3]), row("b", &[1])];
+        let all = [("o".to_string(), "r".to_string(), "a".to_string())];
+        let q = ["react".to_string()];
+        let v = consolidate(
+            7,
+            &[],
+            &installed,
+            &rows,
+            &all,
+            &profiles,
+            &q,
+            &BTreeMap::new(),
+        );
+        // `a` : « Tous » + profils 2 et 3 = les trois rôles ; deux ne peuvent pas l'utiliser.
+        assert_eq!((v.library[0].all, v.library[0].roles), (true, 3));
+        assert_eq!(v.library[0].blocked, [2, 3]);
+        // `b` : seulement Dev.
+        assert_eq!((v.library[1].all, v.library[1].roles), (false, 1));
+        assert!(v.library[1].blocked.is_empty());
+        // Recommandée par le type de projet, non cochée.
+        assert!(v.library[2].recommended && !v.library[2].all && v.library[2].roles == 0);
+        assert!(!v.library[0].recommended);
+        assert!(!v.fresh);
+        let vide = consolidate(
+            7,
+            &[],
+            &installed,
+            &[],
+            &[],
+            &profiles,
+            &q,
+            &BTreeMap::new(),
+        );
+        assert!(vide.fresh);
     }
 
     #[test]

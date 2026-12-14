@@ -14,8 +14,8 @@ import {
   type InstallProgress,
   type InstallResult,
   type InstallTarget,
-  type Scope,
   type SkillRef,
+  openProjectSkills,
   trySkillIn,
 } from "../hooks/skills";
 
@@ -96,7 +96,8 @@ export default function SkillInstall({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  const activate = async (results: InstallResult[], scope: Scope, projectId: number | null, label: string) => {
+  const activate = async (results: InstallResult[]) => {
+    const label = t("skillsLib.forAll");
     setBusy(true);
     try {
       for (const r of results) {
@@ -106,8 +107,8 @@ export default function SkillInstall({
           owner: r.skill.owner,
           repo: r.skill.repo,
           skill: r.skill.skill,
-          scope,
-          projectId,
+          scope: "global",
+          projectId: null,
           confirmHigh: high,
           agentsPointer: true,
         });
@@ -249,9 +250,8 @@ function ChooseBlock({
 }
 
 /**
- * « Activer : pour tous mes projets · pour <projet courant> · plus tard ».
- * Défaut comme pour les packs : le projet courant, sinon le premier projet,
- * sinon tous les projets.
+ * « Activer : pour tous mes projets · activer dans un projet · plus tard ».
+ * Installer se fait ici ; activer pour un projet se règle dans ses Réglages > Skills.
  */
 function ActivationChoice({
   results,
@@ -265,35 +265,37 @@ function ActivationChoice({
   projects: { id: number; name: string }[];
   currentProjectId: number | null;
   busy: boolean;
-  onChoose: (results: InstallResult[], scope: Scope, projectId: number | null, label: string) => Promise<void>;
+  onChoose: (results: InstallResult[]) => Promise<void>;
   onLater: () => void;
 }) {
   const { t } = useTranslation();
   const project = projects.find((p) => p.id === currentProjectId) ?? projects[0] ?? null;
-  const globalLabel = t("skillsLib.forAll");
   return (
     <div className="skills-activation" role="group" aria-label={t("skillsLib.activateLabel")}>
       <span className="small">{t("skillsLib.activateLabel")}</span>
+      <button
+        type="button"
+        className="btn btn--primary btn--sm"
+        disabled={busy}
+        data-testid="skills-activate-global"
+        onClick={() => void onChoose(results)}
+      >
+        {t("skillsLib.forAll")}
+      </button>
       {project !== null && (
         <button
           type="button"
-          className="btn btn--primary btn--sm"
+          className="btn btn--soft btn--sm"
           disabled={busy}
-          data-testid="skills-activate-project"
-          onClick={() => void onChoose(results, "project", project.id, project.name)}
+          data-testid="skills-activate-in-project"
+          onClick={() => {
+            openProjectSkills(project.id);
+            onLater();
+          }}
         >
-          {t("skillsLib.forProject", { name: project.name })}
+          {t("skillsLib.openProject")}
         </button>
       )}
-      <button
-        type="button"
-        className={`btn btn--sm ${project === null ? "btn--primary" : "btn--soft"}`}
-        disabled={busy}
-        data-testid="skills-activate-global"
-        onClick={() => void onChoose(results, "global", null, globalLabel)}
-      >
-        {globalLabel}
-      </button>
       {project !== null && results.length === 1 && results[0] !== undefined && (
         <button
           type="button"
