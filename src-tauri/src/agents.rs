@@ -654,6 +654,9 @@ pub fn remove(db: &Mutex<Connection>, id: i64, delete_branch: bool) -> Result<()
                     Err(e) => {
                         // git a pu désenregistrer le worktree sans vider le dossier.
                         let dir = Path::new(&agent.worktree_path);
+                        if !crate::cleanup::safe_to_wipe(repo, dir) {
+                            return Err(e);
+                        }
                         if std::fs::remove_dir_all(dir).is_err() && dir.exists() {
                             return Err(e);
                         }

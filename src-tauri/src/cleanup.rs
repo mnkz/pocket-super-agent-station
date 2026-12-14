@@ -69,13 +69,21 @@ pub fn select(list: &[Candidate]) -> Vec<i64> {
 
 /// Retire le worktree d'un agent : la jonction `node_modules` (Windows) est
 /// d'abord déliée sans la suivre, puis `git worktree remove --force`.
+/// Garde-fou avant un `remove_dir_all` de repli : jamais le dépôt du projet, un
+/// de ses parents, ni un dossier qui contient un dépôt git principal.
+pub fn safe_to_wipe(repo: &Path, dir: &Path) -> bool {
+    let canon = |p: &Path| std::fs::canonicalize(p).unwrap_or_else(|_| p.to_path_buf());
+    let (repo, dir) = (canon(repo), canon(dir));
+    dir != repo && !repo.starts_with(&dir) && !dir.join(".git").is_dir()
+}
+
 fn remove_worktree(repo: &Path, agent: &Agent) {
     let dir = Path::new(&agent.worktree_path);
     if dir.exists() {
         // `remove_dir` sur une jonction ou un lien retire le lien seul ; sur un
         // vrai dossier non vide il échoue sans rien toucher.
         let _ = std::fs::remove_dir(dir.join("node_modules"));
-        if git::worktree_remove(repo, dir, true).is_err() {
+        if git::worktree_remove(repo, dir, true).is_err() && safe_to_wipe(repo, dir) {
             let _ = std::fs::remove_dir_all(dir);
         }
     }
@@ -461,5 +469,21 @@ mod tests {
         let mut child = c(2, "psas/aval");
         child.base = "psas/amont".into();
         assert_eq!(select(&[parent, child]), vec![1, 2]);
+    }
+
+    #[test]
+    fn garde_fou_jamais_le_depot_ni_un_parent() {
+        let tmp = std::env::temp_dir().join(format!("psas-wipe-{}", std::process::id()));
+        let repo = tmp.join("repo");
+        let wt = tmp.join("wt");
+        std::fs::create_dir_all(repo.join(".git")).unwrap();
+        std::fs::create_dir_all(&wt).unwrap();
+        std::fs::write(wt.join(".git"), "gitdir: x").unwrap();
+        assert!(!safe_to_wipe(&repo, &repo));
+        assert!(!safe_to_wipe(&repo, &tmp));
+        assert!(safe_to_wipe(&repo, &wt));
+        std::fs::create_dir_all(wt.join("sub").join(".git")).unwrap();
+        assert!(!safe_to_wipe(&repo, &wt.join("sub")));
+        let _ = std::fs::remove_dir_all(&tmp);
     }
 }
