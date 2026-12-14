@@ -76,9 +76,3 @@
   align-items: center;
   gap: 4px;
 }
-.node-backstage {
-  position: absolute;
-  top: 6px;
-  right: 6px;
-  z-index: 2;
-}

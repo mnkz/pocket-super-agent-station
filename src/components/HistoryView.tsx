@@ -6,6 +6,8 @@ import { clisRes } from "../hooks/data";
 import { useShares } from "../hooks/share";
 import { formatDateTime, formatDuration, formatTokens } from "../format";
 import CostShare from "./CostShare";
+import { ctxProps } from "./ContextMenu";
+import { copyAction } from "../hooks/ctxActions";
 import RoleBadge from "./RoleBadge";
 import type { Role } from "../hooks/profiles";
 import { copyDiagnostic } from "../hooks/diagnostic";
@@ -86,7 +88,7 @@ function Detail({ e, nameOf, cliName, now }: { e: HistoryEntry; nameOf: (id: num
 }
 
 /** Historique : arbres de filiation par demande, agents passés atténués, frise de durée. */
-function HistoryView({ projectId }: { projectId: number }) {
+function HistoryView({ projectId, onOpenAgent }: { projectId: number; onOpenAgent?: (agentId: number) => void }) {
   const { t } = useTranslation();
   const toast = useToast();
   const [period, setPeriod] = useState<Period>("all");
@@ -157,7 +159,19 @@ function HistoryView({ projectId }: { projectId: number }) {
           const left = ((e.createdAt - span.lo) / (span.hi - span.lo)) * 100;
           const width = Math.max(1.5, ((end - e.createdAt) / (span.hi - span.lo)) * 100);
           return (
-            <li key={e.agentId} className={`hist-row${e.archived ? " hist-row--past" : ""}`} data-testid={`hist-${e.agentId}`} data-archived={e.archived}>
+            <li
+              key={e.agentId}
+              className={`hist-row${e.archived ? " hist-row--past" : ""}`}
+              data-testid={`hist-${e.agentId}`}
+              data-archived={e.archived}
+              {...ctxProps(() => [
+                { id: "expand", label: t("ctx.expand"), onSelect: () => setOpen(open === e.agentId ? null : e.agentId) },
+                ...(!e.archived && onOpenAgent !== undefined
+                  ? [{ id: "open-agent", label: t("ctx.openAgent"), onSelect: () => onOpenAgent(e.agentId) }]
+                  : []),
+                { id: "copy-name", label: t("ctx.copyName"), onSelect: copyAction(t, toast, e.name) },
+              ])}
+            >
               <button
                 type="button"
                 className="hist-main"

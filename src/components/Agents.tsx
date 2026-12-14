@@ -3,7 +3,7 @@ import { useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { ask } from "@tauri-apps/plugin-dialog";
 import { useTranslation } from "react-i18next";
-import { Archive, Bot, GitBranch, Loader2, Play, Plus, Trash2, Waypoints } from "lucide-react";
+import { Archive, Bot, GitBranch, Loader2, Plus } from "lucide-react";
 import { agentsRes, clisRes, launchable, settingsRes, type Agent } from "../hooks/data";
 import { errMsg } from "../hooks/resource";
 import { useToast } from "../hooks/useToast";
@@ -13,6 +13,8 @@ import { bestofGroupsRes } from "../hooks/bestof";
 import type { SessionInfo } from "../hooks/useSessions";
 import { profilesRes } from "../hooks/profiles";
 import { closeRequest, closeSummary } from "../hooks/closeRequest";
+import { ctxProps } from "./ContextMenu";
+import { agentMenu } from "../hooks/ctxActions";
 import RoleBadge from "./RoleBadge";
 import StatusDot, { visualStatus } from "./StatusDot";
 
@@ -324,7 +326,31 @@ function Agents({ projectId, sessions, onOpen, onBackstage, openingId = null, on
             const label = t(`agents.status.${status}`);
             const rowBusy = removingId === a.id || openingId === a.id;
             return (
-              <li key={a.id} className={`agent-row agent-row--${status}`}>
+              <li
+                key={a.id}
+                className={`agent-row agent-row--${status}`}
+                {...ctxProps(() =>
+                  agentMenu({
+                    t,
+                    toast,
+                    agent: a,
+                    sessions,
+                    lead: [
+                      { id: "open", label: t("ctx.open"), disabled: rowBusy, onSelect: () => onOpen(a) },
+                      { id: "backstage", label: t("ctx.backstage"), onSelect: () => onBackstage(a) },
+                    ],
+                    onResume: async (ag) => {
+                      try {
+                        await invoke("resume_agent_cmd", { agentId: ag.id });
+                      } catch (e) {
+                        toast.error(errMsg(e));
+                      }
+                      void reload();
+                    },
+                    onRemove: remove,
+                  }),
+                )}
+              >
                 <button
                   type="button"
                   className="agent-main"
@@ -345,43 +371,6 @@ function Agents({ projectId, sessions, onOpen, onBackstage, openingId = null, on
                     </span>
                   </span>
                 </button>
-                <span className="row-hover">
-                  <button
-                    type="button"
-                    className="icon-btn"
-                    aria-label={t("agents.openLabel", { name: a.name })}
-                    title={t("agents.open")}
-                    disabled={rowBusy}
-                    onClick={() => onOpen(a)}
-                  >
-                    <Play size={13} aria-hidden="true" />
-                  </button>
-                  <button
-                    type="button"
-                    className="icon-btn"
-                    aria-label={t("backstage.open", { name: a.name })}
-                    title={t("backstage.title")}
-                    data-testid={`agent-backstage-${a.id}`}
-                    onClick={() => onBackstage(a)}
-                  >
-                    <Waypoints size={13} aria-hidden="true" />
-                  </button>
-                  <button
-                    type="button"
-                    className="icon-btn icon-btn--danger"
-                    aria-label={t("agents.removeLabel", { name: a.name })}
-                    title={t("agents.remove")}
-                    disabled={rowBusy}
-                    aria-busy={removingId === a.id}
-                    onClick={() => void remove(a)}
-                  >
-                    {removingId === a.id ? (
-                      <Loader2 size={13} className="spin" aria-hidden="true" />
-                    ) : (
-                      <Trash2 size={13} aria-hidden="true" />
-                    )}
-                  </button>
-                </span>
               </li>
             );
           })}

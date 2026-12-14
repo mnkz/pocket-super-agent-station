@@ -2,12 +2,15 @@ import { useEffect, useMemo, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { open } from "@tauri-apps/plugin-dialog";
 import { useTranslation } from "react-i18next";
-import { FolderGit2, FolderPlus, Loader2, Terminal as TerminalIcon, Trash2 } from "lucide-react";
+import { FolderGit2, FolderPlus, Loader2 } from "lucide-react";
 import { clisRes, launchable, projectsRes, type Project } from "../hooks/data";
 import { errMsg } from "../hooks/resource";
 import { useToast } from "../hooks/useToast";
 import type { SessionInfo } from "../hooks/useSessions";
 import { useDecisions } from "../hooks/decisions";
+import { ctxProps, type MenuItem } from "./ContextMenu";
+import { copyAction, openDirAction } from "../hooks/ctxActions";
+import { closeRequest, closeSummary } from "../hooks/closeRequest";
 import Agents, { type Agent } from "./Agents";
 
 export type { Project } from "../hooks/data";
@@ -45,10 +48,8 @@ function Projects({ sessions, selectedId, onSelect, onOpen, onBackstage, active,
   const projects = useMemo(() => data ?? [], [data]);
   const loaded = data !== undefined;
   const clis = clisRes.use("all");
-  const [picking, setPicking] = useState<number | null>(null);
   const [adding, setAdding] = useState<boolean>(false);
   const [removing, setRemoving] = useState<number | null>(null);
-  const [launching, setLaunching] = useState<number | null>(null);
   const [opening, setOpening] = useState<number | null>(null);
 
   // Garde une sélection valide.
@@ -56,10 +57,6 @@ function Projects({ sessions, selectedId, onSelect, onOpen, onBackstage, active,
     if (!loaded) return;
     if (!projects.some((p) => p.id === selectedId)) onSelect(projects[0] ?? null);
   }, [loaded, projects, selectedId, onSelect]);
-
-  const openPicker = (projectId: number) => {
-    setPicking(picking === projectId ? null : projectId);
-  };
 
   /** Lance un terminal ; retourne vrai si la session a démarré. */
   const spawn = async (projectId: number, cliId: string | null, agentId: number | null): Promise<void> => {
@@ -78,9 +75,7 @@ function Projects({ sessions, selectedId, onSelect, onOpen, onBackstage, active,
   };
 
   const launch = (projectId: number, cliId: string | null) => {
-    setPicking(null);
-    setLaunching(projectId);
-    void spawn(projectId, cliId, null).finally(() => setLaunching(null));
+    void spawn(projectId, cliId, null);
   };
 
   const openAgent = (agent: Agent) => {
@@ -186,7 +181,41 @@ function Projects({ sessions, selectedId, onSelect, onOpen, onBackstage, active,
         <ul className="project-list">
           {projects.map((p) => (
             <li key={p.id} className={active && p.id === selectedId ? "project project--selected" : "project"}>
-              <div className="project-head">
+              <div
+                className="project-head"
+                {...ctxProps(() => {
+                  const launchable_ = (clis.data ?? []).filter(launchable);
+                  return [
+                    { id: "open", label: t("ctx.open"), onSelect: () => { onSelect(p); onOpen(p); } },
+                    {
+                      kind: "submenu",
+                      id: "terminal",
+                      label: t("ctx.newTerminal"),
+                      items: [
+                        ...launchable_.map((c): MenuItem => ({ id: `cli-${c.id}`, label: c.name, onSelect: () => launch(p.id, c.id) })),
+                        { id: "shell", label: t("ctx.shell"), onSelect: () => launch(p.id, null) },
+                      ],
+                    },
+                    {
+                      id: "close-all",
+                      label: t("ctx.closeAll"),
+                      onSelect: async () => {
+                        try {
+                          toast.success(closeSummary(t, await closeRequest(p.id)));
+                          onAgentsChanged();
+                        } catch (e) {
+                          toast.error(`${t("chat.requestDone.closeFailed")} : ${errMsg(e)}`);
+                        }
+                      },
+                    },
+                    { kind: "separator", id: "s1" },
+                    { id: "copy-path", label: t("ctx.copyPath"), onSelect: copyAction(t, toast, p.path) },
+                    { id: "open-dir", label: t("ctx.openFolder"), onSelect: openDirAction(t, toast, p.path) },
+                    { kind: "separator", id: "s2" },
+                    { id: "remove", label: t("ctx.removeProject"), danger: true, disabled: removing === p.id, onSelect: () => remove(p) },
+                  ];
+                })}
+              >
                 <button
                   type="button"
                   className="project-main"
@@ -205,59 +234,7 @@ function Projects({ sessions, selectedId, onSelect, onOpen, onBackstage, active,
                   </span>
                   <DecisionBadge projectId={p.id} />
                 </button>
-                <span className="row-hover">
-                  <button
-                    type="button"
-                    className="icon-btn"
-                    aria-label={t("projects.launchLabel", { name: p.name })}
-                    aria-expanded={picking === p.id}
-                    title={t("projects.launch")}
-                    disabled={launching === p.id}
-                    aria-busy={launching === p.id}
-                    onClick={() => openPicker(p.id)}
-                  >
-                    {launching === p.id ? (
-                      <Loader2 size={14} className="spin" aria-hidden="true" />
-                    ) : (
-                      <TerminalIcon size={14} aria-hidden="true" />
-                    )}
-                  </button>
-                  <button
-                    type="button"
-                    className="icon-btn icon-btn--danger"
-                    aria-label={t("projects.removeLabel", { name: p.name })}
-                    title={t("projects.remove")}
-                    disabled={removing === p.id}
-                    aria-busy={removing === p.id}
-                    onClick={() => void remove(p)}
-                  >
-                    {removing === p.id ? (
-                      <Loader2 size={14} className="spin" aria-hidden="true" />
-                    ) : (
-                      <Trash2 size={14} aria-hidden="true" />
-                    )}
-                  </button>
-                </span>
               </div>
-              {picking === p.id && (
-                <div className="chips">
-                  {clis.data === undefined && clis.loading && (
-                    <span className="busy-note" role="status">
-                      <Loader2 size={12} className="spin" aria-hidden="true" /> {t("projects.pickerLoading")}
-                    </span>
-                  )}
-                  {(clis.data ?? [])
-                    .filter(launchable)
-                    .map((c) => (
-                      <button key={c.id} type="button" className="chip" onClick={() => launch(p.id, c.id)}>
-                        {c.name}
-                      </button>
-                    ))}
-                  <button type="button" className="chip" onClick={() => launch(p.id, null)}>
-                    {t("projects.shell")}
-                  </button>
-                </div>
-              )}
               <Agents
                 projectId={p.id}
                 sessions={sessions}

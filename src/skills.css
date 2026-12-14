@@ -94,20 +94,12 @@
   flex-direction: column;
   gap: 4px;
   text-align: left;
-  padding: 10px 12px;
-  background: var(--surface-2);
-  border: 1px solid var(--border);
-  border-radius: var(--radius);
+  padding: 0;
+  background: transparent;
+  border: 0;
   color: var(--text);
   font: inherit;
   cursor: pointer;
-}
-.skills-repo:hover {
-  border-color: var(--border-strong);
-}
-.skills-repo[aria-current="true"] {
-  border-color: var(--accent);
-  background: var(--accent-soft);
 }
 .skills-repo-top {
   display: flex;
@@ -548,7 +540,18 @@
 .skills-repo-item {
   display: flex;
   flex-direction: column;
-  gap: 4px;
+  gap: 6px;
+  padding: 10px 12px;
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+}
+.skills-repo-item:hover {
+  border-color: var(--border-strong);
+}
+.skills-repo-item:has([aria-current="true"]) {
+  border-color: var(--accent);
+  background: var(--accent-soft);
 }
 .skills-repo-actions {
   display: flex;

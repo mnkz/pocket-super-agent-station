@@ -16,6 +16,7 @@ import {
   Trash2,
 } from "lucide-react";
 import "../skills.css";
+import { ctxProps } from "./ContextMenu";
 import Markdown from "./Markdown";
 import SkillsLibSettings from "./SkillsLibSettings";
 import SkillPacks from "./SkillPacks";
@@ -660,7 +661,15 @@ function Skills({ currentProjectId = null }: { currentProjectId?: number | null 
                     ? "installed"
                     : "none";
                 return (
-                  <li key={r.fullName} className="skills-repo-item">
+                  <li
+                    key={r.fullName}
+                    className="skills-repo-item"
+                    {...ctxProps(() => [
+                      ...(state === "none" ? [{ id: "install", label: t("ctx.install"), onSelect: () => setCardFlow(r.fullName) }] : []),
+                      { id: "github", label: t("ctx.openGithub"), onSelect: () => void openUrl(`https://github.com/${r.fullName}`) },
+                      { id: "copy", label: t("ctx.copyRepo"), onSelect: () => void navigator.clipboard.writeText(r.fullName) },
+                    ])}
+                  >
                     <button
                       type="button"
                       className="skills-repo"

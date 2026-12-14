@@ -22,6 +22,8 @@ import { errMsg } from "../hooks/resource";
 import { useToast } from "../hooks/useToast";
 import { useIntent } from "../hooks/intents";
 import { taskGraphRes, type LaunchReport, type TaskGraph, type TaskItem, type TaskStatus } from "../hooks/taskgraph";
+import { ctxProps } from "./ContextMenu";
+import { copyAction } from "../hooks/ctxActions";
 import TierBadge from "./TierBadge";
 import StatusDot, { visualStatus } from "./StatusDot";
 import { agentsRes } from "../hooks/data";
@@ -64,10 +66,22 @@ function TaskRow({
   onOpenAgent: (agentId: number) => void;
 }) {
   const { t } = useTranslation();
+  const toast = useToast();
   const sessions = useSessions();
   const agent = (agentsRes.use(task.projectId).data ?? []).find((a) => a.id === task.agentId);
   return (
-    <li className="task-row" data-testid="task-row" data-ext-id={task.extId}>
+    <li
+      className="task-row"
+      data-testid="task-row"
+      data-ext-id={task.extId}
+      tabIndex={0}
+      {...ctxProps(() => [
+        ...(agent !== undefined ? [{ id: "open-agent", label: t("ctx.openAgent"), onSelect: () => onOpenAgent(agent.id) }] : []),
+        ...(task.status === "failed" ? [{ id: "retry", label: t("ctx.retry"), disabled: busy, onSelect: () => onRetry(task.id) }] : []),
+        { id: "copy-title", label: t("ctx.copyTitle"), onSelect: copyAction(t, toast, task.title) },
+        { id: "copy-id", label: t("ctx.copyName"), onSelect: copyAction(t, toast, task.extId) },
+      ])}
+    >
       <div className="task-main">
         <span className="mono small muted task-id">{task.extId}</span>
         <span className="task-title" title={task.detail === "" ? task.title : task.detail}>

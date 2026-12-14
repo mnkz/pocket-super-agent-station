@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { useTranslation } from "react-i18next";
-import { Plus, Terminal as TerminalIcon, Activity, AlertTriangle, Ban, Columns2, FolderGit2, GitBranch, GitMerge, Globe, Hourglass, RotateCcw, ScanSearch, ShieldQuestion, Waypoints } from "lucide-react";
+import { Plus, Terminal as TerminalIcon, Activity, AlertTriangle, Ban, Columns2, FolderGit2, GitBranch, GitMerge, Globe, Hourglass, RotateCcw, ScanSearch, ShieldQuestion } from "lucide-react";
 import { agentsRes, clisRes, type Agent } from "../hooks/data";
 import { byAgentRes, sumTotals, totalTokens, type Totals } from "../hooks/usage";
 import { formatDuration, formatTokens, formatUsd } from "../format";
@@ -18,6 +18,9 @@ import RequestResult from "./RequestResult";
 import { stationRes } from "../hooks/station";
 import { useSessions } from "../hooks/useSessions";
 import { useIntent } from "../hooks/intents";
+import { openUrl } from "@tauri-apps/plugin-opener";
+import { ctxProps } from "./ContextMenu";
+import { agentMenu, copyAction } from "../hooks/ctxActions";
 import AgentDrawer, { type DrawerTab } from "./AgentDrawer";
 import type { PreviewTarget } from "./PreviewPanel";
 import { firstByAgent, previewsRes } from "../hooks/preview";
@@ -605,6 +608,19 @@ function ActivityGraph({ project, agentsVersion, onOpenSettings, onOpenTerminal,
         ref={measureRef(-x.sessionId)}
         style={{ left: n.x, top: n.y, width: n.w }}
         data-testid={`gterm-${x.sessionId}`}
+        {...ctxProps(() => [
+          { id: "show", label: t("ctx.show"), onSelect: () => showSession(x.sessionId) },
+          ...(running
+            ? [{ id: "stop", label: t("ctx.stop"), onSelect: () => void invoke<void>("kill_terminal", { id: x.sessionId }).catch(() => undefined) }]
+            : []),
+          { id: "close", label: t("ctx.close"), onSelect: () => void invoke<void>("close_terminal", { id: x.sessionId }).catch(() => undefined) },
+          ...(x.port !== null
+            ? [
+                { id: "open-url", label: t("ctx.open") + ` localhost:${x.port}`, onSelect: () => void openUrl(`http://localhost:${x.port}`) },
+                { id: "copy-url", label: t("ctx.copyUrl"), onSelect: copyAction(t, toast, `http://localhost:${x.port}`) },
+              ]
+            : []),
+        ])}
       >
         <button type="button" className="node node--term" title={t("terminals.hint")} onClick={() => showSession(x.sessionId)}>
           <div className="node-term-top">
@@ -658,18 +674,23 @@ function ActivityGraph({ project, agentsVersion, onOpenSettings, onOpenTerminal,
         data-level={n.level}
         data-agent-id={a.id}
         data-testid={`gnode-${a.id}`}
+        {...ctxProps(() =>
+          agentMenu({
+            t,
+            toast,
+            agent: a,
+            sessions,
+            lead: [
+              { id: "diff", label: t("ctx.diff"), onSelect: () => openDrawer(a.id, "diff") },
+              { id: "backstage", label: t("ctx.backstage"), onSelect: () => openDrawer(a.id, "backstage") },
+              ...(previews.has(a.id) ? [{ id: "preview", label: t("ctx.preview"), onSelect: () => openDrawer(a.id, "preview") }] : []),
+              { id: "terminal", label: t("ctx.open"), onSelect: () => openDrawer(a.id, "terminal") },
+            ],
+            onResume: (ag) => resume.one(ag),
+          }),
+        )}
       >
         <div className="node-wrap">
-          <button
-            type="button"
-            className="icon-btn node-backstage"
-            aria-label={t("backstage.open", { name: a.name })}
-            title={t("backstage.title")}
-            data-testid={`node-backstage-${a.id}`}
-            onClick={() => openDrawer(a.id, "backstage")}
-          >
-            <Waypoints size={13} aria-hidden="true" />
-          </button>
           <button
             type="button"
             className={classes.join(" ")}
@@ -864,7 +885,7 @@ function ActivityGraph({ project, agentsVersion, onOpenSettings, onOpenTerminal,
         <p role="alert" className="alert">{`${t("agents.loadFailed")} : ${agentsState.error}`}</p>
       )}
       {tab === "history" ? (
-        <HistoryView projectId={project.id} />
+        <HistoryView projectId={project.id} onOpenAgent={(id) => onDrawer(id)} />
       ) : tab === "request" ? (
       <>
       <div className="graph-wrap">

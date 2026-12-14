@@ -94,6 +94,16 @@ fn open_data_dir(app: tauri::AppHandle) -> Result<(), String> {
     open_folder(dir)
 }
 
+/// Ouvre un dossier existant (worktree d'agent, dossier d'un projet).
+#[tauri::command]
+fn open_dir(path: String) -> Result<(), String> {
+    let dir = std::path::PathBuf::from(path);
+    if !dir.is_dir() {
+        return Err(format!("dossier introuvable : {}", dir.display()));
+    }
+    open_folder(dir)
+}
+
 /// Ouvre le dossier des journaux (`<données>/logs`).
 #[tauri::command]
 fn open_logs_dir(app: tauri::AppHandle) -> Result<(), String> {
@@ -251,6 +261,7 @@ pub fn run() {
             update::update_install,
             data_dir,
             open_data_dir,
+            open_dir,
             open_logs_dir,
             diagnostic::diagnostic_report,
             diagnostic::diagnostic_save,

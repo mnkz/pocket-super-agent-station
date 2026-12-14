@@ -12,6 +12,8 @@ import { RoleIcon } from "./RoleBadge";
 import TierBadge from "./TierBadge";
 import { DEMO_CLI } from "../hooks/demo";
 import { useShortcuts } from "../shortcuts";
+import { ctxProps } from "./ContextMenu";
+import { invoke } from "@tauri-apps/api/core";
 import { useToast } from "../hooks/useToast";
 import type { SessionInfo } from "../hooks/useSessions";
 
@@ -116,7 +118,34 @@ function TerminalPanel({ sessions, activeId, onSelect, onClose, closing, hidden,
                   : t("terminal.exited", { code: s.exitCode ?? "?" });
             const kind = s.status === "running" ? "running" : s.exitCode === 0 ? "ok" : "failed";
             return (
-              <span key={s.sessionId} className={s.sessionId === activeId ? "tab tab--active" : "tab"}>
+              <span
+                key={s.sessionId}
+                className={s.sessionId === activeId ? "tab tab--active" : "tab"}
+                {...ctxProps(() => [
+                  ...(s.status === "running"
+                    ? [
+                        {
+                          id: "stop",
+                          label: t("ctx.stop"),
+                          onSelect: () => void invoke<void>("kill_terminal", { id: s.sessionId }).catch(() => undefined),
+                        },
+                      ]
+                    : []),
+                  { id: "close", label: t("ctx.close"), onSelect: () => onClose(s.sessionId) },
+                  {
+                    id: "close-others",
+                    label: t("ctx.closeOthers"),
+                    disabled: sessions.length < 2,
+                    onSelect: () => sessions.filter((x) => x.sessionId !== s.sessionId).forEach((x) => onClose(x.sessionId)),
+                  },
+                  {
+                    id: "close-finished",
+                    label: t("ctx.closeFinished"),
+                    disabled: !sessions.some((x) => x.status === "exited"),
+                    onSelect: () => sessions.filter((x) => x.status === "exited").forEach((x) => onClose(x.sessionId)),
+                  },
+                ])}
+              >
                 <button
                   type="button"
                   role="tab"

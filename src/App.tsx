@@ -34,6 +34,7 @@ import { missionRes } from "./hooks/mission";
 import { useDecisionsLive } from "./hooks/decisions";
 import { listenBench } from "./hooks/bench";
 import AlertsBell from "./components/AlertsBell";
+import { ContextMenuHost } from "./components/ContextMenu";
 import TitleBar from "./components/TitleBar";
 import Onboarding from "./components/Onboarding";
 import { DemoBar } from "./components/DemoBar";
@@ -235,6 +236,7 @@ function App() {
       style={{ "--sidebar-w": `${sidebarPane.size}px` } as CSSProperties}
     >
       <TitleBar />
+      <ContextMenuHost />
       {showSettings ? (
         <SettingsNav
           advanced={advanced}

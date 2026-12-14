@@ -111,6 +111,8 @@ function readClipboard(): Promise<string> {
 
 function installContextMenu(): void {
   document.addEventListener("contextmenu", (e) => {
+    // Un menu React (ContextMenu.tsx) a déjà pris la main.
+    if (e.defaultPrevented) return;
     e.preventDefault();
     const target = e.target instanceof HTMLElement ? e.target : null;
     if (!target) return;
