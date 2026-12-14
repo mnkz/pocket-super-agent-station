@@ -349,7 +349,6 @@
       "deleted": "Supprimé",
       "renamed": "Renommé"
     },
-    "close": "Fermer",
     "loadFailed": "Impossible de charger le diff",
     "comments": {
       "gutter": "Commenter la ligne {{line}}",
@@ -1284,6 +1283,17 @@
     "colAgents": "Agents",
     "colReviewers": "Relecteurs",
     "colTerminals": "Terminaux"
+  },
+  "drawer": {
+    "title": "{{name}}",
+    "close": "Fermer le tiroir",
+    "tabs": "Détail de l'agent",
+    "tab": {
+      "diff": "Diff",
+      "terminal": "Terminal",
+      "preview": "Aperçu",
+      "backstage": "Coulisses"
+    }
   },
   "preview": {
     "button": "Aperçu",
@@ -2234,7 +2244,6 @@
   },
   "backstage": {
     "title": "Coulisses",
-    "close": "Fermer les coulisses",
     "loading": "Lecture des coulisses…",
     "open": "Voir les coulisses de {{name}}",
     "preview": "Cet agent n’a pas encore été lancé : voici ce qui serait passé à la CLI.",

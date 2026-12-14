@@ -83,24 +83,22 @@ function Pane({ target, onRemove }: PaneProps) {
 
 interface Props {
   targets: PreviewTarget[];
-  /** Décalage à droite quand le diff est ouvert. */
-  withDiff: boolean;
   onRemove: (agentId: number) => void;
 }
 
 /** Aperçu intégré : un serveur de dev, ou deux côte à côte pour comparer. */
-function PreviewPanel({ targets, withDiff, onRemove }: Props) {
+function PreviewPanel({ targets, onRemove }: Props) {
   const { t } = useTranslation();
   return (
-    <aside
-      className={`drawer drawer--preview${withDiff ? " drawer--with-diff" : ""}${targets.length > 1 ? " drawer--wide" : ""}`}
+    <div
+      className="preview-panes"
       aria-label={t("preview.panel")}
       data-testid="preview-panel"
     >
       {targets.map((tg) => (
         <Pane key={tg.agentId} target={tg} onRemove={() => onRemove(tg.agentId)} />
       ))}
-    </aside>
+    </div>
   );
 }
 

@@ -349,7 +349,6 @@
       "deleted": "Deleted",
       "renamed": "Renamed"
     },
-    "close": "Close",
     "loadFailed": "Could not load the diff",
     "comments": {
       "gutter": "Comment on line {{line}}",
@@ -1284,6 +1283,17 @@
     "colAgents": "Agents",
     "colReviewers": "Reviewers",
     "colTerminals": "Terminals"
+  },
+  "drawer": {
+    "title": "{{name}}",
+    "close": "Close drawer",
+    "tabs": "Agent detail",
+    "tab": {
+      "diff": "Diff",
+      "terminal": "Terminal",
+      "preview": "Preview",
+      "backstage": "Backstage"
+    }
   },
   "preview": {
     "button": "Preview",
@@ -2234,7 +2244,6 @@
   },
   "backstage": {
     "title": "Backstage",
-    "close": "Close backstage",
     "loading": "Reading backstage…",
     "open": "See what runs behind {{name}}",
     "preview": "This agent has not been launched yet: this is what would be passed to the CLI.",

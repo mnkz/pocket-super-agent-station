@@ -1,6 +1,5 @@
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { X } from "lucide-react";
 import "../backstage.css";
 import InfoTip from "./InfoTip";
 import { agentBackstage, type Backstage } from "../hooks/backstage";
@@ -8,7 +7,6 @@ import { errMsg } from "../hooks/resource";
 
 interface Props {
   agentId: number;
-  onClose: () => void;
   /** Rafraîchit le coût et le quota quand la valeur change. */
   refreshKey?: number;
 }
@@ -18,19 +16,10 @@ const SETTING_ORDER = ["context", "skillsKept", "routing", "effort", "compact", 
 const money = (v: number): string => `$${v.toFixed(v < 1 ? 3 : 2)}`;
 
 /** Coulisses d'un agent : de la demande au coût, avec ce qui a vraiment été passé à la CLI. */
-export default function BackstagePanel({ agentId, onClose, refreshKey = 0 }: Props) {
+export default function BackstagePanel({ agentId, refreshKey = 0 }: Props) {
   const { t } = useTranslation();
   const [data, setData] = useState<Backstage | null>(null);
   const [error, setError] = useState<string | null>(null);
-
-  // Échap ferme le panneau même si le focus est resté sur le bouton d'ouverture.
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") onClose();
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [onClose]);
 
   useEffect(() => {
     let alive = true;
@@ -50,12 +39,6 @@ export default function BackstagePanel({ agentId, onClose, refreshKey = 0 }: Pro
 
   const shell = (body: React.ReactNode) => (
     <section className="backstage" data-testid="backstage" aria-label={t("backstage.title")}>
-      <div className="backstage-head">
-        <strong>{t("backstage.title")}</strong>
-        <button type="button" className="icon-btn" aria-label={t("backstage.close")} data-testid="backstage-close" onClick={onClose}>
-          <X size={14} aria-hidden="true" />
-        </button>
-      </div>
       {body}
     </section>
   );

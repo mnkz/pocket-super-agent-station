@@ -18,6 +18,7 @@ import Skills from "./components/Skills";
 import { registerProjectNav, registerSkillsNav } from "./hooks/skills";
 import ActivityGraph from "./components/ActivityGraph";
 import TerminalPanel from "./components/TerminalPanel";
+import type { DrawerTab } from "./components/AgentDrawer";
 import { useSessions } from "./hooks/useSessions";
 import { errMsg } from "./hooks/resource";
 import { projectsRes, settingsRes } from "./hooks/data";
@@ -61,8 +62,11 @@ function App() {
   const [closing, setClosing] = useState<ReadonlySet<number>>(new Set());
   const [nav0, dispatch] = useReducer(navReducer, undefined, initialNav);
   const advanced = useAdvanced();
-  const { zone, projectTab, agentId: activeId, onboardingOpen } = nav0;
+  const { zone, projectTab, sessionId: activeId, onboardingOpen } = nav0;
   const showSettings = zone === "settings";
+  // Emplacement du terminal dans le tiroir d'un agent (onglet Terminal), sinon null.
+  const [termDock, setTermDock] = useState<HTMLElement | null>(null);
+  const onDrawer = useCallback((agentId: number | null, tab?: DrawerTab) => dispatch({ type: "drawer", agentId, tab }), []);
   const [agentsVersion, setAgentsVersion] = useState<number>(0);
   const settingsData = settingsRes.use("all").data;
   const language = settingsData?.language;
@@ -137,7 +141,7 @@ function App() {
     return () => window.removeEventListener("keydown", onKey);
   }, [showSettings, nav0.settingsQuery]);
 
-  const setActiveId = useCallback((id: number) => dispatch({ type: "agent", id }), []);
+  const setActiveId = useCallback((id: number) => dispatch({ type: "session", id }), []);
 
   // Navigation pour la palette de commandes et le mission control.
   const nav = useMemo<PaletteNav>(
@@ -284,6 +288,10 @@ function App() {
             selectedId={nav0.projectId}
             onSelect={(p) => dispatch({ type: "select-project", id: p?.id ?? null })}
             onOpen={() => dispatch({ type: "project" })}
+            onBackstage={(projectId, agentId) => {
+              dispatch({ type: "project", id: projectId });
+              dispatch({ type: "drawer", agentId, tab: "backstage" });
+            }}
             active={zone === "project"}
             onActivate={setActiveId}
             onAgentsChanged={onAgentsChanged}
@@ -350,13 +358,17 @@ function App() {
                   onSection={(section) => dispatch({ type: "project-section", section })}
                   onOpenTerminal={setActiveId}
                   onOpenSettings={() => openSettingsAt("set-clis")}
+                  agentId={nav0.agentId}
+                  drawerTab={nav0.drawerTab}
+                  onDrawer={onDrawer}
+                  onTermSlot={setTermDock}
                 />
               </div>
             </div>
           )}
         </div>
         <TerminalPanel sessions={sessions} activeId={currentId} onSelect={setActiveId} onClose={closeSession} closing={closing}
-          hidden={!showOnboarding && zone !== "project"} />
+          hidden={(!showOnboarding && zone !== "project") || (nav0.agentId !== null && termDock === null)} dock={termDock} />
       </main>
       <CommandPalette project={project} nav={nav} onOpenTerminal={setActiveId} />
       <ShortcutsHelp />

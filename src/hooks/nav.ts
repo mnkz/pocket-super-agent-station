@@ -1,5 +1,6 @@
 import type { ProjectTab } from "../components/ProjectTabs";
 import type { ProjectSection } from "../components/ProjectSettings";
+import type { DrawerTab } from "../components/AgentDrawer";
 import type { UsageSection } from "../components/UsageHub";
 import { SETTINGS_CAT_STORAGE_KEY, isCategoryId, type SettingsCategoryId } from "../components/SettingsNav";
 
@@ -19,7 +20,11 @@ export interface NavState {
   /** Section ouverte dans la page Consommation. */
   usageSection: UsageSection;
   /** Session de terminal choisie par l'utilisateur. */
+  sessionId: number | null;
+  /** Agent dont le tiroir est ouvert (null : tiroir fermé). */
   agentId: number | null;
+  /** Onglet du tiroir de l'agent. */
+  drawerTab: DrawerTab;
   settingsCat: SettingsCategoryId;
   settingsBlock: string | null;
   settingsQuery: string;
@@ -35,7 +40,10 @@ export type NavAction =
   | { type: "select-project"; id: number | null }
   | { type: "project-tab"; tab: ProjectTab }
   | { type: "project-section"; section: ProjectSection }
-  | { type: "agent"; id: number }
+  | { type: "session"; id: number }
+  /** Ouvre le tiroir d'un agent (`agentId` null : le ferme) ; l'onglet ne change que s'il est donné. */
+  | { type: "drawer"; agentId: number | null; tab?: DrawerTab }
+  | { type: "drawer-tab"; tab: DrawerTab }
   | { type: "settings"; cat?: SettingsCategoryId; block?: string | null }
   | { type: "settings-select"; cat: SettingsCategoryId; block: string | null }
   | { type: "settings-query"; query: string }
@@ -53,7 +61,9 @@ export function initialNav(): NavState {
     projectTab: "request",
     projectSection: "skills",
     usageSection: "savings",
+    sessionId: null,
     agentId: null,
+    drawerTab: "diff",
     settingsCat: isCategoryId(saved) ? saved : "general",
     settingsBlock: null,
     settingsQuery: "",
@@ -78,17 +88,22 @@ export function navReducer(s: NavState, a: NavAction): NavState {
       return {
         ...enter(s, "project"),
         projectId: a.id ?? s.projectId,
+        agentId: a.id !== undefined && a.id !== s.projectId ? null : s.agentId,
         projectTab: a.tab ?? s.projectTab,
         projectSection: a.section ?? s.projectSection,
       };
     case "select-project":
-      return { ...s, projectId: a.id };
+      return { ...s, projectId: a.id, agentId: a.id === s.projectId ? s.agentId : null };
     case "project-tab":
       return { ...s, projectTab: a.tab };
     case "project-section":
       return { ...s, projectSection: a.section };
-    case "agent":
-      return { ...s, agentId: a.id };
+    case "session":
+      return { ...s, sessionId: a.id };
+    case "drawer":
+      return { ...s, agentId: a.agentId, drawerTab: a.tab ?? s.drawerTab };
+    case "drawer-tab":
+      return { ...s, drawerTab: a.tab };
     case "settings": {
       const returnZone = s.zone === "settings" ? s.returnZone : s.zone;
       return {
@@ -110,7 +125,7 @@ export function navReducer(s: NavState, a: NavAction): NavState {
       return s.zone === "settings" ? { ...s, zone: s.returnZone, onboardingOpen: a.open } : { ...s, onboardingOpen: a.open };
     case "quit-demo":
       return s.zone === "settings"
-        ? { ...s, projectId: null, returnZone: "cockpit" }
-        : { ...enter(s, "cockpit"), projectId: null };
+        ? { ...s, projectId: null, agentId: null, returnZone: "cockpit" }
+        : { ...enter(s, "cockpit"), projectId: null, agentId: null };
   }
 }

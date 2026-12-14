@@ -14,7 +14,6 @@ import type { SessionInfo } from "../hooks/useSessions";
 import { profilesRes } from "../hooks/profiles";
 import { closeRequest, closeSummary } from "../hooks/closeRequest";
 import RoleBadge from "./RoleBadge";
-import BackstagePanel from "./BackstagePanel";
 import StatusDot, { visualStatus } from "./StatusDot";
 
 export type { Agent } from "../hooks/data";
@@ -23,6 +22,8 @@ interface Props {
   projectId: number;
   sessions: SessionInfo[];
   onOpen: (agent: Agent) => void;
+  /** Ouvre les coulisses de l'agent dans le tiroir du projet. */
+  onBackstage: (agent: Agent) => void;
   /** Agent dont le terminal est en cours d'ouverture. */
   openingId?: number | null;
   /** Appelé après création/suppression d'un agent. */
@@ -32,7 +33,7 @@ interface Props {
 /** CLI qui lit les skills copiées dans `.claude/skills` du worktree. */
 const SKILL_CLI = "claude";
 
-function Agents({ projectId, sessions, onOpen, openingId = null, onChanged }: Props) {
+function Agents({ projectId, sessions, onOpen, onBackstage, openingId = null, onChanged }: Props) {
   const { t } = useTranslation();
   const toast = useToast();
   const { data, loading, error: loadError, reload } = agentsRes.use(projectId);
@@ -44,7 +45,6 @@ function Agents({ projectId, sessions, onOpen, openingId = null, onChanged }: Pr
   const [creating, setCreating] = useState<boolean>(false);
   const [busy, setBusy] = useState<boolean>(false);
   const [removingId, setRemovingId] = useState<number | null>(null);
-  const [backstageId, setBackstageId] = useState<number | null>(null);
   const [name, setName, clearName] = useDraft(`newAgent:${projectId}`);
   const [cliId, setCliId] = useState<string>("");
   const [profileId, setProfileId] = useState<string>("");
@@ -362,7 +362,7 @@ function Agents({ projectId, sessions, onOpen, openingId = null, onChanged }: Pr
                     aria-label={t("backstage.open", { name: a.name })}
                     title={t("backstage.title")}
                     data-testid={`agent-backstage-${a.id}`}
-                    onClick={() => setBackstageId(a.id)}
+                    onClick={() => onBackstage(a)}
                   >
                     <Waypoints size={13} aria-hidden="true" />
                   </button>
@@ -386,22 +386,6 @@ function Agents({ projectId, sessions, onOpen, openingId = null, onChanged }: Pr
             );
           })}
         </ul>
-      )}
-      {backstageId !== null && (
-        <div
-          className="backstage-overlay"
-          role="dialog"
-          aria-modal="true"
-          aria-label={t("backstage.title")}
-          onClick={(e) => {
-            if (e.target === e.currentTarget) setBackstageId(null);
-          }}
-          onKeyDown={(e) => {
-            if (e.key === "Escape") setBackstageId(null);
-          }}
-        >
-          <BackstagePanel agentId={backstageId} onClose={() => setBackstageId(null)} />
-        </div>
       )}
     </div>
   );

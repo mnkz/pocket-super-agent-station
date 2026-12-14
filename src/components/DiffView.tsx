@@ -4,7 +4,7 @@ import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type Mouse
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { useTranslation } from "react-i18next";
-import { KeyRound, Loader2, MessageSquarePlus, ScanSearch, Send, Trash2, X } from "lucide-react";
+import { KeyRound, Loader2, MessageSquarePlus, ScanSearch, Send, Trash2 } from "lucide-react";
 import { clisRes, launchable } from "../hooks/data";
 import type { DiffComment } from "../hooks/conflicts";
 import { errMsg } from "../hooks/resource";
@@ -35,7 +35,8 @@ interface Props {
   /** Vrai pour un agent relecteur (il n'est pas relu à son tour). */
   isReviewer: boolean;
   refreshKey: number;
-  onClose: () => void;
+  /** Largeur du tiroir : borne la colonne des fichiers. */
+  drawerWidth: number;
 }
 
 const STATUS_LETTER: Record<FileStatus, string> = {
@@ -121,10 +122,9 @@ function CommentCard({ c, onDelete }: { c: DiffComment; onDelete: (c: DiffCommen
 /** Erreur renvoyée par le cœur quand le worktree de l'agent n'existe plus. */
 const WORKTREE_GONE = "worktree_gone";
 
-function DiffView({ agentId, agentName, cliId, isReviewer, refreshKey, onClose }: Props) {
+function DiffView({ agentId, agentName, cliId, isReviewer, refreshKey, drawerWidth }: Props) {
   const { t } = useTranslation();
-  const drawerPane = usePaneSize("drawer", 600, 360, () => Math.max(360, Math.min(1100, window.innerWidth - 460)));
-  const filesPane = usePaneSize("diffFiles", 220, 140, () => Math.max(140, Math.min(420, drawerPane.size - 240)));
+  const filesPane = usePaneSize("diffFiles", 220, 140, () => Math.max(140, Math.min(420, drawerWidth - 240)));
   const toast = useToast();
   const [files, setFiles] = useState<FileDiff[] | null>(null);
   const [selected, setSelected] = useState<string | null>(null);
@@ -178,14 +178,6 @@ function DiffView({ agentId, agentName, cliId, isReviewer, refreshKey, onClose }
       void unlisten.then((fn) => fn());
     };
   }, [agentId, loadComments]);
-
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") onClose();
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [onClose]);
 
   const current = files?.find((f) => f.path === selected) ?? files?.[0] ?? null;
   const numbered = useMemo(() => (current === null ? [] : numberPatch(current.patch)), [current]);
@@ -262,10 +254,8 @@ function DiffView({ agentId, agentName, cliId, isReviewer, refreshKey, onClose }
   const fileCount = (path: string) => comments.filter((c) => c.file === path).length;
 
   return (
-    <aside className="drawer" style={{ width: drawerPane.size }} aria-label={t("diff.title", { name: agentName })} aria-busy={files === null && error === ""}>
-      <Splitter pane={drawerPane} orientation="vertical" reverse label={t("panes.drawer")} />
-      <header className="drawer-head">
-        <h3>{t("diff.title", { name: agentName })}</h3>
+    <div className="diff-view" aria-label={t("diff.title", { name: agentName })} aria-busy={files === null && error === ""}>
+      <header className="drawer-head drawer-head--sub">
         <div className="drawer-actions">
           {files !== null && files.length > 0 && !isReviewer && (
             <button
@@ -290,15 +280,6 @@ function DiffView({ agentId, agentName, cliId, isReviewer, refreshKey, onClose }
             {sending ? <Loader2 size={14} className="spin" aria-hidden="true" /> : <Send size={14} aria-hidden="true" />}{" "}
             {t("diff.comments.send")}
             {open.length > 0 && <span className="mono"> ({open.length})</span>}
-          </button>
-          <button
-            type="button"
-            className="icon-btn"
-            aria-label={t("diff.close")}
-            title={t("diff.close")}
-            onClick={onClose}
-          >
-            <X size={16} aria-hidden="true" />
           </button>
         </div>
       </header>
@@ -507,7 +488,7 @@ function DiffView({ agentId, agentName, cliId, isReviewer, refreshKey, onClose }
           </div>
         </div>
       )}
-    </aside>
+    </div>
   );
 }
 

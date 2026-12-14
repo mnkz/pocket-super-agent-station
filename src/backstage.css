@@ -5,12 +5,6 @@
   margin: 8px 0;
   background: var(--surface, transparent);
 }
-.backstage-head {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  justify-content: space-between;
-}
 .backstage-flow {
   list-style: none;
   margin: 10px 0 0;
@@ -76,22 +70,6 @@
   word-break: break-all;
   font-size: 0.75rem;
   margin: 4px 0 0;
-}
-.backstage-overlay {
-  position: fixed;
-  inset: 0;
-  z-index: 60;
-  background: rgba(0, 0, 0, 0.45);
-  display: flex;
-  justify-content: center;
-  align-items: flex-start;
-  overflow: auto;
-  padding: 5vh 12px;
-}
-.backstage-overlay .backstage {
-  width: min(640px, 100%);
-  background: var(--bg, Canvas);
-  margin: 0;
 }
 .skill-used {
   display: flex;

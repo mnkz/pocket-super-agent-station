@@ -1,4 +1,5 @@
 import { useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import Splitter, { usePaneSize } from "./Splitter";
 import { useTranslation } from "react-i18next";
 import { ChevronDown, ChevronUp, Loader2, SquareTerminal, X } from "lucide-react";
@@ -23,11 +24,13 @@ interface Props {
   closing?: ReadonlySet<number>;
   /** Masque le panneau sans démonter les terminaux (hors vue projet). */
   hidden?: boolean;
+  /** Élément du tiroir d'un agent : le panneau s'y loge (onglet Terminal) au lieu du bas de l'écran. */
+  dock?: HTMLElement | null;
 }
 
 const MIN_H = 120;
 
-function TerminalPanel({ sessions, activeId, onSelect, onClose, closing, hidden }: Props) {
+function TerminalPanel({ sessions, activeId, onSelect, onClose, closing, hidden, dock = null }: Props) {
   const { t } = useTranslation();
   const projects = projectsRes.use("all").data ?? [];
   const clis = clisRes.use("all").data ?? [];
@@ -37,7 +40,8 @@ function TerminalPanel({ sessions, activeId, onSelect, onClose, closing, hidden 
   const mcp = useMcpInfo();
   const pane = usePaneSize("terminal", 320, MIN_H, () => Math.max(MIN_H, window.innerHeight - 180));
   const height = pane.size;
-  const [collapsed, setCollapsed] = useState<boolean>(false);
+  const [collapsedRaw, setCollapsed] = useState<boolean>(false);
+  const collapsed = collapsedRaw && dock === null;
   const armed = useRef<{ id: number; at: number } | null>(null);
   const toast = useToast();
 
@@ -94,12 +98,13 @@ function TerminalPanel({ sessions, activeId, onSelect, onClose, closing, hidden 
 
   const tier = (s: SessionInfo) => (s.agentId === null ? null : (agents.find((a) => a.id === s.agentId)?.tier ?? null));
 
-  return (
+  const docked = dock !== null;
+  const panel = (
     <div
-      className={collapsed ? "termpanel termpanel--collapsed" : "termpanel"}
-      style={{ ...(collapsed ? {} : { height }), ...(hidden ? { display: "none" } : {}) }}
+      className={docked ? "termpanel termpanel--docked" : collapsed ? "termpanel termpanel--collapsed" : "termpanel"}
+      style={{ ...(collapsed || docked ? {} : { height }), ...(hidden ? { display: "none" } : {}) }}
     >
-      {!collapsed && <Splitter pane={pane} orientation="horizontal" reverse label={t("panes.terminal")} />}
+      {!collapsed && !docked && <Splitter pane={pane} orientation="horizontal" reverse label={t("panes.terminal")} />}
       <div className="tabbar">
         <div role="tablist" aria-label={t("terminal.tabs")} className="tabs">
           {sessions.map((s) => {
@@ -156,6 +161,7 @@ function TerminalPanel({ sessions, activeId, onSelect, onClose, closing, hidden 
             );
           })}
         </div>
+        {!docked && (
         <button
           type="button"
           className="icon-btn"
@@ -166,6 +172,7 @@ function TerminalPanel({ sessions, activeId, onSelect, onClose, closing, hidden 
         >
           {collapsed ? <ChevronUp size={16} aria-hidden="true" /> : <ChevronDown size={16} aria-hidden="true" />}
         </button>
+        )}
       </div>
       <div className="termbody" hidden={collapsed}>
         {sessions.map((s) => (
@@ -174,6 +181,7 @@ function TerminalPanel({ sessions, activeId, onSelect, onClose, closing, hidden 
       </div>
     </div>
   );
+  return dock === null ? panel : createPortal(panel, dock);
 }
 
 export default TerminalPanel;

@@ -17,13 +17,15 @@ interface Props {
   onSelect: (project: Project | null) => void;
   /** Choix explicite de l'utilisateur (clic ou ajout), pas la sélection automatique. */
   onOpen: (project: Project) => void;
+  /** Coulisses d'un agent : ouvre le projet et son tiroir. */
+  onBackstage: (projectId: number, agentId: number) => void;
   /** Faux sur l'accueil : aucun projet n'est mis en avant. */
   active: boolean;
   onActivate: (sessionId: number) => void;
   onAgentsChanged: () => void;
 }
 
-function Projects({ sessions, selectedId, onSelect, onOpen, active, onActivate, onAgentsChanged }: Props) {
+function Projects({ sessions, selectedId, onSelect, onOpen, onBackstage, active, onActivate, onAgentsChanged }: Props) {
   const { t } = useTranslation();
   const toast = useToast();
   const { data, loading, error: loadError, reload } = projectsRes.use("all");
@@ -246,6 +248,7 @@ function Projects({ sessions, selectedId, onSelect, onOpen, active, onActivate, 
                 projectId={p.id}
                 sessions={sessions}
                 onOpen={openAgent}
+                onBackstage={(a) => onBackstage(p.id, a.id)}
                 openingId={opening}
                 onChanged={onAgentsChanged}
               />
