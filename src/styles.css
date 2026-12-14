@@ -576,20 +576,89 @@ button:disabled {
 .agent-name {
   font-weight: 500;
   line-height: 16px;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  text-align: left;
+  overflow-wrap: anywhere;
 }
 .agent-branch {
   display: inline-flex;
-  align-items: center;
+  align-items: flex-start;
   gap: 4px;
   font-size: 11px;
   line-height: 16px;
   color: var(--text-faint);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+.agent-branch svg {
+  flex: none;
+  margin-top: 2px;
+}
+.agent-role {
+  font-size: 11px;
+  line-height: 14px;
+  color: var(--text-faint);
+  text-align: left;
+}
+.agent-main {
+  height: auto;
+  min-height: 40px;
+  padding-top: 4px;
+  padding-bottom: 4px;
+}
+.agent-fold {
+  flex: none;
+  width: 16px;
+  height: 20px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--text-faint);
+}
+.agent-fold--none {
+  pointer-events: none;
+}
+.agent-fold svg {
+  transition: transform var(--ease);
+}
+.agent-fold-open {
+  transform: rotate(90deg);
+}
+.agent-row--child {
+  position: relative;
+  border-left: 1px solid var(--border);
+}
+.agent-row--child::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: 20px;
+  width: 6px;
+  border-top: 1px solid var(--border);
+}
+.agent-row--last {
+  border-left-color: transparent;
+}
+.agent-row--last::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: 0;
+  height: 20px;
+  border-left: 1px solid var(--border);
+}
+.agent-row--closed {
+  opacity: 0.6;
+}
+.agent-closed-head {
+  margin-top: 4px;
+}
+.agent-closed-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 4px;
+  font-size: 11px;
+  color: var(--text-faint);
 }
 .agent-form {
   display: flex;

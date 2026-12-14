@@ -75,6 +75,9 @@
   },
   "agents": {
     "title": "Agents",
+    "closedGroup": "Closed ({{count}})",
+    "expandTree": "Expand agents launched by {{name}}",
+    "collapseTree": "Collapse agents launched by {{name}}",
     "new": "New agent",
     "name": "Name",
     "cli": "CLI",
@@ -319,13 +322,11 @@
   "nav": {
     "home": "Cockpit",
     "label": "Views",
-    "projects": "Projects",
     "activity": "Activity",
     "bench": "Bench",
     "mission": "Mission control",
     "skills": "Library",
     "settings": "Settings",
-    "projectsHint": "Your projects, their agents, terminals and rules.",
     "tabs": {
       "label": "Project sections",
       "request": "Graph",

@@ -75,6 +75,9 @@
   },
   "agents": {
     "title": "Agents",
+    "closedGroup": "Clôturés ({{count}})",
+    "expandTree": "Déplier les agents lancés par {{name}}",
+    "collapseTree": "Replier les agents lancés par {{name}}",
     "new": "Nouvel agent",
     "name": "Nom",
     "cli": "CLI",
@@ -319,13 +322,11 @@
   "nav": {
     "home": "Cockpit",
     "label": "Vues",
-    "projects": "Projets",
     "activity": "Activité",
     "bench": "Banc",
     "mission": "Mission control",
     "skills": "Bibliothèque",
     "settings": "Paramètres",
-    "projectsHint": "Vos projets, leurs agents, terminaux et règles.",
     "tabs": {
       "label": "Sections du projet",
       "request": "Graphe",

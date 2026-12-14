@@ -3,7 +3,7 @@ import { useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { ask } from "@tauri-apps/plugin-dialog";
 import { useTranslation } from "react-i18next";
-import { Archive, Bot, GitBranch, Loader2, Plus } from "lucide-react";
+import { Archive, Bot, ChevronRight, GitBranch, Loader2, Plus } from "lucide-react";
 import { agentsRes, clisRes, launchable, settingsRes, type Agent } from "../hooks/data";
 import { errMsg } from "../hooks/resource";
 import { useToast } from "../hooks/useToast";
@@ -15,7 +15,7 @@ import { profilesRes } from "../hooks/profiles";
 import { closeRequest, closeSummary } from "../hooks/closeRequest";
 import { ctxProps } from "./ContextMenu";
 import { agentMenu } from "../hooks/ctxActions";
-import RoleBadge from "./RoleBadge";
+import { buildAgentTree, type TreeNode } from "../hooks/agentTree";
 import StatusDot, { visualStatus } from "./StatusDot";
 
 export type { Agent } from "../hooks/data";
@@ -164,6 +164,34 @@ function Agents({ projectId, sessions, onOpen, onBackstage, openingId = null, on
       setBusy(false);
     }
   };
+
+  const foldKey = `agentsFolded:${projectId}`;
+  const [collapsed, setCollapsed] = useState<Set<number>>(() => {
+    try {
+      const raw: unknown = JSON.parse(localStorage.getItem(foldKey) ?? "[]");
+      return new Set(Array.isArray(raw) ? raw.filter((n): n is number => typeof n === "number") : []);
+    } catch {
+      return new Set();
+    }
+  });
+  const toggleFold = (id: number) => {
+    const next = new Set(collapsed);
+    if (!next.delete(id)) next.add(id);
+    setCollapsed(next);
+    localStorage.setItem(foldKey, JSON.stringify([...next]));
+  };
+  const [showClosed, setShowClosed] = useState(false);
+  const isClosed = (a: Agent) => a.sessionState === "exited" && statusOf(a) !== "running";
+  const tree = buildAgentTree(
+    agents.filter((a) => !isClosed(a)),
+    collapsed,
+  );
+  const closedNodes = agents.filter(isClosed).map((item) => ({ item, depth: 0, children: 0, last: false }));
+  const rows: (TreeNode<Agent> | "head")[] = [
+    ...tree,
+    ...(closedNodes.length > 0 ? (["head"] as const) : []),
+    ...(showClosed ? closedNodes : []),
+  ];
 
   const cliName = (id: string | null): string =>
     id === null ? t("agents.shell") : (allClis.find((c) => c.id === id)?.name ?? id);
@@ -320,15 +348,38 @@ function Agents({ projectId, sessions, onOpen, onBackstage, openingId = null, on
           </div>
         )
       ) : (
-        <ul className="agent-list">
-          {agents.map((a) => {
+        <ul className="agent-list" role="tree">
+          {rows.map((row) => {
+            if (row === "head") {
+              return (
+                <li key="closed-head" role="none" className="agent-closed-head">
+                  <button
+                    type="button"
+                    className="agent-closed-toggle"
+                    aria-expanded={showClosed}
+                    onClick={() => setShowClosed((v) => !v)}
+                  >
+                    <ChevronRight size={12} className={showClosed ? "agent-fold-open" : ""} aria-hidden="true" />
+                    {t("agents.closedGroup", { count: closedNodes.length })}
+                  </button>
+                </li>
+              );
+            }
+            const { item: a, depth, children, last } = row;
             const status = visualStatus(a.id, sessions, a.sessionState);
             const label = t(`agents.status.${status}`);
             const rowBusy = removingId === a.id || openingId === a.id;
+            const isCollapsed = collapsed.has(a.id);
+            const role = profileOf(a)?.role;
             return (
               <li
                 key={a.id}
-                className={`agent-row agent-row--${status}`}
+                role="treeitem"
+                aria-level={depth + 1}
+                aria-expanded={children > 0 ? !isCollapsed : undefined}
+                aria-selected={false}
+                className={`agent-row agent-row--${status}${depth > 0 ? " agent-row--child" : ""}${last && depth > 0 ? " agent-row--last" : ""}${a.sessionState === "exited" ? " agent-row--closed" : ""}`}
+                style={{ marginLeft: depth * 14 }}
                 {...ctxProps(() =>
                   agentMenu({
                     t,
@@ -351,24 +402,35 @@ function Agents({ projectId, sessions, onOpen, onBackstage, openingId = null, on
                   }),
                 )}
               >
+                {children > 0 ? (
+                  <button
+                    type="button"
+                    className="agent-fold"
+                    aria-label={t(isCollapsed ? "agents.expandTree" : "agents.collapseTree", { name: a.name })}
+                    onClick={() => toggleFold(a.id)}
+                  >
+                    <ChevronRight size={12} className={isCollapsed ? "" : "agent-fold-open"} aria-hidden="true" />
+                  </button>
+                ) : (
+                  <span className="agent-fold agent-fold--none" aria-hidden="true" />
+                )}
                 <button
                   type="button"
                   className="agent-main"
                   aria-label={t("agents.openLabel", { name: a.name })}
-                  title={`${label} · ${cliName(a.cliId)}`}
+                  title={`${a.name} · ${a.branch} · ${label} · ${cliName(a.cliId)}`}
                   disabled={rowBusy}
                   aria-busy={rowBusy}
                   onClick={() => onOpen(a)}
                 >
                   {rowBusy ? <Loader2 size={12} className="spin" aria-hidden="true" /> : <StatusDot status={status} label={label} />}
                   <span className="agent-text">
-                    <span className="agent-line">
-                      <span className="agent-name">{a.name}</span>
-                      {profileOf(a) !== undefined && <RoleBadge role={profileOf(a)?.role ?? "custom"} />}
-                    </span>
+                    <span className="agent-name">{a.name}</span>
                     <span className="agent-branch mono">
-                      <GitBranch size={11} aria-hidden="true" /> {a.branch}
+                      <GitBranch size={11} aria-hidden="true" />
+                      <span>{a.branch.replace(/^psas\//, "")}</span>
                     </span>
+                    {role !== undefined && <span className="agent-role">{t(`roles.${role}`)}</span>}
                   </span>
                 </button>
               </li>

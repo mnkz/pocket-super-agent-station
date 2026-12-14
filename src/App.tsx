@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useReducer, useRef, useState, type CSS
 import { invoke } from "@tauri-apps/api/core";
 import { useTranslation } from "react-i18next";
 import psasMark from "./assets/psas-mark.svg";
-import { FolderGit2, Gauge, LayoutDashboard, Library, Settings as SettingsIcon } from "lucide-react";
+import { Gauge, LayoutDashboard, Library, Settings as SettingsIcon } from "lucide-react";
 import { LANG_STORAGE_KEY, resolveLanguage } from "./i18n";
 import Projects from "./components/Projects";
 import StatusBar from "./components/StatusBar";
@@ -266,16 +266,6 @@ function App() {
             onClick={nav.home}
           >
             <LayoutDashboard size={14} aria-hidden="true" /> {t("nav.home")}
-          </button>
-          <button
-            type="button"
-            className="nav-btn nav-btn--top"
-            aria-pressed={zone === "project"}
-            title={t("nav.projectsHint")}
-            data-testid="nav-projects"
-            onClick={() => dispatch({ type: "project" })}
-          >
-            <FolderGit2 size={14} aria-hidden="true" /> {t("nav.projects")}
           </button>
           <button
             type="button"
