@@ -36,6 +36,8 @@ pub struct Share {
     /// Vrai si la capacité vient du quota hebdo de référence (estimation des
     /// réglages) ou du budget du jour, et non d'un quota mesuré.
     pub estimated: bool,
+    /// Date (ms) du quota réel qui a calibré la référence, si c'est le cas.
+    pub calibrated_at: Option<i64>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -43,6 +45,7 @@ pub struct Capacity {
     pub basis: Basis,
     pub usd: f64,
     pub reference: bool,
+    pub calibrated_at: Option<i64>,
 }
 
 /// Fenêtre de quota reconnue : 5 h (≤ 10 h) ou hebdo (6 à 8 jours) ; les autres sont ignorées.
@@ -109,6 +112,7 @@ pub fn capacities(
                     basis,
                     usd,
                     reference,
+                    calibrated_at: q.reference_calibrated_at,
                 });
             }
         }
@@ -134,6 +138,7 @@ pub fn share(spend_usd: f64, caps: &[Capacity], day_limit_usd: Option<f64>) -> O
             basis: c.basis,
             capacity_usd: c.usd,
             estimated: c.reference,
+            calibrated_at: c.calibrated_at,
         });
     }
     day_limit_usd.filter(|l| *l > 0.0).map(|l| Share {
@@ -141,6 +146,7 @@ pub fn share(spend_usd: f64, caps: &[Capacity], day_limit_usd: Option<f64>) -> O
         basis: Basis::Day,
         capacity_usd: l,
         estimated: true,
+        calibrated_at: None,
     })
 }
 
@@ -299,6 +305,7 @@ mod tests {
             basis,
             usd,
             reference: false,
+            calibrated_at: None,
         }
     }
 
@@ -400,6 +407,7 @@ mod tests {
             source,
             supported: true,
             stale: false,
+            reference_calibrated_at: None,
             windows: vec![quota::QuotaWindow {
                 label: label.into(),
                 window_minutes: minutes,
@@ -452,7 +460,8 @@ mod tests {
             Capacity {
                 basis: Basis::Week,
                 usd: 50.0,
-                reference: true
+                reference: true,
+                calibrated_at: None
             }
         );
         assert!(share(5.0, &c["claude"], None).unwrap().estimated);

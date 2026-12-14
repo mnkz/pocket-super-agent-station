@@ -44,6 +44,9 @@ pub struct QuotaStatus {
     pub supported: bool,
     /// Vrai si une fenêtre du CLI est déjà remise à zéro depuis la dernière mesure.
     pub stale: bool,
+    /// Pour `Source::Reference` : date (ms) du quota réel qui a calibré la
+    /// référence ; `None` = valeur saisie ou valeur par défaut.
+    pub reference_calibrated_at: Option<i64>,
     pub windows: Vec<QuotaWindow>,
 }
 
@@ -130,6 +133,7 @@ pub fn status(conn: &Connection, s: &Settings, now: i64) -> Result<Vec<QuotaStat
             source: Source::None,
             supported,
             stale: false,
+            reference_calibrated_at: None,
             windows: Vec::new(),
         };
         if let Some(snap) = store::load_rate(conn, cli)? {
@@ -164,6 +168,73 @@ pub fn status(conn: &Connection, s: &Settings, now: i64) -> Result<Vec<QuotaStat
     Ok(out)
 }
 
+/// Pourcentage minimal d'un quota réel pour calibrer la référence (en dessous, trop bruité).
+const CALIBRATION_MIN_PERCENT: f64 = 5.0;
+
+/// Quota hebdo de référence déduit d'un quota réel : coût estimé de la fenêtre
+/// divisé par la part déjà consommée.
+pub fn calibrated_reference(used_percent: f64, window_cost_usd: f64) -> Option<f64> {
+    if !used_percent.is_finite() || used_percent < CALIBRATION_MIN_PERCENT || window_cost_usd <= 0.0
+    {
+        None
+    } else {
+        Some(window_cost_usd / (used_percent / 100.0))
+    }
+}
+
+fn calibration_key(cli: &str) -> String {
+    format!("calibration.referenceWeek.{cli}")
+}
+
+/// Dernière référence calibrée d'un CLI : (USD, date en ms).
+fn load_calibration(conn: &Connection, cli: &str) -> Option<(f64, i64)> {
+    let raw: String = conn
+        .query_row(
+            "SELECT value FROM settings WHERE key = ?1",
+            [calibration_key(cli)],
+            |r| r.get(0),
+        )
+        .ok()?;
+    let v: serde_json::Value = serde_json::from_str(&raw).ok()?;
+    let usd = v.get("usd")?.as_f64().filter(|u| *u > 0.0)?;
+    Some((usd, v.get("at")?.as_i64()?))
+}
+
+/// Mémorise la référence déduite de chaque quota réel hebdo récent (>= 5 %).
+fn calibrate(conn: &Connection, statuses: &[QuotaStatus], now: i64) -> Result<(), String> {
+    for st in statuses {
+        if st.source != Source::Cli || st.stale {
+            continue;
+        }
+        let Some(w) = st
+            .windows
+            .iter()
+            .find(|w| w.label == "week" || w.window_minutes == WEEK_MS / 60_000)
+        else {
+            continue;
+        };
+        let (cost, _) = window_usage(
+            conn,
+            &st.cli_id,
+            BudgetUnit::Usd,
+            w.window_minutes * 60_000,
+            now,
+        )?;
+        if let Some(usd) = calibrated_reference(w.used_percent, cost) {
+            conn.execute(
+                "INSERT INTO settings (key, value) VALUES (?1, ?2)
+                 ON CONFLICT(key) DO UPDATE SET value = excluded.value",
+                rusqlite::params![
+                    calibration_key(&st.cli_id),
+                    serde_json::json!({"usd": usd, "at": now}).to_string()
+                ],
+            )
+            .map_err(db_err)?;
+        }
+    }
+    Ok(())
+}
+
 /// Comme `status`, mais complète les CLI sans quota connu (ou périmé) par une
 /// fenêtre hebdo estimée sur le quota de référence des réglages (`Source::Reference`).
 /// Réservé aux affichages en % de coût : jamais utilisé pour les alertes ni le mode nuit.
@@ -173,11 +244,19 @@ pub fn status_with_reference(
     now: i64,
 ) -> Result<Vec<QuotaStatus>, String> {
     let mut out = status(conn, s, now)?;
+    calibrate(conn, &out, now)?;
     for st in &mut out {
         if !st.supported || (st.source != Source::None && !st.stale) {
             continue;
         }
-        let Some(limit) = s.reference_week(&st.cli_id) else {
+        let (limit, calibrated_at) = match s.reference_week_usd.get(&st.cli_id) {
+            Some(v) => ((v.is_finite() && *v > 0.0).then_some(*v), None),
+            None => match load_calibration(conn, &st.cli_id) {
+                Some((usd, at)) => (Some(usd), Some(at)),
+                None => (s.reference_week(&st.cli_id), None),
+            },
+        };
+        let Some(limit) = limit else {
             continue;
         };
         let (used, oldest) = window_usage(conn, &st.cli_id, BudgetUnit::Usd, WEEK_MS, now)?;
@@ -190,6 +269,7 @@ pub fn status_with_reference(
             limit: Some(limit),
         }];
         st.source = Source::Reference;
+        st.reference_calibrated_at = calibrated_at;
         st.stale = false;
     }
     Ok(out)
@@ -258,6 +338,55 @@ mod tests {
         );
         let other = st.iter().find(|x| x.cli_id == "codex").unwrap();
         assert_eq!(other.source, Source::None);
+    }
+
+    #[test]
+    fn calibration_pure() {
+        assert_eq!(calibrated_reference(10.0, 45.0), Some(450.0));
+        assert_eq!(calibrated_reference(4.9, 45.0), None);
+        assert_eq!(calibrated_reference(5.0, 0.0), None);
+        assert_eq!(calibrated_reference(f64::NAN, 45.0), None);
+    }
+
+    #[test]
+    fn reference_calibree_puis_saisie_prioritaire() {
+        let conn = Connection::open_in_memory().unwrap();
+        store::init(&conn).unwrap();
+        crate::settings::init(&conn).unwrap();
+        let now = 10 * WEEK_MS;
+        store::upsert_event(&conn, &ev(now - 1000, 1_000_000, 0, "a")).unwrap();
+        let cost = pricing::cost("claude-sonnet-4-5", 1_000_000, 0, 999, 0).unwrap();
+        store::save_rate(
+            &conn,
+            "claude",
+            &RateSnapshot {
+                ts: now,
+                primary: None,
+                secondary: Some(RateWindow {
+                    used_percent: 10.0,
+                    window_minutes: 10_080,
+                    resets_at: Some(now / 1000 + 3600),
+                }),
+            },
+        )
+        .unwrap();
+        let s = Settings::default();
+        status_with_reference(&conn, &s, now).unwrap();
+        assert_eq!(load_calibration(&conn, "claude"), Some((cost * 10.0, now)));
+        // Le quota réel expire : la référence calibrée prend le relais, datée.
+        let later = now + WEEK_MS;
+        let st = status_with_reference(&conn, &s, later).unwrap();
+        let c = st.iter().find(|x| x.cli_id == "claude").unwrap();
+        assert_eq!(c.source, Source::Reference);
+        assert_eq!(c.reference_calibrated_at, Some(now));
+        assert!((c.windows[0].limit.unwrap() - cost * 10.0).abs() < 1e-9);
+        // Valeur saisie par l'utilisateur : prioritaire, non calibrée.
+        let mut s2 = Settings::default();
+        s2.reference_week_usd.insert("claude".into(), 7.0);
+        let st = status_with_reference(&conn, &s2, later).unwrap();
+        let c = st.iter().find(|x| x.cli_id == "claude").unwrap();
+        assert_eq!(c.reference_calibrated_at, None);
+        assert_eq!(c.windows[0].limit, Some(7.0));
     }
 
     #[test]

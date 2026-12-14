@@ -70,7 +70,7 @@ export function DemoCostLine({ cost }: { cost: DemoAgentCost | undefined }) {
         ) : (
           <CostShare
             usd={cost.costUsd}
-            share={{ percent: (cost.costUsd / DEMO_QUOTA_USD) * 100, basis: "5h", capacityUsd: DEMO_QUOTA_USD, estimated: false }}
+            share={{ percent: (cost.costUsd / DEMO_QUOTA_USD) * 100, basis: "5h", capacityUsd: DEMO_QUOTA_USD, estimated: false, calibratedAt: null }}
           />
         )}
       </span>

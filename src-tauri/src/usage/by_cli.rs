@@ -197,6 +197,7 @@ mod tests {
             source: Source::Cli,
             supported: true,
             stale: true,
+            reference_calibrated_at: None,
             windows: vec![],
         }];
         let rows = build(

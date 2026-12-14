@@ -446,7 +446,7 @@
         "placeholder": "Aucun",
         "invalid": "Valeur invalide : un nombre positif est attendu",
         "reference": "Quota hebdo de référence ($ estimés)",
-        "referenceHint": "Sert à afficher les coûts en % quand le quota réel de la CLI est inconnu. Valeur par défaut : 100 $ (estimation, à ajuster selon votre abonnement). 0 désactive l'estimation ; champ vide : valeur par défaut."
+        "referenceHint": "Sert à afficher les coûts en % quand le quota réel de la CLI est inconnu. Sans valeur saisie : calibrée sur le dernier quota réel reçu (≥ 5 %), sinon 100 $ par défaut (estimation). 0 désactive l'estimation ; champ vide : valeur par défaut."
       }
     },
     "advanced": {
@@ -1855,7 +1855,8 @@
       "week": "du quota hebdo",
       "day": "du budget du jour"
     },
-    "estimated": "estimation : {{usd}} de quota hebdo de référence (réglable dans Paramètres), pas un quota mesuré",
+    "estimated": "valeur par défaut, à ajuster : {{usd}} de quota hebdo de référence (Paramètres), pas un quota mesuré",
+    "calibrated": "estimé d'après ton dernier quota réel du {{date}} ({{usd}} par semaine)",
     "todayTile": "Quota du jour",
     "todayTileHint": "{{period}} sur la période · {{today}} aujourd'hui",
     "topCli": "{{cli}} en tête",

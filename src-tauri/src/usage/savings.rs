@@ -409,6 +409,7 @@ mod tests {
             source: Source::Cli,
             supported: true,
             stale: false,
+            reference_calibrated_at: None,
             windows: vec![QuotaWindow {
                 label: "week".into(),
                 window_minutes: 10_080,

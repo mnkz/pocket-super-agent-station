@@ -11,6 +11,8 @@ export interface Share {
   capacityUsd: number;
   /** Vrai si la capacité est une estimation (quota de référence ou budget du jour), pas un quota mesuré. */
   estimated: boolean;
+  /** Date (ms) du dernier quota réel qui a calibré la référence, sinon null. */
+  calibratedAt: number | null;
 }
 
 export interface ShareQuery {

@@ -19,7 +19,13 @@ export function useShareLabel(): (s: Share) => string {
   const { t, i18n } = useTranslation();
   return (s) => {
     const base = t("share.label", { pct: formatShare(s, i18n.language), basis: t(`share.basis.${s.basis}`) });
-    return s.estimated && s.basis === "week" ? `${base} (${t("share.estimated", { usd: formatUsd(s.capacityUsd, i18n.language) })})` : base;
+    if (!s.estimated || s.basis !== "week") return base;
+    const usd = formatUsd(s.capacityUsd, i18n.language);
+    const note =
+      s.calibratedAt === null
+        ? t("share.estimated", { usd })
+        : t("share.calibrated", { usd, date: new Date(s.calibratedAt).toLocaleDateString(i18n.language) });
+    return `${base} (${note})`;
   };
 }
 
