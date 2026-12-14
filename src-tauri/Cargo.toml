@@ -1,6 +1,6 @@
 [package]
 name = "psas"
-version = "0.2.3"
+version = "0.2.4"
 description = "Pocket Super Agent Station"
 authors = ["mnkz"]
 license = "MIT"
