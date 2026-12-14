@@ -775,7 +775,7 @@ fn merge(mut base: Value, extra: Value) -> Value {
 }
 
 fn diff_of(agent: &Agent) -> Value {
-    crate::git::diff_stats(Path::new(&agent.worktree_path), &agent.base_branch)
+    crate::git::diff_stats(Path::new(&agent.worktree_path), agent.diff_base())
         .map(|d| json!({"filesChanged": d.files_changed, "insertions": d.insertions, "deletions": d.deletions}))
         .unwrap_or(Value::Null)
 }

@@ -735,7 +735,7 @@ fn gather_report(
             .and_then(|a| crate::agents::get(conn, a).ok())
             .map(|a| {
                 let st =
-                    crate::git::diff_stats(std::path::Path::new(&a.worktree_path), &a.base_branch)
+                    crate::git::diff_stats(std::path::Path::new(&a.worktree_path), a.diff_base())
                         .unwrap_or_default();
                 let secrets = crate::secretscan::scan_worktree(
                     &db.0,

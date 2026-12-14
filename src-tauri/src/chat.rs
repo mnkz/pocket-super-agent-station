@@ -381,7 +381,7 @@ pub fn on_agent_ended(app: &tauri::AppHandle, agent_id: i64, code: Option<u32>, 
         }
         let diff = crate::git::diff_stats(
             std::path::Path::new(&agent.worktree_path),
-            &agent.base_branch,
+            agent.diff_base(),
         )
         .ok();
         let meta = agent_ended_meta(&agent.name, code, diff.as_ref());

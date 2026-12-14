@@ -34,6 +34,19 @@ pub struct Agent {
     pub session_state: Option<String>,
     /// La CLI sait reprendre sa conversation (sinon relance avec un brief court).
     pub resume_native: bool,
+    /// Commit (SHA) d'où l'agent est parti, quand il n'a pas de base explicite :
+    /// c'est lui, et non le nom d'une branche qui bouge, qui sert à compter son diff.
+    pub start_commit: Option<String>,
+}
+
+impl Agent {
+    /// Référence git pour le diff propre à l'agent : son point de départ, sinon sa base.
+    pub fn diff_base(&self) -> &str {
+        self.start_commit
+            .as_deref()
+            .filter(|s| !s.is_empty())
+            .unwrap_or(&self.base_branch)
+    }
 }
 
 /// Relecteur créé pendant que l'auteur tourne encore.
@@ -41,7 +54,7 @@ pub const REVIEW_WAITING: &str = "waiting";
 /// Relecture annulée : l'auteur a échoué, a été arrêté ou n'a rien changé.
 pub const REVIEW_CANCELLED: &str = "cancelled";
 
-const COLS: &str = "id, project_id, name, cli_id, branch, base_branch, worktree_path, created_at, profile_id, parent_agent_id, tier, review_of, review_state, session_state";
+const COLS: &str = "id, project_id, name, cli_id, branch, base_branch, worktree_path, created_at, profile_id, parent_agent_id, tier, review_of, review_state, session_state, start_commit";
 
 fn db_err(e: rusqlite::Error) -> String {
     format!("Base de données : {e}")
@@ -65,6 +78,7 @@ fn row(r: &rusqlite::Row) -> rusqlite::Result<Agent> {
         session_state: r.get(13)?,
         resume_native: crate::resume::native_args(r.get::<_, Option<String>>(3)?.as_deref())
             .is_some(),
+        start_commit: r.get(14)?,
     })
 }
 
@@ -132,7 +146,11 @@ pub fn init(conn: &Connection) -> Result<(), String> {
             .map_err(db_err)?;
     }
     // Migration : état de session et instance propriétaire (M8.3).
-    for (col, ty) in [("session_state", "TEXT"), ("session_owner", "INTEGER")] {
+    for (col, ty) in [
+        ("session_state", "TEXT"),
+        ("session_owner", "INTEGER"),
+        ("start_commit", "TEXT"),
+    ] {
         let has = conn
             .prepare("SELECT 1 FROM pragma_table_info('agents') WHERE name = ?1")
             .and_then(|mut s| s.exists([col]))
@@ -229,8 +247,20 @@ pub fn create_from(
     let current = git::current_branch(repo)?;
     // Sans base explicite, le diff part de là où l'agent démarre : un agent parti
     // de l'état d'un autre (dépendance du graphe) ne compte pas son travail.
+    // Le diff d'un agent sans base explicite se compte depuis son commit de départ
+    // (SHA figé), pas depuis un nom de branche qui peut avancer ou reculer ensuite.
+    let own_base = base.is_none();
     let base = base.or(start).map_or(current.clone(), str::to_string);
     let start = start.map_or(current, str::to_string);
+    let start_commit = if own_base {
+        git::run(
+            repo,
+            &["rev-parse", "--verify", &format!("{start}^{{commit}}")],
+        )
+        .ok()
+    } else {
+        None
+    };
     let s = slug(name);
     let sid = short_id();
     let branch = format!("psas/{s}-{sid}");
@@ -249,9 +279,9 @@ pub fn create_from(
     let inserted = {
         let conn = db.lock().map_err(|e| e.to_string())?;
         conn.execute(
-            "INSERT INTO agents (project_id, name, cli_id, branch, base_branch, worktree_path, created_at, profile_id)
-             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)",
-            params![project_id, name, cli_id, branch, base, wt_str, created_at, profile_id],
+            "INSERT INTO agents (project_id, name, cli_id, branch, base_branch, worktree_path, created_at, profile_id, start_commit)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)",
+            params![project_id, name, cli_id, branch, base, wt_str, created_at, profile_id, start_commit],
         )
         .map(|_| conn.last_insert_rowid())
     };
@@ -279,6 +309,7 @@ pub fn create_from(
         review_state: None,
         session_state: None,
         resume_native: crate::resume::native_args(cli_id).is_some(),
+        start_commit,
     })
 }
 
@@ -637,7 +668,8 @@ pub async fn remove_agent(
 fn agent_dir(db: &Db, id: i64) -> Result<(String, String), String> {
     let conn = db.0.lock().map_err(|e| e.to_string())?;
     let a = get(&conn, id)?;
-    Ok((a.worktree_path, a.base_branch))
+    let base = a.diff_base().to_string();
+    Ok((a.worktree_path, base))
 }
 
 #[tauri::command]
@@ -700,6 +732,42 @@ mod tests {
             &["rev-parse", "--verify", "-q", &format!("refs/heads/{b}")],
         )
         .is_ok()
+    }
+
+    #[test]
+    fn le_diff_se_compte_depuis_le_point_de_depart_meme_si_la_branche_recule() {
+        let (c, repo, pid, root) = setup("startsha");
+        let id = [
+            "-c",
+            "user.name=t",
+            "-c",
+            "user.email=t@t",
+            "-c",
+            "commit.gpgsign=false",
+        ];
+        let commit = |msg: &str| {
+            let mut args = id.to_vec();
+            args.extend(["commit", "-q", "-am", msg]);
+            git::run(&repo, &args).unwrap();
+        };
+        std::fs::write(repo.join("a.txt"), "deja la").unwrap();
+        commit("travail precedent");
+        std::fs::write(repo.join("b.txt"), "b").unwrap();
+        git::run(&repo, &["add", "."]).unwrap();
+        commit("suite");
+        let a = create(&c, &root, pid, "enfant", Some("claude"), None).unwrap();
+        let tip = git::run(&repo, &["rev-parse", "HEAD"]).unwrap();
+        assert_eq!(a.start_commit.as_deref(), Some(tip.as_str()));
+        // La branche de départ recule : le nom de branche ne dit plus d'où l'agent part.
+        git::run(&repo, &["reset", "-q", "--hard", "HEAD~2"]).unwrap();
+        let wt = Path::new(&a.worktree_path);
+        assert!(git::diff_stats(wt, &a.base_branch).unwrap().files_changed > 0);
+        assert_eq!(git::diff_stats(wt, a.diff_base()).unwrap().files_changed, 0);
+        std::fs::write(wt.join("n.txt"), "n").unwrap();
+        assert_eq!(git::diff_stats(wt, a.diff_base()).unwrap().files_changed, 1);
+        // Relu depuis la base : l'agent relu n'a pas de point de départ propre si base explicite.
+        let b = get(&c.lock().unwrap(), a.id).unwrap();
+        assert_eq!(b.start_commit, a.start_commit);
     }
 
     #[test]

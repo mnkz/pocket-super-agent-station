@@ -746,6 +746,7 @@ mod tests {
             review_state: None,
             session_state: None,
             resume_native: true,
+            start_commit: None,
         };
         let stats = git::DiffStats {
             files_changed: 1,
