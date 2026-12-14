@@ -147,9 +147,237 @@ pub fn run(app: &tauri::AppHandle, project_id: i64) -> Result<Vec<i64>, String> 
     Ok(ids)
 }
 
+/// Ce que « Tout clôturer » sait d'un agent.
+#[derive(Debug, Clone)]
+pub struct CloseCand {
+    pub id: i64,
+    pub name: String,
+    pub branch: String,
+    pub base: String,
+    pub orchestrator: bool,
+    /// Plus de session en cours.
+    pub finished: bool,
+    /// Worktree sans modification ni fichier non suivi (ou déjà retiré).
+    pub clean: bool,
+    /// Branche déjà dans la branche principale.
+    pub merged: bool,
+    /// La branche porte des commits absents de sa base.
+    pub produced: bool,
+}
+
+/// Raisons de garder un agent (clés lues par l'interface).
+pub const KEEP_RUNNING: &str = "running";
+pub const KEEP_DIRTY: &str = "dirty";
+pub const KEEP_UNMERGED: &str = "unmerged";
+pub const KEEP_BASE: &str = "base";
+
+/// Sépare les agents à retirer de la liste de ceux à garder, avec la raison.
+/// Retiré : terminé, propre, et fusionné ou sans rien produit. Jamais
+/// l'orchestrateur. Une branche qui sert de base à un agent gardé reste.
+pub fn plan_close(list: &[CloseCand]) -> (Vec<i64>, Vec<(i64, &'static str)>) {
+    let mut remove: HashSet<i64> = HashSet::new();
+    let mut kept: Vec<(i64, &'static str)> = Vec::new();
+    for c in list.iter().filter(|c| !c.orchestrator) {
+        if !c.finished {
+            kept.push((c.id, KEEP_RUNNING));
+        } else if !c.clean {
+            kept.push((c.id, KEEP_DIRTY));
+        } else if c.merged || !c.produced {
+            remove.insert(c.id);
+        } else {
+            kept.push((c.id, KEEP_UNMERGED));
+        }
+    }
+    loop {
+        let blocked: Vec<i64> = list
+            .iter()
+            .filter(|c| remove.contains(&c.id) && !c.branch.is_empty())
+            .filter(|c| {
+                list.iter()
+                    .any(|o| !remove.contains(&o.id) && o.id != c.id && o.base == c.branch)
+            })
+            .map(|c| c.id)
+            .collect();
+        if blocked.is_empty() {
+            break;
+        }
+        for id in blocked {
+            remove.remove(&id);
+            kept.push((id, KEEP_BASE));
+        }
+    }
+    let ids = list
+        .iter()
+        .filter(|c| remove.contains(&c.id))
+        .map(|c| c.id)
+        .collect();
+    (ids, kept)
+}
+
+#[derive(Debug, serde::Serialize)]
+pub struct KeptAgent {
+    pub name: String,
+    pub reason: String,
+}
+
+#[derive(Debug, serde::Serialize)]
+pub struct CloseReport {
+    pub closed: usize,
+    pub removed: usize,
+    pub kept: Vec<KeptAgent>,
+}
+
+/// « Tout clôturer » : arrête les sessions, nettoie les worktrees fusionnés puis
+/// retire de la liste les agents terminés sans travail à perdre.
+#[tauri::command]
+pub async fn close_request(app: tauri::AppHandle, project_id: i64) -> Result<CloseReport, String> {
+    crate::blocking(move || {
+        let closed = crate::chat::close_workers(&app, project_id)?;
+        let _ = run(&app, project_id);
+        let db = app.state::<Db>();
+        let terminals = app.state::<Terminals>();
+        let (list, orch, repo_path) = {
+            let conn = db.0.lock().map_err(|e| e.to_string())?;
+            let list = agents::list(&conn, project_id)?;
+            let orch: Vec<bool> = list
+                .iter()
+                .map(|a| {
+                    a.profile_id
+                        .and_then(|p| profiles::get(&conn, p).ok().flatten())
+                        .is_some_and(|p| p.role == Role::Orchestrator)
+                })
+                .collect();
+            let path = crate::projects::list(&conn)?
+                .into_iter()
+                .find(|p| p.id == project_id)
+                .map(|p| p.path)
+                .ok_or("Projet introuvable")?;
+            (list, orch, path)
+        };
+        let repo = Path::new(&repo_path);
+        let is_repo = git::is_repo(repo);
+        let merged: HashSet<String> = if is_repo {
+            git::merged_branches(repo)?.into_iter().collect()
+        } else {
+            HashSet::new()
+        };
+        let cands: Vec<CloseCand> = list
+            .iter()
+            .zip(&orch)
+            .map(|(a, &o)| {
+                let running = terminals
+                    .session_for_agent(a.id)
+                    .is_some_and(|s| s.status == Status::Running);
+                let wt = Path::new(&a.worktree_path);
+                let produced = if a.branch.is_empty() || !is_repo {
+                    false
+                } else {
+                    let range = format!("{}..{}", a.base_branch, a.branch);
+                    git::run(repo, &["rev-list", "--count", &range])
+                        .ok()
+                        .and_then(|s| s.parse::<u64>().ok())
+                        .is_none_or(|n| n > 0)
+                };
+                CloseCand {
+                    id: a.id,
+                    name: a.name.clone(),
+                    branch: a.branch.clone(),
+                    base: a.base_branch.clone(),
+                    orchestrator: o,
+                    finished: !running && a.session_state.is_some(),
+                    clean: !wt.is_dir() || git::is_pristine(wt).unwrap_or(false),
+                    merged: merged.contains(&a.branch),
+                    produced,
+                }
+            })
+            .collect();
+        let (ids, kept) = plan_close(&cands);
+        let mut removed = 0;
+        let mut kept_out: Vec<KeptAgent> = kept
+            .iter()
+            .filter_map(|(id, reason)| {
+                cands.iter().find(|c| c.id == *id).map(|c| KeptAgent {
+                    name: c.name.clone(),
+                    reason: (*reason).to_string(),
+                })
+            })
+            .collect();
+        for id in ids {
+            terminals.close_agent(id, &app);
+            app.state::<crate::mcp::McpState>().revoke_agent(id);
+            app.state::<crate::otel::OtelState>().forget_agent(id);
+            match agents::remove(&db.0, id, false) {
+                Ok(()) => removed += 1,
+                Err(_) => {
+                    if let Some(c) = cands.iter().find(|c| c.id == id) {
+                        kept_out.push(KeptAgent {
+                            name: c.name.clone(),
+                            reason: KEEP_DIRTY.into(),
+                        });
+                    }
+                }
+            }
+        }
+        crate::chat::notify(&app, project_id);
+        Ok(CloseReport {
+            closed,
+            removed,
+            kept: kept_out,
+        })
+    })
+    .await
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn cc(id: i64, branch: &str) -> CloseCand {
+        CloseCand {
+            id,
+            name: format!("a{id}"),
+            branch: branch.into(),
+            base: "main".into(),
+            orchestrator: false,
+            finished: true,
+            clean: true,
+            merged: false,
+            produced: true,
+        }
+    }
+
+    #[test]
+    fn la_cloture_garde_le_travail_a_perdre_et_dit_pourquoi() {
+        let mut merged = cc(1, "psas/m");
+        merged.merged = true;
+        let mut idle = cc(2, "psas/r");
+        idle.produced = false;
+        let unmerged = cc(3, "psas/u");
+        let mut dirty = cc(4, "psas/d");
+        dirty.merged = true;
+        dirty.clean = false;
+        let mut running = cc(5, "psas/e");
+        running.finished = false;
+        let mut orch = cc(6, "");
+        orch.orchestrator = true;
+        let (rm, kept) = plan_close(&[merged, idle, unmerged, dirty, running, orch]);
+        assert_eq!(rm, vec![1, 2]);
+        assert_eq!(
+            kept,
+            vec![(3, KEEP_UNMERGED), (4, KEEP_DIRTY), (5, KEEP_RUNNING)]
+        );
+    }
+
+    #[test]
+    fn la_cloture_garde_la_branche_qui_sert_de_base() {
+        let mut parent = cc(1, "psas/amont");
+        parent.merged = true;
+        let mut child = cc(2, "psas/aval");
+        child.base = "psas/amont".into();
+        let (rm, kept) = plan_close(&[parent, child]);
+        assert!(rm.is_empty());
+        assert!(kept.contains(&(1, KEEP_BASE)) && kept.contains(&(2, KEEP_UNMERGED)));
+    }
 
     fn c(id: i64, branch: &str) -> Candidate {
         Candidate {

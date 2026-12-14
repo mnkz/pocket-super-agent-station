@@ -2,6 +2,7 @@ import { useCallback, useEffect, useId, useMemo, useRef, useState, type Keyboard
 import { invoke } from "@tauri-apps/api/core";
 import { useTranslation } from "react-i18next";
 import {
+  Archive,
   FlaskConical,
   Library,
   FolderGit2,
@@ -29,6 +30,7 @@ import { projectsRes, updateSettings, type Project } from "../hooks/data";
 import { errMsg } from "../hooks/resource";
 import { useToast } from "../hooks/useToast";
 import { emitIntent } from "../hooks/intents";
+import { closeRequest, closeSummary } from "../hooks/closeRequest";
 import { missionRes, type MissionAgent } from "../hooks/mission";
 
 export interface PaletteNav {
@@ -186,6 +188,19 @@ function PaletteDialog({ project, nav, onOpenTerminal, recent, remember, onClose
       add({ id: "proj:launchReady", section: "project", label: t("palette.launchReady"), hint, icon: Play, keywords: "lancer taches pretes", run: via("launchReady") });
       add({ id: "proj:night", section: "project", label: t("palette.night"), hint, icon: Moon, keywords: "nuit programmer file quota reset", run: via("night") });
       add({ id: "proj:resumeAll", section: "project", label: t("palette.resumeAll"), hint, icon: RotateCcw, keywords: "reprendre interrompus", run: via("resumeAll") });
+      add({
+        id: "proj:closeAll",
+        section: "project",
+        label: t("palette.closeAll"),
+        hint,
+        icon: Archive,
+        keywords: "cloturer fermer terminer agents close",
+        run: () => {
+          closeRequest(pid)
+            .then((r) => toast.success(closeSummary(t, r)))
+            .catch((e: unknown) => toast.error(`${t("chat.requestDone.closeFailed")} : ${errMsg(e)}`));
+        },
+      });
     }
     const agentItems = (a: MissionAgent) => {
       const name = a.name;

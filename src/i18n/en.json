@@ -73,6 +73,7 @@
     "createFailed": "Could not create the agent",
     "removing": "Removing…",
     "removed": "Agent {{name}} removed",
+    "closeAll": "Close everything",
     "removeFailed": "Could not remove the agent",
     "loadFailed": "Could not load agents",
     "opening": "Opening…",
@@ -118,9 +119,20 @@
     "clearFailed": "Could not clear the chat",
     "requestDone": {
       "title": "Request done",
-      "closeAgents": "Close agents",
-      "closeAgentsTip": "Stops the agents' open sessions (the orchestrator stays, nothing is deleted).",
-      "closeFailed": "Could not close the agents"
+      "closeAgents": "Close everything",
+      "closeAgentsTip": "Stops sessions, cleans merged worktrees and removes finished agents. Agents with unmerged or modified work stay.",
+      "closeFailed": "Could not close everything"
+    },
+    "closeRequest": {
+      "removed_one": "{{count}} agent closed",
+      "removed_other": "{{count}} agents closed",
+      "kept_one": "{{count}} kept",
+      "kept_other": "{{count}} kept",
+      "running": "session running",
+      "dirty": "uncommitted changes",
+      "unmerged": "unmerged work",
+      "base": "base of another agent",
+      "confirm": "Agents are still running. Stop them and close everything?"
     },
     "newRequest": {
       "button": "New request",
@@ -1442,6 +1454,7 @@
     "launchReady": "Launch ready tasks",
     "night": "Schedule night mode",
     "resumeAll": "Resume all",
+    "closeAll": "Close everything",
     "agentTerminal": "Open {{name}}'s terminal",
     "agentStop": "Stop {{name}}",
     "agentDiff": "View {{name}}'s diff",

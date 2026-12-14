@@ -3,7 +3,7 @@ import { useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { ask } from "@tauri-apps/plugin-dialog";
 import { useTranslation } from "react-i18next";
-import { Bot, GitBranch, Loader2, Play, Plus, Trash2, Waypoints } from "lucide-react";
+import { Archive, Bot, GitBranch, Loader2, Play, Plus, Trash2, Waypoints } from "lucide-react";
 import { agentsRes, clisRes, launchable, settingsRes, type Agent } from "../hooks/data";
 import { errMsg } from "../hooks/resource";
 import { useToast } from "../hooks/useToast";
@@ -12,6 +12,7 @@ import { skillsLibTry } from "../hooks/skills";
 import { bestofGroupsRes } from "../hooks/bestof";
 import type { SessionInfo } from "../hooks/useSessions";
 import { profilesRes } from "../hooks/profiles";
+import { closeRequest, closeSummary } from "../hooks/closeRequest";
 import RoleBadge from "./RoleBadge";
 import BackstagePanel from "./BackstagePanel";
 import StatusDot, { visualStatus } from "./StatusDot";
@@ -143,6 +144,25 @@ function Agents({ projectId, sessions, onOpen, openingId = null, onChanged }: Pr
     }
   };
 
+  const statusOf = (a: Agent) => visualStatus(a.id, sessions, a.sessionState);
+  const anyRunning = agents.some((a) => statusOf(a) === "running");
+  const anyFinished = agents.some((a) => a.sessionState === "exited" || ["ok", "failed"].includes(statusOf(a)));
+  const [confirmClose, setConfirmClose] = useState(false);
+
+  const closeAll = async () => {
+    setConfirmClose(false);
+    setBusy(true);
+    try {
+      const report = await closeRequest(projectId);
+      onChanged?.();
+      toast.success(closeSummary(t, report));
+    } catch (e) {
+      toast.error(`${t("chat.requestDone.closeFailed")} : ${errMsg(e)}`);
+    } finally {
+      setBusy(false);
+    }
+  };
+
   const cliName = (id: string | null): string =>
     id === null ? t("agents.shell") : (allClis.find((c) => c.id === id)?.name ?? id);
 
@@ -153,6 +173,18 @@ function Agents({ projectId, sessions, onOpen, openingId = null, onChanged }: Pr
           <Bot size={16} aria-hidden="true" />
           {t("agents.title")}
         </span>
+        {anyFinished && (
+          <button
+            type="button"
+            className="icon-btn"
+            aria-label={t("agents.closeAll")}
+            title={t("agents.closeAll")}
+            disabled={busy}
+            onClick={() => (anyRunning ? setConfirmClose(true) : void closeAll())}
+          >
+            <Archive size={14} aria-hidden="true" />
+          </button>
+        )}
         <button
           type="button"
           className="icon-btn"
@@ -164,6 +196,17 @@ function Agents({ projectId, sessions, onOpen, openingId = null, onChanged }: Pr
           <Plus size={14} aria-hidden="true" />
         </button>
       </div>
+      {confirmClose && (
+        <div className="chat-newreq" role="alert">
+          <span>{t("chat.closeRequest.confirm")}</span>
+          <button type="button" className="btn btn--soft btn--sm" disabled={busy} onClick={() => void closeAll()}>
+            {t("chat.newRequest.yes")}
+          </button>
+          <button type="button" className="btn btn--soft btn--sm" disabled={busy} onClick={() => setConfirmClose(false)}>
+            {t("chat.newRequest.cancel")}
+          </button>
+        </div>
+      )}
       {creating && (
         <form
           className="agent-form"

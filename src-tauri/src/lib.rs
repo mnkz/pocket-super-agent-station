@@ -293,6 +293,7 @@ pub fn run() {
             chat::send_chat,
             chat::new_request,
             chat::close_agents,
+            cleanup::close_request,
             chat::clear_chat,
             chat::chat_status,
             chat::answer_ask,

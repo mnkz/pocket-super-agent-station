@@ -318,7 +318,7 @@ pub fn waiting_ms(conn: &Connection) -> i64 {
     })
 }
 
-fn notify(app: &tauri::AppHandle, project_id: i64) {
+pub(crate) fn notify(app: &tauri::AppHandle, project_id: i64) {
     let _ = app.emit("chat-changed", project_id);
 }
 
@@ -792,21 +792,23 @@ fn check_new_request(running: usize, stop_agents: bool) -> Result<(), String> {
 /// sans toucher à l'orchestrateur ni rien supprimer (worktrees et branches restent).
 #[tauri::command]
 pub async fn close_agents(app: tauri::AppHandle, project_id: i64) -> Result<usize, String> {
-    crate::blocking(move || {
-        let terminals = app.state::<Terminals>();
-        let db = app.state::<Db>();
-        let workers = {
-            let conn = db.0.lock().map_err(|e| e.to_string())?;
-            running_workers(&conn, &terminals, project_id)?
-        };
-        let n = workers.len();
-        for sid in workers {
-            terminals.kill_with_reason(sid, Some("Agents fermés par l'utilisateur"))?;
-        }
-        notify(&app, project_id);
-        Ok(n)
-    })
-    .await
+    crate::blocking(move || close_workers(&app, project_id)).await
+}
+
+/// Arrête les sessions des agents du projet (hors orchestrateur).
+pub fn close_workers(app: &tauri::AppHandle, project_id: i64) -> Result<usize, String> {
+    let terminals = app.state::<Terminals>();
+    let db = app.state::<Db>();
+    let workers = {
+        let conn = db.0.lock().map_err(|e| e.to_string())?;
+        running_workers(&conn, &terminals, project_id)?
+    };
+    let n = workers.len();
+    for sid in workers {
+        terminals.kill_with_reason(sid, Some("Agents fermés par l'utilisateur"))?;
+    }
+    notify(app, project_id);
+    Ok(n)
 }
 
 /// « Nouvelle demande » : arrête l'orchestrateur (et les agents si demandé) et

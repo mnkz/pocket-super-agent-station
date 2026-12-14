@@ -34,6 +34,7 @@ import { useToast } from "../hooks/useToast";
 import { RoleIcon } from "./RoleBadge";
 import { formatUsd } from "../format";
 import { clisRes } from "../hooks/data";
+import { closeRequest, closeSummary } from "../hooks/closeRequest";
 import RecipeCard from "./RecipeCard";
 
 const COLLAPSED_KEY = "chat.collapsed";
@@ -537,9 +538,10 @@ function ChatPanel({ projectId, onSelectAgent, onOpenTerminal }: Props) {
 
   const closeAgents = async () => {
     setRestarting(true);
+    setConfirmClose(false);
     try {
-      await invoke("close_agents", { projectId });
-      await orchestratorRes.reload(projectId);
+      const report = await closeRequest(projectId);
+      setCloseNote(closeSummary(t, report));
     } catch (e) {
       toast.error(`${t("chat.requestDone.closeFailed")} : ${errMsg(e)}`);
     } finally {
@@ -547,10 +549,14 @@ function ChatPanel({ projectId, onSelectAgent, onOpenTerminal }: Props) {
     }
   };
 
+  const [confirmClose, setConfirmClose] = useState(false);
+  const [closeNote, setCloseNote] = useState<string | null>(null);
+
   const newRequest = async (stopAgents: boolean) => {
     setRestarting(true);
     try {
       await invoke("new_request", { projectId, stopAgents });
+      setCloseNote(null);
       setConfirmStop(false);
       await Promise.all([chatRes.reload(projectId), orchestratorRes.reload(projectId)]);
     } catch (e) {
@@ -662,7 +668,17 @@ function ChatPanel({ projectId, onSelectAgent, onOpenTerminal }: Props) {
                   <CheckCircle2 size={14} aria-hidden="true" /> {t("chat.requestDone.title")}
                 </span>
               )}
-              {confirmStop ? (
+              {confirmClose ? (
+                <>
+                  <span>{t("chat.closeRequest.confirm")}</span>
+                  <button type="button" className="btn btn--soft btn--sm" disabled={restarting} onClick={() => void closeAgents()}>
+                    {t("chat.newRequest.yes")}
+                  </button>
+                  <button type="button" className="btn btn--soft btn--sm" disabled={restarting} onClick={() => setConfirmClose(false)}>
+                    {t("chat.newRequest.cancel")}
+                  </button>
+                </>
+              ) : confirmStop ? (
                 <>
                   <span>{t("chat.newRequest.agentsRunning")}</span>
                   <button type="button" className="btn btn--soft btn--sm" disabled={restarting} onClick={() => void newRequest(true)}>
@@ -674,13 +690,13 @@ function ChatPanel({ projectId, onSelectAgent, onOpenTerminal }: Props) {
                 </>
               ) : (
                 <span className={requestDone ? "chat-done-actions" : undefined}>
-                  {requestDone && workersRunning > 0 && (
+                  {requestDone && (
                     <button
                       type="button"
                       className="btn btn--soft btn--sm"
                       data-tip={t("chat.requestDone.closeAgentsTip")}
                       disabled={restarting}
-                      onClick={() => void closeAgents()}
+                      onClick={() => (workersRunning > 0 ? setConfirmClose(true) : void closeAgents())}
                     >
                       {t("chat.requestDone.closeAgents")}
                     </button>
@@ -696,6 +712,7 @@ function ChatPanel({ projectId, onSelectAgent, onOpenTerminal }: Props) {
                   </button>
                 </span>
               )}
+              {requestDone && closeNote !== null && <span className="muted">{closeNote}</span>}
             </li>
           )}
         </ul>

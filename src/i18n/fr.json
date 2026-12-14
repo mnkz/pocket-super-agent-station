@@ -73,6 +73,7 @@
     "createFailed": "Impossible de créer l'agent",
     "removing": "Suppression en cours…",
     "removed": "Agent {{name}} supprimé",
+    "closeAll": "Tout clôturer",
     "removeFailed": "Impossible de supprimer l'agent",
     "loadFailed": "Impossible de charger les agents",
     "opening": "Ouverture en cours…",
@@ -118,9 +119,20 @@
     "clearFailed": "Impossible d'effacer le chat",
     "requestDone": {
       "title": "Demande terminée",
-      "closeAgents": "Fermer les agents",
-      "closeAgentsTip": "Arrête les sessions ouvertes des agents (l'orchestrateur reste, rien n'est supprimé).",
-      "closeFailed": "Impossible de fermer les agents"
+      "closeAgents": "Tout clôturer",
+      "closeAgentsTip": "Arrête les sessions, nettoie les worktrees fusionnés et retire les agents terminés. Les agents au travail non fusionné ou modifié restent.",
+      "closeFailed": "Impossible de tout clôturer"
+    },
+    "closeRequest": {
+      "removed_one": "{{count}} agent clôturé",
+      "removed_other": "{{count}} agents clôturés",
+      "kept_one": "{{count}} gardé",
+      "kept_other": "{{count}} gardés",
+      "running": "session en cours",
+      "dirty": "modifications non commitées",
+      "unmerged": "travail non fusionné",
+      "base": "sert de base à un autre agent",
+      "confirm": "Des agents tournent encore. Les arrêter et tout clôturer ?"
     },
     "newRequest": {
       "button": "Nouvelle demande",
@@ -1442,6 +1454,7 @@
     "launchReady": "Lancer les tâches prêtes",
     "night": "Programmer le mode nuit",
     "resumeAll": "Tout reprendre",
+    "closeAll": "Tout clôturer",
     "agentTerminal": "Ouvrir le terminal de {{name}}",
     "agentStop": "Arrêter {{name}}",
     "agentDiff": "Voir le diff de {{name}}",
