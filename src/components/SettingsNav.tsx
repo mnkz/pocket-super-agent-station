@@ -3,7 +3,6 @@ import { useEffect, useRef, type KeyboardEvent } from "react";
 import { useTranslation } from "react-i18next";
 import {
   ArrowLeft,
-  FlaskConical,
   Gauge,
   HardDrive,
   Info,
@@ -15,7 +14,7 @@ import {
   type LucideIcon,
 } from "lucide-react";
 
-export type SettingsCategoryId = "general" | "agents" | "vault" | "routing" | "data" | "proofs" | "about";
+export type SettingsCategoryId = "general" | "agents" | "vault" | "routing" | "data" | "about";
 
 interface SettingsBlock {
   /** Identifiant d'ancre du bloc dans la page. */
@@ -72,11 +71,6 @@ export const SETTINGS_CATEGORIES: readonly SettingsCategory[] = [
       { id: "set-advanced", kw: "settings.nav.kw.advanced", title: "settings.advanced.title" },
       { id: "set-diagnostic", kw: "settings.nav.kw.diagnostic", title: "diagnostic.title" },
     ],
-  },
-  {
-    id: "proofs",
-    icon: FlaskConical,
-    blocks: [{ id: "set-proofs", kw: "settings.nav.kw.proofs", title: "proofs.title" }],
   },
   {
     id: "about",

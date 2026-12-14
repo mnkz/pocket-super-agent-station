@@ -8,16 +8,10 @@ import { byAgentRes, sumTotals, totalTokens, type Totals } from "../hooks/usage"
 import { formatDuration, formatTokens, formatUsd } from "../format";
 import { useShares, useTodayShare } from "../hooks/share";
 import CostShare, { TodayCost } from "./CostShare";
-import UsagePanel from "./UsagePanel";
-import ProjectSkillsPanel from "./ProjectSkillsPanel";
-import RulesPanel from "./RulesPanel";
-import ProjectTypePanel from "./ProjectTypePanel";
+import ProjectSettings, { type ProjectSection } from "./ProjectSettings";
+import RecipesSection from "./RecipesSection";
 import WasteBadge from "./WasteBadge";
-import StationPanel from "./StationPanel";
-import AuditPanel from "./AuditPanel";
-import AutonomyBar, { AutonomyBadge } from "./AutonomyBar";
-import BestOfPanel from "./BestOfPanel";
-import NightPanel from "./NightPanel";
+import { AutonomyBadge } from "./AutonomyBar";
 import TaskGraphPanel from "./TaskGraphPanel";
 import { stationRes } from "../hooks/station";
 import { useTrust } from "../hooks/trust";
@@ -54,7 +48,10 @@ interface Props {
   agentsVersion: number;
   onOpenSettings: () => void;
   /** Onglet du projet affiché (choisi dans la barre d'onglets de l'application). */
-  tab: Exclude<ProjectTab, "missions">;
+  tab: ProjectTab;
+  /** Section ouverte dans l'onglet Réglages. */
+  section: ProjectSection;
+  onSection: (section: ProjectSection) => void;
   /** Affiche le terminal d'une session (chat : terminal de l'orchestrateur). */
   onOpenTerminal: (sessionId: number) => void;
 }
@@ -271,7 +268,7 @@ function BudgetLine({ agentId, spent, isLive, budget, sessions }: BudgetLineProp
   );
 }
 
-function ActivityGraph({ project, agentsVersion, onOpenSettings, onOpenTerminal, tab }: Props) {
+function ActivityGraph({ project, agentsVersion, onOpenSettings, onOpenTerminal, tab, section, onSection }: Props) {
   const { t, i18n } = useTranslation();
   const sessions = useSessions();
   const projectId = project?.id ?? null;
@@ -828,7 +825,7 @@ function ActivityGraph({ project, agentsVersion, onOpenSettings, onOpenTerminal,
             <Columns2 size={14} aria-hidden="true" /> {t("preview.compare")}
           </button>
         )}
-        {tab === "agents" && terminals.length === 0 && (
+        {tab === "request" && terminals.length === 0 && (
           <button type="button" className="btn btn--sm" title={t("terminals.add")} aria-label={t("terminals.add")} data-testid="term-add-head" onClick={() => void openShell()}>
             <TerminalIcon size={14} aria-hidden="true" /> <Plus size={11} aria-hidden="true" />
           </button>
@@ -842,15 +839,14 @@ function ActivityGraph({ project, agentsVersion, onOpenSettings, onOpenTerminal,
           ))}
         </div>
       </header>
-      {tab === "agents" && <AutonomyBar projectId={project.id} />}
-      {tab === "agents" && <ResumeBanner resume={resume} />}
-      {tab === "agents" && <SpecPanel projectId={project.id} />}
+      {tab === "request" && <ResumeBanner resume={resume} />}
+      {tab === "request" && <SpecPanel projectId={project.id} />}
       {agentsState.data === undefined && !agentsState.loading && agentsState.error !== "" && (
         <p role="alert" className="alert">{`${t("agents.loadFailed")} : ${agentsState.error}`}</p>
       )}
       {tab === "history" ? (
         <HistoryView projectId={project.id} />
-      ) : tab === "agents" ? (
+      ) : tab === "request" ? (
       <div className="graph-wrap">
         <GraphCanvas
           storageKey={`psas.graph.${project.id}`}
@@ -996,23 +992,21 @@ function ActivityGraph({ project, agentsVersion, onOpenSettings, onOpenTerminal,
         </GraphCanvas>
       </div>
       ) : null}
-      {tab === "rules" && (
+      {tab === "request" && (
         <>
-          <StationPanel projectId={project.id} />
-          <ProjectTypePanel projectId={project.id} />
-          <RulesPanel projectId={project.id} />
-          <AuditPanel projectId={project.id} />
-        </>
-      )}
-      {tab === "auto" && (
-        <>
-          <BestOfPanel projectId={project.id} />
           <TaskGraphPanel projectId={project.id} />
-          <NightPanel projectId={project.id} />
+          <RecipesSection projectId={project.id} onOpenTerminal={onOpenTerminal} />
         </>
       )}
-      {tab === "skills" && <ProjectSkillsPanel projectId={project.id} />}
-      {tab === "usage" && <UsagePanel projectId={project.id} projectName={project.name} onOpenSettings={onOpenSettings} />}
+      {tab === "settings" && (
+        <ProjectSettings
+          projectId={project.id}
+          projectName={project.name}
+          section={section}
+          onSection={onSection}
+          onOpenSettings={onOpenSettings}
+        />
+      )}
       {previewTargets.length > 0 && (
         <PreviewPanel
           targets={previewTargets}

@@ -127,3 +127,28 @@
   margin-left: auto;
   white-space: nowrap;
 }
+
+/* ===== Cockpit : tableau de bord puis mission control ===== */
+.cockpit {
+  display: flex;
+  flex-direction: column;
+}
+.cockpit .mission {
+  height: auto;
+  overflow: visible;
+}
+
+/* ===== Réglages du projet et Consommation : sélecteur de section ===== */
+.proj-settings,
+.usage-hub {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+.usage-hub-nav {
+  align-self: flex-start;
+  margin: 16px 32px 0;
+}
+.usage-hub-empty {
+  padding: 0 32px;
+}

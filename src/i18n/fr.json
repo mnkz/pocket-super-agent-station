@@ -281,31 +281,41 @@
     "terminal": "Redimensionner le terminal"
   },
   "nav": {
-    "home": "Tableau de bord",
+    "home": "Cockpit",
     "label": "Vues",
     "projects": "Projets",
     "activity": "Activité",
     "bench": "Banc",
     "mission": "Mission control",
-    "skills": "Skills",
+    "skills": "Bibliothèque",
     "settings": "Paramètres",
     "projectsHint": "Vos projets, leurs agents, terminaux et règles.",
     "tabs": {
       "label": "Sections du projet",
-      "agents": "Agents",
+      "request": "Demande",
       "history": "Historique",
-      "missions": "Missions",
-      "rules": "Règles et station",
-      "auto": "Automatisations",
-      "usage": "Consommation",
-      "skills": "Skills",
-      "skillsHint": "Skills actifs du projet, par projet ou par profil.",
-      "missionsHint": "Tous les agents de tous les projets, d'un coup d'œil (Ctrl+M).",
-      "rulesHint": "Station isolée, type de projet, règles et audit.",
-      "autoHint": "Meilleur-de-N, graphe de tâches et travail de nuit."
+      "settings": "Réglages"
     },
     "moreDetails": "Détails techniques",
-    "myProjects": "Mes projets"
+    "myProjects": "Mes projets",
+    "usage": "Consommation",
+    "sections": {
+      "label": "Réglages du projet",
+      "skills": "Skills",
+      "rules": "Type et règles",
+      "autonomy": "Autonomie",
+      "auto": "Automatisations",
+      "station": "Station et qualité visuelle",
+      "usage": "Consommation du projet"
+    },
+    "usageSections": {
+      "label": "Consommation",
+      "savings": "Économies",
+      "clis": "CLI",
+      "project": "Usage et gaspillage",
+      "proofs": "Preuves et banc",
+      "noProject": "Sélectionne un projet pour voir son usage et son gaspillage."
+    }
   },
   "activity": {
     "title": "Activité",
@@ -544,10 +554,6 @@
         "vault": {
           "title": "Coffre",
           "intro": "Secrets du coffre, projets autorisés, historique d'injection et refus."
-        },
-        "proofs": {
-          "title": "Preuves",
-          "intro": "Ce que les réglages d'économie font gagner, mesuré sur de vraies tâches."
         }
       },
       "kw": {
@@ -563,8 +569,7 @@
         "diagnostic": "rapport diagnostic journal logs erreurs signalement bug",
         "about": "version dossier données mise à jour démarrage",
         "vault": "coffre secrets clés jetons variables environnement historique refus projets autorisés",
-        "compact": "compacteur sorties compact outils taille seuil git log économie",
-        "proofs": "preuves banc mesure benchmark coût économie réglage run"
+        "compact": "compacteur sorties compact outils taille seuil git log économie"
       }
     }
   },
@@ -1451,9 +1456,9 @@
       "agents": "Agents",
       "language": "Langue"
     },
-    "home": "Tableau de bord",
+    "home": "Cockpit",
     "mission": "Mission control",
-    "bench": "Banc",
+    "bench": "Preuves et banc",
     "skills": "Aller aux skills",
     "settings": "Paramètres",
     "openProject": "Projet : {{name}}",
@@ -1467,7 +1472,10 @@
     "agentTerminal": "Ouvrir le terminal de {{name}}",
     "agentStop": "Arrêter {{name}}",
     "agentDiff": "Voir le diff de {{name}}",
-    "language": "Langue : {{name}}"
+    "language": "Langue : {{name}}",
+    "usage": "Consommation",
+    "projectSetting": "Réglages du projet : {{name}}",
+    "usageSection": "Consommation : {{name}}"
   },
   "mission": {
     "title": "Mission control",
@@ -2074,7 +2082,6 @@
   },
   "savings": {
     "title": "Économies",
-    "back": "Retour",
     "loading": "Calcul en cours",
     "failed": "Économies indisponibles",
     "intro": "Ce que l'activité a coûté, et ce qu'elle aurait coûté avec la CLI brute (sans les réglages d'économie). Les coûts sont mesurés ; ce qui est évité est une estimation.",

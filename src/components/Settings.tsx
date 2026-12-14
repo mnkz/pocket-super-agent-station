@@ -46,7 +46,6 @@ import DiskPanel from "./DiskPanel";
 import DiagnosticPanel from "./DiagnosticPanel";
 import ProfilesPanel from "./ProfilesPanel";
 import RoutingPanel from "./RoutingPanel";
-import Proofs from "./Proofs";
 import StatusDot from "./StatusDot";
 import { demoRes, startDemo, stopDemo } from "../hooks/demo";
 
@@ -733,8 +732,6 @@ function SettingsView({ category, section = null, onOnboarding, onDemoChanged }:
           )}
 
           {show("set-compact") && <CompactSettings enabled={data.compact.enabled} thresholdBytes={data.compact.thresholdBytes} />}
-
-          {show("set-proofs") && <Proofs />}
 
           {show("set-disk") && (
           <div className="settings-block" aria-labelledby="set-disk">

@@ -2,11 +2,10 @@ import { useCallback, useEffect, useMemo, useReducer, useRef, useState, type CSS
 import { invoke } from "@tauri-apps/api/core";
 import { useTranslation } from "react-i18next";
 import psasMark from "./assets/psas-mark.svg";
-import { FolderGit2, LayoutDashboard, Library, Settings as SettingsIcon } from "lucide-react";
+import { FolderGit2, Gauge, LayoutDashboard, Library, Settings as SettingsIcon } from "lucide-react";
 import { LANG_STORAGE_KEY, resolveLanguage } from "./i18n";
 import Projects from "./components/Projects";
 import StatusBar from "./components/StatusBar";
-import Savings from "./components/Savings";
 import SettingsView from "./components/Settings";
 import SettingsNav, { SETTINGS_CAT_STORAGE_KEY, categoryOfBlock } from "./components/SettingsNav";
 import Dashboard from "./components/Dashboard";
@@ -14,7 +13,6 @@ import ProjectTabs, { PROJECT_TABS } from "./components/ProjectTabs";
 import ShortcutsHelp from "./components/ShortcutsHelp";
 import { useShortcuts } from "./shortcuts";
 import "./nav.css";
-import CliView from "./components/CliView";
 import Skills from "./components/Skills";
 import { registerProjectNav, registerSkillsNav } from "./hooks/skills";
 import ActivityGraph from "./components/ActivityGraph";
@@ -23,8 +21,8 @@ import { useSessions } from "./hooks/useSessions";
 import { errMsg } from "./hooks/resource";
 import { projectsRes, settingsRes } from "./hooks/data";
 import { initialNav, navReducer } from "./hooks/nav";
+import UsageHub from "./components/UsageHub";
 import MissionControl from "./components/MissionControl";
-import RecipesSection from "./components/RecipesSection";
 import CommandPalette, { type PaletteNav } from "./components/CommandPalette";
 import { listenUsage } from "./hooks/usage";
 import { listenLive } from "./hooks/live";
@@ -143,13 +141,18 @@ function App() {
   const nav = useMemo<PaletteNav>(
     () => ({
       home: () => dispatch({ type: "cockpit" }),
-      mission: () => dispatch({ type: "project", tab: "missions" }),
-      bench: () => dispatch({ type: "settings", cat: "proofs" }),
+      // Mission control est dans le cockpit, sous le tableau de bord : on y fait défiler la vue.
+      mission: () => {
+        dispatch({ type: "cockpit" });
+        window.setTimeout(() => document.querySelector("[data-testid=mission-control]")?.scrollIntoView(), 50);
+      },
+      bench: () => dispatch({ type: "usage", section: "proofs" }),
       skills: () => dispatch({ type: "library" }),
+      usage: (section) => dispatch({ type: "usage", section }),
       settings: () => dispatch({ type: "settings" }),
-      project: (id: number) => {
+      project: (id, where) => {
         if (projectsRes.peek("all").data?.some((x) => x.id === id) !== true) return;
-        dispatch({ type: "project", id, tab: "agents" });
+        dispatch({ type: "project", id, tab: where?.tab ?? "request", section: where?.section });
       },
     }),
     [],
@@ -264,6 +267,15 @@ function App() {
           >
             <Library size={14} aria-hidden="true" /> {t("nav.skills")}
           </button>
+          <button
+            type="button"
+            className="nav-btn nav-btn--top"
+            aria-pressed={zone === "usage"}
+            data-testid="nav-usage"
+            onClick={() => nav.usage()}
+          >
+            <Gauge size={14} aria-hidden="true" /> {t("nav.usage")}
+          </button>
           <Projects
             sessions={sessions}
             selectedId={nav0.projectId}
@@ -309,32 +321,33 @@ function App() {
               }}
             />
           ) : zone === "usage" ? (
-            <Savings onClose={() => dispatch({ type: "back" })} />
+            <UsageHub
+              section={nav0.usageSection}
+              onSection={(section) => dispatch({ type: "usage", section })}
+              project={project}
+              onOpenSettings={() => openSettingsAt("set-clis")}
+            />
           ) : zone === "library" ? (
             <Skills currentProjectId={project?.id ?? null} />
-          ) : zone === "cockpit" && nav0.cockpitView === "clis" ? (
-            <CliView />
           ) : zone === "cockpit" ? (
-            <Dashboard
-              onOpenClis={() => dispatch({ type: "clis" })}
-              onOpenProject={(p) => dispatch({ type: "project", id: p.id })}
-            />
+            <div className="cockpit">
+              <Dashboard
+                onOpenClis={() => nav.usage("clis")}
+                onOpenProject={(p) => dispatch({ type: "project", id: p.id })}
+              />
+              <MissionControl onOpenTerminal={setActiveId} onOpenProject={nav.project} />
+            </div>
           ) : (
             <div className="proj-view">
               <ProjectTabs tab={projectTab} onTab={(tab) => dispatch({ type: "project-tab", tab })} />
               <div className="proj-body">
-                {projectTab === "missions" ? (
-                  <>
-                    {project && <RecipesSection projectId={project.id} onOpenTerminal={setActiveId} />}
-                    <MissionControl onOpenTerminal={setActiveId} onOpenProject={nav.project} />
-                  </>
-                ) : (
-                  <ActivityGraph key={project?.id ?? 0} project={project} agentsVersion={agentsVersion}
-                    tab={projectTab}
-                    onOpenTerminal={setActiveId}
-                    onOpenSettings={() => openSettingsAt("set-clis")}
-                  />
-                )}
+                <ActivityGraph key={project?.id ?? 0} project={project} agentsVersion={agentsVersion}
+                  tab={projectTab}
+                  section={nav0.projectSection}
+                  onSection={(section) => dispatch({ type: "project-section", section })}
+                  onOpenTerminal={setActiveId}
+                  onOpenSettings={() => openSettingsAt("set-clis")}
+                />
               </div>
             </div>
           )}
@@ -347,7 +360,7 @@ function App() {
       <StatusBar
         sessions={sessions}
         onOpenCliSettings={() => openSettingsAt("set-clis")}
-        onOpenSavings={() => dispatch({ type: "usage" })}
+        onOpenSavings={() => dispatch({ type: "usage", section: "savings" })}
       />
     </div>
   );

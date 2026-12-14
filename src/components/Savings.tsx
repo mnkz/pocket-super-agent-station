@@ -1,6 +1,5 @@
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import { ArrowLeft } from "lucide-react";
 import { formatUsd } from "../format";
 import {
   savingsRes,
@@ -12,10 +11,6 @@ import {
 import InfoTip from "./InfoTip";
 
 const RANGES: readonly SavingsRange[] = ["today", "7d", "30d"];
-
-interface Props {
-  onClose: () => void;
-}
 
 /** Barres par jour : coût réel plein, part évitée estimée en clair au-dessus. */
 function DayChart({ daily, lng }: { daily: readonly DaySavings[]; lng: string }) {
@@ -174,17 +169,14 @@ function Body({ s, lng }: { s: SavingsSummary; lng: string }) {
   );
 }
 
-/** Page Économies : lecture seule, ouverte depuis la barre d'état. */
-function Savings({ onClose }: Props) {
+/** Économies : lecture seule, section de la page Consommation (ouverte aussi depuis la barre d'état). */
+function Savings() {
   const { t, i18n } = useTranslation();
   const [range, setRange] = useState<SavingsRange>("7d");
   const { data, error } = savingsRes.use(range);
   return (
     <section className="savings" aria-labelledby="savings-title" data-testid="savings-page">
       <header className="savings-head">
-        <button type="button" className="btn btn--ghost btn--sm" onClick={onClose}>
-          <ArrowLeft size={14} aria-hidden="true" /> {t("savings.back")}
-        </button>
         <h2 id="savings-title">{t("savings.title")}</h2>
         <InfoTip label={t("savings.method.label")} testId="savings-info">
           <p>{t("savings.method.measured")}</p>

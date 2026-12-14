@@ -20,6 +20,7 @@ import {
   Swords,
   FileInput,
   History,
+  Gauge,
   Keyboard,
   Moon,
   Stethoscope,
@@ -34,14 +35,18 @@ import { emitIntent } from "../hooks/intents";
 import { closeRequest, closeSummary } from "../hooks/closeRequest";
 import { copyDiagnostic } from "../hooks/diagnostic";
 import { missionRes, type MissionAgent } from "../hooks/mission";
+import type { ProjectTab } from "./ProjectTabs";
+import { PROJECT_SECTIONS, type ProjectSection } from "./ProjectSettings";
+import { USAGE_SECTIONS, type UsageSection } from "./UsageHub";
 
 export interface PaletteNav {
   home: () => void;
   mission: () => void;
   bench: () => void;
   skills: () => void;
+  usage: (section?: UsageSection) => void;
   settings: () => void;
-  project: (id: number) => void;
+  project: (id: number, where?: { tab?: ProjectTab; section?: ProjectSection }) => void;
 }
 
 interface Props {
@@ -171,6 +176,10 @@ function PaletteDialog({ project, nav, onOpenTerminal, recent, remember, onClose
     add({ id: "go:home", section: "go", label: t("palette.home"), icon: LayoutDashboard, run: nav.home });
     add({ id: "go:mission", section: "go", label: t("palette.mission"), shortcut: "mission", icon: LayoutGrid, keywords: "mission control agents", run: nav.mission });
     add({ id: "go:bench", section: "go", label: t("palette.bench"), icon: FlaskConical, run: nav.bench });
+    add({ id: "go:usage", section: "go", label: t("palette.usage"), icon: Gauge, keywords: "consommation usage economies cout tokens quota cli gaspillage waste", run: () => nav.usage() });
+    for (const id of USAGE_SECTIONS) {
+      add({ id: `go:usage:${id}`, section: "go", label: t("palette.usageSection", { name: t(`nav.usageSections.${id}`) }), icon: Gauge, keywords: "consommation usage", run: () => nav.usage(id) });
+    }
     add({ id: "go:skills", section: "go", label: t("palette.skills"), icon: Library, keywords: "skills bibliotheque library github", run: nav.skills });
     add({ id: "go:settings", section: "go", label: t("palette.settings"), shortcut: "settings", icon: SettingsIcon, keywords: "reglages options", run: nav.settings });
     add({ id: "go:shortcuts", section: "go", label: t("palette.shortcuts"), shortcut: "help", icon: Keyboard, keywords: "raccourcis clavier keyboard shortcuts keys", run: () => runShortcut("help") });
@@ -192,10 +201,14 @@ function PaletteDialog({ project, nav, onOpenTerminal, recent, remember, onClose
     if (project !== null) {
       const pid = project.id;
       const via = (kind: "newAgent" | "bestOf" | "importTasks" | "launchReady" | "resumeAll" | "night") => () => {
-        nav.project(pid);
+        // Best-of et Nuit vivent dans Réglages > Automatisations ; les autres dans Demande.
+        nav.project(pid, kind === "bestOf" || kind === "night" ? { tab: "settings", section: "auto" } : { tab: "request" });
         emitIntent({ kind, projectId: pid });
       };
       const hint = project.name;
+      for (const id of PROJECT_SECTIONS) {
+        add({ id: `proj:section:${id}`, section: "project", label: t("palette.projectSetting", { name: t(`nav.sections.${id}`) }), hint, icon: SettingsIcon, keywords: "reglages projet settings", run: () => nav.project(pid, { tab: "settings", section: id }) });
+      }
       add({ id: "proj:newAgent", section: "project", label: t("palette.newAgent"), hint, icon: Plus, keywords: "creer agent", run: via("newAgent") });
       add({ id: "proj:bestOf", section: "project", label: t("palette.bestOf"), hint, icon: Swords, keywords: "best of n comparer", run: via("bestOf") });
       add({ id: "proj:importTasks", section: "project", label: t("palette.importTasks"), hint, icon: FileInput, keywords: "prd graphe taches", run: via("importTasks") });

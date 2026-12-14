@@ -281,31 +281,41 @@
     "terminal": "Resize terminal"
   },
   "nav": {
-    "home": "Dashboard",
+    "home": "Cockpit",
     "label": "Views",
     "projects": "Projects",
     "activity": "Activity",
     "bench": "Bench",
     "mission": "Mission control",
-    "skills": "Skills",
+    "skills": "Library",
     "settings": "Settings",
     "projectsHint": "Your projects, their agents, terminals and rules.",
     "tabs": {
       "label": "Project sections",
-      "agents": "Agents",
+      "request": "Request",
       "history": "History",
-      "missions": "Missions",
-      "rules": "Rules and station",
-      "auto": "Automations",
-      "usage": "Usage",
-      "skills": "Skills",
-      "skillsHint": "Active skills of the project, for all agents or per profile.",
-      "missionsHint": "Every agent of every project at a glance (Ctrl+M).",
-      "rulesHint": "Isolated station, project type, rules and audit.",
-      "autoHint": "Best-of-N, task graph and night work."
+      "settings": "Settings"
     },
     "moreDetails": "Technical details",
-    "myProjects": "Your projects"
+    "myProjects": "Your projects",
+    "usage": "Usage",
+    "sections": {
+      "label": "Project settings",
+      "skills": "Skills",
+      "rules": "Type and rules",
+      "autonomy": "Autonomy",
+      "auto": "Automations",
+      "station": "Station and visual quality",
+      "usage": "Project usage"
+    },
+    "usageSections": {
+      "label": "Usage",
+      "savings": "Savings",
+      "clis": "CLIs",
+      "project": "Usage and waste",
+      "proofs": "Proofs and bench",
+      "noProject": "Select a project to see its usage and waste."
+    }
   },
   "activity": {
     "title": "Activity",
@@ -544,10 +554,6 @@
         "vault": {
           "title": "Vault",
           "intro": "Vault secrets, allowed projects, injection history and denials."
-        },
-        "proofs": {
-          "title": "Proofs",
-          "intro": "What the saving settings really gain, measured on real tasks."
         }
       },
       "kw": {
@@ -563,8 +569,7 @@
         "diagnostic": "diagnostic report log logs errors bug report",
         "about": "version folder data update startup",
         "vault": "vault secrets keys tokens environment variables history denials allowed projects",
-        "compact": "output compactor compact outputs tools size threshold git log savings",
-        "proofs": "proofs bench measure benchmark cost saving setting run"
+        "compact": "output compactor compact outputs tools size threshold git log savings"
       }
     }
   },
@@ -1451,9 +1456,9 @@
       "agents": "Agents",
       "language": "Language"
     },
-    "home": "Dashboard",
+    "home": "Cockpit",
     "mission": "Mission control",
-    "bench": "Bench",
+    "bench": "Proofs and bench",
     "skills": "Go to skills",
     "settings": "Settings",
     "openProject": "Project: {{name}}",
@@ -1467,7 +1472,10 @@
     "agentTerminal": "Open {{name}}'s terminal",
     "agentStop": "Stop {{name}}",
     "agentDiff": "View {{name}}'s diff",
-    "language": "Language: {{name}}"
+    "language": "Language: {{name}}",
+    "usage": "Usage",
+    "projectSetting": "Project settings: {{name}}",
+    "usageSection": "Usage: {{name}}"
   },
   "mission": {
     "title": "Mission control",
@@ -2074,7 +2082,6 @@
   },
   "savings": {
     "title": "Savings",
-    "back": "Back",
     "loading": "Computing",
     "failed": "Savings unavailable",
     "intro": "What the activity cost, and what it would have cost with the raw CLI (without the saving settings). Costs are measured; what is avoided is an estimate.",
