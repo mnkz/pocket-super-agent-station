@@ -533,7 +533,7 @@ function ChatPanel({ projectId, onSelectAgent, onOpenTerminal }: Props) {
   // Bilan de fin de demande : dernier échange de l'orchestrateur marqué `final`.
   const talk = sinceSep.filter((x) => x.role === "user" || x.role === "orchestrator");
   const lastTalk = talk[talk.length - 1];
-  const requestDone = lastTalk?.role === "orchestrator" && lastTalk.meta?.final === true;
+  const requestDone = lastTalk?.role === "orchestrator" && !lastTalk.meta?.from && lastTalk.meta?.final === true;
   const workersRunning = status?.workersRunning ?? 0;
 
   const closeAgents = async () => {

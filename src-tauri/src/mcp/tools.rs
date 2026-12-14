@@ -961,7 +961,9 @@ fn post_message(host: &dyn Host, grant: Grant, args: &Value) -> ToolResult {
         }
         Some(_) => return Err("Paramètre `open` invalide (texte attendu)".into()),
     };
-    let is_final = args.get("final").and_then(Value::as_bool) == Some(true);
+    let asked_final = args.get("final").and_then(Value::as_bool) == Some(true);
+    // `final` (bilan de fin de demande) est réservé à l'orchestrateur.
+    let is_final = asked_final && grant_role(host, grant) == Role::Orchestrator;
     if is_final {
         let m = meta.get_or_insert_with(|| json!({}));
         if let Some(o) = m.as_object_mut() {
@@ -972,7 +974,13 @@ fn post_message(host: &dyn Host, grant: Grant, args: &Value) -> ToolResult {
     if is_final {
         host.cleanup_merged(grant.project_id);
     }
-    Ok(json!({"posted": true, "messageId": msg.id}))
+    let mut out = json!({"posted": true, "messageId": msg.id});
+    if asked_final && !is_final {
+        out["note"] = json!(
+            "`final` ignoré : réservé à l'orchestrateur ; ton message est posté normalement."
+        );
+    }
+    Ok(out)
 }
 
 fn propose_lesson(host: &dyn Host, grant: Grant, args: &Value) -> ToolResult {
@@ -1980,6 +1988,54 @@ mod tests {
         assert_eq!(listed.as_array().unwrap().len(), 2);
         let (err, _) = call(&f, &f.tok_a, "get_status", json!({"agentId": child}));
         assert!(!err);
+    }
+
+    #[test]
+    fn final_reserve_a_l_orchestrateur() {
+        let f = fixture("final", false);
+        let root = f.host.root.clone();
+        let dev_profile = profiles::list(&f.host.db.lock().unwrap())
+            .unwrap()
+            .into_iter()
+            .find(|p| p.role == Role::Dev)
+            .unwrap();
+        let dev = agents::create(
+            &f.host.db,
+            &root,
+            f.a.project_id,
+            "dev",
+            Some("claude"),
+            Some(dev_profile.id),
+        )
+        .unwrap();
+        let tok_dev = f.state.token_for_agent(f.a.project_id, dev.id);
+        let (err, r) = call(
+            &f,
+            &tok_dev,
+            "post_message",
+            json!({"text": "fini", "final": true}),
+        );
+        assert!(!err, "{r}");
+        assert!(r["note"].is_string());
+        let (err, _) = call(
+            &f,
+            &f.tok_a,
+            "post_message",
+            json!({"text": "bilan", "final": true}),
+        );
+        assert!(!err);
+        let list = chat::list(&f.host.db.lock().unwrap(), f.a.project_id).unwrap();
+        assert_eq!(list.len(), 2);
+        assert!(
+            list[0]
+                .meta
+                .as_ref()
+                .is_none_or(|m| m.get("final").is_none())
+        );
+        assert_eq!(
+            list[1].meta.as_ref().and_then(|m| m.get("final")),
+            Some(&json!(true))
+        );
     }
 
     #[test]
