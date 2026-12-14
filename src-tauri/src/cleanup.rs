@@ -328,6 +328,31 @@ pub async fn close_request(app: tauri::AppHandle, project_id: i64) -> Result<Clo
     .await
 }
 
+/// Ménage d'un projet en tâche de fond (git est lent : jamais sur le thread appelant).
+pub fn run_in_background(app: &tauri::AppHandle, project_id: i64) {
+    let app = app.clone();
+    std::thread::spawn(move || {
+        let _ = run(&app, project_id);
+    });
+}
+
+/// Ménage de tous les projets en tâche de fond, un après l'autre (démarrage de l'app).
+pub fn run_all_in_background(app: &tauri::AppHandle) {
+    let app = app.clone();
+    std::thread::spawn(move || {
+        let ids: Vec<i64> = {
+            let db = app.state::<Db>();
+            let Ok(conn) = db.0.lock() else { return };
+            crate::projects::list(&conn)
+                .map(|l| l.into_iter().map(|p| p.id).collect())
+                .unwrap_or_default()
+        };
+        for id in ids {
+            let _ = run(&app, id);
+        }
+    });
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

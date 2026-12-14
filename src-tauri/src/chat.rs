@@ -743,13 +743,22 @@ pub fn deliver_with(
         None if !start_orchestrator_ok => return Err(NEEDS_ORCHESTRATOR.into()),
         None => start_orchestrator(app, project_id, &sent)?,
     }
-    let msg = {
+    let (msg, was_final) = {
         let db = app.state::<Db>();
         let conn = db.0.lock().map_err(|e| e.to_string())?;
+        // Message de l'utilisateur après le bilan final : l'orchestrateur a sans doute
+        // fusionné entre-temps, le ménage peut repasser.
+        let was_final = to_agent.is_none() && after_final(&list(&conn, project_id)?);
         let meta = (!images.is_empty()).then(|| json!({ "images": images }));
-        add(&conn, project_id, ROLE_USER, &text, None, "", meta.as_ref())?
+        (
+            add(&conn, project_id, ROLE_USER, &text, None, "", meta.as_ref())?,
+            was_final,
+        )
     };
     notify(app, project_id);
+    if was_final {
+        crate::cleanup::run_in_background(app, project_id);
+    }
     Ok(msg)
 }
 
@@ -851,9 +860,27 @@ pub async fn new_request(
         )?;
         drop(conn);
         notify(&app, project_id);
+        // Nouvelle demande : le travail de la précédente est fusionné ou abandonné.
+        crate::cleanup::run_in_background(&app, project_id);
         Ok(())
     })
     .await
+}
+
+/// Vrai si le dernier échange (hors événements) est le bilan `final` de
+/// l'orchestrateur : un message de l'utilisateur arrive alors après la fusion.
+pub fn after_final(msgs: &[ChatMessage]) -> bool {
+    let last = msgs
+        .iter()
+        .rev()
+        .take_while(|m| m.kind != KIND_SEPARATOR)
+        .find(|m| m.role == ROLE_USER || m.role == ROLE_ORCHESTRATOR);
+    last.is_some_and(|m| {
+        m.role == ROLE_ORCHESTRATOR
+            && m.meta.as_ref().is_some_and(|x| {
+                x.get("final") == Some(&Value::Bool(true)) && x.get("from").is_none()
+            })
+    })
 }
 
 /// Envoie un message à l'orchestrateur (voir `deliver`).
@@ -1110,5 +1137,42 @@ mod tests {
         let t = Terminals::default();
         let s = orchestrator_status(&c, &t, a, 0, 30_000).unwrap();
         assert_eq!((s.agent_id, s.session_id, s.state), (None, None, "none"));
+    }
+
+    #[test]
+    fn apres_le_bilan_final() {
+        let m = |id: i64, role: &str, kind: &str, meta: Option<Value>| ChatMessage {
+            id,
+            project_id: 1,
+            role: role.into(),
+            text: String::new(),
+            agent_id: None,
+            created_at: 0,
+            kind: kind.into(),
+            meta,
+        };
+        let fin = || m(2, ROLE_ORCHESTRATOR, "", Some(json!({"final": true})));
+        assert!(!after_final(&[]));
+        assert!(!after_final(&[m(1, ROLE_USER, "", None)]));
+        // Le bilan, suivi seulement d'événements : on est après le bilan.
+        assert!(after_final(&[
+            m(1, ROLE_USER, "", None),
+            fin(),
+            m(3, ROLE_EVENT, KIND_DONE, None)
+        ]));
+        // Bilan d'avant un nouveau message de l'utilisateur ou un séparateur : non.
+        assert!(!after_final(&[fin(), m(3, ROLE_USER, "", None)]));
+        assert!(!after_final(&[
+            fin(),
+            m(3, ROLE_EVENT, KIND_SEPARATOR, None)
+        ]));
+        // `final` d'un agent enfant (meta.from) : ignoré.
+        let child = m(
+            2,
+            ROLE_ORCHESTRATOR,
+            "",
+            Some(json!({"final": true, "from": "dev"})),
+        );
+        assert!(!after_final(&[child]));
     }
 }

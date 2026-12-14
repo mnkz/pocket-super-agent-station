@@ -197,6 +197,8 @@ pub fn run() {
             preview::start(app.handle().clone());
             resume::auto_resume_on_start(app.handle());
             recipes::resume_on_start(app.handle());
+            // Ménage des agents fusionnés laissés par une session précédente.
+            cleanup::run_all_in_background(app.handle());
             // Pièces jointes du chat de plus de 30 jours : supprimées au démarrage.
             let attach_root = dir.join("attachments");
             std::thread::spawn(move || {
