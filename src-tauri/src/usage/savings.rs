@@ -17,14 +17,14 @@
 //!   période ; ponytail et le compacteur n'ont pas de gain mesuré, ils ne
 //!   comptent pour rien. Pas assez de données (moins de `MIN_COVERED_USD` de
 //!   coût couvert) : aucune estimation n'est donnée.
-//! - Quota : pourcentage hebdomadaire actuel du CLI × part du coût de la période
-//!   dans le coût des 7 derniers jours (période d'au plus 7 jours seulement).
+//! - Quota : part calculée par `share` (la même que la barre de statut et le cockpit),
+//!   pour une période d'au plus 7 jours seulement.
 
 use super::dashboard::{DayGroup, civil_from_days, load_daily};
 use super::paths::Resolver;
 use super::pricing;
 use super::query::with_conn;
-use super::quota::QuotaStatus;
+use super::share;
 use serde::Serialize;
 use std::collections::{BTreeMap, HashMap};
 
@@ -83,7 +83,7 @@ pub struct GroupSavings {
 pub struct SavingsSummary {
     pub range: String,
     pub days: i64,
-    /// Part estimée du quota hebdomadaire consommée sur la période.
+    /// Part du quota consommée sur la période (calculée par `share`).
     pub quota_percent: Option<f64>,
     pub quota_cli: Option<String>,
     pub cost_usd: f64,
@@ -147,22 +147,10 @@ fn lever_fractions(ratio: f64) -> [f64; 3] {
     [1.0 - lean, lean - effort, effort - ratio]
 }
 
-/// Pourcentage hebdomadaire d'un CLI, hors mesure périmée.
-pub fn weekly_percent(q: &QuotaStatus) -> Option<f64> {
-    if q.stale {
-        return None;
-    }
-    q.windows
-        .iter()
-        .find(|w| w.label == "week" || w.window_minutes == 10_080)
-        .map(|w| w.used_percent)
-}
-
 #[allow(clippy::too_many_arguments)]
 pub fn compute(
     rows: &[DayGroup],
     resolver: &Resolver,
-    quotas: &[QuotaStatus],
     cfg: &Config,
     names: &Names,
     range: &str,
@@ -172,7 +160,6 @@ pub fn compute(
     let days = range_days(range)?;
     let today = (now_ms + tz_ms).div_euclid(DAY_MS);
     let first = today - (days - 1);
-    let week_first = today - 6;
     let fr = lever_fractions(cfg.ratio);
     let mut at = super::query::Attributed::new(resolver);
 
@@ -181,8 +168,6 @@ pub fn compute(
     let mut covered = 0.0;
     let mut avoided = 0.0;
     let mut lever_avoided = [0.0_f64; 3];
-    let mut cli_range: BTreeMap<String, f64> = BTreeMap::new();
-    let mut cli_week: BTreeMap<String, f64> = BTreeMap::new();
     let mut per_day: BTreeMap<i64, (f64, f64)> = (first..=today).map(|d| (d, (0.0, 0.0))).collect();
     let mut agents: HashMap<Option<i64>, (f64, f64)> = HashMap::new();
     let mut projects: HashMap<Option<i64>, (f64, f64)> = HashMap::new();
@@ -196,9 +181,6 @@ pub fn compute(
             }
             continue;
         };
-        if r.day >= week_first {
-            *cli_week.entry(g.cli_id.clone()).or_default() += c;
-        }
         if r.day < first {
             continue;
         }
@@ -214,7 +196,6 @@ pub fn compute(
                 *acc += raw * f;
             }
         }
-        *cli_range.entry(g.cli_id.clone()).or_default() += c;
         if let Some(d) = per_day.get_mut(&r.day) {
             d.0 += c;
             d.1 += saved;
@@ -245,23 +226,6 @@ pub fn compute(
         ),
         Estimate::NoLevers if cost > 0.0 => (Some(cost), Some(0.0), Some(0.0)),
         _ => (None, None, None),
-    };
-
-    // Quota : le CLI qui a le plus coûté sur la période et dont la semaine est connue.
-    let (quota_cli, quota_percent) = if days <= 7 {
-        quotas
-            .iter()
-            .filter_map(|q| {
-                let pct = weekly_percent(q)?;
-                let range_c = *cli_range.get(&q.cli_id)?;
-                let week_c = *cli_week.get(&q.cli_id)?;
-                (week_c > 0.0)
-                    .then(|| (q.cli_id.clone(), pct * (range_c / week_c).min(1.0), range_c))
-            })
-            .max_by(|a, b| a.2.total_cmp(&b.2))
-            .map_or((None, None), |(id, p, _)| (Some(id), Some(p)))
-    } else {
-        (None, None)
     };
 
     let lever = |id: &str, active: bool, i: usize| LeverSavings {
@@ -300,8 +264,9 @@ pub fn compute(
     Some(SavingsSummary {
         range: range.into(),
         days,
-        quota_percent,
-        quota_cli,
+        // Rempli par la commande, depuis `share`.
+        quota_percent: None,
+        quota_cli: None,
         cost_usd: cost,
         cost_partial: partial,
         estimate,
@@ -352,17 +317,22 @@ pub async fn savings_summary(
             .map_err(db_err)?;
         let rows = load_daily(c, since, tz_ms)?;
         let quotas = super::quota::status_with_reference(c, &settings, now)?;
-        compute(
-            &rows,
-            &Resolver::load(c)?,
-            &quotas,
-            &cfg,
-            &names,
-            &range,
-            now,
-            tz_ms,
-        )
-        .ok_or_else(|| format!("Période inconnue : {range}"))
+        let mut summary = compute(&rows, &Resolver::load(c)?, &cfg, &names, &range, now, tz_ms)
+            .ok_or_else(|| format!("Période inconnue : {range}"))?;
+        if days <= 7 {
+            let caps = share::capacities(c, &settings, &quotas, now)?;
+            // « Aujourd'hui » : le même jour que le cockpit et la barre de statut.
+            let since_range = if days == 1 {
+                crate::budget::day_start_ms(crate::budget::day_index(now))
+            } else {
+                ((now + tz_ms).div_euclid(DAY_MS) - (days - 1)) * DAY_MS - tz_ms
+            };
+            let per_cli = share::cost_by_cli(c, since_range, false)?;
+            let today = share::today_summary(&per_cli, &caps, None);
+            summary.quota_percent = today.headline.map(|h| h.percent);
+            summary.quota_cli = today.headline_cli;
+        }
+        Ok(summary)
     })
     .await
 }
@@ -371,7 +341,6 @@ pub async fn savings_summary(
 mod tests {
     use super::*;
     use crate::usage::query::Group;
-    use crate::usage::quota::{QuotaWindow, Source};
 
     fn row(day: i64, cli: &str, cwd: &str, input: i64) -> DayGroup {
         DayGroup {
@@ -403,24 +372,6 @@ mod tests {
         pricing::cost("claude-sonnet-4-5", 1_000_000, 0, 0, 0).unwrap()
     }
 
-    fn quota(week: f64) -> QuotaStatus {
-        QuotaStatus {
-            cli_id: "claude".into(),
-            source: Source::Cli,
-            supported: true,
-            stale: false,
-            reference_calibrated_at: None,
-            windows: vec![QuotaWindow {
-                label: "week".into(),
-                window_minutes: 10_080,
-                used_percent: week,
-                resets_at: None,
-                used: None,
-                limit: None,
-            }],
-        }
-    }
-
     const NOW: i64 = 100 * DAY_MS + 5;
 
     #[test]
@@ -431,17 +382,7 @@ mod tests {
             row(100, "codex", "/w/a", 1_000_000),  // autre CLI : ratio 1
         ];
         let cfg = Config::new(true, false);
-        let s = compute(
-            &rows,
-            &resolver(),
-            &[],
-            &cfg,
-            &Names::default(),
-            "today",
-            NOW,
-            0,
-        )
-        .unwrap();
+        let s = compute(&rows, &resolver(), &cfg, &Names::default(), "today", NOW, 0).unwrap();
         let u = unit_cost();
         assert!((s.cost_usd - 3.0 * u).abs() < 1e-9);
         assert!((s.covered_cost_usd - u).abs() < 1e-9);
@@ -470,7 +411,6 @@ mod tests {
         let s = compute(
             &rows,
             &resolver(),
-            &[],
             &Config::new(true, false),
             &Names::default(),
             "today",
@@ -484,7 +424,6 @@ mod tests {
         let s = compute(
             &rows,
             &resolver(),
-            &[],
             &Config::new(false, false),
             &Names::default(),
             "today",
@@ -498,7 +437,6 @@ mod tests {
             compute(
                 &rows,
                 &resolver(),
-                &[],
                 &Config::new(true, false),
                 &Names::default(),
                 "1an",
@@ -507,60 +445,5 @@ mod tests {
             )
             .is_none()
         );
-    }
-
-    #[test]
-    fn quota_proportionnel_au_cout_de_la_semaine() {
-        // Aujourd'hui = 1/4 du coût des 7 derniers jours ; semaine à 40 % -> 10 %.
-        let u = unit_cost();
-        let rows = vec![
-            row(100, "claude", "/p/a", 1_000_000),
-            row(97, "claude", "/p/a", 3_000_000),
-            row(80, "claude", "/p/a", 9_000_000), // hors semaine
-        ];
-        let cfg = Config::new(true, false);
-        let s = compute(
-            &rows,
-            &resolver(),
-            &[quota(40.0)],
-            &cfg,
-            &Names::default(),
-            "today",
-            NOW,
-            0,
-        )
-        .unwrap();
-        assert_eq!(s.quota_cli.as_deref(), Some("claude"));
-        assert!((s.quota_percent.unwrap() - 10.0).abs() < 1e-9);
-        assert!((s.cost_usd - u).abs() < 1e-9);
-        // Sur 30 jours : pas de quota calculable.
-        let s = compute(
-            &rows,
-            &resolver(),
-            &[quota(40.0)],
-            &cfg,
-            &Names::default(),
-            "30d",
-            NOW,
-            0,
-        )
-        .unwrap();
-        assert!(s.quota_percent.is_none());
-        assert_eq!(s.daily.len(), 30);
-        // Mesure périmée : ignorée.
-        let mut q = quota(40.0);
-        q.stale = true;
-        let s = compute(
-            &rows,
-            &resolver(),
-            &[q],
-            &cfg,
-            &Names::default(),
-            "7d",
-            NOW,
-            0,
-        )
-        .unwrap();
-        assert!(s.quota_percent.is_none());
     }
 }

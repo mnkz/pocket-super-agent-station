@@ -4561,10 +4561,11 @@ button.dl-gutter:hover {
 .node-root-title strong {
   min-width: 0;
   overflow: hidden;
-  display: -webkit-box;
-  -webkit-line-clamp: 2;
-  -webkit-box-orient: vertical;
-  overflow-wrap: anywhere;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.node-root-title .tag {
+  flex-shrink: 0;
 }
 .gnode .node--root {
   width: 100%;

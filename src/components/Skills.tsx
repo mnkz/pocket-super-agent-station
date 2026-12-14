@@ -471,7 +471,7 @@ function Skills({ currentProjectId = null }: { currentProjectId?: number | null 
   const [ghErr, setGhErr] = useState<string>("");
   const [ghFlow, setGhFlow] = useState<{ target: InstallTarget; n: number } | null>(null);
   const [cardFlow, setCardFlow] = useState<string | null>(null);
-  const [filter, setFilter] = useState<"all" | "installed" | "active">("all");
+  const [filter, setFilter] = useState<"all" | "active">("all");
   const enabled = cfg?.enabled === true;
   const minStars = cfg?.minStars ?? 50;
 
@@ -501,9 +501,7 @@ function Skills({ currentProjectId = null }: { currentProjectId?: number | null 
     if (filter === "all") return list;
     return list.filter((r) => {
       const mine = installed.filter((i) => i.owner === r.owner && i.repo === r.name);
-      return filter === "installed"
-        ? mine.length > 0
-        : mine.some((i) => i.activeGlobal || i.activeProjects.length > 0);
+      return mine.some((i) => i.activeGlobal || i.activeProjects.length > 0);
     });
   }, [res, req.n, sort, filter, installed]);
   const repo = repos.find((r) => r.fullName === selected) ?? null;
@@ -663,7 +661,7 @@ function Skills({ currentProjectId = null }: { currentProjectId?: number | null 
             </div>
           </details>
           <div className="seg" role="group" aria-label={t("skillsLib.filters")}>
-            {(["all", "installed", "active"] as const).map((f) => (
+            {(["all", "active"] as const).map((f) => (
               <button key={f} type="button" aria-pressed={filter === f} data-testid={`skills-filter-${f}`} onClick={() => setFilter(f)}>
                 {t(`skillsLib.filter.${f}`)}
               </button>

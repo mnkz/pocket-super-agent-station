@@ -349,6 +349,12 @@ function Agents({ projectId, sessions, onOpen, onBackstage, openingId = null, on
           </div>
         )
       ) : (
+        <>
+          {tree.length === 0 && (
+            <p className="muted small agent-none-active" data-testid="agents-none-active">
+              {t("agents.noneActive")}
+            </p>
+          )}
         <ul className="agent-list" role="tree">
           {rows.map((row) => {
             if (row === "head") {
@@ -441,6 +447,7 @@ function Agents({ projectId, sessions, onOpen, onBackstage, openingId = null, on
             );
           })}
         </ul>
+        </>
       )}
     </div>
   );
