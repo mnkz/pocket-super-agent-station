@@ -459,6 +459,17 @@ pub fn init(conn: &Connection) -> Result<(), String> {
         ("profile", "TEXT"),
         ("tier_hint", "TEXT"),
         ("owner", "INTEGER"),
+        // Étapes de recette (`recipes.rs`) : les lignes avec `recipe_run_id` ne font
+        // jamais partie du graphe de tâches ordinaire.
+        ("kind", "TEXT"),
+        ("check_cmd", "TEXT"),
+        ("retries", "INTEGER NOT NULL DEFAULT 1"),
+        ("attempts", "INTEGER NOT NULL DEFAULT 0"),
+        ("of_ref", "TEXT NOT NULL DEFAULT '[]'"),
+        ("recipe_run_id", "INTEGER"),
+        ("last_output", "TEXT NOT NULL DEFAULT ''"),
+        ("phase", "TEXT NOT NULL DEFAULT ''"),
+        ("cost_usd", "REAL NOT NULL DEFAULT 0"),
     ] {
         let has: bool = conn
             .query_row(
@@ -484,7 +495,7 @@ pub fn list(conn: &Connection, project_id: i64) -> Result<Vec<TaskItem>, String>
     let orphaned = conn
         .execute(
             "UPDATE task_items SET status = 'failed', agent_id = NULL
-             WHERE project_id = ?1 AND status = 'running'
+             WHERE project_id = ?1 AND status = 'running' AND recipe_run_id IS NULL
                AND agent_id IS NOT NULL AND agent_id NOT IN (SELECT id FROM agents)",
             params![project_id],
         )
@@ -495,7 +506,7 @@ pub fn list(conn: &Connection, project_id: i64) -> Result<Vec<TaskItem>, String>
     let mut stmt = conn
         .prepare(
             "SELECT id, project_id, ext_id, title, detail, deps, status, agent_id, tier
-             FROM task_items WHERE project_id = ?1 ORDER BY id",
+             FROM task_items WHERE project_id = ?1 AND recipe_run_id IS NULL ORDER BY id",
         )
         .map_err(db_err)?;
     let mut items = stmt
@@ -570,7 +581,7 @@ pub fn import(
     validate(defs)?;
     let existing: i64 = conn
         .query_row(
-            "SELECT COUNT(*) FROM task_items WHERE project_id = ?1",
+            "SELECT COUNT(*) FROM task_items WHERE project_id = ?1 AND recipe_run_id IS NULL",
             params![project_id],
             |r| r.get(0),
         )
@@ -579,7 +590,7 @@ pub fn import(
         return Err("Un graphe de tâches existe déjà pour ce projet".into());
     }
     conn.execute(
-        "DELETE FROM task_items WHERE project_id = ?1",
+        "DELETE FROM task_items WHERE project_id = ?1 AND recipe_run_id IS NULL",
         params![project_id],
     )
     .map_err(db_err)?;
@@ -603,7 +614,7 @@ pub fn import(
 
 pub fn clear(conn: &Connection, project_id: i64) -> Result<(), String> {
     conn.execute(
-        "DELETE FROM task_items WHERE project_id = ?1",
+        "DELETE FROM task_items WHERE project_id = ?1 AND recipe_run_id IS NULL",
         params![project_id],
     )
     .map(|_| ())
@@ -679,7 +690,8 @@ pub fn recompute_blocked(conn: &Connection, project_id: i64) -> Result<(), Strin
 fn list_raw(conn: &Connection, project_id: i64) -> Result<Vec<TaskItem>, String> {
     let mut stmt = conn
         .prepare(
-            "SELECT id, ext_id, deps, status FROM task_items WHERE project_id = ?1 ORDER BY id",
+            "SELECT id, ext_id, deps, status FROM task_items
+             WHERE project_id = ?1 AND recipe_run_id IS NULL ORDER BY id",
         )
         .map_err(db_err)?;
     stmt.query_map(params![project_id], |r| {
@@ -994,13 +1006,13 @@ pub fn launch_filtered(
 }
 
 /// Précisions d'un plan de l'orchestrateur pour le lancement d'une tâche.
-struct LaunchHints {
-    tier: Option<crate::routing::Tier>,
-    owner: Option<i64>,
+pub(crate) struct LaunchHints {
+    pub tier: Option<crate::routing::Tier>,
+    pub owner: Option<i64>,
 }
 
 /// Crée l'agent de la tâche et démarre sa CLI. Renvoie (agent, niveau).
-fn launch_one(
+pub(crate) fn launch_one(
     app: &tauri::AppHandle,
     root: &Path,
     profile: &crate::profiles::Profile,
@@ -1126,7 +1138,8 @@ pub fn on_agent_ended(app: &tauri::AppHandle, agent_id: i64, code: Option<u32>, 
             let Ok(conn) = db.0.lock() else { return };
             let task: Option<i64> = conn
                 .query_row(
-                    "SELECT id FROM task_items WHERE agent_id = ?1 AND status = 'running'",
+                    "SELECT id FROM task_items
+                     WHERE agent_id = ?1 AND status = 'running' AND recipe_run_id IS NULL",
                     params![agent_id],
                     |r| r.get(0),
                 )
@@ -1170,7 +1183,7 @@ pub fn on_agent_resumed(conn: &Connection, agent_id: i64) -> Result<Option<i64>,
     let row: Option<(i64, i64)> = conn
         .query_row(
             "SELECT id, project_id FROM task_items
-             WHERE agent_id = ?1 AND status IN ('running', 'failed')",
+             WHERE agent_id = ?1 AND status IN ('running', 'failed') AND recipe_run_id IS NULL",
             params![agent_id],
             |r| Ok((r.get(0)?, r.get(1)?)),
         )

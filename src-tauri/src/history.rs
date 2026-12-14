@@ -273,6 +273,14 @@ fn write_row(conn: &Connection, agent: &Agent, forced: Option<&str>) {
     );
 }
 
+/// Coût cumulé (USD) d'un agent d'après les journaux d'usage, 0 si inconnu.
+pub(crate) fn agent_cost(conn: &Connection, agent: &Agent) -> f64 {
+    snapshot(conn, std::slice::from_ref(agent), agent.project_id)
+        .ok()
+        .and_then(|mut v| v.pop())
+        .map_or(0.0, |e| e.cost_usd)
+}
+
 /// Archive un agent juste avant sa suppression. Une erreur d'archivage ne bloque
 /// jamais la suppression.
 pub fn archive(conn: &Connection, agent: &Agent) {
