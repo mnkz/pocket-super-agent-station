@@ -196,9 +196,12 @@ pub struct Mcp {
 /// - `web_tools` : outils web retirés quand les outils web de l'agent sont coupés ;
 /// - `mcp_tool` : motif d'outil d'un serveur MCP (`mcp__{server}`) ;
 /// - `web_off_args` : drapeaux fixes qui coupent le web quand la CLI en a un.
+/// - `orchestrator_deny` : outils internes refusés au profil Orchestrateur
+///   (sous-agents de la CLI), via `deny_flag`.
 #[derive(Debug, Clone, Default, Deserialize)]
 #[serde(deny_unknown_fields, default)]
 pub struct Restrict {
+    pub orchestrator_deny: Vec<String>,
     pub deny_flag: Option<String>,
     pub web_tools: Vec<String>,
     pub mcp_tool: Option<String>,

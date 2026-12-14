@@ -142,3 +142,6 @@ detect = ["Do you want to proceed?", "Do you want to make this edit", "Do you wa
 deny_flag = "--disallowedTools="
 web_tools = ["WebFetch", "WebSearch"]
 mcp_tool = "mcp__{server}"
+# Outils refusés au profil Orchestrateur : pas de sous-agents internes de Claude Code
+# (`Task`, renommé `Agent`) ; tout passe par spawn_agent / submit_recipe (visibilité, coûts).
+orchestrator_deny = ["Task", "Agent"]

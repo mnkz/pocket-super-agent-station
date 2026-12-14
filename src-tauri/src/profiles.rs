@@ -221,6 +221,14 @@ macro_rules! recipe_lines {
 }
 const RECIPE_LINES: &str = recipe_lines!();
 
+/// Ligne « pas de sous-agents internes » des consignes de l'orchestrateur.
+macro_rules! no_subagents_line {
+    () => {
+        "- N'utilise pas de sous-agents internes (outils Task / Agent) : délègue via spawn_agent / submit_recipe, pour que chaque agent soit visible et son coût suivi.\n"
+    };
+}
+const NO_SUBAGENTS_LINE: &str = no_subagents_line!();
+
 /// Consignes du chercheur intégré.
 const RESEARCHER_INSTRUCTIONS: &str = "Tu es chercheur : tu cherches (web, documentation, code) et tu rends un rapport sourcé, tu ne modifies pas le code.\n\
 - Cite chaque source avec son lien ; distingue les faits des avis.\n\
@@ -283,6 +291,7 @@ const BUILTINS: [BuiltinSpec; 5] = [
 - Après les dev, lance un relecteur sur l'ensemble si le changement est conséquent.\n",
             orch_loop_lines!(),
             recipe_lines!(),
+            no_subagents_line!(),
             "- Exemple : un site avec 3 animations indépendantes et une page qui les réunit = T1 chercheur (références), T2 T3 T4 dev en parallèle (une animation chacun, après T1), T5 dev (la page, après T2 T3 T4), T6 relecteur (l'ensemble, après T5).\n\
 - Vérifie le résultat par une commande (build, test, lint), jamais par relecture complète.\n\
 - Garde les réponses courtes et indique seulement les décisions, blocages et prochaines étapes.\n\
@@ -398,6 +407,7 @@ pub fn init(conn: &Connection, default_cli: &str) -> Result<(), String> {
     migrate_orchestrator_loop(conn)?;
     migrate_researcher(conn, default_cli)?;
     migrate_orchestrator_recipes(conn)?;
+    migrate_orchestrator_no_subagents(conn)?;
     // La CLI Gemini a été remplacée par Antigravity (`agy`).
     conn.execute(
         "UPDATE profiles SET cli_id = 'agy' WHERE cli_id = 'gemini'",
@@ -802,11 +812,12 @@ fn migrate_orchestrator_images(conn: &Connection) -> Result<(), String> {
     let Some(spec) = BUILTINS.iter().find(|b| b.role == Role::Orchestrator) else {
         return Ok(());
     };
-    let old = spec.instructions.replace(IMAGE_LINE_FULL, "");
+    let base = without_no_subagents(spec.instructions);
+    let old = base.replace(IMAGE_LINE_FULL, "");
     conn.execute(
         "UPDATE profiles SET instructions = ?1
          WHERE builtin = 1 AND role = 'orchestrator' AND instructions = ?2",
-        params![spec.instructions, old],
+        params![base, old],
     )
     .map_err(db_err)?;
     conn.execute(
@@ -839,12 +850,13 @@ fn migrate_orchestrator_loop(conn: &Connection) -> Result<(), String> {
     let Some(spec) = BUILTINS.iter().find(|b| b.role == Role::Orchestrator) else {
         return Ok(());
     };
-    let old = spec.instructions.replace(ORCH_LOOP_LINES, "");
+    let base = without_no_subagents(spec.instructions);
+    let old = base.replace(ORCH_LOOP_LINES, "");
     let older = old.replace(IMAGE_LINE_FULL, "");
     conn.execute(
         "UPDATE profiles SET instructions = ?1
          WHERE builtin = 1 AND role = 'orchestrator' AND instructions IN (?2, ?3)",
-        params![spec.instructions, old, older],
+        params![base, old, older],
     )
     .map_err(db_err)?;
     conn.execute(
@@ -877,16 +889,58 @@ fn migrate_orchestrator_recipes(conn: &Connection) -> Result<(), String> {
     let Some(spec) = BUILTINS.iter().find(|b| b.role == Role::Orchestrator) else {
         return Ok(());
     };
-    let old = spec.instructions.replace(RECIPE_LINES, "");
+    let base = without_no_subagents(spec.instructions);
+    let old = base.replace(RECIPE_LINES, "");
     conn.execute(
         "UPDATE profiles SET instructions = ?1
          WHERE builtin = 1 AND role = 'orchestrator' AND instructions = ?2",
-        params![spec.instructions, old],
+        params![base, old],
     )
     .map_err(db_err)?;
     conn.execute(
         "INSERT INTO settings (key, value) VALUES (?1, 'true')",
         params![ORCH_RECIPES_KEY],
+    )
+    .map(|_| ())
+    .map_err(db_err)
+}
+
+/// Consignes de l'orchestrateur d'avant la ligne « pas de sous-agents internes ».
+fn without_no_subagents(full: &str) -> String {
+    full.replace(NO_SUBAGENTS_LINE, "")
+}
+
+/// Clé (table `settings`) qui marque la migration « pas de sous-agents » comme faite.
+const ORCH_NO_SUBAGENTS_KEY: &str = "migration.orchestratorNoSubagents";
+
+/// Migration douce unique : l'orchestrateur intégré dont les consignes sont
+/// celles d'avant la ligne « pas de sous-agents internes » la reçoit. Un profil
+/// modifié n'est pas touché.
+fn migrate_orchestrator_no_subagents(conn: &Connection) -> Result<(), String> {
+    let done: bool = conn
+        .query_row(
+            "SELECT 1 FROM settings WHERE key = ?1",
+            params![ORCH_NO_SUBAGENTS_KEY],
+            |_| Ok(true),
+        )
+        .optional()
+        .map_err(db_err)?
+        .unwrap_or(false);
+    if done {
+        return Ok(());
+    }
+    let Some(spec) = BUILTINS.iter().find(|b| b.role == Role::Orchestrator) else {
+        return Ok(());
+    };
+    conn.execute(
+        "UPDATE profiles SET instructions = ?1
+         WHERE builtin = 1 AND role = 'orchestrator' AND instructions = ?2",
+        params![spec.instructions, without_no_subagents(spec.instructions)],
+    )
+    .map_err(db_err)?;
+    conn.execute(
+        "INSERT INTO settings (key, value) VALUES (?1, 'true')",
+        params![ORCH_NO_SUBAGENTS_KEY],
     )
     .map(|_| ())
     .map_err(db_err)
@@ -1196,6 +1250,13 @@ pub fn build_launch(cli_id: &str, p: &Profile) -> Launch {
     }
     args.extend(a.permissions.for_mode(p.permission_mode).iter().cloned());
     args.extend(p.extra_args.iter().cloned());
+    // L'orchestrateur n'a pas de sous-agents internes : tout passe par la station.
+    if p.role == Role::Orchestrator
+        && let Some(flag) = &a.restrict.deny_flag
+        && !a.restrict.orchestrator_deny.is_empty()
+    {
+        args.push(format!("{flag}{}", a.restrict.orchestrator_deny.join(",")));
+    }
     if !text.is_empty() {
         if let Some(name) = &a.instructions.file {
             file = Some(InstructionsFile {
@@ -1760,21 +1821,72 @@ mod tests {
     }
 
     #[test]
-    fn migration_ligne_image_jointe_seulement_si_non_modifie() {
+    fn orchestrateur_sans_sous_agents_internes() {
         let c = Connection::open_in_memory().unwrap();
         init(&c, "claude").unwrap();
-        let full = builtin_instructions(Role::Orchestrator).unwrap();
-        assert!(full.contains(IMAGE_LINE_FULL));
+        let o = orchestrateur(&c);
+        assert!(o.instructions.contains(NO_SUBAGENTS_LINE));
+        let deny = |l: &Launch| -> Vec<String> {
+            l.args
+                .iter()
+                .filter(|a| a.starts_with("--disallowedTools="))
+                .cloned()
+                .collect()
+        };
+        // Orchestrateur : sous-agents refusés, en une seule valeur jointe (variadique).
+        assert_eq!(
+            deny(&build_launch("claude", &o)),
+            vec!["--disallowedTools=Task,Agent".to_string()]
+        );
+        // Les autres rôles et les autres CLI ne reçoivent rien.
+        let mut dev = o.clone();
+        dev.role = Role::Dev;
+        assert!(deny(&build_launch("claude", &dev)).is_empty());
+        assert!(deny(&build_launch("codex", &o)).is_empty());
+        // Migration : consignes d'avant → ligne ajoutée ; profil modifié → intact.
         let rewind = |c: &Connection, text: &str| {
-            c.execute("DELETE FROM settings WHERE key = ?1", [ORCH_IMAGES_KEY])
-                .unwrap();
+            c.execute(
+                "DELETE FROM settings WHERE key = ?1",
+                [ORCH_NO_SUBAGENTS_KEY],
+            )
+            .unwrap();
             c.execute(
                 "UPDATE profiles SET instructions = ?1 WHERE role = 'orchestrator'",
                 [text],
             )
             .unwrap();
         };
-        rewind(&c, &full.replace(IMAGE_LINE_FULL, ""));
+        let full = builtin_instructions(Role::Orchestrator).unwrap();
+        rewind(&c, &without_no_subagents(&full));
+        init(&c, "claude").unwrap();
+        assert_eq!(orchestrateur(&c).instructions, full);
+        rewind(&c, "à moi");
+        init(&c, "claude").unwrap();
+        assert!(orchestrateur(&c).instructions.starts_with("à moi"));
+    }
+
+    #[test]
+    fn migration_ligne_image_jointe_seulement_si_non_modifie() {
+        let c = Connection::open_in_memory().unwrap();
+        init(&c, "claude").unwrap();
+        let full = builtin_instructions(Role::Orchestrator).unwrap();
+        assert!(full.contains(IMAGE_LINE_FULL));
+        let rewind = |c: &Connection, text: &str| {
+            c.execute(
+                "DELETE FROM settings WHERE key IN (?1, ?2)",
+                [ORCH_IMAGES_KEY, ORCH_NO_SUBAGENTS_KEY],
+            )
+            .unwrap();
+            c.execute(
+                "UPDATE profiles SET instructions = ?1 WHERE role = 'orchestrator'",
+                [text],
+            )
+            .unwrap();
+        };
+        rewind(
+            &c,
+            &without_no_subagents(&full).replace(IMAGE_LINE_FULL, ""),
+        );
         init(&c, "claude").unwrap();
         assert_eq!(orchestrateur(&c).instructions, full);
         rewind(&c, "à moi");
@@ -1789,15 +1901,18 @@ mod tests {
         let full = builtin_instructions(Role::Orchestrator).unwrap();
         assert!(full.contains("submit_recipe") && full.contains("list_recipes"));
         let rewind = |c: &Connection, text: &str| {
-            c.execute("DELETE FROM settings WHERE key = ?1", [ORCH_RECIPES_KEY])
-                .unwrap();
+            c.execute(
+                "DELETE FROM settings WHERE key IN (?1, ?2)",
+                [ORCH_RECIPES_KEY, ORCH_NO_SUBAGENTS_KEY],
+            )
+            .unwrap();
             c.execute(
                 "UPDATE profiles SET instructions = ?1 WHERE role = 'orchestrator'",
                 [text],
             )
             .unwrap();
         };
-        rewind(&c, &full.replace(RECIPE_LINES, ""));
+        rewind(&c, &without_no_subagents(&full).replace(RECIPE_LINES, ""));
         init(&c, "claude").unwrap();
         assert_eq!(orchestrateur(&c).instructions, full);
         rewind(&c, "à moi");
@@ -1812,15 +1927,21 @@ mod tests {
         let full = builtin_instructions(Role::Orchestrator).unwrap();
         assert!(full.contains("send_review") && full.contains("final=true"));
         let rewind = |c: &Connection, text: &str| {
-            c.execute("DELETE FROM settings WHERE key = ?1", [ORCH_LOOP_KEY])
-                .unwrap();
+            c.execute(
+                "DELETE FROM settings WHERE key IN (?1, ?2)",
+                [ORCH_LOOP_KEY, ORCH_NO_SUBAGENTS_KEY],
+            )
+            .unwrap();
             c.execute(
                 "UPDATE profiles SET instructions = ?1 WHERE role = 'orchestrator'",
                 [text],
             )
             .unwrap();
         };
-        rewind(&c, &full.replace(ORCH_LOOP_LINES, ""));
+        rewind(
+            &c,
+            &without_no_subagents(&full).replace(ORCH_LOOP_LINES, ""),
+        );
         init(&c, "claude").unwrap();
         assert_eq!(orchestrateur(&c).instructions, full);
         rewind(&c, "à moi");
