@@ -2561,7 +2561,7 @@ mod tests {
         let (e, r) = call(&f, &f.tok_a, "submit_plan", plan_json());
         assert!(!e, "{r}");
         assert_eq!(r["ready"], json!(["T1"]));
-        assert_eq!(r["auto"], json!(false));
+        assert_eq!(r["auto"], json!(true));
         // Un plan existe déjà : refus sans `replace`.
         assert!(call(&f, &f.tok_a, "submit_plan", plan_json()).0);
         {

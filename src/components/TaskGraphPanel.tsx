@@ -13,21 +13,23 @@ import {
   ListTodo,
   Loader,
   Lock,
-  Play,
-  RotateCcw,
-  Trash2,
+  MoreHorizontal,
+  Plus,
   type LucideIcon,
 } from "lucide-react";
 import { errMsg } from "../hooks/resource";
 import { useToast } from "../hooks/useToast";
 import { useIntent } from "../hooks/intents";
 import { taskGraphRes, type LaunchReport, type TaskGraph, type TaskItem, type TaskStatus } from "../hooks/taskgraph";
-import { ctxProps } from "./ContextMenu";
+import { ctxProps, openContextMenu, type MenuItem } from "./ContextMenu";
 import { copyAction } from "../hooks/ctxActions";
 import TierBadge from "./TierBadge";
 import StatusDot, { visualStatus } from "./StatusDot";
 import { agentsRes } from "../hooks/data";
 import { useSessions } from "../hooks/useSessions";
+import { bestofStart } from "../hooks/bestof";
+import { clisRes, launchable } from "../hooks/data";
+import { formatDuration, formatUsd } from "../format";
 
 interface Props {
   projectId: number;
@@ -43,44 +45,85 @@ const STATUS_ICONS: Record<TaskStatus, LucideIcon> = {
   blocked: Lock,
 };
 
-function StatusBadge({ status }: { status: TaskStatus }) {
+type Editing = { kind: "add" } | { kind: "edit"; task: TaskItem } | null;
+
+/** Dépendances d'une tâche qui ne sont pas encore terminées. */
+function pendingDeps(task: TaskItem, all: TaskItem[]): string[] {
+  return task.deps.filter((d) => all.find((x) => x.extId === d)?.status !== "done");
+}
+
+function StatusLine({ task, all, agentName }: { task: TaskItem; all: TaskItem[]; agentName: string | null }) {
   const { t } = useTranslation();
-  const Icon = STATUS_ICONS[status];
+  const Icon = STATUS_ICONS[task.status];
+  const waiting = pendingDeps(task, all).join(", ");
+  let label: string;
+  if (task.status === "todo") label = waiting === "" ? t("tasks.line.ready") : t("tasks.line.waits", { list: waiting });
+  else if (task.status === "blocked") label = t("tasks.line.blocked", { list: waiting });
+  else if (task.status === "running") label = agentName === null ? t("tasks.line.running") : t("tasks.line.runningBy", { name: agentName });
+  else if (task.status === "done") label = agentName === null ? t("tasks.line.doneByOrchestrator") : t("tasks.line.doneBy", { name: agentName });
+  else label = t("tasks.line.failed");
   return (
-    <span className={`task-status task-status--${status}`} data-testid="task-status" data-status={status}>
+    <span className={`task-status task-status--${task.status}`} data-testid="task-status" data-status={task.status}>
       <Icon size={12} aria-hidden="true" />
-      {t(`tasks.status.${status}`)}
+      {label}
     </span>
   );
 }
 
-function TaskRow({
-  task,
-  busy,
-  onRetry,
-  onOpenAgent,
-}: {
-  task: TaskItem;
+interface RowActions {
   busy: boolean;
-  onRetry: (id: number) => void;
   onOpenAgent: (agentId: number) => void;
-}) {
-  const { t } = useTranslation();
+  onRetry: (id: number) => void;
+  onLaunch: (id: number) => void;
+  onSkip: (id: number) => void;
+  onEdit: (task: TaskItem) => void;
+  onDelete: (task: TaskItem) => void;
+  onBestOf: (task: TaskItem) => void;
+}
+
+function TaskRow({ task, all, actions }: { task: TaskItem; all: TaskItem[]; actions: RowActions }) {
+  const { t, i18n } = useTranslation();
   const toast = useToast();
   const sessions = useSessions();
+  const { busy, onOpenAgent } = actions;
   const agent = (agentsRes.use(task.projectId).data ?? []).find((a) => a.id === task.agentId);
+  const agentName = agent?.name ?? task.agentName;
+  const ready = task.status === "todo" && pendingDeps(task, all).length === 0;
+  const editable = task.status !== "running" && task.status !== "done";
+  const measures = [
+    task.durationSecs !== null ? formatDuration(task.durationSecs * 1000) : null,
+    task.costUsd > 0 ? formatUsd(task.costUsd, i18n.language) : null,
+  ].filter((x): x is string => x !== null);
   return (
     <li
-      className="task-row"
+      className={`task-row${agent !== undefined ? " task-row--link" : ""}`}
       data-testid="task-row"
       data-ext-id={task.extId}
       tabIndex={0}
-      {...ctxProps(() => [
-        ...(agent !== undefined ? [{ id: "open-agent", label: t("ctx.openAgent"), onSelect: () => onOpenAgent(agent.id) }] : []),
-        ...(task.status === "failed" ? [{ id: "retry", label: t("ctx.retry"), disabled: busy, onSelect: () => onRetry(task.id) }] : []),
-        { id: "copy-title", label: t("ctx.copyTitle"), onSelect: copyAction(t, toast, task.title) },
-        { id: "copy-id", label: t("ctx.copyName"), onSelect: copyAction(t, toast, task.extId) },
-      ])}
+      onClick={(e) => {
+        if (agent !== undefined && (e.target as HTMLElement).closest("button") === null) onOpenAgent(agent.id);
+      }}
+      {...ctxProps(() => {
+        const items: MenuItem[] = [];
+        if (agent !== undefined) items.push({ id: "open-agent", label: t("ctx.openAgent"), onSelect: () => onOpenAgent(agent.id) });
+        if (task.status === "todo") items.push({ id: "launch", label: t("tasks.menu.launchNow"), disabled: busy || !ready, onSelect: () => actions.onLaunch(task.id) });
+        if (task.status === "failed" || task.status === "blocked") items.push({ id: "retry", label: t("tasks.menu.retry"), disabled: busy, onSelect: () => actions.onRetry(task.id) });
+        if (editable) items.push({ id: "skip", label: t("tasks.menu.skip"), disabled: busy, onSelect: () => actions.onSkip(task.id) });
+        if (task.status !== "running") items.push({ id: "bestof", label: t("tasks.menu.bestOf"), disabled: busy, onSelect: () => actions.onBestOf(task) });
+        if (editable) {
+          items.push({ kind: "separator", id: "sep-edit" });
+          items.push({ id: "edit", label: t("tasks.menu.edit"), onSelect: () => actions.onEdit(task) });
+          items.push({ id: "deps", label: t("tasks.menu.deps"), onSelect: () => actions.onEdit(task) });
+        }
+        items.push({ kind: "separator", id: "sep-copy" });
+        items.push({ id: "copy-title", label: t("ctx.copyTitle"), onSelect: copyAction(t, toast, task.title) });
+        items.push({ id: "copy-id", label: t("ctx.copyName"), onSelect: copyAction(t, toast, task.extId) });
+        if (task.status !== "running") {
+          items.push({ kind: "separator", id: "sep-del" });
+          items.push({ id: "delete", label: t("tasks.menu.delete"), danger: true, disabled: busy, onSelect: () => actions.onDelete(task) });
+        }
+        return items;
+      })}
     >
       <div className="task-main">
         <span className="mono small muted task-id">{task.extId}</span>
@@ -89,13 +132,13 @@ function TaskRow({
         </span>
       </div>
       <div className="task-meta">
-        {task.deps.length > 0 && (
-          <span className="mono small muted" title={t("tasks.depsHint")} data-testid="task-deps">
-            {t("tasks.deps", { list: task.deps.join(", ") })}
+        {measures.length > 0 && (
+          <span className="mono small muted" data-testid="task-measures">
+            {measures.join(" · ")}
           </span>
         )}
         {task.tier !== null && <TierBadge tier={task.tier} />}
-        {agent !== undefined ? (
+        {agent !== undefined && (
           <button
             type="button"
             className="btn btn--ghost btn--sm task-agent"
@@ -109,38 +152,89 @@ function TaskRow({
             />
             {agent.name}
           </button>
-        ) : (
-          <span className="muted small">{t("tasks.noAgent")}</span>
         )}
-        <StatusBadge status={task.status} />
-        {task.status === "failed" && (
-          <button
-            type="button"
-            className="btn btn--ghost"
-            disabled={busy}
-            data-testid="task-retry"
-            onClick={() => onRetry(task.id)}
-          >
-            <RotateCcw size={14} aria-hidden="true" />
-            {t("tasks.retry")}
-          </button>
-        )}
+        <StatusLine task={task} all={all} agentName={agentName} />
       </div>
     </li>
   );
 }
 
-/** Graphe de tâches importé d'un PRD : un agent par tâche, lancé quand ses dépendances sont finies. */
+/** Formulaire d'ajout ou de modification d'une tâche : titre, consigne, dépendances. */
+function TaskForm({
+  editing,
+  all,
+  busy,
+  onSave,
+  onCancel,
+}: {
+  editing: NonNullable<Editing>;
+  all: TaskItem[];
+  busy: boolean;
+  onSave: (title: string, detail: string, deps: string[]) => void;
+  onCancel: () => void;
+}) {
+  const { t } = useTranslation();
+  const task = editing.kind === "edit" ? editing.task : null;
+  const [title, setTitle] = useState<string>(task?.title ?? "");
+  const [detail, setDetail] = useState<string>(task?.detail ?? "");
+  const [deps, setDeps] = useState<string[]>(task?.deps ?? []);
+  const others = all.filter((x) => x.id !== task?.id);
+  const toggle = (id: string) => setDeps((cur) => (cur.includes(id) ? cur.filter((d) => d !== id) : [...cur, id]));
+  return (
+    <form
+      className="task-form"
+      data-testid="task-form"
+      onSubmit={(e) => {
+        e.preventDefault();
+        onSave(title, detail, deps);
+      }}
+    >
+      <label className="field">
+        <span className="small muted">{t("tasks.form.title")}</span>
+        <input type="text" value={title} data-testid="task-form-title" autoFocus onChange={(e) => setTitle(e.target.value)} />
+      </label>
+      <label className="field">
+        <span className="small muted">{t("tasks.form.detail")}</span>
+        <textarea rows={3} value={detail} data-testid="task-form-detail" onChange={(e) => setDetail(e.target.value)} />
+      </label>
+      {others.length > 0 && (
+        <fieldset className="task-form-deps">
+          <legend className="small muted">{t("tasks.form.deps")}</legend>
+          {others.map((o) => (
+            <label key={o.id} className="bench-check">
+              <input type="checkbox" checked={deps.includes(o.extId)} data-testid={`task-form-dep-${o.extId}`} onChange={() => toggle(o.extId)} />
+              <span>
+                {o.extId} · {o.title}
+              </span>
+            </label>
+          ))}
+        </fieldset>
+      )}
+      <div className="rules-bar">
+        <button type="submit" className="btn btn--soft" disabled={busy || title.trim() === ""} data-testid="task-form-save">
+          {t("tasks.form.save")}
+        </button>
+        <button type="button" className="btn btn--ghost" onClick={onCancel}>
+          {t("tasks.form.cancel")}
+        </button>
+      </div>
+    </form>
+  );
+}
+
+/** Plan de la demande : tâches écrites par l'orchestrateur (ou importées d'un PRD), un agent par tâche. */
 function TaskGraphPanel({ projectId, onOpenAgent }: Props) {
   const { t } = useTranslation();
   const toast = useToast();
   const res = taskGraphRes.use(projectId);
-  const graph: TaskGraph = res.data ?? { tasks: [], auto: false };
+  const graph: TaskGraph = res.data ?? { tasks: [], auto: true };
   const tasks = graph.tasks;
+  const clis = (clisRes.use("all").data ?? []).filter(launchable);
   const [open_, setOpen] = useState<boolean | null>(null);
   const isOpen = open_ ?? tasks.length > 0;
   const [busy, setBusy] = useState<boolean>(false);
   const [parseError, setParseError] = useState<string>("");
+  const [editing, setEditing] = useState<Editing>(null);
 
   useEffect(() => {
     const un = listen<number>("taskgraph-changed", (e) => {
@@ -153,7 +247,6 @@ function TaskGraphPanel({ projectId, onOpenAgent }: Props) {
 
   const running = tasks.filter((x) => x.status === "running").length;
   const done = tasks.filter((x) => x.status === "done").length;
-  const levels = [...new Set(tasks.map((x) => x.level))].sort((a, b) => a - b);
 
   const guard = async (fn: () => Promise<void>, failed: string) => {
     setBusy(true);
@@ -188,15 +281,19 @@ function TaskGraphPanel({ projectId, onOpenAgent }: Props) {
     }
   };
 
+  const report = async (r: LaunchReport) => {
+    await taskGraphRes.reload(projectId);
+    if (r.launched.length > 0) toast.success(t("tasks.launched", { count: r.launched.length }));
+    else if (!r.limitReached && r.errors.length === 0) toast.info(t("tasks.noneReady"));
+    if (r.limitReached) toast.info(t("tasks.limit"));
+    r.errors.forEach((m) => toast.error(m));
+  };
+
   const launch = () =>
-    guard(async () => {
-      const r = await invoke<LaunchReport>("taskgraph_launch_ready", { projectId });
-      await taskGraphRes.reload(projectId);
-      if (r.launched.length > 0) toast.success(t("tasks.launched", { count: r.launched.length }));
-      else if (!r.limitReached && r.errors.length === 0) toast.info(t("tasks.noneReady"));
-      if (r.limitReached) toast.info(t("tasks.limit"));
-      r.errors.forEach((m) => toast.error(m));
-    }, t("tasks.launchFailed"));
+    guard(async () => report(await invoke<LaunchReport>("taskgraph_launch_ready", { projectId })), t("tasks.launchFailed"));
+
+  const launchTask = (taskId: number) =>
+    guard(async () => report(await invoke<LaunchReport>("taskgraph_launch_task", { taskId })), t("tasks.launchFailed"));
 
   useIntent("importTasks", projectId, () => void importFile());
   useIntent("launchReady", projectId, () => void launch());
@@ -207,11 +304,11 @@ function TaskGraphPanel({ projectId, onOpenAgent }: Props) {
       await taskGraphRes.reload(projectId);
     }, t("tasks.autoFailed"));
 
-  const retry = (taskId: number) =>
+  const call = (cmd: string, args: Record<string, unknown>, failed: string) =>
     guard(async () => {
-      await invoke<void>("taskgraph_retry", { taskId });
+      await invoke<void>(cmd, args);
       await taskGraphRes.reload(projectId);
-    }, t("tasks.retryFailed"));
+    }, failed);
 
   const clear = async () => {
     if (!(await ask(t("tasks.confirmClear"), { kind: "warning" }))) return;
@@ -220,6 +317,63 @@ function TaskGraphPanel({ projectId, onOpenAgent }: Props) {
       await taskGraphRes.reload(projectId);
       setParseError("");
     }, t("tasks.clearFailed"));
+  };
+
+  const remove = async (task: TaskItem) => {
+    if (!(await ask(t("tasks.confirmDelete", { id: task.extId, title: task.title }), { kind: "warning" }))) return;
+    await call("taskgraph_delete", { taskId: task.id }, t("tasks.deleteFailed"));
+  };
+
+  const bestOf = (task: TaskItem) =>
+    guard(async () => {
+      if (clis.length < 2) {
+        toast.info(t("tasks.bestOfNeedsTwo"));
+        return;
+      }
+      const text = task.detail.trim() === "" ? task.title : `${task.title}\n\n${task.detail}`;
+      await bestofStart({ projectId, task: text, clis: clis.slice(0, 2).map((c) => c.id), tier: null, testCommand: null });
+      toast.success(t("tasks.bestOfStarted", { id: task.extId }));
+    }, t("tasks.bestOfFailed"));
+
+  const save = (title: string, detail: string, deps: string[]) => {
+    const e = editing;
+    if (e === null) return;
+    void guard(async () => {
+      if (e.kind === "add") {
+        await invoke<TaskItem>("taskgraph_add", { projectId, title, detail, deps });
+      } else {
+        const same = (a: string[], b: string[]) => a.length === b.length && a.every((x) => b.includes(x));
+        if (title.trim() !== e.task.title || detail.trim() !== e.task.detail) await invoke<void>("taskgraph_edit", { taskId: e.task.id, title, detail });
+        if (!same(deps, e.task.deps)) await invoke<void>("taskgraph_set_deps", { taskId: e.task.id, deps });
+      }
+      await taskGraphRes.reload(projectId);
+      setEditing(null);
+    }, t("tasks.saveFailed"));
+  };
+
+  const openMenu = (el: HTMLElement) => {
+    const r = el.getBoundingClientRect();
+    const items: MenuItem[] = [
+      graph.auto
+        ? { id: "pause", label: t("tasks.menu.pause"), disabled: busy, onSelect: () => setAuto(false) }
+        : { id: "resume", label: t("tasks.menu.resume"), disabled: busy, onSelect: () => setAuto(true) },
+      { id: "launch", label: t("tasks.menu.launchReady"), disabled: busy || tasks.length === 0, onSelect: () => launch() },
+      { id: "import", label: t("tasks.menu.import"), disabled: busy, onSelect: () => importFile() },
+      { kind: "separator", id: "sep" },
+      { id: "clear", label: t("tasks.menu.clear"), danger: true, disabled: busy || tasks.length === 0, onSelect: () => clear() },
+    ];
+    openContextMenu({ x: r.left, y: r.bottom + 4 }, items, el);
+  };
+
+  const actions: RowActions = {
+    busy,
+    onOpenAgent,
+    onRetry: (id) => void call("taskgraph_retry", { taskId: id }, t("tasks.retryFailed")),
+    onLaunch: (id) => void launchTask(id),
+    onSkip: (id) => void call("taskgraph_skip", { taskId: id }, t("tasks.skipFailed")),
+    onEdit: (task) => setEditing({ kind: "edit", task }),
+    onDelete: (task) => void remove(task),
+    onBestOf: (task) => void bestOf(task),
   };
 
   return (
@@ -246,65 +400,64 @@ function TaskGraphPanel({ projectId, onOpenAgent }: Props) {
               {running}
             </span>
           )}
+          {tasks.length > 0 && !graph.auto && (
+            <span className="muted small" data-testid="tasks-paused">
+              {t("tasks.paused")}
+            </span>
+          )}
         </button>
       </div>
       {isOpen && (
         <div id="tasks-body" className="usage-body">
           <p className="muted small">{t("tasks.intro")}</p>
           <div className="rules-bar">
-            <button type="button" className="btn btn--soft" disabled={busy} data-testid="tasks-import" onClick={() => void importFile()}>
-              <FileDown size={14} aria-hidden="true" />
-              {t("tasks.import")}
+            <button type="button" className="btn btn--soft" disabled={busy} data-testid="tasks-add" onClick={() => setEditing({ kind: "add" })}>
+              <Plus size={14} aria-hidden="true" />
+              {t("tasks.add")}
             </button>
-            <button
-              type="button"
-              className="btn btn--soft"
-              disabled={busy || tasks.length === 0}
-              data-testid="tasks-launch"
-              onClick={() => void launch()}
-            >
-              <Play size={14} aria-hidden="true" />
-              {t("tasks.launch")}
-            </button>
-            <label className="bench-check" title={t("tasks.autoHint")}>
-              <input
-                type="checkbox"
-                checked={graph.auto}
-                disabled={busy}
-                data-testid="tasks-auto"
-                onChange={(e) => void setAuto(e.target.checked)}
-              />
-              <span>{t("tasks.auto")}</span>
-            </label>
-            {tasks.length > 0 && (
-              <button type="button" className="btn btn--ghost" disabled={busy} data-testid="tasks-clear" onClick={() => void clear()}>
-                <Trash2 size={14} aria-hidden="true" />
-                {t("tasks.clear")}
+            {tasks.length === 0 && (
+              <button type="button" className="btn btn--soft" disabled={busy} data-testid="tasks-import" onClick={() => void importFile()}>
+                <FileDown size={14} aria-hidden="true" />
+                {t("tasks.import")}
               </button>
             )}
+            <button
+              type="button"
+              className="btn btn--ghost"
+              aria-haspopup="menu"
+              aria-label={t("tasks.menu.label")}
+              title={t("tasks.menu.label")}
+              data-testid="tasks-menu"
+              onClick={(e) => openMenu(e.currentTarget)}
+            >
+              <MoreHorizontal size={16} aria-hidden="true" />
+            </button>
           </div>
           {parseError !== "" && (
             <p className="alert alert--inline" role="alert" data-testid="tasks-error">
               {parseError}
             </p>
           )}
+          {editing !== null && (
+            <TaskForm
+              key={editing.kind === "edit" ? editing.task.id : "add"}
+              editing={editing}
+              all={tasks}
+              busy={busy}
+              onSave={save}
+              onCancel={() => setEditing(null)}
+            />
+          )}
           {tasks.length === 0 ? (
             <p className="muted small" data-testid="tasks-empty">
               {t("tasks.empty")}
             </p>
           ) : (
-            levels.map((lv) => (
-              <div key={lv} className="task-level" data-testid={`task-level-${lv}`}>
-                <h3 className="usage-h">{t("tasks.level", { n: lv + 1 })}</h3>
-                <ul className="tasks-list">
-                  {tasks
-                    .filter((x) => x.level === lv)
-                    .map((x) => (
-                      <TaskRow key={x.id} task={x} busy={busy} onRetry={(id) => void retry(id)} onOpenAgent={onOpenAgent} />
-                    ))}
-                </ul>
-              </div>
-            ))
+            <ul className="tasks-list">
+              {tasks.map((x) => (
+                <TaskRow key={x.id} task={x} all={tasks} actions={actions} />
+              ))}
+            </ul>
           )}
         </div>
       )}

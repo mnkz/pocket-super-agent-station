@@ -416,7 +416,7 @@ pub fn levels(ids: &[String], deps: &[Vec<String>]) -> Vec<usize> {
 // ---------------------------------------------------------------------------
 // Base de données
 
-#[derive(Debug, Clone, Serialize, PartialEq, Eq)]
+#[derive(Debug, Clone, Serialize, PartialEq)]
 #[serde(rename_all = "camelCase")]
 pub struct TaskItem {
     pub id: i64,
@@ -429,6 +429,18 @@ pub struct TaskItem {
     pub agent_id: Option<i64>,
     pub tier: Option<String>,
     pub level: usize,
+    /// Nom de l'agent qui a fait (ou fait) la tâche, gardé après le retrait de l'agent.
+    pub agent_name: Option<String>,
+    /// Coût (USD) de l'agent de la tâche, 0 si inconnu.
+    pub cost_usd: f64,
+    /// Durée de la tâche (secondes) : de son lancement à sa fin, ou jusqu'à maintenant.
+    pub duration_secs: Option<i64>,
+}
+
+fn now_secs() -> i64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |d| d.as_secs() as i64)
 }
 
 pub fn init(conn: &Connection) -> Result<(), String> {
@@ -470,6 +482,10 @@ pub fn init(conn: &Connection) -> Result<(), String> {
         ("last_output", "TEXT NOT NULL DEFAULT ''"),
         ("phase", "TEXT NOT NULL DEFAULT ''"),
         ("cost_usd", "REAL NOT NULL DEFAULT 0"),
+        // Qui a fait la tâche (survit au retrait de l'agent) et quand.
+        ("agent_name", "TEXT"),
+        ("started_at", "INTEGER"),
+        ("ended_at", "INTEGER"),
     ] {
         let has: bool = conn
             .query_row(
@@ -505,13 +521,16 @@ pub fn list(conn: &Connection, project_id: i64) -> Result<Vec<TaskItem>, String>
     }
     let mut stmt = conn
         .prepare(
-            "SELECT id, project_id, ext_id, title, detail, deps, status, agent_id, tier
+            "SELECT id, project_id, ext_id, title, detail, deps, status, agent_id, tier,
+                    agent_name, cost_usd, started_at, ended_at
              FROM task_items WHERE project_id = ?1 AND recipe_run_id IS NULL ORDER BY id",
         )
         .map_err(db_err)?;
     let mut items = stmt
         .query_map(params![project_id], |r| {
             let deps: String = r.get(5)?;
+            let started: Option<i64> = r.get(11)?;
+            let ended: Option<i64> = r.get(12)?;
             Ok(TaskItem {
                 id: r.get(0)?,
                 project_id: r.get(1)?,
@@ -523,11 +542,26 @@ pub fn list(conn: &Connection, project_id: i64) -> Result<Vec<TaskItem>, String>
                 agent_id: r.get(7)?,
                 tier: r.get(8)?,
                 level: 0,
+                agent_name: r.get(9)?,
+                cost_usd: r.get(10)?,
+                duration_secs: started.map(|s| (ended.unwrap_or_else(now_secs) - s).max(0)),
             })
         })
         .map_err(db_err)?
         .collect::<Result<Vec<_>, _>>()
         .map_err(db_err)?;
+    // Tâches faites avant que le nom soit gardé : l'historique des agents le connaît.
+    for t in items.iter_mut().filter(|t| t.agent_name.is_none()) {
+        if let Some(a) = t.agent_id {
+            t.agent_name = conn
+                .query_row(
+                    "SELECT name FROM agent_history WHERE agent_id = ?1 LIMIT 1",
+                    params![a],
+                    |r| r.get(0),
+                )
+                .ok();
+        }
+    }
     let ids: Vec<String> = items.iter().map(|t| t.ext_id.clone()).collect();
     let deps: Vec<Vec<String>> = items.iter().map(|t| t.deps.clone()).collect();
     for (t, l) in items.iter_mut().zip(levels(&ids, &deps)) {
@@ -609,6 +643,12 @@ pub fn import(
         )
         .map_err(db_err)?;
     }
+    // Un nouveau plan démarre seul, sauf si l'utilisateur a mis ce projet en pause.
+    conn.execute(
+        "INSERT OR IGNORE INTO task_settings (project_id, auto) VALUES (?1, 1)",
+        params![project_id],
+    )
+    .map_err(db_err)?;
     recompute_blocked(conn, project_id)
 }
 
@@ -707,6 +747,9 @@ fn list_raw(conn: &Connection, project_id: i64) -> Result<Vec<TaskItem>, String>
             agent_id: None,
             tier: None,
             level: 0,
+            agent_name: None,
+            cost_usd: 0.0,
+            duration_secs: None,
         })
     })
     .map_err(db_err)?
@@ -725,10 +768,26 @@ pub fn finish_task(conn: &Connection, task_id: i64, ok: bool) -> Result<(i64, bo
         )
         .map_err(|_| "Tâche introuvable".to_string())?;
     conn.execute(
-        "UPDATE task_items SET status = ?1 WHERE id = ?2 AND status = 'running'",
-        params![if ok { DONE } else { FAILED }, task_id],
+        "UPDATE task_items SET status = ?1, ended_at = ?3 WHERE id = ?2 AND status = 'running'",
+        params![if ok { DONE } else { FAILED }, task_id, now_secs()],
     )
     .map_err(db_err)?;
+    // Qui a fait la tâche et ce qu'elle a coûté : gardé même si l'agent est retiré ensuite.
+    let agent: Option<i64> = conn
+        .query_row(
+            "SELECT agent_id FROM task_items WHERE id = ?1",
+            params![task_id],
+            |r| r.get(0),
+        )
+        .ok()
+        .flatten();
+    if let Some(a) = agent.and_then(|a| agents::get(conn, a).ok()) {
+        let cost = crate::history::agent_cost(conn, &a);
+        let _ = conn.execute(
+            "UPDATE task_items SET agent_name = ?1, cost_usd = ?2 WHERE id = ?3",
+            params![a.name, cost, task_id],
+        );
+    }
     recompute_blocked(conn, project_id)?;
     Ok((project_id, ok))
 }
@@ -741,8 +800,180 @@ pub fn retry(conn: &Connection, task_id: i64) -> Result<i64, String> {
         return Err("Seule une tâche échouée ou bloquée peut être relancée".into());
     }
     conn.execute(
-        "UPDATE task_items SET status = 'todo', agent_id = NULL, tier = NULL WHERE id = ?1",
+        "UPDATE task_items SET status = 'todo', agent_id = NULL, tier = NULL, agent_name = NULL,
+                started_at = NULL, ended_at = NULL, cost_usd = 0 WHERE id = ?1",
         params![task_id],
+    )
+    .map_err(db_err)?;
+    recompute_blocked(conn, t.project_id)?;
+    Ok(t.project_id)
+}
+
+// ---------------------------------------------------------------------------
+// Modification du plan (avant ou pendant l'exécution)
+
+fn defs_of(tasks: &[TaskItem]) -> Vec<TaskDef> {
+    tasks
+        .iter()
+        .map(|t| TaskDef {
+            ext_id: t.ext_id.clone(),
+            title: t.title.clone(),
+            detail: t.detail.clone(),
+            deps: t.deps.clone(),
+            done: false,
+        })
+        .collect()
+}
+
+fn dedup(deps: &[String]) -> Vec<String> {
+    let mut out: Vec<String> = Vec::new();
+    for d in deps {
+        let d = d.trim();
+        if !d.is_empty() && !out.iter().any(|x| x == d) {
+            out.push(d.to_string());
+        }
+    }
+    out
+}
+
+fn save_deps(conn: &Connection, id: i64, deps: &[String]) -> Result<(), String> {
+    conn.execute(
+        "UPDATE task_items SET deps = ?1 WHERE id = ?2",
+        params![
+            serde_json::to_string(deps).unwrap_or_else(|_| "[]".into()),
+            id
+        ],
+    )
+    .map(|_| ())
+    .map_err(db_err)
+}
+
+/// Ajoute une tâche au plan : identifiant `T<n>` libre, mêmes validations que
+/// l'import (dépendances connues, pas de cycle). Renvoie la tâche créée.
+pub fn add_task(
+    conn: &Connection,
+    project_id: i64,
+    title: &str,
+    detail: &str,
+    deps: &[String],
+) -> Result<TaskItem, String> {
+    let title = title.trim();
+    if title.is_empty() {
+        return Err("Le titre de la tâche est vide".into());
+    }
+    let tasks = list(conn, project_id)?;
+    if tasks.len() >= MAX_PLAN_TASKS {
+        return Err(format!("Plan trop long (max {MAX_PLAN_TASKS} tâches)"));
+    }
+    let mut n = tasks.len() + 1;
+    let ext_id = loop {
+        let id = format!("T{n}");
+        if !tasks.iter().any(|t| t.ext_id == id) {
+            break id;
+        }
+        n += 1;
+    };
+    let deps = dedup(deps);
+    let mut defs = defs_of(&tasks);
+    defs.push(TaskDef {
+        ext_id: ext_id.clone(),
+        title: title.to_string(),
+        detail: detail.trim().to_string(),
+        deps: deps.clone(),
+        done: false,
+    });
+    validate(&defs)?;
+    conn.execute(
+        "INSERT INTO task_items (project_id, ext_id, title, detail, deps, status)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
+        params![
+            project_id,
+            ext_id,
+            title,
+            detail.trim(),
+            serde_json::to_string(&deps).unwrap_or_else(|_| "[]".into()),
+            TODO
+        ],
+    )
+    .map_err(db_err)?;
+    recompute_blocked(conn, project_id)?;
+    list(conn, project_id)?
+        .into_iter()
+        .find(|t| t.ext_id == ext_id)
+        .ok_or_else(|| "Tâche introuvable".to_string())
+}
+
+/// Retire une tâche (pas une tâche en cours) ; les tâches qui en dépendaient
+/// n'attendent plus rien d'elle. Renvoie le projet.
+pub fn delete_task(conn: &Connection, task_id: i64) -> Result<i64, String> {
+    let t = get(conn, task_id)?;
+    if t.status == RUNNING {
+        return Err(
+            "Une tâche en cours ne peut pas être supprimée : arrête son agent d'abord".into(),
+        );
+    }
+    conn.execute("DELETE FROM task_items WHERE id = ?1", params![task_id])
+        .map_err(db_err)?;
+    for o in list(conn, t.project_id)? {
+        if o.deps.contains(&t.ext_id) {
+            let rest: Vec<String> = o.deps.iter().filter(|d| **d != t.ext_id).cloned().collect();
+            save_deps(conn, o.id, &rest)?;
+        }
+    }
+    recompute_blocked(conn, t.project_id)?;
+    Ok(t.project_id)
+}
+
+/// Remplace les dépendances d'une tâche pas encore commencée (cycles refusés).
+pub fn set_deps(conn: &Connection, task_id: i64, deps: &[String]) -> Result<i64, String> {
+    let t = get(conn, task_id)?;
+    if t.status == RUNNING || t.status == DONE {
+        return Err("Les dépendances d'une tâche en cours ou terminée ne changent plus".into());
+    }
+    let deps = dedup(deps);
+    let mut defs = defs_of(&list(conn, t.project_id)?);
+    if let Some(d) = defs.iter_mut().find(|d| d.ext_id == t.ext_id) {
+        d.deps = deps.clone();
+    }
+    validate(&defs)?;
+    save_deps(conn, task_id, &deps)?;
+    recompute_blocked(conn, t.project_id)?;
+    Ok(t.project_id)
+}
+
+/// Change le titre et la consigne d'une tâche pas encore terminée.
+pub fn edit_task(
+    conn: &Connection,
+    task_id: i64,
+    title: &str,
+    detail: &str,
+) -> Result<i64, String> {
+    let t = get(conn, task_id)?;
+    if title.trim().is_empty() {
+        return Err("Le titre de la tâche est vide".into());
+    }
+    if t.status == RUNNING || t.status == DONE {
+        return Err("Une tâche en cours ou terminée ne se modifie plus".into());
+    }
+    conn.execute(
+        "UPDATE task_items SET title = ?1, detail = ?2 WHERE id = ?3",
+        params![title.trim(), detail.trim(), task_id],
+    )
+    .map_err(db_err)?;
+    Ok(t.project_id)
+}
+
+/// Passe une tâche : elle est marquée faite sans agent (travail fait à la main
+/// ou par l'orchestrateur) et ses dépendants se débloquent.
+pub fn skip_task(conn: &Connection, task_id: i64) -> Result<i64, String> {
+    let t = get(conn, task_id)?;
+    if t.status == RUNNING || t.status == DONE {
+        return Err("Seule une tâche à faire, bloquée ou échouée peut être passée".into());
+    }
+    conn.execute(
+        "UPDATE task_items SET status = 'done', agent_id = NULL, agent_name = NULL, tier = NULL,
+                ended_at = ?1 WHERE id = ?2",
+        params![now_secs(), task_id],
     )
     .map_err(db_err)?;
     recompute_blocked(conn, t.project_id)?;
@@ -906,8 +1137,26 @@ fn set_status(
         "UPDATE task_items SET status = ?1, agent_id = ?2, tier = ?3 WHERE id = ?4",
         params![status, agent, tier, id],
     )
-    .map(|_| ())
-    .map_err(db_err)
+    .map_err(db_err)?;
+    if let (RUNNING, Some(a)) = (status, agent) {
+        // Début de la tâche et nom de son agent, pour la durée et la trace.
+        conn.execute(
+            "UPDATE task_items SET started_at = ?1, ended_at = NULL,
+                    agent_name = (SELECT name FROM agents WHERE id = ?2) WHERE id = ?3",
+            params![now_secs(), a, id],
+        )
+        .map_err(db_err)?;
+    }
+    Ok(())
+}
+
+/// L'agent va être retiré : son nom reste sur ses tâches du graphe.
+pub fn remember_agent(conn: &Connection, agent: &agents::Agent) {
+    let _ = conn.execute(
+        "UPDATE task_items SET agent_name = COALESCE(agent_name, ?1)
+         WHERE agent_id = ?2 AND recipe_run_id IS NULL",
+        params![agent.name, agent.id],
+    );
 }
 
 /// Lance les tâches prêtes, dans la limite de `maxAgents`.
@@ -1236,7 +1485,17 @@ pub async fn taskgraph_import(
             return Err("Projet introuvable".into());
         }
         import(&conn, project_id, &defs, replace)?;
-        graph(&conn, project_id)
+        let g = graph(&conn, project_id)?;
+        drop(conn);
+        changed(&app, project_id);
+        if g.auto {
+            // Plan automatique : les tâches prêtes partent tout de suite.
+            let a = app.clone();
+            std::thread::spawn(move || {
+                let _ = launch_ready(&a, project_id);
+            });
+        }
+        Ok(g)
     })
     .await
 }
@@ -1269,6 +1528,11 @@ pub async fn taskgraph_set_auto(
         let db = app.state::<Db>();
         let conn = db.0.lock().map_err(|e| e.to_string())?;
         set_auto(&conn, project_id, on)?;
+        drop(conn);
+        if on {
+            let _ = launch_ready(&app, project_id);
+        }
+        changed(&app, project_id);
         Ok(on)
     })
     .await
@@ -1305,6 +1569,131 @@ pub async fn taskgraph_clear(app: tauri::AppHandle, project_id: i64) -> Result<(
         drop(conn);
         changed(&app, project_id);
         Ok(())
+    })
+    .await
+}
+
+/// Après une modification du plan : événement, et en mode auto les tâches prêtes partent.
+fn after_edit(app: &tauri::AppHandle, project_id: i64) {
+    changed(app, project_id);
+    let auto = app
+        .state::<Db>()
+        .0
+        .lock()
+        .map(|c| is_auto(&c, project_id))
+        .unwrap_or(false);
+    if auto {
+        let _ = launch_ready(app, project_id);
+    }
+}
+
+#[tauri::command]
+pub async fn taskgraph_add(
+    app: tauri::AppHandle,
+    project_id: i64,
+    title: String,
+    detail: String,
+    deps: Vec<String>,
+) -> Result<TaskItem, String> {
+    crate::blocking(move || {
+        let t = {
+            let db = app.state::<Db>();
+            let conn = db.0.lock().map_err(|e| e.to_string())?;
+            let t = add_task(&conn, project_id, &title, &detail, &deps)?;
+            // Un plan qu'on commence à la main est automatique aussi.
+            conn.execute(
+                "INSERT OR IGNORE INTO task_settings (project_id, auto) VALUES (?1, 1)",
+                params![project_id],
+            )
+            .map_err(db_err)?;
+            t
+        };
+        after_edit(&app, project_id);
+        Ok(t)
+    })
+    .await
+}
+
+#[tauri::command]
+pub async fn taskgraph_delete(app: tauri::AppHandle, task_id: i64) -> Result<(), String> {
+    crate::blocking(move || {
+        let project_id = {
+            let db = app.state::<Db>();
+            let conn = db.0.lock().map_err(|e| e.to_string())?;
+            delete_task(&conn, task_id)?
+        };
+        after_edit(&app, project_id);
+        Ok(())
+    })
+    .await
+}
+
+#[tauri::command]
+pub async fn taskgraph_set_deps(
+    app: tauri::AppHandle,
+    task_id: i64,
+    deps: Vec<String>,
+) -> Result<(), String> {
+    crate::blocking(move || {
+        let project_id = {
+            let db = app.state::<Db>();
+            let conn = db.0.lock().map_err(|e| e.to_string())?;
+            set_deps(&conn, task_id, &deps)?
+        };
+        after_edit(&app, project_id);
+        Ok(())
+    })
+    .await
+}
+
+#[tauri::command]
+pub async fn taskgraph_edit(
+    app: tauri::AppHandle,
+    task_id: i64,
+    title: String,
+    detail: String,
+) -> Result<(), String> {
+    crate::blocking(move || {
+        let project_id = {
+            let db = app.state::<Db>();
+            let conn = db.0.lock().map_err(|e| e.to_string())?;
+            edit_task(&conn, task_id, &title, &detail)?
+        };
+        changed(&app, project_id);
+        Ok(())
+    })
+    .await
+}
+
+#[tauri::command]
+pub async fn taskgraph_skip(app: tauri::AppHandle, task_id: i64) -> Result<(), String> {
+    crate::blocking(move || {
+        let project_id = {
+            let db = app.state::<Db>();
+            let conn = db.0.lock().map_err(|e| e.to_string())?;
+            skip_task(&conn, task_id)?
+        };
+        crate::spec::tasks_changed(&app, project_id);
+        after_edit(&app, project_id);
+        Ok(())
+    })
+    .await
+}
+
+/// Lance tout de suite une tâche prête (même si le plan est en pause).
+#[tauri::command]
+pub async fn taskgraph_launch_task(
+    app: tauri::AppHandle,
+    task_id: i64,
+) -> Result<LaunchReport, String> {
+    crate::blocking(move || {
+        let t = {
+            let db = app.state::<Db>();
+            let conn = db.0.lock().map_err(|e| e.to_string())?;
+            get(&conn, task_id)?
+        };
+        let only: HashSet<i64> = HashSet::from([task_id]);
+        launch_filtered(&app, t.project_id, Some(&only), None)
     })
     .await
 }
@@ -1596,5 +1985,81 @@ mod tests {
         assert!(is_auto(&c, pid));
         set_auto(&c, pid, false).unwrap();
         assert!(!is_auto(&c, pid));
+    }
+
+    #[test]
+    fn nouveau_plan_automatique_sauf_pause_choisie() {
+        let (c, pid) = db_with_project("autodef");
+        assert!(!is_auto(&c, pid));
+        import(&c, pid, &[def("a", &[])], true).unwrap();
+        assert!(is_auto(&c, pid));
+        set_auto(&c, pid, false).unwrap();
+        import(&c, pid, &[def("a", &[])], true).unwrap();
+        assert!(!is_auto(&c, pid), "la pause de l'utilisateur est respectée");
+    }
+
+    #[test]
+    fn trace_de_l_agent_gardee_apres_fin_et_retrait() {
+        let (c, pid) = db_with_project("trace");
+        import(&c, pid, &[def("a", &[]), def("b", &["a"])], true).unwrap();
+        let a = run_task(&c, pid, "a");
+        set_status(&c, a, RUNNING, Some(a + 1000), None).unwrap();
+        finish_task(&c, a, true).unwrap();
+        let t = get(&c, a).unwrap();
+        assert_eq!(t.agent_name.as_deref(), Some("a"));
+        assert!(t.duration_secs.is_some());
+        // L'agent est retiré (clôture) : le nom reste sur la tâche.
+        c.execute("DELETE FROM agents WHERE id = ?1", [a + 1000])
+            .unwrap();
+        let t = get(&c, a).unwrap();
+        assert_eq!(t.status, DONE);
+        assert_eq!(t.agent_name.as_deref(), Some("a"));
+    }
+
+    #[test]
+    fn ajout_suppression_dependances_et_cycles() {
+        let (c, pid) = db_with_project("edit");
+        import(&c, pid, &[def("T1", &[]), def("T2", &["T1"])], true).unwrap();
+        let t3 = add_task(&c, pid, " Nouvelle ", "consigne", &["T2".to_string()]).unwrap();
+        assert_eq!(t3.ext_id, "T3");
+        assert_eq!(t3.title, "Nouvelle");
+        assert_eq!(t3.deps, vec!["T2"]);
+        assert!(add_task(&c, pid, "x", "", &["ZZ".to_string()]).is_err());
+        assert!(add_task(&c, pid, "  ", "", &[]).is_err());
+        // Cycle refusé : T1 ne peut pas dépendre de T3 (T3 -> T2 -> T1).
+        let t1 = get(&c, list(&c, pid).unwrap()[0].id).unwrap();
+        assert!(set_deps(&c, t1.id, &["T3".to_string()]).is_err());
+        assert!(set_deps(&c, t1.id, &["T1".to_string()]).is_err());
+        // T3 passe devant : plus de dépendance, elle est prête.
+        set_deps(&c, t3.id, &[]).unwrap();
+        assert!(ready_ids(&list(&c, pid).unwrap()).contains(&t3.id));
+        // Supprimer T1 : T2 n'attend plus rien.
+        delete_task(&c, t1.id).unwrap();
+        let t2 = list(&c, pid)
+            .unwrap()
+            .into_iter()
+            .find(|t| t.ext_id == "T2")
+            .unwrap();
+        assert!(t2.deps.is_empty());
+        // Une tâche en cours ne se supprime ni ne se modifie.
+        let run = run_task(&c, pid, "T2");
+        assert!(delete_task(&c, run).is_err());
+        assert!(edit_task(&c, run, "z", "").is_err());
+        assert!(set_deps(&c, run, &[]).is_err());
+    }
+
+    #[test]
+    fn passer_une_tache_debloque_les_suivantes() {
+        let (c, pid) = db_with_project("skip");
+        import(&c, pid, &[def("a", &[]), def("b", &["a"])], true).unwrap();
+        let a = list(&c, pid).unwrap()[0].id;
+        let b = list(&c, pid).unwrap()[1].id;
+        edit_task(&c, a, "Nouveau titre", "détail").unwrap();
+        assert_eq!(get(&c, a).unwrap().title, "Nouveau titre");
+        skip_task(&c, a).unwrap();
+        let t = get(&c, a).unwrap();
+        assert_eq!((t.status.as_str(), t.agent_name), (DONE, None));
+        assert_eq!(ready_ids(&list(&c, pid).unwrap()), vec![b]);
+        assert!(skip_task(&c, a).is_err());
     }
 }

@@ -3977,10 +3977,30 @@ button.dl-gutter:hover {
   color: var(--text-dim);
   text-decoration: line-through;
 }
-.task-level {
+.task-row--link {
+  cursor: pointer;
+}
+.task-form {
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: 8px;
+  padding: 10px 12px;
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+}
+.task-form .field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.task-form-deps {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  border: 0;
 }
 
 /* Best-of-N */

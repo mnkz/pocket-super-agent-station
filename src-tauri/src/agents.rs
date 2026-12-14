@@ -682,6 +682,7 @@ pub fn remove_record(db: &Mutex<Connection>, id: i64) -> Result<(), String> {
     let _ = cancel_waiting_of(&conn, id);
     // Trace conservée pour l'historique (la suppression reste identique pour l'utilisateur).
     crate::history::archive(&conn, &agent);
+    crate::taskgraph::remember_agent(&conn, &agent);
     conn.execute("DELETE FROM agents WHERE id = ?1", params![id])
         .map(|_| ())
         .map_err(db_err)

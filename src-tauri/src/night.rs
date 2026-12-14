@@ -1259,6 +1259,9 @@ mod tests {
             agent_id: None,
             tier: None,
             level: 0,
+            agent_name: None,
+            cost_usd: 0.0,
+            duration_secs: None,
         }
     }
 

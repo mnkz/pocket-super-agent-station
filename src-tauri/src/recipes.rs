@@ -1520,6 +1520,9 @@ fn launch_step(
                     agent_id: owner_agent(steps, &x.ext_id),
                     tier: None,
                     level: 0,
+                    agent_name: None,
+                    cost_usd: 0.0,
+                    duration_secs: None,
                 })
                 .collect();
             let mut task = all

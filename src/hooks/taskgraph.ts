@@ -15,6 +15,12 @@ export interface TaskItem {
   tier: "light" | "standard" | "heavy" | null;
   /** Niveau topologique (0 = sans dépendance). */
   level: number;
+  /** Nom de l'agent qui a fait la tâche, gardé après son retrait. */
+  agentName: string | null;
+  /** Coût de l'agent de la tâche (USD), 0 si inconnu. */
+  costUsd: number;
+  /** Durée en secondes (lancement jusqu'à la fin ou maintenant), null si jamais lancée. */
+  durationSecs: number | null;
 }
 
 export interface TaskGraph {
