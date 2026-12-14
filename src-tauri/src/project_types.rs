@@ -55,6 +55,9 @@ struct RawType {
     profiles: Vec<RawProfile>,
     instructions: L,
     combo: String,
+    /// Qualité visuelle activée par défaut pour ce type (web / app front).
+    #[serde(default, rename = "visualQuality")]
+    visual_quality: bool,
 }
 
 #[derive(Debug, Deserialize)]
@@ -87,6 +90,14 @@ pub struct ProjectTypeInfo {
     pub instructions: String,
     /// Combo de skills recommandé (identifiant de `skill-packs.json`).
     pub combo: String,
+}
+
+/// Le type de projet active-t-il la qualité visuelle par défaut ?
+pub fn default_visual_quality(type_id: &str) -> bool {
+    let raw: RawFile = serde_json::from_str(DATA).expect("project-types.json valide");
+    raw.types
+        .iter()
+        .any(|t| t.id == type_id && t.visual_quality)
 }
 
 /// Modèles intégrés, textes dans la langue demandée (`fr`, sinon anglais).
@@ -452,5 +463,8 @@ mod tests {
         assert_eq!(recall(&conn, 1).unwrap(), None);
         assert!(check_type("inconnu").is_err());
         assert!(check_type("bmad").is_ok());
+        assert!(default_visual_quality("web-app"));
+        assert!(!default_visual_quality("rust-cli"));
+        assert!(!default_visual_quality("inconnu"));
     }
 }

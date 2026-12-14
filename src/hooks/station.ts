@@ -27,6 +27,8 @@ export interface StationSettings {
   trustRepo: boolean;
   /** « Spec d'abord » : spec validée avant le code pour les demandes moyennes ou grosses. */
   specFirst: boolean;
+  /** Choix explicite « Qualité visuelle », `null` : défaut du type de projet. */
+  visualQuality: boolean | null;
 }
 
 export interface StationPatch {
@@ -86,4 +88,15 @@ export async function updateStation(projectId: number, patch: StationPatch): Pro
       .map((k) => stationEnvRes.reload(k)),
   );
   return next;
+}
+
+/** « Qualité visuelle » effective du projet (choix explicite, sinon défaut du type). */
+export const visualQualityRes = createResource<number, boolean>((projectId) =>
+  invoke<boolean>("visual_quality_get", { projectId }),
+);
+
+export async function setVisualQuality(projectId: number, on: boolean): Promise<void> {
+  const v = await invoke<boolean>("visual_quality_set", { projectId, on });
+  visualQualityRes.set(projectId, v);
+  await stationRes.reload(projectId);
 }

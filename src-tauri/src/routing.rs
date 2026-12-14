@@ -370,6 +370,74 @@ pub fn classify(task: &str) -> Tier {
     }
 }
 
+/// Mots-clés d'une tâche d'interface visible. Le marqueur `[UI]` posé par
+/// l'orchestrateur en tête du titre ou du brief s'y reconnaît aussi (`ui`).
+pub const UI_KEYWORDS: &[&str] = &[
+    "ui",
+    "ux",
+    "interface*",
+    "frontend",
+    "front",
+    "front end",
+    "css",
+    "scss",
+    "tailwind",
+    "html",
+    "tsx",
+    "jsx",
+    "svelte",
+    "composant*",
+    "component*",
+    "layout*",
+    "mise en page",
+    "ecran*",
+    "screen*",
+    "page",
+    "pages",
+    "landing",
+    "style*",
+    "stylis*",
+    "bouton*",
+    "button*",
+    "modale*",
+    "modal*",
+    "responsive",
+    "animation*",
+    "animer",
+    "theme*",
+    "mode sombre",
+    "dark mode",
+    "sidebar",
+    "navbar",
+    "menu*",
+    "dashboard",
+    "tableau de bord",
+    "maquette*",
+    "mockup*",
+    "visuel*",
+    "visual*",
+    "affichage",
+    "typograph*",
+    "couleur*",
+    "icone*",
+    "icon*",
+];
+
+/// La tâche touche l'interface visible : même lecture que `classify` (première
+/// ligne seulement, mots entiers), sans IA.
+pub fn is_ui_task(task: &str) -> bool {
+    let head: String = task
+        .trim()
+        .lines()
+        .next()
+        .unwrap_or_default()
+        .chars()
+        .take(HEAD_CHARS)
+        .collect();
+    let text = normalize(&head);
+    UI_KEYWORDS.iter().any(|k| matches(&text, k))
+}
+
 /// Modèles proposés en suggestion (jamais appliqués d'office) : alias claude,
 /// noms vus dans `grok models` et dans le cache de modèles de codex.
 pub fn suggestions(cli: &str) -> Vec<&'static str> {

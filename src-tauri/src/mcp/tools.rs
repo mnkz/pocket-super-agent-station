@@ -645,6 +645,13 @@ fn spawn_agent(host: &dyn Host, grant: Grant, args: &Value) -> ToolResult {
     // Profil en `auto` : niveau explicite, sinon classé d'après la tâche.
     if routing::is_auto(profile.model.as_deref()) {
         let tier = routing::pick_tier(explicit, task);
+        let tier = crate::visual_quality::tier_for(
+            &*lock(host)?,
+            grant.project_id,
+            profile.role,
+            tier,
+            task,
+        );
         if let Err(e) = agents::set_tier(&*lock(host)?, &mut agent, tier) {
             let _ = agents::remove(host.db(), agent.id, true);
             return Err(e);

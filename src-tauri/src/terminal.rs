@@ -1112,6 +1112,12 @@ pub(crate) fn agent_launch(
             );
         }
         p.instructions = crate::rules::with_rules(&p.instructions, &rules);
+        // Qualité visuelle : consigne de soin pour le dev, information pour l'orchestrateur.
+        p.instructions = crate::visual_quality::with_instructions(
+            &p.instructions,
+            p.role,
+            crate::visual_quality::enabled(conn, agent.project_id),
+        );
         let mut launch = crate::profiles::build_launch_routed(cli, &p, tier, routing);
         // Contexte minimal et effort par niveau (réglages du profil, off par défaut).
         if let Ok(ctx) = crate::lean::get(conn, pid) {

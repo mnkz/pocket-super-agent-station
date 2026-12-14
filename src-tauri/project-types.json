@@ -29,6 +29,7 @@
         "en": "Web application (front end and API): components, tests, accessibility."
       },
       "combo": "ui-react",
+      "visualQuality": true,
       "skills": [
         { "query": "frontend", "label": { "fr": "Interface web", "en": "Front end" } },
         { "query": "react", "label": { "fr": "React", "en": "React" } }

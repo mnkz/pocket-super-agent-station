@@ -104,6 +104,8 @@ pub struct StationSettings {
     /// « Spec d'abord » : une demande moyenne ou grosse passe par une spec
     /// validée avant tout code (désactivé par défaut).
     pub spec_first: bool,
+    /// « Qualité visuelle » : `None` = défaut selon le type de projet.
+    pub visual_quality: Option<bool>,
 }
 
 impl Default for StationSettings {
@@ -119,6 +121,7 @@ impl Default for StationSettings {
             autonomy: crate::profiles::Autonomy::default(),
             trust_repo: false,
             spec_first: false,
+            visual_quality: None,
         }
     }
 }
@@ -137,6 +140,7 @@ pub struct SettingsPatch {
     pub autonomy: Option<crate::profiles::Autonomy>,
     pub trust_repo: Option<bool>,
     pub spec_first: Option<bool>,
+    pub visual_quality: Option<bool>,
 }
 
 /// Une variable injectée. `reason` est un code (`node.shared`, `port`…) que
@@ -302,6 +306,9 @@ pub fn update(
     }
     if let Some(v) = patch.spec_first {
         s.spec_first = v;
+    }
+    if let Some(v) = patch.visual_quality {
+        s.visual_quality = Some(v);
     }
     // « Autonome » n'existe qu'avec l'isolation de station.
     if s.autonomy == crate::profiles::Autonomy::Autonomous && !s.isolation {

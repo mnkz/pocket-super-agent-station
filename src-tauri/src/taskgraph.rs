@@ -1078,10 +1078,12 @@ pub(crate) fn launch_one(
     )?;
     let mut tier = None;
     if crate::routing::is_auto(profile.model.as_deref()) {
-        let t = extra.tier.unwrap_or_else(|| {
-            crate::routing::classify(&format!("{}\n{}", task.title, task.detail))
-        });
+        let text = format!("{}\n{}", task.title, task.detail);
+        let t = extra
+            .tier
+            .unwrap_or_else(|| crate::routing::classify(&text));
         let conn = db.0.lock().map_err(|e| e.to_string())?;
+        let t = crate::visual_quality::tier_for(&conn, task.project_id, profile.role, t, &text);
         if let Err(e) = agents::set_tier(&conn, &mut agent, t) {
             drop(conn);
             let _ = agents::remove(&db.0, agent.id, true);

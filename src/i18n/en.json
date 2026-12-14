@@ -677,7 +677,10 @@
     "trustHint": "CLIs ask whether to trust each new worktree, and their default choice closes the session. When on, the app accepts that screen for you and logs it in the chat; when off, the agent waits for your confirmation. No CLI file is modified.",
     "specTitle": "Spec first",
     "specLabel": "Spec first",
-    "specHint": "For a medium or large request, the orchestrator first writes a spec (what you want, how we will know it worked), then a plan and tasks, which you approve before any code. Files go in the repository's specs/ folder (Spec Kit format). Small requests stay direct. Off by default."
+    "specHint": "For a medium or large request, the orchestrator first writes a spec (what you want, how we will know it worked), then a plan and tasks, which you approve before any code. Files go in the repository's specs/ folder (Spec Kit format). Small requests stay direct. Off by default.",
+    "visualTitle": "Visual quality",
+    "visualLabel": "Visual quality",
+    "visualHint": "For visible UI tasks, the dev moves to the heavy tier (Opus) and gets visual-care instructions: the project's art direction, typography, spacing, palette, hover/focus states, responsive layout. The orchestrator is told. It costs more. On by default for web / front-end projects."
   },
   "disk": {
     "title": "Disk",

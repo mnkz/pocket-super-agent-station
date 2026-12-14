@@ -57,6 +57,7 @@ mod trust;
 mod update;
 mod usage;
 mod vault;
+mod visual_quality;
 
 use std::sync::Mutex;
 use tauri::Manager;
@@ -305,6 +306,8 @@ pub fn run() {
             project_types::project_type_preview,
             project_types::project_type_apply,
             project_types::project_type_clear,
+            visual_quality::visual_quality_get,
+            visual_quality::visual_quality_set,
             audit::audit_all,
             audit::audit_folder,
             routing::routing_info,

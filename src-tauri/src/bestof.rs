@@ -282,7 +282,11 @@ pub fn create_group(
                 .as_ref()
                 .is_some_and(|p| crate::routing::is_auto(p.model.as_deref()))
             {
-                agents::set_tier(&conn, &mut agent, crate::routing::pick_tier(explicit, task))?;
+                let tier = crate::routing::pick_tier(explicit, task);
+                let tier = profile.as_ref().map_or(tier, |p| {
+                    crate::visual_quality::tier_for(&conn, project_id, p.role, tier, task)
+                });
+                agents::set_tier(&conn, &mut agent, tier)?;
             }
         }
         Ok(())

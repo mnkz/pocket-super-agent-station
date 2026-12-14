@@ -1,7 +1,7 @@
 import { useState } from "react";
 import InfoTip from "./InfoTip";
 import { useTranslation } from "react-i18next";
-import { ChevronDown, ChevronRight, Container, Copy, FileText, HardDrive, ShieldCheck, Wallet } from "lucide-react";
+import { ChevronDown, ChevronRight, Container, Copy, FileText, HardDrive, Palette, ShieldCheck, Wallet } from "lucide-react";
 import DiskPanel from "./DiskPanel";
 import SecretsSection from "./SecretsSection";
 import ProjectRules from "./ProjectRules";
@@ -16,7 +16,9 @@ import {
   envKey,
   stationEnvRes,
   stationRes,
+  setVisualQuality,
   updateStation,
+  visualQualityRes,
   type EnvVar,
   type Family,
   type CacheMode,
@@ -85,11 +87,23 @@ function StationPanel({ projectId }: Props) {
   const agentId = agents.find((a) => String(a.id) === target)?.id ?? null;
   const env = stationEnvRes.use(envKey(projectId, agentId));
   const s = settings.data;
+  const visual = visualQualityRes.use(projectId).data ?? false;
 
   const save = async (patch: StationPatch) => {
     setSaving(true);
     try {
       await updateStation(projectId, patch);
+    } catch (e) {
+      toast.error(`${t("station.saveFailed")} : ${errMsg(e)}`);
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const saveVisual = async (on: boolean) => {
+    setSaving(true);
+    try {
+      await setVisualQuality(projectId, on);
     } catch (e) {
       toast.error(`${t("station.saveFailed")} : ${errMsg(e)}`);
     } finally {
@@ -293,6 +307,30 @@ function StationPanel({ projectId }: Props) {
                         disabled={saving}
                         data-testid={`spec-first-${v ? "on" : "off"}`}
                         onClick={() => void save({ specFirst: v })}
+                      >
+                        {t(v ? "trust.on" : "trust.off")}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              </div>
+              <div className="station-spec" data-testid="station-visual">
+                <h3 className="usage-h with-icon">
+                  <Palette size={14} aria-hidden="true" />
+                  {t("station.visualTitle")}
+                  <InfoTip label={t("station.visualTitle")}>{t("station.visualHint")}</InfoTip>
+                </h3>
+                <div className="field field--narrow budget-field">
+                  <span>{t("station.visualLabel")}</span>
+                  <div className="seg" role="group" aria-label={t("station.visualLabel")}>
+                    {([false, true] as const).map((v) => (
+                      <button
+                        key={String(v)}
+                        type="button"
+                        aria-pressed={visual === v}
+                        disabled={saving}
+                        data-testid={`visual-quality-${v ? "on" : "off"}`}
+                        onClick={() => void saveVisual(v)}
                       >
                         {t(v ? "trust.on" : "trust.off")}
                       </button>

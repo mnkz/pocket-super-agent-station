@@ -677,7 +677,10 @@
     "trustHint": "Les CLI demandent de faire confiance à chaque nouvelle worktree, et leur choix par défaut ferme la session. Activé, l'app accepte cet écran à ta place et l'écrit dans le chat ; désactivé, l'agent attend ta confirmation. Aucun fichier de la CLI n'est modifié.",
     "specTitle": "Spec d'abord",
     "specLabel": "Spec d'abord",
-    "specHint": "Pour une demande moyenne ou grosse, l'orchestrateur écrit d'abord une spec (ce que tu veux, comment on saura que c'est réussi), puis un plan et des tâches, que tu valides avant tout code. Les fichiers vont dans le dossier specs/ du dépôt (format Spec Kit). Les petites demandes restent directes. Désactivé par défaut."
+    "specHint": "Pour une demande moyenne ou grosse, l'orchestrateur écrit d'abord une spec (ce que tu veux, comment on saura que c'est réussi), puis un plan et des tâches, que tu valides avant tout code. Les fichiers vont dans le dossier specs/ du dépôt (format Spec Kit). Les petites demandes restent directes. Désactivé par défaut.",
+    "visualTitle": "Qualité visuelle",
+    "visualLabel": "Qualité visuelle",
+    "visualHint": "Pour les tâches d'interface visible, le dev passe au niveau heavy (Opus) et reçoit une consigne de soin visuel : direction artistique du projet, typographie, espacements, palette, états hover/focus, responsive. L'orchestrateur en est informé. Ça coûte plus cher. Activé par défaut pour les projets web / app front."
   },
   "disk": {
     "title": "Disque",
