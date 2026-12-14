@@ -296,7 +296,7 @@
     "projectsHint": "Your projects, their agents, terminals and rules.",
     "tabs": {
       "label": "Project sections",
-      "request": "Request",
+      "request": "Graph",
       "history": "History",
       "settings": "Settings"
     },
