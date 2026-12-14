@@ -160,6 +160,11 @@ export function listenSessions(): void {
   void listen("sessions-changed", () => {
     void sessionsRes.reload("all");
   });
+  // Agents retirés ou ajoutés côté Rust (clôture, ménage) : la liste du projet se recharge partout.
+  void listen<number>("agents-changed", (e) => {
+    void agentsRes.reload(e.payload);
+    void sessionsRes.reload("all");
+  });
 }
 
 /** Réglages persistés en Rust. */

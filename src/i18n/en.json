@@ -34,7 +34,8 @@
     "shell": "Plain shell",
     "copyFailed": "Copy failed",
     "openFolderFailed": "Could not open the folder",
-    "copied": "Copied"
+    "copied": "Copied",
+    "discard": "Discard untracked files and remove"
   },
   "titlebar": {
     "minimize": "Minimize",
@@ -1848,7 +1849,11 @@
     "title": "Skills library",
     "addFromUrl": "Add from a GitHub URL",
     "filters": "Filters",
-    "filter": { "all": "All", "installed": "Installed", "active": "Active" },
+    "filter": {
+      "all": "All",
+      "installed": "Installed",
+      "active": "Active"
+    },
     "explore": "Explore",
     "installedTab": "Installed ({{count}})",
     "optInTitle": "Online library is off",
@@ -2509,5 +2514,19 @@
       "steps_other": "{{count}} steps",
       "delete": "Delete"
     }
+  },
+  "discard": {
+    "title": "Discard {{name}}'s work?",
+    "body": "Untracked files will be permanently deleted (git clean), then the agent and its folder removed.",
+    "confirm": "Discard and remove",
+    "done": "{{name}} removed",
+    "failed": "Removal failed",
+    "unmerged_one": "The branch keeps {{count}} unmerged commit (the branch is kept).",
+    "unmerged_other": "The branch keeps {{count}} unmerged commits (the branch is kept).",
+    "more": "… and {{count}} more"
+  },
+  "closeReport": {
+    "title": "Close report",
+    "dismiss": "Hide report"
   }
 }

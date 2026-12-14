@@ -74,7 +74,7 @@ export function useMissionLive(intervalMs: number): void {
   useEffect(() => {
     const reload = () => void missionRes.reload("all");
     reload();
-    const events = ["sessions-changed", "usage-changed", "live-changed", "chat-changed", "alerts-changed", "budget-changed"];
+    const events = ["sessions-changed", "agents-changed", "usage-changed", "live-changed", "chat-changed", "alerts-changed", "budget-changed"];
     const offs = events.map((e) => listen(e, reload));
     const timer = window.setInterval(reload, intervalMs);
     return () => {

@@ -12,7 +12,7 @@ import { skillsLibTry } from "../hooks/skills";
 import { bestofGroupsRes } from "../hooks/bestof";
 import type { SessionInfo } from "../hooks/useSessions";
 import { profilesRes } from "../hooks/profiles";
-import { closeRequest, closeSummary } from "../hooks/closeRequest";
+import { askDiscard, closeRequest, closeSummary, useKeptIds } from "../hooks/closeRequest";
 import { ctxProps } from "./ContextMenu";
 import { agentMenu } from "../hooks/ctxActions";
 import { buildAgentTree, type TreeNode } from "../hooks/agentTree";
@@ -150,6 +150,7 @@ function Agents({ projectId, sessions, onOpen, onBackstage, openingId = null, on
   const anyRunning = agents.some((a) => statusOf(a) === "running");
   const anyFinished = agents.some((a) => a.sessionState === "exited" || ["ok", "failed"].includes(statusOf(a)));
   const [confirmClose, setConfirmClose] = useState(false);
+  const keptIds = useKeptIds(projectId);
 
   const closeAll = async () => {
     setConfirmClose(false);
@@ -399,6 +400,9 @@ function Agents({ projectId, sessions, onOpen, onBackstage, openingId = null, on
                       void reload();
                     },
                     onRemove: remove,
+                    onDiscard: keptIds.has(a.id)
+                      ? (ag) => askDiscard(ag.id, ag.name).catch((e: unknown) => toast.error(errMsg(e)))
+                      : undefined,
                   }),
                 )}
               >

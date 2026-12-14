@@ -217,6 +217,7 @@ pub fn run() {
             // Une démo laissée par une session précédente est effacée avant toute reprise.
             demo::purge_leftover(app.handle());
             app.manage(terminal::Terminals::default());
+            app.manage(cleanup::CloseReports::default());
             app.manage(clis::CliCache::default());
             app.manage(disk::DiskState::default());
             app.manage(mcp::McpState::default());
@@ -334,6 +335,10 @@ pub fn run() {
             chat::new_request,
             chat::close_agents,
             cleanup::close_request,
+            cleanup::last_close_report,
+            cleanup::dismiss_close_report,
+            cleanup::discard_preview,
+            cleanup::discard_and_remove,
             chat::clear_chat,
             chat::chat_status,
             chat::answer_ask,

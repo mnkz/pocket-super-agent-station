@@ -1,20 +1,86 @@
 import { invoke } from "@tauri-apps/api/core";
 import type { TFunction } from "i18next";
-import { agentsRes } from "./data";
-import { orchestratorRes } from "./chat";
-import { missionRes } from "./mission";
+import { listen } from "@tauri-apps/api/event";
+import { useEffect, useSyncExternalStore } from "react";
+import { createResource } from "./resource";
 
 export interface CloseReport {
   closed: number;
   removed: number;
-  kept: { name: string; reason: string; detail?: string | null }[];
+  kept: KeptAgent[];
 }
 
-/** « Tout clôturer » : la logique est en Rust, on rafraîchit seulement les listes. */
+export interface KeptAgent {
+  id: number;
+  name: string;
+  reason: string;
+  detail?: string | null;
+}
+
+/**
+ * « Tout clôturer » : la logique est en Rust. Rust émet `agents-changed` quand
+ * les agents sont retirés : toutes les vues (barre latérale, graphe, terminal,
+ * Mission control) se rechargent sur cet événement.
+ */
 export async function closeRequest(projectId: number): Promise<CloseReport> {
-  const report = await invoke<CloseReport>("close_request", { projectId });
-  await Promise.all([agentsRes.reload(projectId), orchestratorRes.reload(projectId), missionRes.reload("all")]);
-  return report;
+  return invoke<CloseReport>("close_request", { projectId });
+}
+
+/** Dernier rapport de clôture du projet, conservé par Rust tant qu'il reste des agents gardés. */
+export const closeReportRes = createResource<number, CloseReport | null>((projectId) =>
+  invoke<CloseReport | null>("last_close_report", { projectId }),
+);
+
+let reportListening = false;
+export function listenCloseReport(): void {
+  if (reportListening) return;
+  reportListening = true;
+  void listen<number>("agents-changed", (e) => void closeReportRes.reload(e.payload));
+}
+
+export interface DiscardPreview {
+  files: string[];
+  total: number;
+  unmerged: number;
+}
+
+export interface DiscardAsk {
+  agentId: number;
+  name: string;
+  preview: DiscardPreview;
+}
+
+let asked: DiscardAsk | null = null;
+const askListeners = new Set<() => void>();
+const setAsked = (v: DiscardAsk | null) => {
+  asked = v;
+  askListeners.forEach((l) => l());
+};
+
+/** Demande la confirmation « Jeter les fichiers non suivis et retirer » (liste lue par Rust). */
+export async function askDiscard(agentId: number, name: string): Promise<void> {
+  const preview = await invoke<DiscardPreview>("discard_preview", { agentId });
+  setAsked({ agentId, name, preview });
+}
+
+export function cancelDiscard(): void {
+  setAsked(null);
+}
+
+export async function confirmDiscard(agentId: number): Promise<void> {
+  setAsked(null);
+  await invoke<void>("discard_and_remove", { agentId });
+}
+
+export function useDiscardAsk(): DiscardAsk | null {
+  return useSyncExternalStore(
+    (l) => {
+      askListeners.add(l);
+      return () => askListeners.delete(l);
+    },
+    () => asked,
+    () => asked,
+  );
 }
 
 /** « 6 agents clôturés · 1 gardé : app-fix (travail non fusionné) ». */
@@ -27,4 +93,11 @@ export function closeSummary(t: TFunction, r: CloseReport): string {
     parts.push(`${t("chat.closeRequest.kept", { count: r.kept.length })} : ${detail}`);
   }
   return parts.join(" · ");
+}
+
+/** Agents gardés par la dernière clôture du projet (hors session en cours) : candidats à « jeter et retirer ». */
+export function useKeptIds(projectId: number | null): Set<number> {
+  useEffect(listenCloseReport, []);
+  const report = closeReportRes.use(projectId).data;
+  return new Set((report?.kept ?? []).filter((k) => k.reason !== "running").map((k) => k.id));
 }

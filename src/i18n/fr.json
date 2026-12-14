@@ -34,7 +34,8 @@
     "shell": "Terminal simple",
     "copyFailed": "Copie impossible",
     "openFolderFailed": "Ouverture du dossier impossible",
-    "copied": "Copié"
+    "copied": "Copié",
+    "discard": "Jeter les fichiers non suivis et retirer"
   },
   "titlebar": {
     "minimize": "Réduire",
@@ -1848,7 +1849,11 @@
     "title": "Bibliothèque de skills",
     "addFromUrl": "Ajouter depuis une URL GitHub",
     "filters": "Filtres",
-    "filter": { "all": "Tous", "installed": "Installés", "active": "Activés" },
+    "filter": {
+      "all": "Tous",
+      "installed": "Installés",
+      "active": "Activés"
+    },
     "explore": "Explorer",
     "installedTab": "Installées ({{count}})",
     "optInTitle": "Bibliothèque en ligne désactivée",
@@ -2509,5 +2514,19 @@
       "steps_other": "{{count}} étapes",
       "delete": "Supprimer"
     }
+  },
+  "discard": {
+    "title": "Jeter le travail de {{name}} ?",
+    "body": "Les fichiers non suivis seront supprimés définitivement (git clean) puis l'agent et son dossier retirés.",
+    "confirm": "Jeter et retirer",
+    "done": "{{name}} retiré",
+    "failed": "Échec du retrait",
+    "unmerged_one": "La branche garde {{count}} commit non fusionné (elle est conservée).",
+    "unmerged_other": "La branche garde {{count}} commits non fusionnés (elle est conservée).",
+    "more": "… et {{count}} autre(s)"
+  },
+  "closeReport": {
+    "title": "Rapport de clôture",
+    "dismiss": "Masquer le rapport"
   }
 }

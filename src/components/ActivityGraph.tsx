@@ -21,6 +21,8 @@ import { useIntent } from "../hooks/intents";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { ctxProps } from "./ContextMenu";
 import { agentMenu, copyAction } from "../hooks/ctxActions";
+import { askDiscard, useKeptIds } from "../hooks/closeRequest";
+import CloseReportCard from "./CloseReportCard";
 import AgentDrawer, { type DrawerTab } from "./AgentDrawer";
 import type { PreviewTarget } from "./PreviewPanel";
 import { firstByAgent, previewsRes } from "../hooks/preview";
@@ -293,6 +295,7 @@ function ActivityGraph({ project, agentsVersion, onOpenSettings, onOpenTerminal,
     onOpenTerminal(sessionId);
   };
   const agentsState = agentsRes.use(projectId);
+  const keptIds = useKeptIds(projectId);
   const agents = agentsState.data ?? NO_AGENTS;
   const profilesState = profilesRes.use("all");
   const profiles = profilesState.data ?? NO_AGENTS_PROFILES;
@@ -687,6 +690,9 @@ function ActivityGraph({ project, agentsVersion, onOpenSettings, onOpenTerminal,
               { id: "terminal", label: t("ctx.open"), onSelect: () => openDrawer(a.id, "terminal") },
             ],
             onResume: (ag) => resume.one(ag),
+            onDiscard: keptIds.has(a.id)
+              ? (ag) => askDiscard(ag.id, ag.name).catch((e: unknown) => toast.error(errMsg(e)))
+              : undefined,
           }),
         )}
       >
@@ -880,6 +886,7 @@ function ActivityGraph({ project, agentsVersion, onOpenSettings, onOpenTerminal,
           focus={decisionFocus}
         />
       )}
+      {tab === "request" && <CloseReportCard projectId={project.id} />}
       {tab === "request" && <SpecPanel projectId={project.id} />}
       {agentsState.data === undefined && !agentsState.loading && agentsState.error !== "" && (
         <p role="alert" className="alert">{`${t("agents.loadFailed")} : ${agentsState.error}`}</p>

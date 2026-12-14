@@ -41,10 +41,12 @@ interface AgentMenuArgs {
   lead: MenuItem[];
   onResume?: (agent: Agent) => void | Promise<void>;
   onRemove?: (agent: Agent) => void | Promise<void>;
+  /** Agent gardé par « Tout clôturer » : jeter ses fichiers non suivis et le retirer. */
+  onDiscard?: (agent: Agent) => void | Promise<void>;
 }
 
 /** Menu commun d'un agent : entrées du contexte, arrêter / reprendre, copies, dossier, supprimer. */
-export function agentMenu({ t, toast, agent, sessions, lead, onResume, onRemove }: AgentMenuArgs): MenuItem[] {
+export function agentMenu({ t, toast, agent, sessions, lead, onResume, onRemove, onDiscard }: AgentMenuArgs): MenuItem[] {
   const live = sessions.find((s) => s.agentId === agent.id && s.status === "running");
   const items: MenuItem[] = [...lead];
   if (live !== undefined) {
@@ -66,6 +68,10 @@ export function agentMenu({ t, toast, agent, sessions, lead, onResume, onRemove 
   items.push({ id: "copy-branch", label: t("ctx.copyBranch"), onSelect: copyAction(t, toast, agent.branch) });
   items.push({ id: "copy-path", label: t("ctx.copyPath"), onSelect: copyAction(t, toast, agent.worktreePath) });
   items.push({ id: "open-dir", label: t("ctx.openFolder"), onSelect: openDirAction(t, toast, agent.worktreePath) });
+  if (onDiscard !== undefined) {
+    items.push({ kind: "separator", id: "s2d" });
+    items.push({ id: "discard", label: t("ctx.discard"), danger: true, onSelect: () => onDiscard(agent) });
+  }
   if (onRemove !== undefined) {
     items.push({ kind: "separator", id: "s2" });
     items.push({ id: "remove", label: t("ctx.remove"), danger: true, onSelect: () => onRemove(agent) });

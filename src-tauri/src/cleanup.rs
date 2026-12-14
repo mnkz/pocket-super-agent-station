@@ -8,9 +8,10 @@ use crate::git;
 use crate::profiles::{self, Role};
 use crate::projects::Db;
 use crate::terminal::{Status, Terminals};
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::path::Path;
-use tauri::Manager;
+use std::sync::Mutex;
+use tauri::{Emitter, Manager};
 
 /// Ce que la sélection sait d'un agent (calculé hors de la logique pure).
 #[derive(Debug, Clone)]
@@ -339,37 +340,193 @@ pub fn plan_close(list: &[CloseCand]) -> (Vec<i64>, Vec<(i64, &'static str)>) {
     (ids, kept)
 }
 
-#[derive(Debug, serde::Serialize)]
+#[derive(Debug, Clone, serde::Serialize)]
 pub struct KeptAgent {
+    pub id: i64,
     pub name: String,
     pub reason: String,
     /// Fichiers non suivis ou modifiés (3 premiers) pour la raison « dirty ».
     pub detail: Option<String>,
 }
 
+/// Chemins de `git status --porcelain` (modifiés et non suivis).
+fn status_files(wt: &Path) -> Vec<String> {
+    let Ok(out) = git::run(wt, &["status", "--porcelain"]) else {
+        return Vec::new();
+    };
+    out.lines()
+        .map(|l| l.trim_start().split_once(' ').map_or(l, |(_, p)| p.trim()))
+        .map(str::to_string)
+        .collect()
+}
+
 /// Les 3 premiers chemins de `git status --porcelain`.
 fn dirty_detail(wt: &Path) -> Option<String> {
-    let out = git::run(wt, &["status", "--porcelain"]).ok()?;
-    let lines: Vec<&str> = out
-        .lines()
-        .map(|l| l.trim_start().split_once(' ').map_or(l, |(_, p)| p.trim()))
-        .collect();
+    let lines = status_files(wt);
     if lines.is_empty() {
         return None;
     }
     let more = lines.len().saturating_sub(3);
-    let mut s = lines.iter().take(3).copied().collect::<Vec<_>>().join(", ");
+    let mut s = lines.iter().take(3).cloned().collect::<Vec<_>>().join(", ");
     if more > 0 {
         s.push_str(&format!(" (+{more})"));
     }
     Some(s)
 }
 
-#[derive(Debug, serde::Serialize)]
+#[derive(Debug, Clone, serde::Serialize)]
 pub struct CloseReport {
     pub closed: usize,
     pub removed: usize,
     pub kept: Vec<KeptAgent>,
+}
+
+/// Dernier rapport de « Tout clôturer » par projet : seule source de vérité,
+/// lue par la carte du graphe et mise à jour quand un agent gardé part.
+#[derive(Default)]
+pub struct CloseReports(Mutex<HashMap<i64, CloseReport>>);
+
+impl CloseReports {
+    fn set(&self, project_id: i64, r: CloseReport) {
+        if let Ok(mut m) = self.0.lock() {
+            m.insert(project_id, r);
+        }
+    }
+
+    fn get(&self, project_id: i64) -> Option<CloseReport> {
+        self.0.lock().ok()?.get(&project_id).cloned()
+    }
+
+    fn dismiss(&self, project_id: i64) {
+        if let Ok(mut m) = self.0.lock() {
+            m.remove(&project_id);
+        }
+    }
+
+    /// Retire un agent de la liste des gardés ; le rapport disparaît quand il est vide.
+    fn drop_agent(&self, project_id: i64, agent_id: i64) {
+        if let Ok(mut m) = self.0.lock()
+            && let Some(r) = m.get_mut(&project_id)
+        {
+            r.kept.retain(|k| k.id != agent_id);
+            if r.kept.is_empty() {
+                m.remove(&project_id);
+            }
+        }
+    }
+}
+
+/// La liste des agents d'un projet a changé : toutes les vues se rechargent.
+pub fn notify_agents(app: &tauri::AppHandle, project_id: i64) {
+    let _ = app.emit("agents-changed", project_id);
+}
+
+#[tauri::command]
+pub fn last_close_report(
+    reports: tauri::State<CloseReports>,
+    project_id: i64,
+) -> Option<CloseReport> {
+    reports.get(project_id)
+}
+
+#[tauri::command]
+pub fn dismiss_close_report(
+    app: tauri::AppHandle,
+    reports: tauri::State<CloseReports>,
+    project_id: i64,
+) {
+    reports.dismiss(project_id);
+    notify_agents(&app, project_id);
+}
+
+/// Ce qui serait perdu en jetant le worktree d'un agent gardé.
+#[derive(Debug, serde::Serialize)]
+pub struct DiscardPreview {
+    /// Fichiers modifiés ou non suivis (20 premiers).
+    pub files: Vec<String>,
+    pub total: usize,
+    /// Commits de la branche absents de sa base (la branche est conservée).
+    pub unmerged: u64,
+}
+
+#[tauri::command]
+pub async fn discard_preview(
+    app: tauri::AppHandle,
+    agent_id: i64,
+) -> Result<DiscardPreview, String> {
+    crate::blocking(move || {
+        let db = app.state::<Db>();
+        let (agent, repo_path) = agent_and_repo(&db, agent_id)?;
+        let files = status_files(Path::new(&agent.worktree_path));
+        let total = files.len();
+        let range = format!("{}..{}", agent.base_branch, agent.branch);
+        let unmerged = if agent.branch.is_empty() {
+            0
+        } else {
+            git::run(Path::new(&repo_path), &["rev-list", "--count", &range])
+                .ok()
+                .and_then(|s| s.parse().ok())
+                .unwrap_or(0)
+        };
+        Ok(DiscardPreview {
+            files: files.into_iter().take(20).collect(),
+            total,
+            unmerged,
+        })
+    })
+    .await
+}
+
+fn agent_and_repo(db: &Db, agent_id: i64) -> Result<(Agent, String), String> {
+    let conn = db.0.lock().map_err(|e| e.to_string())?;
+    let agent = agents::get(&conn, agent_id)?;
+    let path = crate::projects::list(&conn)?
+        .into_iter()
+        .find(|p| p.id == agent.project_id)
+        .map(|p| p.path)
+        .ok_or("Projet introuvable")?;
+    Ok((agent, path))
+}
+
+/// Supprime les fichiers non suivis du worktree (`git clean -fd`).
+fn discard_untracked(wt: &Path) -> Result<(), String> {
+    git::run(wt, &["clean", "-fd"]).map(|_| ())
+}
+
+/// « Jeter les fichiers non suivis et retirer » : l'agent gardé est arrêté, ses
+/// fichiers non suivis supprimés, puis agent et worktree retirés. La branche est
+/// conservée (ses commits ne sont pas perdus).
+#[tauri::command]
+pub async fn discard_and_remove(app: tauri::AppHandle, agent_id: i64) -> Result<(), String> {
+    crate::blocking(move || {
+        let db = app.state::<Db>();
+        let (agent, _) = agent_and_repo(&db, agent_id)?;
+        let is_orch = {
+            let conn = db.0.lock().map_err(|e| e.to_string())?;
+            agent
+                .profile_id
+                .and_then(|p| profiles::get(&conn, p).ok().flatten())
+                .is_some_and(|p| p.role == Role::Orchestrator)
+        };
+        if is_orch {
+            return Err("Un orchestrateur n'est pas jeté".into());
+        }
+        app.state::<Terminals>().close_agent(agent_id, &app);
+        app.state::<crate::mcp::McpState>().revoke_agent(agent_id);
+        app.state::<crate::otel::OtelState>().forget_agent(agent_id);
+        let wt = Path::new(&agent.worktree_path);
+        if wt.join(".git").exists() {
+            discard_untracked(wt)?;
+        }
+        agents::remove(&db.0, agent_id, false)?;
+        app.state::<CloseReports>()
+            .drop_agent(agent.project_id, agent_id);
+        crate::applog::info(format!("Agent {} jeté et retiré", agent.name));
+        notify_agents(&app, agent.project_id);
+        crate::chat::notify(&app, agent.project_id);
+        Ok(())
+    })
+    .await
 }
 
 /// « Tout clôturer » : arrête les sessions, nettoie les worktrees fusionnés puis
@@ -399,6 +556,19 @@ pub async fn close_request(app: tauri::AppHandle, project_id: i64) -> Result<Clo
                 .ok_or("Projet introuvable")?;
             (list, orch, path)
         };
+        // Les sessions tuées se terminent de façon asynchrone : on attend leur fin
+        // (5 s au plus) pour qu'un agent en cours soit traité comme un agent fini.
+        for _ in 0..50 {
+            let busy = list.iter().zip(&orch).any(|(a, &o)| {
+                !o && terminals
+                    .session_for_agent(a.id)
+                    .is_some_and(|s| s.status == Status::Running)
+            });
+            if !busy {
+                break;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(100));
+        }
         let repo = Path::new(&repo_path);
         let is_repo = git::is_repo(repo);
         let merged: HashSet<String> = if is_repo {
@@ -479,6 +649,7 @@ pub async fn close_request(app: tauri::AppHandle, project_id: i64) -> Result<Clo
             .iter()
             .filter_map(|(id, reason)| {
                 cands.iter().find(|c| c.id == *id).map(|c| KeptAgent {
+                    id: c.id,
                     name: c.name.clone(),
                     reason: (*reason).to_string(),
                     detail: if *reason == KEEP_DIRTY {
@@ -515,6 +686,7 @@ pub async fn close_request(app: tauri::AppHandle, project_id: i64) -> Result<Clo
                             removed += 1;
                         } else {
                             kept_out.push(KeptAgent {
+                                id: c.id,
                                 name: c.name.clone(),
                                 reason: if c.clean { KEEP_LOCKED } else { KEEP_DIRTY }.into(),
                                 detail: Some(e),
@@ -548,12 +720,20 @@ pub async fn close_request(app: tauri::AppHandle, project_id: i64) -> Result<Clo
             "Tout clôturer, projet {project_id} : {closed} session(s) arrêtée(s), {removed} agent(s) retiré(s), {} gardé(s) {reasons:?}",
             kept_out.len()
         ));
-        crate::chat::notify(&app, project_id);
-        Ok(CloseReport {
+        let report = CloseReport {
             closed,
             removed,
             kept: kept_out,
-        })
+        };
+        let reports = app.state::<CloseReports>();
+        if report.kept.is_empty() {
+            reports.dismiss(project_id);
+        } else {
+            reports.set(project_id, report.clone());
+        }
+        notify_agents(&app, project_id);
+        crate::chat::notify(&app, project_id);
+        Ok(report)
     })
     .await
 }
@@ -618,6 +798,58 @@ mod tests {
             "{det}"
         );
         let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn jeter_supprime_les_fichiers_non_suivis_et_garde_les_suivis() {
+        let d = std::env::temp_dir().join(format!("psas-clean-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
+        std::fs::create_dir_all(d.join("captures")).unwrap();
+        git::run(&d, &["init", "-q"]).unwrap();
+        std::fs::write(d.join("suivi.txt"), "x").unwrap();
+        git::run(&d, &["add", "suivi.txt"]).unwrap();
+        std::fs::write(d.join("captures").join("a.png"), "x").unwrap();
+        std::fs::write(d.join("b.txt"), "x").unwrap();
+        assert_eq!(status_files(&d).len(), 3);
+        discard_untracked(&d).unwrap();
+        assert!(d.join("suivi.txt").exists());
+        assert!(!d.join("captures").exists() && !d.join("b.txt").exists());
+        assert_eq!(status_files(&d), vec!["suivi.txt".to_string()]);
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn le_rapport_perd_les_agents_partis_puis_disparait() {
+        let k = |id| KeptAgent {
+            id,
+            name: format!("a{id}"),
+            reason: KEEP_DIRTY.into(),
+            detail: None,
+        };
+        let reports = CloseReports::default();
+        reports.set(
+            1,
+            CloseReport {
+                closed: 2,
+                removed: 3,
+                kept: vec![k(7), k(8)],
+            },
+        );
+        reports.drop_agent(1, 7);
+        assert_eq!(reports.get(1).unwrap().kept.len(), 1);
+        assert!(reports.get(2).is_none());
+        reports.drop_agent(1, 8);
+        assert!(reports.get(1).is_none());
+        reports.set(
+            1,
+            CloseReport {
+                closed: 0,
+                removed: 0,
+                kept: vec![k(1)],
+            },
+        );
+        reports.dismiss(1);
+        assert!(reports.get(1).is_none());
     }
 
     #[test]
