@@ -116,6 +116,12 @@
     "sendFailed": "Message non envoyé",
     "startOrchestrator": "Lancer un orchestrateur pour ce projet ?",
     "clearFailed": "Impossible d'effacer le chat",
+    "requestDone": {
+      "title": "Demande terminée",
+      "closeAgents": "Fermer les agents",
+      "closeAgentsTip": "Arrête les sessions ouvertes des agents (l'orchestrateur reste, rien n'est supprimé).",
+      "closeFailed": "Impossible de fermer les agents"
+    },
     "newRequest": {
       "button": "Nouvelle demande",
       "separator": "Nouvelle demande",

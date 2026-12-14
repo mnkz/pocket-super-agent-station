@@ -258,6 +258,8 @@ pub struct OrchestratorStatus {
     pub session_id: Option<u32>,
     /// "none", "running" ou "waiting" (silencieux : attend sans doute une réponse).
     pub state: &'static str,
+    /// Agents du projet (hors orchestrateur) dont la session est ouverte.
+    pub workers_running: usize,
 }
 
 /// Orchestrateur en cours du projet : l'agent de rôle orchestrateur le plus
@@ -275,6 +277,15 @@ pub fn orchestrator_status(
             .is_some_and(|p| p.role == Role::Orchestrator)
     };
     let mut list = agents::list(conn, project_id)?;
+    let workers_running = list
+        .iter()
+        .filter(|a| !is_orch(a.profile_id))
+        .filter(|a| {
+            terminals
+                .session_for_agent(a.id)
+                .is_some_and(|s| s.status == Status::Running)
+        })
+        .count();
     list.reverse();
     for a in list.iter().filter(|a| is_orch(a.profile_id)) {
         let Some(s) = terminals
@@ -290,12 +301,14 @@ pub fn orchestrator_status(
             agent_id: Some(a.id),
             session_id: Some(s.session_id),
             state: if waiting { "waiting" } else { "running" },
+            workers_running,
         });
     }
     Ok(OrchestratorStatus {
         agent_id: None,
         session_id: None,
         state: "none",
+        workers_running,
     })
 }
 
@@ -767,6 +780,27 @@ fn check_new_request(running: usize, stop_agents: bool) -> Result<(), String> {
         return Err(AGENTS_RUNNING.into());
     }
     Ok(())
+}
+
+/// « Fermer les agents » : arrête les sessions ouvertes des agents du projet,
+/// sans toucher à l'orchestrateur ni rien supprimer (worktrees et branches restent).
+#[tauri::command]
+pub async fn close_agents(app: tauri::AppHandle, project_id: i64) -> Result<usize, String> {
+    crate::blocking(move || {
+        let terminals = app.state::<Terminals>();
+        let db = app.state::<Db>();
+        let workers = {
+            let conn = db.0.lock().map_err(|e| e.to_string())?;
+            running_workers(&conn, &terminals, project_id)?
+        };
+        let n = workers.len();
+        for sid in workers {
+            terminals.kill_with_reason(sid, Some("Agents fermés par l'utilisateur"))?;
+        }
+        notify(&app, project_id);
+        Ok(n)
+    })
+    .await
 }
 
 /// « Nouvelle demande » : arrête l'orchestrateur (et les agents si demandé) et

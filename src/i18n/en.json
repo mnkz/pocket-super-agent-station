@@ -116,6 +116,12 @@
     "sendFailed": "Message not sent",
     "startOrchestrator": "Start an orchestrator for this project?",
     "clearFailed": "Could not clear the chat",
+    "requestDone": {
+      "title": "Request done",
+      "closeAgents": "Close agents",
+      "closeAgentsTip": "Stops the agents' open sessions (the orchestrator stays, nothing is deleted).",
+      "closeFailed": "Could not close the agents"
+    },
     "newRequest": {
       "button": "New request",
       "separator": "New request",

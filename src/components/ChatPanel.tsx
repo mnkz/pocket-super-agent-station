@@ -493,6 +493,24 @@ function ChatPanel({ projectId, onSelectAgent, onOpenTerminal }: Props) {
   const sinceSep = messages.slice(messages.map((x) => x.kind).lastIndexOf("separator") + 1);
   const canRestart = state !== "running" && sinceSep.some((x) => x.role === "user" || x.role === "orchestrator");
 
+  // Bilan de fin de demande : dernier échange de l'orchestrateur marqué `final`.
+  const talk = sinceSep.filter((x) => x.role === "user" || x.role === "orchestrator");
+  const lastTalk = talk[talk.length - 1];
+  const requestDone = lastTalk?.role === "orchestrator" && lastTalk.meta?.final === true;
+  const workersRunning = status?.workersRunning ?? 0;
+
+  const closeAgents = async () => {
+    setRestarting(true);
+    try {
+      await invoke("close_agents", { projectId });
+      await orchestratorRes.reload(projectId);
+    } catch (e) {
+      toast.error(`${t("chat.requestDone.closeFailed")} : ${errMsg(e)}`);
+    } finally {
+      setRestarting(false);
+    }
+  };
+
   const newRequest = async (stopAgents: boolean) => {
     setRestarting(true);
     try {
@@ -601,7 +619,12 @@ function ChatPanel({ projectId, onSelectAgent, onOpenTerminal }: Props) {
             ),
           )}
           {canRestart && (
-            <li className="chat-newreq">
+            <li className={requestDone && !confirmStop ? "chat-done" : "chat-newreq"}>
+              {requestDone && !confirmStop && (
+                <span className="chat-done-title">
+                  <CheckCircle2 size={14} aria-hidden="true" /> {t("chat.requestDone.title")}
+                </span>
+              )}
               {confirmStop ? (
                 <>
                   <span>{t("chat.newRequest.agentsRunning")}</span>
@@ -613,15 +636,28 @@ function ChatPanel({ projectId, onSelectAgent, onOpenTerminal }: Props) {
                   </button>
                 </>
               ) : (
-                <button
-                  type="button"
-                  className="btn btn--soft btn--sm"
-                  data-tip={t("chat.newRequest.tip")}
-                  disabled={restarting}
-                  onClick={() => void newRequest(false)}
-                >
-                  {t("chat.newRequest.button")}
-                </button>
+                <span className={requestDone ? "chat-done-actions" : undefined}>
+                  {requestDone && workersRunning > 0 && (
+                    <button
+                      type="button"
+                      className="btn btn--soft btn--sm"
+                      data-tip={t("chat.requestDone.closeAgentsTip")}
+                      disabled={restarting}
+                      onClick={() => void closeAgents()}
+                    >
+                      {t("chat.requestDone.closeAgents")}
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    className="btn btn--soft btn--sm"
+                    data-tip={t("chat.newRequest.tip")}
+                    disabled={restarting}
+                    onClick={() => void newRequest(false)}
+                  >
+                    {t("chat.newRequest.button")}
+                  </button>
+                </span>
               )}
             </li>
           )}

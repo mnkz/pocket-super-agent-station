@@ -30,6 +30,8 @@ export interface ChatMeta {
   key?: string;
   /** Message : fichier à ouvrir (le chemin est revalidé côté Rust au clic). */
   open?: string;
+  /** Message de l'orchestrateur : bilan de fin de demande (carte « Demande terminée »). */
+  final?: boolean;
   /** Message de l'utilisateur : chemins des images jointes. */
   images?: string[];
   /** Message d'un agent qui n'est pas l'orchestrateur : son nom et son rôle. */
@@ -56,6 +58,8 @@ export interface OrchestratorStatus {
   agentId: number | null;
   sessionId: number | null;
   state: OrchestratorState;
+  /** Agents du projet (hors orchestrateur) dont la session est ouverte. */
+  workersRunning: number;
 }
 
 /** Conversation d'un projet, rechargée à chaque événement `chat-changed`. */

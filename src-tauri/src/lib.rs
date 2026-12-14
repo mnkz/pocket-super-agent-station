@@ -285,6 +285,7 @@ pub fn run() {
             chat::list_chat,
             chat::send_chat,
             chat::new_request,
+            chat::close_agents,
             chat::clear_chat,
             chat::chat_status,
             chat::answer_ask,
