@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { ask, open } from "@tauri-apps/plugin-dialog";
@@ -25,19 +25,18 @@ import { ctxProps, openContextMenu, type MenuItem } from "./ContextMenu";
 import { copyAction } from "../hooks/ctxActions";
 import TierBadge from "./TierBadge";
 import StatusDot, { visualStatus } from "./StatusDot";
-import { agentsRes } from "../hooks/data";
+import type { TFunction } from "i18next";
+import { agentsRes, type Agent } from "../hooks/data";
 import { useSessions } from "../hooks/useSessions";
 import { bestofStart } from "../hooks/bestof";
 import { clisRes, launchable } from "../hooks/data";
 import { formatDuration, formatUsd } from "../format";
 
 interface Props {
-  projectId: number;
-  /** Ouvre le tiroir de l'agent qui exécute la tâche. */
-  onOpenAgent: (agentId: number) => void;
+  plan: TaskPlan;
 }
 
-const STATUS_ICONS: Record<TaskStatus, LucideIcon> = {
+export const STATUS_ICONS: Record<TaskStatus, LucideIcon> = {
   todo: Circle,
   running: Loader,
   done: CircleCheck,
@@ -48,11 +47,11 @@ const STATUS_ICONS: Record<TaskStatus, LucideIcon> = {
 type Editing = { kind: "add" } | { kind: "edit"; task: TaskItem } | null;
 
 /** Dépendances d'une tâche qui ne sont pas encore terminées. */
-function pendingDeps(task: TaskItem, all: TaskItem[]): string[] {
+export function pendingDeps(task: TaskItem, all: TaskItem[]): string[] {
   return task.deps.filter((d) => all.find((x) => x.extId === d)?.status !== "done");
 }
 
-function StatusLine({ task, all, agentName }: { task: TaskItem; all: TaskItem[]; agentName: string | null }) {
+export function StatusLine({ task, all, agentName }: { task: TaskItem; all: TaskItem[]; agentName: string | null }) {
   const { t } = useTranslation();
   const Icon = STATUS_ICONS[task.status];
   const waiting = pendingDeps(task, all).join(", ");
@@ -70,7 +69,7 @@ function StatusLine({ task, all, agentName }: { task: TaskItem; all: TaskItem[];
   );
 }
 
-interface RowActions {
+export interface RowActions {
   busy: boolean;
   onOpenAgent: (agentId: number) => void;
   onRetry: (id: number) => void;
@@ -81,15 +80,53 @@ interface RowActions {
   onBestOf: (task: TaskItem) => void;
 }
 
+/** Entrées du menu clic droit d'une tâche (liste et graphe). */
+export function taskMenu({
+  task,
+  all,
+  agent,
+  actions,
+  t,
+  toast,
+}: {
+  task: TaskItem;
+  all: TaskItem[];
+  agent: Agent | undefined;
+  actions: RowActions;
+  t: TFunction;
+  toast: ReturnType<typeof useToast>;
+}): MenuItem[] {
+  const { busy, onOpenAgent } = actions;
+  const ready = task.status === "todo" && pendingDeps(task, all).length === 0;
+  const editable = task.status !== "running" && task.status !== "done";
+    const items: MenuItem[] = [];
+    if (agent !== undefined) items.push({ id: "open-agent", label: t("ctx.openAgent"), onSelect: () => onOpenAgent(agent.id) });
+    if (task.status === "todo") items.push({ id: "launch", label: t("tasks.menu.launchNow"), disabled: busy || !ready, onSelect: () => actions.onLaunch(task.id) });
+    if (task.status === "failed" || task.status === "blocked") items.push({ id: "retry", label: t("tasks.menu.retry"), disabled: busy, onSelect: () => actions.onRetry(task.id) });
+    if (editable) items.push({ id: "skip", label: t("tasks.menu.skip"), disabled: busy, onSelect: () => actions.onSkip(task.id) });
+    if (task.status !== "running") items.push({ id: "bestof", label: t("tasks.menu.bestOf"), disabled: busy, onSelect: () => actions.onBestOf(task) });
+    if (editable) {
+      items.push({ kind: "separator", id: "sep-edit" });
+      items.push({ id: "edit", label: t("tasks.menu.edit"), onSelect: () => actions.onEdit(task) });
+      items.push({ id: "deps", label: t("tasks.menu.deps"), onSelect: () => actions.onEdit(task) });
+    }
+    items.push({ kind: "separator", id: "sep-copy" });
+    items.push({ id: "copy-title", label: t("ctx.copyTitle"), onSelect: copyAction(t, toast, task.title) });
+    items.push({ id: "copy-id", label: t("ctx.copyName"), onSelect: copyAction(t, toast, task.extId) });
+    if (task.status !== "running") {
+      items.push({ kind: "separator", id: "sep-del" });
+      items.push({ id: "delete", label: t("tasks.menu.delete"), danger: true, disabled: busy, onSelect: () => actions.onDelete(task) });
+    }
+    return items;
+}
+
 function TaskRow({ task, all, actions }: { task: TaskItem; all: TaskItem[]; actions: RowActions }) {
   const { t, i18n } = useTranslation();
   const toast = useToast();
   const sessions = useSessions();
-  const { busy, onOpenAgent } = actions;
+  const { onOpenAgent } = actions;
   const agent = (agentsRes.use(task.projectId).data ?? []).find((a) => a.id === task.agentId);
   const agentName = agent?.name ?? task.agentName;
-  const ready = task.status === "todo" && pendingDeps(task, all).length === 0;
-  const editable = task.status !== "running" && task.status !== "done";
   const measures = [
     task.durationSecs !== null ? formatDuration(task.durationSecs * 1000) : null,
     task.costUsd > 0 ? formatUsd(task.costUsd, i18n.language) : null,
@@ -103,27 +140,7 @@ function TaskRow({ task, all, actions }: { task: TaskItem; all: TaskItem[]; acti
       onClick={(e) => {
         if (agent !== undefined && (e.target as HTMLElement).closest("button") === null) onOpenAgent(agent.id);
       }}
-      {...ctxProps(() => {
-        const items: MenuItem[] = [];
-        if (agent !== undefined) items.push({ id: "open-agent", label: t("ctx.openAgent"), onSelect: () => onOpenAgent(agent.id) });
-        if (task.status === "todo") items.push({ id: "launch", label: t("tasks.menu.launchNow"), disabled: busy || !ready, onSelect: () => actions.onLaunch(task.id) });
-        if (task.status === "failed" || task.status === "blocked") items.push({ id: "retry", label: t("tasks.menu.retry"), disabled: busy, onSelect: () => actions.onRetry(task.id) });
-        if (editable) items.push({ id: "skip", label: t("tasks.menu.skip"), disabled: busy, onSelect: () => actions.onSkip(task.id) });
-        if (task.status !== "running") items.push({ id: "bestof", label: t("tasks.menu.bestOf"), disabled: busy, onSelect: () => actions.onBestOf(task) });
-        if (editable) {
-          items.push({ kind: "separator", id: "sep-edit" });
-          items.push({ id: "edit", label: t("tasks.menu.edit"), onSelect: () => actions.onEdit(task) });
-          items.push({ id: "deps", label: t("tasks.menu.deps"), onSelect: () => actions.onEdit(task) });
-        }
-        items.push({ kind: "separator", id: "sep-copy" });
-        items.push({ id: "copy-title", label: t("ctx.copyTitle"), onSelect: copyAction(t, toast, task.title) });
-        items.push({ id: "copy-id", label: t("ctx.copyName"), onSelect: copyAction(t, toast, task.extId) });
-        if (task.status !== "running") {
-          items.push({ kind: "separator", id: "sep-del" });
-          items.push({ id: "delete", label: t("tasks.menu.delete"), danger: true, disabled: busy, onSelect: () => actions.onDelete(task) });
-        }
-        return items;
-      })}
+      {...ctxProps(() => taskMenu({ task, all, agent, actions, t, toast }))}
     >
       <div className="task-main">
         <span className="mono small muted task-id">{task.extId}</span>
@@ -222,16 +239,14 @@ function TaskForm({
   );
 }
 
-/** Plan de la demande : tâches écrites par l'orchestrateur (ou importées d'un PRD), un agent par tâche. */
-function TaskGraphPanel({ projectId, onOpenAgent }: Props) {
+/** État et actions du plan de la demande, partagés par le graphe et la liste repliée. */
+export function useTaskPlan(projectId: number, onOpenAgent: (agentId: number) => void) {
   const { t } = useTranslation();
   const toast = useToast();
   const res = taskGraphRes.use(projectId);
   const graph: TaskGraph = res.data ?? { tasks: [], auto: true };
   const tasks = graph.tasks;
   const clis = (clisRes.use("all").data ?? []).filter(launchable);
-  const [open_, setOpen] = useState<boolean | null>(null);
-  const isOpen = open_ ?? tasks.length > 0;
   const [busy, setBusy] = useState<boolean>(false);
   const [parseError, setParseError] = useState<string>("");
   const [editing, setEditing] = useState<Editing>(null);
@@ -272,7 +287,6 @@ function TaskGraphPanel({ projectId, onOpenAgent }: Props) {
     try {
       const g = await invoke<TaskGraph>("taskgraph_import", { projectId, path, replace: tasks.length > 0 });
       taskGraphRes.set(projectId, g);
-      setOpen(true);
       toast.success(t("tasks.imported", { count: g.tasks.length }));
     } catch (e) {
       setParseError(errMsg(e));
@@ -375,19 +389,35 @@ function TaskGraphPanel({ projectId, onOpenAgent }: Props) {
     onDelete: (task) => void remove(task),
     onBestOf: (task) => void bestOf(task),
   };
+  return { graph, tasks, running, done, busy, parseError, editing, setEditing, importFile, launch, openMenu, save, actions, clear };
+}
+
+export type TaskPlan = ReturnType<typeof useTaskPlan>;
+
+/** Plan de la demande en liste, replié sous le graphe : ajout, import, menu « … » et formulaire. */
+function TaskGraphPanel({ plan }: Props) {
+  const { t } = useTranslation();
+  const { graph, tasks, running, done, busy, parseError, editing, setEditing, importFile, openMenu, save, actions } = plan;
+  const [open_, setOpen] = useState<boolean | null>(null);
+  const isOpen = open_ ?? tasks.length === 0;
+  const root = useRef<HTMLElement | null>(null);
+  useEffect(() => {
+    if (editing !== null) root.current?.scrollIntoView({ block: "nearest", behavior: "smooth" });
+  }, [editing]);
+  const shown = isOpen || editing !== null;
 
   return (
-    <section className="usage rules tasks" aria-label={t("tasks.title")} data-testid="tasks-panel">
+    <section ref={root} className="usage rules tasks" aria-label={t("tasks.title")} data-testid="tasks-panel">
       <div className="usage-head">
         <button
           type="button"
           className="usage-toggle"
-          aria-expanded={isOpen}
+          aria-expanded={shown}
           aria-controls="tasks-body"
           title={t("tasks.toggle")}
           onClick={() => setOpen(!isOpen)}
         >
-          {isOpen ? <ChevronDown size={14} aria-hidden="true" /> : <ChevronRight size={14} aria-hidden="true" />}
+          {shown ? <ChevronDown size={14} aria-hidden="true" /> : <ChevronRight size={14} aria-hidden="true" />}
           <ListTodo size={16} aria-hidden="true" />
           <h2 className="usage-title">{t("tasks.title")}</h2>
           {tasks.length > 0 && (
@@ -407,7 +437,7 @@ function TaskGraphPanel({ projectId, onOpenAgent }: Props) {
           )}
         </button>
       </div>
-      {isOpen && (
+      {shown && (
         <div id="tasks-body" className="usage-body">
           <p className="muted small">{t("tasks.intro")}</p>
           <div className="rules-bar">

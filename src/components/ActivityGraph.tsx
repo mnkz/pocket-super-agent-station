@@ -13,7 +13,9 @@ import RecipesSection from "./RecipesSection";
 import { useAdvanced } from "../hooks/advanced";
 import WasteBadge from "./WasteBadge";
 import { AutonomyBadge } from "./AutonomyBar";
-import TaskGraphPanel from "./TaskGraphPanel";
+import TaskGraphPanel, { useTaskPlan } from "./TaskGraphPanel";
+import PlanNodes from "./PlanNodes";
+import { layoutPlan } from "./planLayout";
 import RequestResult from "./RequestResult";
 import { stationRes } from "../hooks/station";
 import { useSessions } from "../hooks/useSessions";
@@ -29,7 +31,7 @@ import { firstByAgent, previewsRes } from "../hooks/preview";
 import { profilesRes } from "../hooks/profiles";
 import RoleBadge, { RoleIcon } from "./RoleBadge";
 import GraphCanvas, { type MiniRect } from "./GraphCanvas";
-import { COL_GAP, edgePath, layoutGraph, type Heights, type LNode, type LTerm } from "./graphLayout";
+import { COL_GAP, edgePath, LABEL_H, layoutGraph, PAD, type Heights, type LNode, type LTerm } from "./graphLayout";
 import HistoryView from "./HistoryView";
 import type { ProjectTab } from "./ProjectTabs";
 import { fetchTerminals, type ProjectTerminal } from "../hooks/history";
@@ -505,6 +507,7 @@ function ActivityGraph({ project, agentsVersion, onOpenSettings, onOpenTerminal,
       if (sid !== undefined) onOpenTerminal(sid);
     }
   };
+  const plan = useTaskPlan(projectId ?? 0, (id) => openDrawer(id, drawerTab));
   const comparePreviews = () => {
     const ids = projectPreviews.slice(0, 2).map((a) => a.id);
     setCompareIds(ids);
@@ -594,6 +597,15 @@ function ActivityGraph({ project, agentsVersion, onOpenSettings, onOpenTerminal,
     ...layout.nodes.map((n) => ({ id: n.agent.id, x: n.x, y: n.y, w: n.w, h: n.h })),
     ...layout.terms.map((n) => ({ id: -n.id, x: n.x, y: n.y, w: n.w, h: n.h })),
   ];
+  // Plan de tâches : posé sous les agents, dans le même canevas.
+  const planTitleY = layout.height - 8;
+  const planLayout = layoutPlan(plan.tasks, PAD, planTitleY + LABEL_H);
+  const hasPlan = plan.tasks.length > 0;
+  if (hasPlan) {
+    for (const b of planLayout.boxes) rects.push({ id: `p${b.task.id}`, x: b.x, y: b.y, w: b.w, h: b.h });
+  }
+  const canvasW = Math.max(layout.width + (agents.length === 0 ? EMPTY_W + COL_GAP : 0), hasPlan ? PAD + planLayout.width + PAD : 0);
+  const canvasH = hasPlan ? planTitleY + LABEL_H + planLayout.height + PAD : layout.height;
   const profileOf = (a: Agent) => profiles.find((p) => p.id === a.profileId);
 
   const renderTerm = (n: LTerm) => {
@@ -898,8 +910,8 @@ function ActivityGraph({ project, agentsVersion, onOpenSettings, onOpenTerminal,
       <div className="graph-wrap">
         <GraphCanvas
           storageKey={`psas.graph.${project.id}`}
-          width={layout.width + (agents.length === 0 ? EMPTY_W + COL_GAP : 0)}
-          height={layout.height}
+          width={canvasW}
+          height={canvasH}
           ready={!agentsLoading && !profilesState.loading && measured}
           rects={rects}
           label={t("graph.canvas")}
@@ -1017,6 +1029,7 @@ function ActivityGraph({ project, agentsVersion, onOpenSettings, onOpenTerminal,
           </div>
           {layout.nodes.map(renderCard)}
           {layout.terms.map(renderTerm)}
+          {hasPlan && <PlanNodes plan={plan} layout={planLayout} agents={agents} titleAt={{ x: PAD, y: planTitleY }} />}
           {agentsLoading ? (
             <div
               className="graph-empty skeleton-list nodes-skeleton"
@@ -1040,7 +1053,7 @@ function ActivityGraph({ project, agentsVersion, onOpenSettings, onOpenTerminal,
         </GraphCanvas>
       </div>
       <RequestResult projectId={project.id} />
-      <TaskGraphPanel projectId={project.id} onOpenAgent={(id) => openDrawer(id, drawerTab)} />
+      <TaskGraphPanel plan={plan} />
       <RecipesSection projectId={project.id} onOpenTerminal={showSession} />
       </>
       ) : null}

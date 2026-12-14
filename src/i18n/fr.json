@@ -1326,6 +1326,7 @@
     "modelPlannedHint": "Modèle demandé par le profil ou choisi selon la tâche, pas encore vu en consommation"
   },
   "graph": {
+    "colPlan": "Plan de la demande",
     "canvas": "Graphe des agents : glisser pour déplacer, molette pour zoomer",
     "zoomIn": "Zoom avant",
     "zoomOut": "Zoom arrière",

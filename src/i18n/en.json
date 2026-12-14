@@ -1326,6 +1326,7 @@
     "modelPlannedHint": "Model requested by the profile or chosen for the task, not yet seen in usage"
   },
   "graph": {
+    "colPlan": "Request plan",
     "canvas": "Agent graph: drag to pan, scroll to zoom",
     "zoomIn": "Zoom in",
     "zoomOut": "Zoom out",
