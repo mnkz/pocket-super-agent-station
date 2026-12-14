@@ -17,7 +17,7 @@ use tauri::Manager;
 pub const DEV_LINES: &str = "- Qualité visuelle active : si la tâche touche l'interface visible, soigne le rendu avant de t'arrêter (le build qui passe ne suffit pas). Charge la skill frontend-design si elle est disponible. Respecte la direction artistique du projet (docs/DESIGN.md s'il existe). Soigne la hiérarchie typographique, une échelle d'espacement régulière et une palette cohérente ; prévois les états hover et focus et le responsive. Pas de styles par défaut du navigateur, pas de look « template IA ».";
 
 /// Consigne ajoutée à l'orchestrateur quand la qualité visuelle est active.
-pub const ORCH_LINES: &str = "- Ce projet est en qualité visuelle : pour une tâche qui touche l'interface visible, confie-la à un dev et préfixe son titre par [UI] ; la station la lance alors au niveau heavy et le dev reçoit une consigne de soin visuel (direction artistique, typographie, espacements, états hover/focus, responsive). Ne mets pas heavy toi-même pour cela.";
+pub const ORCH_LINES: &str = "- Ce projet est en qualité visuelle : pour une tâche qui touche l'interface visible, confie-la à un dev et préfixe son titre par [UI] ; la station la lance alors au niveau heavy et le dev reçoit une consigne de soin visuel (direction artistique, typographie, espacements, états hover/focus, responsive). Ne mets pas heavy toi-même pour cela.\n- Qualité visuelle, demande d'interface : le plan commence par une tâche de rôle designer (il fixe la direction artistique dans docs/DESIGN.md et crée les tokens partagés), dont dépendent toutes les tâches front ; dans leur brief, impose de réutiliser docs/DESIGN.md et les tokens au lieu d'inventer un style. Si docs/DESIGN.md existe déjà dans le projet, ne relance le designer que si la demande change la direction artistique.";
 
 /// Réglage effectif : le choix explicite, sinon le défaut du type de projet.
 pub fn enabled(conn: &Connection, project_id: i64) -> bool {
@@ -33,6 +33,10 @@ pub fn enabled(conn: &Connection, project_id: i64) -> bool {
 /// Règle du niveau : une tâche d'interface confiée à un dev passe de
 /// `standard` à `heavy` ; `light` et un `heavy` explicite ne bougent pas.
 pub fn upgrade(on: bool, role: Role, tier: Tier, task: &str) -> Tier {
+    // Le designer fixe la direction artistique : toujours heavy.
+    if role == Role::Designer {
+        return Tier::Heavy;
+    }
     if on && role == Role::Dev && tier == Tier::Standard && crate::routing::is_ui_task(task) {
         Tier::Heavy
     } else {
@@ -150,6 +154,19 @@ mod tests {
         assert_eq!(with_instructions("x", Role::Reviewer, true), "x");
         let orch = with_instructions("x", Role::Orchestrator, true);
         assert!(orch.contains("qualité visuelle") && orch.contains("[UI]"));
+        for mot in [
+            "commence par une tâche de rôle designer",
+            "dont dépendent toutes les tâches front",
+            "réutiliser docs/DESIGN.md et les tokens",
+            "existe déjà",
+            "change la direction artistique",
+        ] {
+            assert!(orch.contains(mot), "{mot}");
+        }
+        assert_eq!(
+            upgrade(false, Role::Designer, Tier::Light, "x"),
+            Tier::Heavy
+        );
         assert_eq!(with_instructions("x", Role::Orchestrator, false), "x");
         assert_eq!(with_instructions("", Role::Dev, true), DEV_LINES);
     }

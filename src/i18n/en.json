@@ -905,6 +905,7 @@
     "reviewer": "Reviewer",
     "tester": "Tester",
     "researcher": "Researcher",
+    "designer": "Designer",
     "custom": "Custom"
   },
   "profiles": {

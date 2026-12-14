@@ -251,7 +251,7 @@ fn tool_defs() -> Value {
                     "deps": {"type": "array", "items": {"type": "string"}, "description": "Identifiants des tâches à terminer d'abord"},
                     "tier": {"type": "string", "enum": ["light", "standard", "heavy"]},
                     "reason": {"type": "string", "description": "Obligatoire avec tier=heavy (une phrase), sinon ramené à standard"},
-                    "role": {"type": "string", "enum": ["dev", "reviewer", "tester", "researcher"], "description": "Rôle de l'agent (défaut dev)"},
+                    "role": {"type": "string", "enum": ["dev", "reviewer", "tester", "researcher", "designer"], "description": "Rôle de l'agent (défaut dev)"},
                     "profile": {"type": "string", "description": "Nom d'un profil de list_profiles (remplace role)"}
                 }, "required": ["id", "title", "brief"]}},
                 "replace": {"type": "boolean", "description": "Remplace un plan existant (défaut false)"}
@@ -444,7 +444,7 @@ fn role_allows(role: Role, tool: &str) -> bool {
                 | "get_status"
                 | "read_result"
         ),
-        Role::Dev | Role::Researcher | Role::Custom => matches!(
+        Role::Dev | Role::Researcher | Role::Designer | Role::Custom => matches!(
             tool,
             "post_message"
                 | "ask_user"
@@ -479,6 +479,7 @@ fn role_str(r: Role) -> &'static str {
         Role::Reviewer => "reviewer",
         Role::Tester => "tester",
         Role::Researcher => "researcher",
+        Role::Designer => "designer",
         Role::Custom => "custom",
     }
 }

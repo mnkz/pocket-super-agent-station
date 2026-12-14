@@ -1,5 +1,5 @@
 import { useTranslation } from "react-i18next";
-import { Code, Eye, FlaskConical, Search, Sparkles, Workflow, type LucideIcon } from "lucide-react";
+import { Code, Eye, FlaskConical, Palette, Search, Sparkles, Workflow, type LucideIcon } from "lucide-react";
 import type { Role } from "../hooks/profiles";
 
 export const ROLE_ICONS: Record<Role, LucideIcon> = {
@@ -8,6 +8,7 @@ export const ROLE_ICONS: Record<Role, LucideIcon> = {
   reviewer: Eye,
   tester: FlaskConical,
   researcher: Search,
+  designer: Palette,
   custom: Sparkles,
 };
 

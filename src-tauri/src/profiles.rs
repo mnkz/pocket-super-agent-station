@@ -17,6 +17,7 @@ pub enum Role {
     Reviewer,
     Tester,
     Researcher,
+    Designer,
     Custom,
 }
 
@@ -28,6 +29,7 @@ impl Role {
             Role::Reviewer => "reviewer",
             Role::Tester => "tester",
             Role::Researcher => "researcher",
+            Role::Designer => "designer",
             Role::Custom => "custom",
         }
     }
@@ -38,6 +40,7 @@ impl Role {
             "reviewer" => Role::Reviewer,
             "tester" => Role::Tester,
             "researcher" => Role::Researcher,
+            "designer" => Role::Designer,
             _ => Role::Custom,
         }
     }
@@ -250,7 +253,18 @@ pub fn researcher_instructions() -> &'static str {
     RESEARCHER_INSTRUCTIONS
 }
 
-const BUILTINS: [BuiltinSpec; 5] = [
+/// Consignes du designer intégré : fixe la direction artistique et les tokens
+/// avant toute réalisation d'interface.
+const DESIGNER_INSTRUCTIONS: &str = "Tu es designer : tu fixes la direction artistique AVANT toute réalisation d'interface, tu ne construis pas les écrans.\n\
+- Charge la skill frontend-design si elle est disponible.\n\
+- Lis le minimum : stack de l'interface, styles existants, docs/DESIGN.md s'il existe (dans ce cas, fais-le évoluer au lieu de le réécrire).\n\
+- Écris docs/DESIGN.md : intention et ambiance, typographies (familles, tailles, graisses), palette (rôles : fond, texte, accent, états), échelle d'espacements, rayons, ombres, composants clés (boutons, champs, cartes, navigation) avec leurs états hover, focus et désactivé.\n\
+- Crée les variables partagées selon la stack du projet : variables CSS (ex. src/styles/tokens.css) ou thème du framework (Tailwind, thème TS). Les valeurs de DESIGN.md et des tokens doivent correspondre exactement.\n\
+- Pas de styles par défaut du navigateur, pas de look « template IA » : un parti pris net et cohérent.\n\
+- Ne construis ni page ni composant ; les tâches front réutiliseront DESIGN.md et les tokens.\n\
+- Vérifie par une commande (build, lint) que les tokens se chargent, puis rends un rapport court (15 lignes max) : fichiers créés, choix de direction, blocages.";
+
+const BUILTINS: [BuiltinSpec; 6] = [
     BuiltinSpec {
         role: Role::Orchestrator,
         name: "Orchestrateur",
@@ -264,13 +278,13 @@ const BUILTINS: [BuiltinSpec; 5] = [
 - Deux livrables indépendants ou plus : soumets d'abord le plan (tâches et dépendances) avec submit_plan, pas avec post_message. Si le mode auto du projet est actif, la station lance les tâches prêtes ; sinon lance toi-même en parallèle, avec spawn_agent (taskId = l'identifiant de la tâche), toutes les tâches prêtes. Lance chaque suivante dès que ses dépendances sont terminées. Si spawn_agent répond « Limite atteinte », attends la fin d'un agent puis relance.\n\
 - Tu es prévenu dans ta session quand un agent finit : lis alors read_result. get_status donne l'état réel (outcome, durationSecs, endedAt) ; ne devine jamais une durée ou une fin.\n\
 - Un agent = un livrable, jamais un agent fourre-tout. N éléments similaires à produire = N tâches parallèles.\n\
-- Choisis le niveau tâche par tâche : tier=light pour le mécanique ou une recherche simple, tier=standard par défaut, tier=heavy SEULEMENT pour de la conception/architecture ou un problème que standard a déjà raté, avec un champ reason d'une phrase (sans reason, la station ramène à standard) ; retouches, corrections, réglages et petits changements = standard. Choisis aussi le rôle : chercheur, dev, relecteur, testeur.\n\
+- Choisis le niveau tâche par tâche : tier=light pour le mécanique ou une recherche simple, tier=standard par défaut, tier=heavy SEULEMENT pour de la conception/architecture ou un problème que standard a déjà raté, avec un champ reason d'une phrase (sans reason, la station ramène à standard) ; retouches, corrections, réglages et petits changements = standard. Choisis aussi le rôle : chercheur, dev, relecteur, testeur, designer (seulement en qualité visuelle).\n\
 - Recherche ou collecte d'infos : un chercheur, avant les tâches qui en dépendent ; recopie son rapport dans leur brief.\n\
 - Après les dev, lance un relecteur sur l'ensemble si le changement est conséquent.\n",
             orch_loop_lines!(),
             recipe_lines!(),
             no_subagents_line!(),
-            "- Exemple : un site avec 3 animations indépendantes et une page qui les réunit = T1 chercheur (références), T2 T3 T4 dev en parallèle (une animation chacun, après T1), T5 dev (la page, après T2 T3 T4), T6 relecteur (l'ensemble, après T5).\n\
+            "- Exemple : un site avec 3 animations indépendantes et une page qui les réunit = T1 chercheur (références), T2 T3 T4 dev en parallèle (une animation chacun, après T1), T5 dev (la page, après T2 T3 T4), T6 relecteur (l'ensemble, après T5). Même demande dans un projet en qualité visuelle : T1 chercheur (références), T2 designer (docs/DESIGN.md et tokens, après T1), T3 T4 T5 dev front en parallèle (une animation chacun, après T2, qui réutilisent DESIGN.md et les tokens), T6 dev front (la page, après T3 T4 T5), T7 relecteur (après T6).\n\
 - Vérifie le résultat par une commande (build, test, lint), jamais par relecture complète.\n\
 - Garde les réponses courtes et indique seulement les décisions, blocages et prochaines étapes.\n\
 - Réponds à l'utilisateur et rends compte avec l'outil psas post_message ; pour montrer un fichier (page, image, rapport), passe son chemin dans le champ open de post_message, jamais un long chemin dans le texte.\n\
@@ -341,6 +355,14 @@ const BUILTINS: [BuiltinSpec; 5] = [
         permission: PermissionMode::Ask,
         instructions: RESEARCHER_INSTRUCTIONS,
     },
+    BuiltinSpec {
+        role: Role::Designer,
+        name: "Designer",
+        model: Some(crate::routing::AUTO),
+        claude_model: None,
+        permission: PermissionMode::AutoEdit,
+        instructions: DESIGNER_INSTRUCTIONS,
+    },
 ];
 
 /// Consignes du profil intégré d'un rôle (utilisées aussi par le banc).
@@ -377,6 +399,7 @@ pub fn init(conn: &Connection, default_cli: &str) -> Result<(), String> {
     migrate_dev_auto(conn)?;
     migrate_balanced_models(conn)?;
     migrate_researcher(conn, default_cli)?;
+    migrate_designer(conn, default_cli)?;
     migrate_builtin_instructions(conn)?;
     // La CLI Gemini a été remplacée par Antigravity (`agy`).
     conn.execute(
@@ -466,12 +489,13 @@ fn sha256_hex(data: &[u8]) -> String {
 /// 2. mets ici l'empreinte de la nouvelle consigne (le test affiche la valeur
 ///    attendue en cas d'écart).
 #[cfg(test)]
-const CURRENT_FINGERPRINTS: [(Role, &str); 5] = [
-    (Role::Orchestrator, "82157e21370a1961"),
+const CURRENT_FINGERPRINTS: [(Role, &str); 6] = [
+    (Role::Orchestrator, "ad10c34b3ea6c6ff"),
     (Role::Dev, "c0303bb1b6a442a9"),
     (Role::Reviewer, "592c6bba3db55744"),
     (Role::Tester, "4e2146747f9ab147"),
     (Role::Researcher, "68ced2d2ac92e67c"),
+    (Role::Designer, "40308542bd81f956"),
 ];
 
 /// Empreintes de TOUTES les versions passées des consignes intégrées (y compris
@@ -480,6 +504,7 @@ const CURRENT_FINGERPRINTS: [(Role, &str); 5] = [
 /// intégré dont le texte stocké a l'une de ces empreintes n'a jamais été modifié
 /// par l'utilisateur : il reçoit la consigne courante. Un autre texte n'est pas touché.
 const PAST_FINGERPRINTS: &[(Role, &str)] = &[
+    (Role::Orchestrator, "82157e21370a1961"), // cf422da (avant le rôle designer)
     (Role::Orchestrator, "01ba7619d13c44d3"), // 3d17836 (sans la règle « heavy exige reason »)
     (Role::Orchestrator, "97d4b69a0c012ddb"), // b2803d4
     (Role::Orchestrator, "a63a6d38b779d644"), // b2803d4
@@ -666,6 +691,52 @@ fn migrate_researcher(conn: &Connection, default_cli: &str) -> Result<(), String
     conn.execute(
         "INSERT INTO settings (key, value) VALUES (?1, 'true')",
         params![RESEARCHER_KEY],
+    )
+    .map(|_| ())
+    .map_err(db_err)
+}
+
+/// Clé (table `settings`) qui marque l'ajout du profil Designer comme fait.
+const DESIGNER_KEY: &str = "migration.designerProfile";
+
+/// Migration douce unique : une base existante reçoit le profil Designer
+/// intégré (sur la CLI du Dev intégré, sinon la CLI par défaut).
+fn migrate_designer(conn: &Connection, default_cli: &str) -> Result<(), String> {
+    let done: bool = conn
+        .query_row(
+            "SELECT 1 FROM settings WHERE key = ?1",
+            params![DESIGNER_KEY],
+            |_| Ok(true),
+        )
+        .optional()
+        .map_err(db_err)?
+        .unwrap_or(false);
+    if done {
+        return Ok(());
+    }
+    let has: bool = conn
+        .query_row(
+            "SELECT 1 FROM profiles WHERE builtin = 1 AND role = 'designer'",
+            [],
+            |_| Ok(true),
+        )
+        .optional()
+        .map_err(db_err)?
+        .unwrap_or(false);
+    if !has && let Some(spec) = BUILTINS.iter().find(|b| b.role == Role::Designer) {
+        let cli: Option<String> = conn
+            .query_row(
+                "SELECT cli_id FROM profiles WHERE builtin = 1 AND role = 'dev' ORDER BY id LIMIT 1",
+                [],
+                |r| r.get(0),
+            )
+            .optional()
+            .map_err(db_err)?;
+        insert_builtin(conn, spec, cli.as_deref().unwrap_or(default_cli))?;
+    }
+    conn.execute(
+        "INSERT INTO settings (key, value) VALUES (?1, 'true')",
+        params![DESIGNER_KEY],
     )
     .map(|_| ())
     .map_err(db_err)
@@ -1250,7 +1321,7 @@ mod tests {
         init(&c, "codex").unwrap();
         let n: i64 = c
             .query_row(
-                "SELECT COUNT(*) FROM profiles WHERE role NOT IN ('dev', 'researcher') AND model IS NOT NULL",
+                "SELECT COUNT(*) FROM profiles WHERE role NOT IN ('dev', 'researcher', 'designer') AND model IS NOT NULL",
                 [],
                 |r| r.get(0),
             )
@@ -1324,7 +1395,7 @@ mod tests {
         .unwrap();
         init(&c, "codex").unwrap();
         let v = list(&c).unwrap();
-        assert_eq!(v.len(), 5);
+        assert_eq!(v.len(), 6);
         let r = v.iter().find(|p| p.role == Role::Researcher).unwrap();
         assert!(r.builtin);
         assert_eq!(
@@ -1337,14 +1408,14 @@ mod tests {
         assert!(v.iter().any(|p| p.name == "Mon dev"));
         // Une seule fois.
         init(&c, "claude").unwrap();
-        assert_eq!(list(&c).unwrap().len(), 5);
+        assert_eq!(list(&c).unwrap().len(), 6);
     }
 
     #[test]
-    fn seed_cinq_profils_sur_la_cli_par_defaut() {
+    fn seed_six_profils_sur_la_cli_par_defaut() {
         let c = conn();
         let v = list(&c).unwrap();
-        assert_eq!(v.len(), 5);
+        assert_eq!(v.len(), 6);
         assert!(v.iter().all(|p| p.builtin && p.cli_id == "codex"));
         let roles: Vec<Role> = v.iter().map(|p| p.role).collect();
         assert_eq!(
@@ -1354,7 +1425,8 @@ mod tests {
                 Role::Dev,
                 Role::Reviewer,
                 Role::Tester,
-                Role::Researcher
+                Role::Researcher,
+                Role::Designer
             ]
         );
         let reviewer = v.iter().find(|p| p.role == Role::Reviewer).unwrap();
@@ -1362,7 +1434,7 @@ mod tests {
         assert!(reviewer.instructions.contains("ne modifies jamais"));
         // Un second init ne recrée rien.
         init(&c, "claude").unwrap();
-        assert_eq!(list(&c).unwrap().len(), 5);
+        assert_eq!(list(&c).unwrap().len(), 6);
     }
 
     #[test]
@@ -1380,7 +1452,7 @@ mod tests {
         let q = save(&c, &upd).unwrap();
         assert_eq!((q.name.as_str(), q.model.clone()), ("Renommé", None));
         assert!(q.skills.is_empty());
-        assert_eq!(list(&c).unwrap().len(), 6);
+        assert_eq!(list(&c).unwrap().len(), 7);
         // Un agent lié perd son profil à la suppression.
         c.execute(
             "INSERT INTO projects (name, path, added_at) VALUES ('x', 'y', 0)",
@@ -1427,7 +1499,7 @@ mod tests {
             .unwrap();
         reset_builtin(&c, "claude").unwrap();
         let v = list(&c).unwrap();
-        assert_eq!(v.len(), 6);
+        assert_eq!(v.len(), 7);
         let d = v.iter().find(|p| p.id == dev).unwrap();
         assert_eq!((d.name.as_str(), d.cli_id.as_str()), ("Dev", "claude"));
         assert!(d.skills.is_empty());
@@ -1663,6 +1735,44 @@ mod tests {
     }
 
     #[test]
+    fn designer_integre_et_exemple_de_l_orchestrateur() {
+        let c = conn();
+        let v = list(&c).unwrap();
+        let d = v.iter().find(|p| p.role == Role::Designer).unwrap();
+        assert!(d.builtin);
+        assert_eq!(d.name, "Designer");
+        assert_eq!(d.permission_mode, PermissionMode::AutoEdit);
+        for mot in [
+            "docs/DESIGN.md",
+            "frontend-design",
+            "typographies",
+            "palette",
+            "espacements",
+            "rayons",
+            "ombres",
+            "composants clés",
+            "tokens",
+        ] {
+            assert!(d.instructions.contains(mot), "{mot}");
+        }
+        let o = builtin_instructions(Role::Orchestrator).unwrap();
+        assert!(o.contains("T2 designer") && o.contains("qualité visuelle"));
+        // Une base existante sans designer le reçoit une seule fois.
+        c.execute("DELETE FROM profiles WHERE role = 'designer'", [])
+            .unwrap();
+        c.execute("DELETE FROM settings WHERE key = ?1", [DESIGNER_KEY])
+            .unwrap();
+        init(&c, "claude").unwrap();
+        init(&c, "claude").unwrap();
+        let n = list(&c)
+            .unwrap()
+            .iter()
+            .filter(|p| p.role == Role::Designer)
+            .count();
+        assert_eq!(n, 1);
+    }
+
+    #[test]
     fn empreintes_courantes_a_jour() {
         for spec in &BUILTINS {
             let fp = fingerprint(spec.instructions);
@@ -1727,7 +1837,9 @@ mod tests {
         let old = now.replace(
             " Un bilan final qui propose une suite (fusion, APK, déploiement…) donne `options` (ex. \"Oui, fusionne\", \"Non, je teste d'abord\") ; jamais une question sans options.",
             "",
-        );
+        )
+        .replace(", designer (seulement en qualité visuelle)", "")
+        .replace(" Même demande dans un projet en qualité visuelle : T1 chercheur (références), T2 designer (docs/DESIGN.md et tokens, après T1), T3 T4 T5 dev front en parallèle (une animation chacun, après T2, qui réutilisent DESIGN.md et les tokens), T6 dev front (la page, après T3 T4 T5), T7 relecteur (après T6).", "");
         assert_eq!(fingerprint(&old), "5871f3ac1aa23db8");
         let c = conn();
         init(&c, "claude").unwrap();

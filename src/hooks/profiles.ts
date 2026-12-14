@@ -1,10 +1,10 @@
 import { invoke } from "@tauri-apps/api/core";
 import { createResource } from "./resource";
 
-export type Role = "orchestrator" | "dev" | "reviewer" | "tester" | "researcher" | "custom";
+export type Role = "orchestrator" | "dev" | "reviewer" | "tester" | "researcher" | "designer" | "custom";
 export type PermissionMode = "ask" | "auto-edit" | "full-auto";
 
-export const ROLES: readonly Role[] = ["orchestrator", "dev", "reviewer", "tester", "researcher", "custom"];
+export const ROLES: readonly Role[] = ["orchestrator", "dev", "reviewer", "tester", "researcher", "designer", "custom"];
 export const PERMISSION_MODES: readonly PermissionMode[] = ["ask", "auto-edit", "full-auto"];
 
 export interface Profile {
