@@ -14,10 +14,14 @@ use rusqlite::Connection;
 use tauri::Manager;
 
 /// Consigne ajoutée au dev quand la qualité visuelle est active.
-pub const DEV_LINES: &str = "- Qualité visuelle active : si la tâche touche l'interface visible, soigne le rendu avant de t'arrêter (le build qui passe ne suffit pas). Charge la skill frontend-design si elle est disponible. Respecte la direction artistique du projet (docs/DESIGN.md s'il existe). Soigne la hiérarchie typographique, une échelle d'espacement régulière et une palette cohérente ; prévois les états hover et focus et le responsive. Pas de styles par défaut du navigateur, pas de look « template IA ».";
+pub const DEV_LINES: &str = "- Qualité visuelle active : si la tâche touche l'interface visible, soigne le rendu avant de t'arrêter (le build qui passe ne suffit pas). Charge la skill frontend-design si elle est disponible. Respecte la direction artistique du projet (docs/DESIGN.md s'il existe). Soigne la hiérarchie typographique, une échelle d'espacement régulière et une palette cohérente ; prévois les états hover et focus et le responsive. Pas de styles par défaut du navigateur, pas de look « template IA ». Avant de rendre, fais au moins une capture ordinateur (1440px) et une capture mobile (390px) de ton travail avec Playwright via Bash (`npx -y playwright screenshot --viewport-size=1440,900 <url> .psas-captures/desktop.png`, puis `--viewport-size=390,844` pour mobile ; `npx -y playwright install chromium` au besoin ; lance le serveur de dev en arrière-plan et arrête-le ensuite), lis les PNG avec Read et fais une autocritique selon docs/DESIGN.md (alignements, contrastes, hiérarchie, débordements mobile, cohérence) ; corrige les défauts nets avant de rendre. Les captures vont dans `.psas-captures/` : exclus-le de git avec `echo .psas-captures/ >> \"$(git rev-parse --git-path info/exclude)\"`.";
+
+/// Consigne ajoutée au testeur quand la qualité visuelle est active : revue
+/// visuelle par capture, après les tâches front.
+pub const TESTER_LINES: &str = "- Qualité visuelle active : en plus du build et des tests, fais une revue visuelle de l'interface. Lance le serveur de dev en arrière-plan (ou utilise l'URL d'aperçu si elle t'est donnée), prends une capture ordinateur (1440px) et une capture mobile (390px) avec Playwright via Bash (`npx -y playwright screenshot --viewport-size=1440,900 <url> .psas-captures/desktop.png`, puis `--viewport-size=390,844` pour mobile ; `npx -y playwright install chromium` au besoin), lis les PNG avec Read, puis fais une autocritique selon docs/DESIGN.md : alignements, contrastes, hiérarchie, débordements mobile, cohérence. Les captures vont dans `.psas-captures/`, exclu de git avec `echo .psas-captures/ >> \"$(git rev-parse --git-path info/exclude)\"`. Arrête le serveur de dev ensuite. Tu ne modifies pas le code : rends une liste précise des défauts (page, élément, problème, correction proposée) ou « rien à signaler ».";
 
 /// Consigne ajoutée à l'orchestrateur quand la qualité visuelle est active.
-pub const ORCH_LINES: &str = "- Ce projet est en qualité visuelle : pour une tâche qui touche l'interface visible, confie-la à un dev et préfixe son titre par [UI] ; la station la lance alors au niveau heavy et le dev reçoit une consigne de soin visuel (direction artistique, typographie, espacements, états hover/focus, responsive). Ne mets pas heavy toi-même pour cela.\n- Qualité visuelle, demande d'interface : le plan commence par une tâche de rôle designer (il fixe la direction artistique dans docs/DESIGN.md et crée les tokens partagés), dont dépendent toutes les tâches front ; dans leur brief, impose de réutiliser docs/DESIGN.md et les tokens au lieu d'inventer un style. Si docs/DESIGN.md existe déjà dans le projet, ne relance le designer que si la demande change la direction artistique.";
+pub const ORCH_LINES: &str = "- Ce projet est en qualité visuelle : pour une tâche qui touche l'interface visible, confie-la à un dev et préfixe son titre par [UI] ; la station la lance alors au niveau heavy et le dev reçoit une consigne de soin visuel (direction artistique, typographie, espacements, états hover/focus, responsive). Ne mets pas heavy toi-même pour cela.\n- Qualité visuelle, demande d'interface : le plan commence par une tâche de rôle designer (il fixe la direction artistique dans docs/DESIGN.md et crée les tokens partagés), dont dépendent toutes les tâches front ; dans leur brief, impose de réutiliser docs/DESIGN.md et les tokens au lieu d'inventer un style. Quand des tâches front existent, termine le plan par une tâche de rôle testeur, titre préfixé [UI], qui dépend de toutes les tâches front : revue visuelle par capture (ordinateur 1440px et mobile 390px) et autocritique selon docs/DESIGN.md. Si docs/DESIGN.md existe déjà dans le projet, ne relance le designer que si la demande change la direction artistique.";
 
 /// Réglage effectif : le choix explicite, sinon le défaut du type de projet.
 pub fn enabled(conn: &Connection, project_id: i64) -> bool {
@@ -39,6 +43,10 @@ pub fn upgrade(on: bool, role: Role, tier: Tier, task: &str) -> Tier {
     }
     if on && role == Role::Dev && tier == Tier::Standard && crate::routing::is_ui_task(task) {
         Tier::Heavy
+    } else if on && role == Role::Tester && tier == Tier::Light && crate::routing::is_ui_task(task)
+    {
+        // Revue visuelle : niveau standard minimum.
+        Tier::Standard
     } else {
         tier
     }
@@ -49,10 +57,11 @@ pub fn tier_for(conn: &Connection, project_id: i64, role: Role, tier: Tier, task
     upgrade(enabled(conn, project_id), role, tier, task)
 }
 
-/// Consignes du profil complétées selon son rôle (dev, orchestrateur).
+/// Consignes du profil complétées selon son rôle (dev, testeur, orchestrateur).
 pub fn with_instructions(base: &str, role: Role, on: bool) -> String {
     let extra = match role {
         Role::Dev if on => DEV_LINES,
+        Role::Tester if on => TESTER_LINES,
         Role::Orchestrator if on => ORCH_LINES,
         _ => return base.to_string(),
     };
@@ -126,6 +135,9 @@ mod tests {
             upgrade(true, Role::Tester, Tier::Standard, ui),
             Tier::Standard
         );
+        // Testeur : standard minimum pour la revue visuelle d'une tâche UI.
+        assert_eq!(upgrade(true, Role::Tester, Tier::Light, ui), Tier::Standard);
+        assert_eq!(upgrade(false, Role::Tester, Tier::Light, ui), Tier::Light);
         assert_eq!(
             upgrade(true, Role::Reviewer, Tier::Standard, ui),
             Tier::Standard
@@ -149,8 +161,24 @@ mod tests {
             assert!(on.contains(mot), "{mot}");
         }
         assert_eq!(with_instructions(base, Role::Dev, false), base);
-        // Seuls le dev et l'orchestrateur sont concernés.
-        assert_eq!(with_instructions("x", Role::Tester, true), "x");
+        // Dev, testeur et orchestrateur sont concernés ; pas le relecteur.
+        let t = with_instructions("x", Role::Tester, true);
+        for mot in [
+            "1440px",
+            "390px",
+            "playwright screenshot",
+            "Read",
+            "docs/DESIGN.md",
+            ".psas-captures/",
+            "info/exclude",
+            "débordements mobile",
+        ] {
+            assert!(t.contains(mot), "{mot}");
+        }
+        assert_eq!(with_instructions("x", Role::Tester, false), "x");
+        for mot in ["1440px", "390px", "autocritique", ".psas-captures/"] {
+            assert!(on.contains(mot), "{mot}");
+        }
         assert_eq!(with_instructions("x", Role::Reviewer, true), "x");
         let orch = with_instructions("x", Role::Orchestrator, true);
         assert!(orch.contains("qualité visuelle") && orch.contains("[UI]"));
@@ -160,6 +188,8 @@ mod tests {
             "réutiliser docs/DESIGN.md et les tokens",
             "existe déjà",
             "change la direction artistique",
+            "rôle testeur",
+            "revue visuelle par capture",
         ] {
             assert!(orch.contains(mot), "{mot}");
         }
