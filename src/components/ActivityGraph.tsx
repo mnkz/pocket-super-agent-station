@@ -9,6 +9,7 @@ import { formatDuration, formatTokens, formatUsd } from "../format";
 import { useShares, useTodayShare } from "../hooks/share";
 import CostShare, { TodayCost } from "./CostShare";
 import UsagePanel from "./UsagePanel";
+import ProjectSkillsPanel from "./ProjectSkillsPanel";
 import RulesPanel from "./RulesPanel";
 import ProjectTypePanel from "./ProjectTypePanel";
 import WasteBadge from "./WasteBadge";
@@ -975,6 +976,7 @@ function ActivityGraph({ project, agentsVersion, onOpenSettings, onOpenTerminal,
           <NightPanel projectId={project.id} />
         </>
       )}
+      {tab === "skills" && <ProjectSkillsPanel projectId={project.id} />}
       {tab === "usage" && <UsagePanel projectId={project.id} projectName={project.name} onOpenSettings={onOpenSettings} />}
       {previewTargets.length > 0 && (
         <PreviewPanel

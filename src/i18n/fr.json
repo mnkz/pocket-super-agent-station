@@ -285,6 +285,8 @@
       "rules": "Règles et station",
       "auto": "Automatisations",
       "usage": "Consommation",
+      "skills": "Skills",
+      "skillsHint": "Skills actifs du projet, par projet ou par profil.",
       "missionsHint": "Tous les agents de tous les projets, d'un coup d'œil (Ctrl+M).",
       "rulesHint": "Station isolée, type de projet, règles et audit.",
       "autoHint": "Meilleur-de-N, graphe de tâches et travail de nuit."
@@ -700,6 +702,33 @@
     "undone": "{{count}} fichiers recopiés ({{size}})",
     "partial": "Certains fichiers ont été ignorés",
     "failed": "Déduplication impossible"
+  },
+  "projectSkills": {
+    "title": "Skills du projet",
+    "active": "Actifs dans ce projet",
+    "activeEmpty": "Aucun skill actif pour l'instant.",
+    "library": "Bibliothèque",
+    "libraryEmpty": "Aucun skill installé. Ajoutez-en un depuis GitHub.",
+    "add": "Ajouter un skill",
+    "addPlaceholder": "owner/depot ou lien GitHub",
+    "addGo": "Lire",
+    "source": {
+      "global": "global",
+      "repo": "dépôt",
+      "profiles": "profils : {{names}}"
+    },
+    "mode": {
+      "label": "Activation de {{name}}",
+      "off": "Désactivé",
+      "project": "Tout le projet",
+      "profiles": "Profils…"
+    },
+    "profilesLabel": "Profils concernés par {{name}}",
+    "agents": "{{count}} agent(s)",
+    "agentsTitle": "Agents du projet qui ont ce skill dans leur worktree",
+    "pickProfiles": "Cochez au moins un profil.",
+    "confirmHigh": "Le skill « {{name}} » présente un risque élevé. L'activer quand même ?",
+    "saveFailed": "Réglage impossible"
   },
   "usage": {
     "tokens_one": "{{value}} token",

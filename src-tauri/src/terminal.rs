@@ -1315,6 +1315,10 @@ fn launch_with(
             flags,
         )
     };
+    // Skills réservées à certains profils : copiées dans le worktree de l'agent.
+    if let Some(aid) = agent_id {
+        crate::project_skills::attach_for_agent(app, &root, project_id, aid, cli_id.as_deref());
+    }
     let trust_cfg = cli_id
         .as_deref()
         .and_then(crate::adapters::get)

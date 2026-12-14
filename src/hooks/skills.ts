@@ -206,6 +206,54 @@ export const removeSkill = async (owner: string, repo: string, skill: string): P
   await installedRes.reload("all");
 };
 
+// ---- Skills d'un projet (vue consolidée)
+
+export type SkillMode = "off" | "project" | "profiles";
+
+export interface ProjectActiveSkill {
+  name: string;
+  description: string;
+  source: "global" | "repo" | "profiles";
+  profiles: string[];
+}
+
+export interface ProjectLibSkill {
+  owner: string;
+  repo: string;
+  skill: string;
+  name: string;
+  description: string;
+  mode: SkillMode;
+  profiles: number[];
+  agents: number;
+}
+
+export interface ProjectSkillsView {
+  active: ProjectActiveSkill[];
+  library: ProjectLibSkill[];
+  profiles: { id: number; name: string }[];
+}
+
+export const projectSkillsRes = createResource<number, ProjectSkillsView>((projectId) =>
+  invoke<ProjectSkillsView>("project_skills_list", { projectId }),
+);
+
+export const setProjectSkill = async (args: {
+  projectId: number;
+  owner: string;
+  repo: string;
+  skill: string;
+  mode: SkillMode;
+  profiles: number[];
+  confirmHigh: boolean;
+}): Promise<void> => {
+  try {
+    await invoke<void>("project_skills_set", args);
+  } finally {
+    await Promise.all([projectSkillsRes.reload(args.projectId), installedRes.reload("all")]);
+  }
+};
+
 /** Code d'erreur Rust (`RATE_LIMIT:1800`, `DISABLED`…) et son argument éventuel. */
 export function libError(e: unknown): { code: string; arg: string; raw: string } {
   const raw = errMsg(e);

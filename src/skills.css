@@ -590,3 +590,65 @@
   gap: 8px;
   flex-wrap: wrap;
 }
+
+/* Onglet Skills d'un projet */
+.proj-skills {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px;
+}
+
+.proj-skills-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.proj-skills-add {
+  display: flex;
+  gap: 8px;
+}
+
+.proj-skills-add input {
+  flex: 1;
+}
+
+.proj-skills-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.proj-skill {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.proj-skill-desc {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.proj-skill-chips {
+  flex-basis: 100%;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  padding-left: 4px;
+}
+
+.proj-skill-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 0.85em;
+}

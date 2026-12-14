@@ -37,7 +37,20 @@ pub fn attach(
     repo: &str,
     skill: &str,
 ) -> Result<PathBuf, String> {
-    let dest = skills_lib::activate_checked(lib, wt, now, owner, repo, skill, false)?.0;
+    attach_with(lib, wt, now, owner, repo, skill, false)
+}
+
+/// Comme `attach`, avec la confirmation d'un risque élevé déjà donnée.
+pub fn attach_with(
+    lib: &Path,
+    wt: &Path,
+    now: i64,
+    owner: &str,
+    repo: &str,
+    skill: &str,
+    confirm_high: bool,
+) -> Result<PathBuf, String> {
+    let dest = skills_lib::activate_checked(lib, wt, now, owner, repo, skill, confirm_high)?.0;
     ignore_dir(&dest)?;
     Ok(dest)
 }

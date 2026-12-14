@@ -29,6 +29,7 @@ mod otel;
 mod presets;
 mod preview;
 mod profiles;
+mod project_skills;
 mod project_types;
 mod projects;
 mod recommended;
@@ -158,6 +159,7 @@ pub fn run() {
             secrets::init(&conn)?;
             vault::init(&conn)?;
             project_types::init(&conn)?;
+            project_skills::init(&conn)?;
             demo::init(&conn)?;
             let default_cli = settings::load(&conn)?
                 .default_cli_id
@@ -265,6 +267,8 @@ pub fn run() {
             skills_lib::skills_lib_activate,
             skills_lib::skills_lib_deactivate,
             skills_lib::skills_lib_remove,
+            project_skills::project_skills_list,
+            project_skills::project_skills_set,
             skill_try::skills_lib_try,
             recommended::recommended_pack,
             recommended::recommended_pack_set,

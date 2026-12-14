@@ -2,13 +2,14 @@ import { useRef, type KeyboardEvent } from "react";
 import { useTranslation } from "react-i18next";
 import "../nav.css";
 
-export const PROJECT_TABS = ["agents", "history", "missions", "rules", "auto", "usage"] as const;
+export const PROJECT_TABS = ["agents", "history", "missions", "rules", "auto", "skills", "usage"] as const;
 export type ProjectTab = (typeof PROJECT_TABS)[number];
 
-const HINTS: Partial<Record<ProjectTab, "nav.tabs.missionsHint" | "nav.tabs.rulesHint" | "nav.tabs.autoHint">> = {
+const HINTS: Partial<Record<ProjectTab, "nav.tabs.missionsHint" | "nav.tabs.rulesHint" | "nav.tabs.autoHint" | "nav.tabs.skillsHint">> = {
   missions: "nav.tabs.missionsHint",
   rules: "nav.tabs.rulesHint",
   auto: "nav.tabs.autoHint",
+  skills: "nav.tabs.skillsHint",
 };
 
 interface Props {
