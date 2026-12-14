@@ -1854,8 +1854,11 @@
     "github": "Ajouter depuis GitHub",
     "githubPlaceholder": "owner/repo, URL du dépôt, d'un dossier ou d'un SKILL.md",
     "installShort": "Installer",
-    "stateInstalled": "Installé",
-    "stateActive": "Activé",
+    "stateInstalledCount_one": "{{count}} installée",
+    "stateInstalledCount_other": "{{count}} installées",
+    "stateActiveCount_one": "{{count}} installée, activée",
+    "stateActiveCount_other": "{{count}} installées, activées",
+    "repoSkillsPartial": "Skills ({{installed}}/{{count}} installées)",
     "close": "Fermer",
     "reading": "Lecture du dépôt…",
     "noSkillsFound": "Aucun SKILL.md trouvé à cet endroit.",
@@ -2546,13 +2549,17 @@
   },
   "discard": {
     "title": "Jeter le travail de {{name}} ?",
-    "body": "Les fichiers non suivis seront supprimés définitivement (git clean) puis l'agent et son dossier retirés.",
+    "body": "Les fichiers modifiés et non suivis listés ci-dessous seront supprimés définitivement, puis l'agent et son dossier retirés.",
     "confirm": "Jeter et retirer",
     "done": "{{name}} retiré",
     "failed": "Échec du retrait",
     "unmerged_one": "La branche garde {{count}} commit non fusionné (elle est conservée).",
     "unmerged_other": "La branche garde {{count}} commits non fusionnés (elle est conservée).",
     "more": "… et {{count}} autre(s)"
+  },
+  "confirmDialog": {
+    "ok": "Confirmer",
+    "cancel": "Annuler"
   },
   "closeReport": {
     "title": "Rapport de clôture",

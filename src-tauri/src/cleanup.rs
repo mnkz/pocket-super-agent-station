@@ -488,13 +488,15 @@ fn agent_and_repo(db: &Db, agent_id: i64) -> Result<(Agent, String), String> {
     Ok((agent, path))
 }
 
-/// Supprime les fichiers non suivis du worktree (`git clean -fd`).
-fn discard_untracked(wt: &Path) -> Result<(), String> {
+/// Jette les modifications suivies (`git reset --hard`) puis les fichiers non
+/// suivis (`git clean -fd`) : exactement ce que `status_files` liste.
+fn discard_changes(wt: &Path) -> Result<(), String> {
+    git::run(wt, &["reset", "--hard"])?;
     git::run(wt, &["clean", "-fd"]).map(|_| ())
 }
 
-/// « Jeter les fichiers non suivis et retirer » : l'agent gardé est arrêté, ses
-/// fichiers non suivis supprimés, puis agent et worktree retirés. La branche est
+/// « Jeter et retirer » : l'agent gardé est arrêté, ses fichiers modifiés et non
+/// suivis supprimés, puis agent et worktree retirés. La branche est
 /// conservée (ses commits ne sont pas perdus).
 #[tauri::command]
 pub async fn discard_and_remove(app: tauri::AppHandle, agent_id: i64) -> Result<(), String> {
@@ -516,7 +518,7 @@ pub async fn discard_and_remove(app: tauri::AppHandle, agent_id: i64) -> Result<
         app.state::<crate::otel::OtelState>().forget_agent(agent_id);
         let wt = Path::new(&agent.worktree_path);
         if wt.join(".git").exists() {
-            discard_untracked(wt)?;
+            discard_changes(wt)?;
         }
         agents::remove(&db.0, agent_id, false)?;
         app.state::<CloseReports>()
@@ -801,20 +803,35 @@ mod tests {
     }
 
     #[test]
-    fn jeter_supprime_les_fichiers_non_suivis_et_garde_les_suivis() {
+    fn jeter_supprime_les_fichiers_modifies_et_non_suivis() {
         let d = std::env::temp_dir().join(format!("psas-clean-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&d);
         std::fs::create_dir_all(d.join("captures")).unwrap();
         git::run(&d, &["init", "-q"]).unwrap();
         std::fs::write(d.join("suivi.txt"), "x").unwrap();
         git::run(&d, &["add", "suivi.txt"]).unwrap();
+        git::run(
+            &d,
+            &[
+                "-c",
+                "user.name=t",
+                "-c",
+                "user.email=t@t",
+                "commit",
+                "-q",
+                "-m",
+                "init",
+            ],
+        )
+        .unwrap();
+        std::fs::write(d.join("suivi.txt"), "modifié").unwrap();
         std::fs::write(d.join("captures").join("a.png"), "x").unwrap();
         std::fs::write(d.join("b.txt"), "x").unwrap();
         assert_eq!(status_files(&d).len(), 3);
-        discard_untracked(&d).unwrap();
-        assert!(d.join("suivi.txt").exists());
+        discard_changes(&d).unwrap();
+        assert_eq!(std::fs::read_to_string(d.join("suivi.txt")).unwrap(), "x");
         assert!(!d.join("captures").exists() && !d.join("b.txt").exists());
-        assert_eq!(status_files(&d), vec!["suivi.txt".to_string()]);
+        assert!(status_files(&d).is_empty());
         let _ = std::fs::remove_dir_all(&d);
     }
 

@@ -1,7 +1,8 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
-import { ask, open } from "@tauri-apps/plugin-dialog";
+import { open } from "@tauri-apps/plugin-dialog";
+import { askConfirm } from "../hooks/confirm";
 import { useTranslation } from "react-i18next";
 import {
   ChevronDown,
@@ -196,6 +197,7 @@ function TaskForm({
   onCancel: () => void;
 }) {
   const { t } = useTranslation();
+  const uid = useId();
   const task = editing.kind === "edit" ? editing.task : null;
   const [title, setTitle] = useState<string>(task?.title ?? "");
   const [detail, setDetail] = useState<string>(task?.detail ?? "");
@@ -211,14 +213,18 @@ function TaskForm({
         onSave(title, detail, deps);
       }}
     >
-      <label className="field">
-        <span className="small muted">{t("tasks.form.title")}</span>
-        <input type="text" value={title} data-testid="task-form-title" autoFocus onChange={(e) => setTitle(e.target.value)} />
-      </label>
-      <label className="field">
-        <span className="small muted">{t("tasks.form.detail")}</span>
-        <textarea rows={3} value={detail} data-testid="task-form-detail" onChange={(e) => setDetail(e.target.value)} />
-      </label>
+      <div className="field">
+        <label htmlFor={`${uid}-title`} className="small muted">
+          {t("tasks.form.title")}
+        </label>
+        <input id={`${uid}-title`} type="text" value={title} data-testid="task-form-title" autoFocus onChange={(e) => setTitle(e.target.value)} />
+      </div>
+      <div className="field">
+        <label htmlFor={`${uid}-detail`} className="small muted">
+          {t("tasks.form.detail")}
+        </label>
+        <textarea id={`${uid}-detail`} rows={3} value={detail} data-testid="task-form-detail" onChange={(e) => setDetail(e.target.value)} />
+      </div>
       {others.length > 0 && (
         <fieldset className="task-form-deps">
           <legend className="small muted">{t("tasks.form.deps")}</legend>
@@ -286,7 +292,7 @@ export function useTaskPlan(projectId: number, onOpenAgent: (agentId: number) =>
       filters: [{ name: t("tasks.fileFilter"), extensions: ["md", "markdown", "json", "txt"] }],
     });
     if (typeof path !== "string") return;
-    if (tasks.length > 0 && !(await ask(t("tasks.confirmReplace", { count: tasks.length }), { kind: "warning" }))) return;
+    if (tasks.length > 0 && !(await askConfirm(t("tasks.confirmReplace", { count: tasks.length })))) return;
     setBusy(true);
     setParseError("");
     try {
@@ -330,7 +336,7 @@ export function useTaskPlan(projectId: number, onOpenAgent: (agentId: number) =>
     }, failed);
 
   const clear = async () => {
-    if (!(await ask(t("tasks.confirmClear"), { kind: "warning" }))) return;
+    if (!(await askConfirm(t("tasks.confirmClear")))) return;
     await guard(async () => {
       await invoke<void>("taskgraph_clear", { projectId });
       await taskGraphRes.reload(projectId);
@@ -339,7 +345,7 @@ export function useTaskPlan(projectId: number, onOpenAgent: (agentId: number) =>
   };
 
   const remove = async (task: TaskItem) => {
-    if (!(await ask(t("tasks.confirmDelete", { id: task.extId, title: task.title }), { kind: "warning" }))) return;
+    if (!(await askConfirm(t("tasks.confirmDelete", { id: task.extId, title: task.title })))) return;
     await call("taskgraph_delete", { taskId: task.id }, t("tasks.deleteFailed"));
   };
 

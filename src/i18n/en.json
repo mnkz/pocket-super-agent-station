@@ -1854,8 +1854,11 @@
     "github": "Add from GitHub",
     "githubPlaceholder": "owner/repo, repo URL, folder URL or SKILL.md URL",
     "installShort": "Install",
-    "stateInstalled": "Installed",
-    "stateActive": "Active",
+    "stateInstalledCount_one": "{{count}} installed",
+    "stateInstalledCount_other": "{{count}} installed",
+    "stateActiveCount_one": "{{count}} installed, active",
+    "stateActiveCount_other": "{{count}} installed, active",
+    "repoSkillsPartial": "Skills ({{installed}}/{{count}} installed)",
     "close": "Close",
     "reading": "Reading the repository…",
     "noSkillsFound": "No SKILL.md found there.",
@@ -2546,13 +2549,17 @@
   },
   "discard": {
     "title": "Discard {{name}}'s work?",
-    "body": "Untracked files will be permanently deleted (git clean), then the agent and its folder removed.",
+    "body": "The modified and untracked files listed below will be permanently deleted, then the agent and its folder removed.",
     "confirm": "Discard and remove",
     "done": "{{name}} removed",
     "failed": "Removal failed",
     "unmerged_one": "The branch keeps {{count}} unmerged commit (the branch is kept).",
     "unmerged_other": "The branch keeps {{count}} unmerged commits (the branch is kept).",
     "more": "… and {{count}} more"
+  },
+  "confirmDialog": {
+    "ok": "Confirm",
+    "cancel": "Cancel"
   },
   "closeReport": {
     "title": "Close report",

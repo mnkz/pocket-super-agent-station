@@ -297,6 +297,7 @@ function RepoDetailPane({ repo, currentProjectId }: { repo: RepoInfo; currentPro
   const detail = loaded?.data?.value ?? null;
   const skills: SkillRef[] = detail?.skills ?? [];
   const current = skills.find((s) => s.dir === dir) ?? null;
+  const mineCount = installed.filter((i) => i.owner === repo.owner && i.repo === repo.name).length;
   const docKey = current === null ? "" : `${repo.fullName}/${current.dir}`;
 
   useEffect(() => {
@@ -345,7 +346,9 @@ function RepoDetailPane({ repo, currentProjectId }: { repo: RepoInfo; currentPro
           {t("skillsLib.readme")}
         </button>
         <button type="button" role="tab" aria-selected={tab === "skills"} data-testid="skills-tab-skills" onClick={() => setTab("skills")}>
-          {t("skillsLib.repoSkills", { count: skills.length })}
+          {mineCount > 0 && skills.length > 0
+            ? t("skillsLib.repoSkillsPartial", { count: skills.length, installed: mineCount })
+            : t("skillsLib.repoSkills", { count: skills.length })}
         </button>
       </div>
       {loaded === null && <p className="muted small">{t("skillsLib.loading")}</p>}
@@ -737,7 +740,9 @@ function Skills({ currentProjectId = null }: { currentProjectId?: number | null 
                       ) : (
                         <span className="tag tag--live" data-testid="skills-card-state">
                           <Check size={12} aria-hidden="true" />{" "}
-                          {state === "active" ? t("skillsLib.stateActive") : t("skillsLib.stateInstalled")}
+                          {state === "active"
+                            ? t("skillsLib.stateActiveCount", { count: mine.length })
+                            : t("skillsLib.stateInstalledCount", { count: mine.length })}
                         </span>
                       )}
                     </div>
