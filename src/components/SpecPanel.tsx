@@ -1,3 +1,4 @@
+import { useDraft } from "../hooks/useDraft";
 import { useEffect, useState } from "react";
 import { listen } from "@tauri-apps/api/event";
 import { useTranslation } from "react-i18next";
@@ -35,8 +36,8 @@ function SpecPanel({ projectId }: Props) {
   const toast = useToast();
   const [open, setOpen] = useState<boolean>(true);
   const [busy, setBusy] = useState<boolean>(false);
-  const [asking, setAsking] = useState<boolean>(false);
-  const [comment, setComment] = useState<string>("");
+  const [comment, setComment, clearComment] = useDraft(`spec:${projectId}`);
+  const [asking, setAsking] = useState<boolean>(comment !== "");
   const [picked, setPicked] = useState<DocKey | null>(null);
   const spec = specRes.use(projectId).data ?? null;
   const specFirst = stationRes.use(projectId).data?.specFirst === true;
@@ -64,7 +65,7 @@ function SpecPanel({ projectId }: Props) {
       await fn();
       toast.success(ok);
       setAsking(false);
-      setComment("");
+      clearComment();
       setPicked(null);
     } catch (e) {
       toast.error(errMsg(e));

@@ -1,3 +1,4 @@
+import { useDraft } from "../hooks/useDraft";
 import { useEffect, useState } from "react";
 import { listen } from "@tauri-apps/api/event";
 import { ask } from "@tauri-apps/plugin-dialog";
@@ -79,7 +80,7 @@ function BestOfPanel({ projectId }: Props) {
   const [creating, setCreating] = useState<boolean>(false);
   const [busy, setBusy] = useState<boolean>(false);
   const [pickingId, setPickingId] = useState<number | null>(null);
-  const [task, setTask] = useState<string>("");
+  const [task, setTask, clearTask] = useDraft(`bestof:${projectId}`);
   const [chosen, setChosen] = useState<string[]>([]);
   const [tier, setTier] = useState<BestOfTier | "">("");
   const [testCommand, setTestCommand] = useState<string>("");
@@ -152,7 +153,7 @@ function BestOfPanel({ projectId }: Props) {
         tier: tier === "" ? null : tier,
         testCommand: testCommand.trim() === "" ? null : testCommand,
       });
-      setTask("");
+      clearTask();
       setCreating(false);
       setSelected(g.id);
       await Promise.all([

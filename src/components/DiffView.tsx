@@ -1,3 +1,4 @@
+import { useDraft } from "../hooks/useDraft";
 import Splitter, { usePaneSize } from "./Splitter";
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type MouseEvent } from "react";
 import { invoke } from "@tauri-apps/api/core";
@@ -77,6 +78,9 @@ export function numberPatch(patch: string): PatchLine[] {
   });
 }
 
+/** Sélection de ligne en cours par agent : survit au démontage de la vue. */
+const selMemory = new Map<number, Selection>();
+
 interface Selection {
   file: string;
   anchor: number;
@@ -124,8 +128,12 @@ function DiffView({ agentId, agentName, cliId, isReviewer, refreshKey, onClose }
   const [error, setError] = useState<string>("");
   const inflight = useRef<boolean>(false);
   const [comments, setComments] = useState<DiffComment[]>([]);
-  const [sel, setSel] = useState<Selection | null>(null);
-  const [draft, setDraft] = useState<string>("");
+  const [sel, setSel] = useState<Selection | null>(() => selMemory.get(agentId) ?? null);
+  const [draft, setDraft, clearDraft] = useDraft(`diffComment:${agentId}:${sel?.file ?? ""}:${sel?.anchor ?? 0}`);
+  useEffect(() => {
+    if (sel === null) selMemory.delete(agentId);
+    else selMemory.set(agentId, sel);
+  }, [agentId, sel]);
   const [relaunchAsk, setRelaunchAsk] = useState<boolean>(false);
   const [sending, setSending] = useState<boolean>(false);
   const [reviewOpen, setReviewOpen] = useState<boolean>(false);
@@ -209,7 +217,7 @@ function DiffView({ agentId, agentName, cliId, isReviewer, refreshKey, onClose }
     })
       .then(() => {
         setSel(null);
-        setDraft("");
+        clearDraft();
         loadComments();
       })
       .catch((e: unknown) => toast.error(`${t("diff.comments.failed")} : ${errMsg(e)}`));

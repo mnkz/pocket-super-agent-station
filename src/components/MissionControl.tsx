@@ -1,3 +1,4 @@
+import { useDraft } from "../hooks/useDraft";
 import { useEffect, useMemo, useState, type FormEvent } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { useTranslation } from "react-i18next";
@@ -106,7 +107,7 @@ interface CardProps {
 function AgentCard({ a, now, cliName, model, role, wasteHigh, share, busy, onOpenTerminal, onDiff, onStop, onResume, onReply }: CardProps) {
   const { t, i18n } = useTranslation();
   const lng = i18n.language;
-  const [reply, setReply] = useState<string>("");
+  const [reply, setReply, clearReply] = useDraft(`reply:${a.id}`);
   const trust = useTrust();
   const dur = durationMs(a, now);
   const pct = budgetPct(a);
@@ -114,7 +115,7 @@ function AgentCard({ a, now, cliName, model, role, wasteHigh, share, busy, onOpe
   const submit = (e: FormEvent) => {
     e.preventDefault();
     if (reply.trim() === "") return;
-    void onReply(a, reply).then(() => setReply(""));
+    void onReply(a, reply).then(() => clearReply());
   };
   return (
     <li className={`mc-card mc-card--${a.state}`} data-testid={`mc-card-${a.id}`} data-state={a.state}>

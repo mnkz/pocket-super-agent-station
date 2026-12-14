@@ -1,3 +1,4 @@
+import { useNullableDraft } from "../hooks/useDraft";
 import { useState } from "react";
 import { ask } from "@tauri-apps/plugin-dialog";
 import { useTranslation } from "react-i18next";
@@ -29,7 +30,7 @@ function ProjectTypePanel({ projectId }: { projectId: number }) {
   const applied = appliedTypeRes.use(projectId).data ?? null;
   const [open, setOpen] = useState<boolean>(false);
   const [typeId, setTypeId] = useState<string | null>(null);
-  const [draft, setDraft] = useState<string | null>(null);
+  const [draft, setDraft] = useNullableDraft(`ptype:${projectId}`);
   const [files, setFiles] = useState<RuleFile[]>(["AGENTS.md", "CLAUDE.md"]);
   const [preview, setPreview] = useState<FileDiff[] | null>(null);
   const [busy, setBusy] = useState<boolean>(false);

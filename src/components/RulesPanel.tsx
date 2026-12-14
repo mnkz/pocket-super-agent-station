@@ -1,3 +1,4 @@
+import { useNullableDraft } from "../hooks/useDraft";
 import { useEffect, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
@@ -128,7 +129,7 @@ function RulesPanel({ projectId }: Props) {
   const pending = lessons.filter((l) => l.status === "pending");
   const [open, setOpen] = useState<boolean | null>(null);
   const isOpen = open ?? pending.length > 0;
-  const [draft, setDraft] = useState<string | null>(null);
+  const [draft, setDraft] = useNullableDraft(`rules:${projectId}`);
   const [saving, setSaving] = useState<boolean>(false);
   const [files, setFiles] = useState<RuleFile[]>(["AGENTS.md", "CLAUDE.md"]);
   const [preview, setPreview] = useState<FileDiff[] | null>(null);

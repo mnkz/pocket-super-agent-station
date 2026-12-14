@@ -1,3 +1,4 @@
+import { useDraft } from "../hooks/useDraft";
 import { useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { ask } from "@tauri-apps/plugin-dialog";
@@ -43,7 +44,7 @@ function Agents({ projectId, sessions, onOpen, openingId = null, onChanged }: Pr
   const [busy, setBusy] = useState<boolean>(false);
   const [removingId, setRemovingId] = useState<number | null>(null);
   const [backstageId, setBackstageId] = useState<number | null>(null);
-  const [name, setName] = useState<string>("");
+  const [name, setName, clearName] = useDraft(`newAgent:${projectId}`);
   const [cliId, setCliId] = useState<string>("");
   const [profileId, setProfileId] = useState<string>("");
   const [trySkill, setTrySkill] = useState<TrySkill | null>(null);
@@ -112,7 +113,7 @@ function Agents({ projectId, sessions, onOpen, openingId = null, onChanged }: Pr
             });
       agentsRes.set(projectId, [...agents, ...made]);
       if (made.length > 1) void bestofGroupsRes.reload(projectId);
-      setName("");
+      clearName();
       closeForm();
       onChanged?.();
       toast.success(t("agents.created", { name: made.map((a) => a.name).join(", ") }));

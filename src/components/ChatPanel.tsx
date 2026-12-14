@@ -1,3 +1,4 @@
+import { useDraft } from "../hooks/useDraft";
 import Splitter, { usePaneSize } from "./Splitter";
 import { useCallback, useEffect, useRef, useState, type ClipboardEvent, type DragEvent, type KeyboardEvent } from "react";
 import { invoke } from "@tauri-apps/api/core";
@@ -244,7 +245,7 @@ function EventLine({ m, onSelectAgent }: { m: ChatMessage; onSelectAgent: (id: n
 function AskReply({ m }: { m: ChatMessage }) {
   const { t } = useTranslation();
   const toast = useToast();
-  const [text, setText] = useState<string>("");
+  const [text, setText, clearText] = useDraft(`ask:${m.id}`);
   const [busy, setBusy] = useState<boolean>(false);
   const options = m.meta?.options ?? [];
   const send = (value: string, always = false) => {
@@ -258,7 +259,7 @@ function AskReply({ m }: { m: ChatMessage }) {
       messageId: m.id,
       always,
     })
-      .then(() => setText(""))
+      .then(() => clearText())
       .catch((e: unknown) => toast.error(`${t("chat.answerFailed")} : ${errMsg(e)}`))
       .finally(() => setBusy(false));
   };
@@ -363,7 +364,7 @@ function ChatPanel({ projectId, onSelectAgent, onOpenTerminal }: Props) {
   const [restarting, setRestarting] = useState<boolean>(false);
   const pane = usePaneSize("chat", 320, 240, () => Math.min(640, Math.floor(window.innerWidth * 0.5)));
   const [collapsed, setCollapsed] = useState<boolean>(initialCollapsed);
-  const [draft, setDraft] = useState<string>("");
+  const [draft, setDraft, clearDraft] = useDraft(`chat:${projectId}`);
   const [sending, setSending] = useState<boolean>(false);
   const [images, setImages] = useState<Draft[]>([]);
   const nextImage = useRef<number>(1);
@@ -459,7 +460,7 @@ function ChatPanel({ projectId, onSelectAgent, onOpenTerminal }: Props) {
           if (!(await ask(t("chat.startOrchestrator"), { kind: "info" }))) return;
           await invoke("send_chat", { projectId, text, startOrchestrator: true, images: pics });
         }
-        setDraft("");
+        clearDraft();
         setImages([]);
         await Promise.all([chatRes.reload(projectId), orchestratorRes.reload(projectId)]);
       } catch (e) {
@@ -468,7 +469,7 @@ function ChatPanel({ projectId, onSelectAgent, onOpenTerminal }: Props) {
         setSending(false);
       }
     },
-    [projectId, sending, images, t],
+    [projectId, sending, images, t, clearDraft],
   );
 
   // La zone est désactivée pendant l'envoi : on lui rend le focus ensuite.
