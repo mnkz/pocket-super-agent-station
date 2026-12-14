@@ -1,10 +1,9 @@
 import { useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { useTranslation } from "react-i18next";
-import { Loader2, RotateCcw, TriangleAlert } from "lucide-react";
-import { agentsRes, type Agent } from "../hooks/data";
-import { errMsg } from "../hooks/resource";
-import { useToast } from "../hooks/useToast";
+import { agentsRes, type Agent } from "./data";
+import { errMsg } from "./resource";
+import { useToast } from "./useToast";
 
 interface ResumeOutcome {
   agentId: number;
@@ -23,7 +22,7 @@ export interface ResumeApi {
   all: () => Promise<void>;
 }
 
-/** Reprise des agents interrompus d'un projet (la logique est en Rust). */
+/** Reprise des agents interrompus d'un projet (la logique est en Rust ; la carte est dans DecisionCards). */
 export function useResume(projectId: number | null, agents: Agent[]): ResumeApi {
   const { t } = useTranslation();
   const toast = useToast();
@@ -63,30 +62,3 @@ export function useResume(projectId: number | null, agents: Agent[]): ResumeApi 
 
   return { interrupted, busy, one, all };
 }
-
-function ResumeBanner({ resume }: { resume: ResumeApi }) {
-  const { t } = useTranslation();
-  const n = resume.interrupted.length;
-  if (n === 0) return null;
-  return (
-    <div className="resume-banner" role="status" data-testid="resume-banner">
-      <TriangleAlert size={16} aria-hidden="true" />
-      <div className="resume-text">
-        <strong>{t("resume.banner", { count: n })}</strong>
-        <span className="muted small">{t("resume.bannerHint")}</span>
-      </div>
-      <button
-        type="button"
-        className="btn btn--primary btn--sm"
-        data-testid="resume-all"
-        disabled={resume.busy}
-        onClick={() => void resume.all()}
-      >
-        {resume.busy ? <Loader2 size={13} className="spin" aria-hidden="true" /> : <RotateCcw size={13} aria-hidden="true" />}{" "}
-        {t("resume.all")}
-      </button>
-    </div>
-  );
-}
-
-export default ResumeBanner;

@@ -828,6 +828,18 @@
       "link": "Comparer les CLI"
     }
   },
+  "decisions": {
+    "title": "Décisions en attente",
+    "count_one": "{{count}} décision en attente",
+    "count_other": "{{count}} décisions en attente",
+    "asks": "{{name}} te pose une question",
+    "trust": "{{name}} attend ta confiance pour le dépôt",
+    "permission": "{{name}} attend une permission d'outil",
+    "openTerminal": "Ouvrir le terminal",
+    "conflict": "Conflit entre {{a}} et {{b}}",
+    "viewDiff": "Diff de {{name}}",
+    "lesson": "Leçon proposée pour les règles du projet"
+  },
   "alerts": {
     "bell": "Alertes",
     "title": "Alertes",
@@ -835,6 +847,7 @@
     "unread_one": "{{count}} non lue",
     "unread_other": "{{count}} non lues",
     "close": "Fermer le panneau",
+    "open": "Ouvrir la décision",
     "time": "Heure",
     "agent": "Agent",
     "type": "Type",
@@ -1237,9 +1250,6 @@
     "confirmSync": "Écrire le bloc de règles dans : {{files}} ? Le contenu hors du bloc ne sera pas touché.",
     "synced": "{{count}} fichier(s) synchronisé(s)",
     "syncFailed": "Synchronisation impossible",
-    "lessonsTitle": "Leçons proposées par les agents",
-    "lessonsEmpty": "Aucune leçon en attente.",
-    "pendingHint": "{{count}} leçon(s) en attente",
     "lessonFrom": "proposée par {{name}}",
     "lessonUnknownAgent": "un agent",
     "lessonEdit": "Texte de la leçon",

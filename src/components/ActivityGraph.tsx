@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { useTranslation } from "react-i18next";
-import { Plus, Terminal as TerminalIcon, Activity, AlertTriangle, Ban, Columns2, FolderGit2, GitBranch, GitMerge, Globe, Hourglass, RotateCcw, ScanSearch, ShieldCheck, ShieldQuestion, Waypoints } from "lucide-react";
+import { Plus, Terminal as TerminalIcon, Activity, AlertTriangle, Ban, Columns2, FolderGit2, GitBranch, GitMerge, Globe, Hourglass, RotateCcw, ScanSearch, ShieldQuestion, Waypoints } from "lucide-react";
 import { agentsRes, clisRes, type Agent } from "../hooks/data";
 import { byAgentRes, sumTotals, totalTokens, type Totals } from "../hooks/usage";
 import { formatDuration, formatTokens, formatUsd } from "../format";
@@ -16,7 +16,6 @@ import { AutonomyBadge } from "./AutonomyBar";
 import TaskGraphPanel from "./TaskGraphPanel";
 import RequestResult from "./RequestResult";
 import { stationRes } from "../hooks/station";
-import { useTrust } from "../hooks/trust";
 import { useSessions } from "../hooks/useSessions";
 import { useIntent } from "../hooks/intents";
 import AgentDrawer, { type DrawerTab } from "./AgentDrawer";
@@ -38,7 +37,9 @@ import ChatPanel from "./ChatPanel";
 import SpecPanel from "./SpecPanel";
 import { DemoCostLine } from "./DemoBar";
 import { DEMO_CLI, demoRes } from "../hooks/demo";
-import ResumeBanner, { useResume } from "./ResumeBanner";
+import { useResume } from "../hooks/resume";
+import DecisionCards from "./DecisionCards";
+import type { DecisionFocus } from "../hooks/decisions";
 import { budgetRes, liveRes, type BudgetStatus } from "../hooks/live";
 import { conflictsRes, type ConflictReport, type PairKind } from "../hooks/conflicts";
 import type { SessionInfo } from "../hooks/useSessions";
@@ -62,6 +63,8 @@ interface Props {
   onDrawer: (agentId: number | null, tab?: DrawerTab) => void;
   /** Reçoit l'emplacement du terminal dans le tiroir. */
   onTermSlot: (el: HTMLElement | null) => void;
+  /** Décision à mettre en avant (notification, cloche). */
+  decisionFocus: DecisionFocus | null;
 }
 
 interface DiffStats {
@@ -276,7 +279,7 @@ function BudgetLine({ agentId, spent, isLive, budget, sessions }: BudgetLineProp
   );
 }
 
-function ActivityGraph({ project, agentsVersion, onOpenSettings, onOpenTerminal, tab, section, onSection, agentId, drawerTab, onDrawer, onTermSlot }: Props) {
+function ActivityGraph({ project, agentsVersion, onOpenSettings, onOpenTerminal, tab, section, onSection, agentId, drawerTab, onDrawer, onTermSlot, decisionFocus }: Props) {
   const advanced = useAdvanced();
   const { t, i18n } = useTranslation();
   const sessions = useSessions();
@@ -437,19 +440,7 @@ function ActivityGraph({ project, agentsVersion, onOpenSettings, onOpenTerminal,
     };
   }, [projectId]);
 
-  // La détection de conflits tourne en tâche de fond : on recharge quand elle signale un changement.
-  useEffect(() => {
-    if (projectId === null) return;
-    const unlisten = listen<number>("conflicts-changed", (e) => {
-      if (e.payload === projectId) void conflictsRes.reload(projectId);
-    });
-    return () => {
-      void unlisten.then((fn) => fn());
-    };
-  }, [projectId]);
-
   const resume = useResume(projectId, agents);
-  const trust = useTrust();
   // Palette de commandes et mission control.
   useIntent("resumeAll", projectId, () => void resume.all());
   useIntent("diff", projectId, (i) => onDrawer(i.agentId, "diff"));
@@ -806,19 +797,6 @@ function ActivityGraph({ project, agentsVersion, onOpenSettings, onOpenTerminal,
               {!a.resumeNative && <span className="tag">{t("resume.fallbackTag")}</span>}
             </button>
           )}
-          {trustSession !== undefined && (
-            <button
-              type="button"
-              className="btn btn--sm btn--primary node-resume"
-              title={t("trust.hint")}
-              data-testid="trust-accept"
-              data-agent={a.id}
-              disabled={trust.busy}
-              onClick={() => void trust.accept(a.projectId, trustSession.sessionId)}
-            >
-              <ShieldCheck size={13} aria-hidden="true" /> {t("trust.button")}
-            </button>
-          )}
           {previews.has(a.id) && (
             <button
               type="button"
@@ -872,7 +850,15 @@ function ActivityGraph({ project, agentsVersion, onOpenSettings, onOpenTerminal,
           ))}
         </div>
       </header>
-      {tab === "request" && <ResumeBanner resume={resume} />}
+      {tab === "request" && (
+        <DecisionCards
+          projectId={project.id}
+          resume={resume}
+          onOpenTerminal={showSession}
+          onOpenDiff={(id) => onDrawer(id, "diff")}
+          focus={decisionFocus}
+        />
+      )}
       {tab === "request" && <SpecPanel projectId={project.id} />}
       {agentsState.data === undefined && !agentsState.loading && agentsState.error !== "" && (
         <p role="alert" className="alert">{`${t("agents.loadFailed")} : ${agentsState.error}`}</p>

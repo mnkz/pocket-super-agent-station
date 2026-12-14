@@ -2,6 +2,7 @@ import type { ProjectTab } from "../components/ProjectTabs";
 import type { ProjectSection } from "../components/ProjectSettings";
 import type { DrawerTab } from "../components/AgentDrawer";
 import type { UsageSection } from "../components/UsageHub";
+import type { DecisionFocus } from "./decisions";
 import { SETTINGS_CAT_STORAGE_KEY, isCategoryId, type SettingsCategoryId } from "../components/SettingsNav";
 
 /** Zones de premier niveau. « settings » est une surcouche : `returnZone` dit où revenir. */
@@ -25,6 +26,8 @@ export interface NavState {
   agentId: number | null;
   /** Onglet du tiroir de l'agent. */
   drawerTab: DrawerTab;
+  /** Décision à mettre en avant dans l'onglet Demande (notification, cloche). */
+  decisionFocus: DecisionFocus | null;
   settingsCat: SettingsCategoryId;
   settingsBlock: string | null;
   settingsQuery: string;
@@ -37,6 +40,8 @@ export type NavAction =
   | { type: "usage"; section?: UsageSection }
   /** Ouvre la zone Projet ; `id`, `tab` et `section` ne changent que s'ils sont donnés. */
   | { type: "project"; id?: number; tab?: ProjectTab; section?: ProjectSection }
+  /** Ouvre l'onglet Demande d'un projet et met une décision en avant (`messageId` null : la première). */
+  | { type: "decision"; projectId: number; messageId: number | null }
   | { type: "select-project"; id: number | null }
   | { type: "project-tab"; tab: ProjectTab }
   | { type: "project-section"; section: ProjectSection }
@@ -64,6 +69,7 @@ export function initialNav(): NavState {
     sessionId: null,
     agentId: null,
     drawerTab: "diff",
+    decisionFocus: null,
     settingsCat: isCategoryId(saved) ? saved : "general",
     settingsBlock: null,
     settingsQuery: "",
@@ -91,6 +97,14 @@ export function navReducer(s: NavState, a: NavAction): NavState {
         agentId: a.id !== undefined && a.id !== s.projectId ? null : s.agentId,
         projectTab: a.tab ?? s.projectTab,
         projectSection: a.section ?? s.projectSection,
+      };
+    case "decision":
+      return {
+        ...enter(s, "project"),
+        projectId: a.projectId,
+        agentId: a.projectId !== s.projectId ? null : s.agentId,
+        projectTab: "request",
+        decisionFocus: { seq: (s.decisionFocus?.seq ?? 0) + 1, messageId: a.messageId },
       };
     case "select-project":
       return { ...s, projectId: a.id, agentId: a.id === s.projectId ? s.agentId : null };

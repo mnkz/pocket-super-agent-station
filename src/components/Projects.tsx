@@ -7,6 +7,7 @@ import { clisRes, launchable, projectsRes, type Project } from "../hooks/data";
 import { errMsg } from "../hooks/resource";
 import { useToast } from "../hooks/useToast";
 import type { SessionInfo } from "../hooks/useSessions";
+import { useDecisions } from "../hooks/decisions";
 import Agents, { type Agent } from "./Agents";
 
 export type { Project } from "../hooks/data";
@@ -23,6 +24,18 @@ interface Props {
   active: boolean;
   onActivate: (sessionId: number) => void;
   onAgentsChanged: () => void;
+}
+
+/** Nombre de décisions en attente d'un projet, à côté de son nom dans la liste. */
+function DecisionBadge({ projectId }: { projectId: number }) {
+  const { t } = useTranslation();
+  const count = useDecisions(projectId).length;
+  if (count === 0) return null;
+  return (
+    <span className="count-badge project-decisions" data-testid="project-decisions" title={t("decisions.count", { count })}>
+      {count}
+    </span>
+  );
 }
 
 function Projects({ sessions, selectedId, onSelect, onOpen, onBackstage, active, onActivate, onAgentsChanged }: Props) {
@@ -190,6 +203,7 @@ function Projects({ sessions, selectedId, onSelect, onOpen, onBackstage, active,
                     <span className="project-name">{p.name}</span>
                     <span className="project-path mono">{p.path}</span>
                   </span>
+                  <DecisionBadge projectId={p.id} />
                 </button>
                 <span className="row-hover">
                   <button

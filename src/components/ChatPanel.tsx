@@ -267,68 +267,7 @@ function EventLine({ m, onSelectAgent }: { m: ChatMessage; onSelectAgent: (id: n
   );
 }
 
-/** Réponse rapide à la demande d'un agent : boutons des options proposées et saisie libre. */
-function AskReply({ m }: { m: ChatMessage }) {
-  const { t } = useTranslation();
-  const toast = useToast();
-  const [text, setText, clearText] = useDraft(`ask:${m.id}`);
-  const [busy, setBusy] = useState<boolean>(false);
-  const options = m.meta?.options ?? [];
-  const send = (value: string, always = false) => {
-    const v = value.trim();
-    if (v === "" || busy || m.agentId === null) return;
-    setBusy(true);
-    invoke<ChatMessage>("answer_ask", {
-      projectId: m.projectId,
-      agentId: m.agentId,
-      text: v,
-      messageId: m.id,
-      always,
-    })
-      .then(() => clearText())
-      .catch((e: unknown) => toast.error(`${t("chat.answerFailed")} : ${errMsg(e)}`))
-      .finally(() => setBusy(false));
-  };
-  return (
-    <div className="ask-reply" data-testid="ask-reply">
-      {(options.length > 0 || m.meta?.key !== undefined) && (
-        <div className="ask-options">
-          {options.map((o) => (
-            <button key={o} type="button" className="btn btn--soft btn--sm" disabled={busy} onClick={() => send(o)}>
-              {o}
-            </button>
-          ))}
-          {m.meta?.key !== undefined && (
-            <button type="button" className="btn btn--soft btn--sm" disabled={busy} onClick={() => send("oui", true)}>
-              {t("chat.alwaysYes")}
-            </button>
-          )}
-        </div>
-      )}
-      <form
-        className="ask-form"
-        onSubmit={(e) => {
-          e.preventDefault();
-          send(text);
-        }}
-      >
-        <input
-          type="text"
-          value={text}
-          disabled={busy}
-          placeholder={t("chat.answerPlaceholder")}
-          aria-label={t("chat.answerPlaceholder")}
-          onChange={(e) => setText(e.target.value)}
-        />
-        <button type="submit" className="btn btn--sm btn--primary" disabled={busy || text.trim() === ""}>
-          {t("chat.answerSend")}
-        </button>
-      </form>
-    </div>
-  );
-}
-
-function Bubble({ m, answerable }: { m: ChatMessage; answerable: boolean }) {
+function Bubble({ m }: { m: ChatMessage }) {
   const { t, i18n } = useTranslation();
   const toast = useToast();
   const time = new Date(m.createdAt).toLocaleTimeString(i18n.language, { hour: "2-digit", minute: "2-digit" });
@@ -370,7 +309,6 @@ function Bubble({ m, answerable }: { m: ChatMessage; answerable: boolean }) {
             <ExternalLink size={12} aria-hidden="true" /> {t("chat.open")}
           </button>
         )}
-        {ask && answerable && m.agentId !== null && <AskReply m={m} />}
         <span className="chat-meta mono">
           {author} · {time}
         </span>
@@ -621,7 +559,7 @@ function ChatPanel({ projectId, onSelectAgent, onOpenTerminal }: Props) {
         </div>
       ) : (
         <ul className="chat-list" ref={listRef}>
-          {messages.map((m, i) =>
+          {messages.map((m) =>
             m.kind === "separator" ? (
               <li key={m.id} className="chat-sep" data-testid="chat-sep">
                 <span>{t("chat.newRequest.separator")}</span>
@@ -633,7 +571,7 @@ function ChatPanel({ projectId, onSelectAgent, onOpenTerminal }: Props) {
               <EventLine key={m.id} m={m} onSelectAgent={onSelectAgent} />
             ) : (
               // Une demande reste sans réponse tant qu'aucun message de l'utilisateur ne la suit.
-              <Bubble key={m.id} m={m} answerable={!messages.slice(i + 1).some((x) => x.role === "user")} />
+              <Bubble key={m.id} m={m} />
             ),
           )}
           <RecipeCard projectId={projectId} onOpenTerminal={onOpenTerminal} />

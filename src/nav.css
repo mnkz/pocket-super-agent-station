@@ -152,3 +152,80 @@
 .usage-hub-empty {
   padding: 0 32px;
 }
+
+/* ===== Décisions en attente ===== */
+.proj-tab .count-badge {
+  margin-left: 6px;
+}
+.project-decisions {
+  flex: none;
+  margin-left: auto;
+}
+.bell-open {
+  grid-column: 2;
+  justify-self: start;
+  margin-top: 2px;
+}
+.decisions {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 0 0 12px;
+}
+.decisions-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  font-size: 14px;
+  font-weight: 600;
+}
+.decisions-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.decision {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 10px 14px;
+  border: 1px solid rgba(255, 122, 0, 0.5);
+  border-radius: 8px;
+  background: rgba(255, 122, 0, 0.08);
+  color: var(--text);
+}
+.decision--lit {
+  box-shadow: 0 0 0 2px var(--accent);
+}
+.decision-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-weight: 600;
+}
+.decision-body {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  word-break: break-word;
+}
+.decision-body textarea {
+  width: 100%;
+  background: var(--bg);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+  padding: 6px 8px;
+  color: var(--text);
+  font: inherit;
+  resize: vertical;
+}
+.decision-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}

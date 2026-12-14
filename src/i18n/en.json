@@ -828,6 +828,18 @@
       "link": "Compare CLIs"
     }
   },
+  "decisions": {
+    "title": "Pending decisions",
+    "count_one": "{{count}} pending decision",
+    "count_other": "{{count}} pending decisions",
+    "asks": "{{name}} has a question",
+    "trust": "{{name}} is waiting for you to trust the repository",
+    "permission": "{{name}} is waiting for a tool permission",
+    "openTerminal": "Open the terminal",
+    "conflict": "Conflict between {{a}} and {{b}}",
+    "viewDiff": "{{name}} diff",
+    "lesson": "Lesson proposed for the project rules"
+  },
   "alerts": {
     "bell": "Alerts",
     "title": "Alerts",
@@ -835,6 +847,7 @@
     "unread_one": "{{count}} unread",
     "unread_other": "{{count}} unread",
     "close": "Close panel",
+    "open": "Open the decision",
     "time": "Time",
     "agent": "Agent",
     "type": "Type",
@@ -1237,9 +1250,6 @@
     "confirmSync": "Write the rules block in: {{files}}? Content outside the block will not be touched.",
     "synced": "{{count}} file(s) synced",
     "syncFailed": "Sync failed",
-    "lessonsTitle": "Lessons proposed by agents",
-    "lessonsEmpty": "No pending lesson.",
-    "pendingHint": "{{count}} pending lesson(s)",
     "lessonFrom": "proposed by {{name}}",
     "lessonUnknownAgent": "an agent",
     "lessonEdit": "Lesson text",

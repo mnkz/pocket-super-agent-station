@@ -1,10 +1,13 @@
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Bell, X } from "lucide-react";
-import { alertsRes } from "../hooks/alerts";
+import { alertsRes, type Alert, type AlertKind } from "../hooks/alerts";
+
+/** Alertes qui portent sur une décision : un clic ouvre la carte correspondante. */
+const DECISION_KINDS: readonly AlertKind[] = ["ask", "trust", "permission", "conflict"];
 
 /** Cloche d'en-tête : nombre d'alertes non lues et panneau d'historique. */
-function AlertsBell() {
+function AlertsBell({ onOpen }: { onOpen: (a: Alert) => void }) {
   const { t, i18n } = useTranslation();
   const res = alertsRes.use("all");
   const alerts = res.data ?? [];
@@ -77,6 +80,19 @@ function AlertsBell() {
                     <strong>{a.agent}</strong> · <span className="muted">{t(`alerts.kind.${a.kind}`)}</span>
                   </span>
                   <span className="bell-msg small">{a.message}</span>
+                  {a.agentId !== null && DECISION_KINDS.includes(a.kind) && (
+                    <button
+                      type="button"
+                      className="btn btn--soft btn--sm bell-open"
+                      data-testid="bell-open"
+                      onClick={() => {
+                        setOpen(false);
+                        onOpen(a);
+                      }}
+                    >
+                      {t("alerts.open")}
+                    </button>
+                  )}
                 </li>
               ))}
             </ul>

@@ -29,7 +29,9 @@ import CommandPalette, { type PaletteNav } from "./components/CommandPalette";
 import { listenUsage } from "./hooks/usage";
 import { listenLive } from "./hooks/live";
 import { listenPreviews } from "./hooks/preview";
-import { listenAlerts } from "./hooks/alerts";
+import { listenAlerts, type Alert } from "./hooks/alerts";
+import { missionRes } from "./hooks/mission";
+import { useDecisionsLive } from "./hooks/decisions";
 import { listenBench } from "./hooks/bench";
 import AlertsBell from "./components/AlertsBell";
 import TitleBar from "./components/TitleBar";
@@ -62,6 +64,7 @@ function App() {
   const [closing, setClosing] = useState<ReadonlySet<number>>(new Set());
   const [nav0, dispatch] = useReducer(navReducer, undefined, initialNav);
   const advanced = useAdvanced();
+  useDecisionsLive();
   const { zone, projectTab, sessionId: activeId, onboardingOpen } = nav0;
   const showSettings = zone === "settings";
   // Emplacement du terminal dans le tiroir d'un agent (onglet Terminal), sinon null.
@@ -166,11 +169,18 @@ function App() {
 
   // Clic sur une notification Windows (bouton « Ouvrir » ou corps) : la demande de l'agent.
   useEffect(() => {
-    const un = listen<{ projectId: number }>("open-ask", (e) => {
-      nav.project(e.payload.projectId);
+    const un = listen<{ projectId: number; messageId: number }>("open-ask", (e) => {
+      dispatch({ type: "decision", projectId: e.payload.projectId, messageId: e.payload.messageId });
     });
     return () => void un.then((fn) => fn());
-  }, [nav]);
+  }, []);
+
+  // Cloche : une alerte qui porte sur une décision ouvre directement la carte (projet, onglet Demande, défilement).
+  const openAlert = useCallback((a: Alert) => {
+    const agent = missionRes.peek("all").data?.agents.find((x) => x.id === a.agentId);
+    if (agent === undefined) return;
+    dispatch({ type: "decision", projectId: agent.projectId, messageId: agent.ask?.messageId ?? null });
+  }, []);
 
   // Raccourcis clavier globaux (voir shortcuts.ts) : ceux qui n'ont pas de sens ici renvoient false.
   const lastSidebar = useRef<number>(280);
@@ -243,7 +253,7 @@ function App() {
             <h1 className="brand-name">{t("app.name")}</h1>
             <span className="mono muted small">v{version}</span>
           </div>
-          <AlertsBell />
+          <AlertsBell onOpen={openAlert} />
         </header>
         <div className="sidebar-scroll">
           <button
@@ -350,7 +360,7 @@ function App() {
             </div>
           ) : (
             <div className="proj-view">
-              <ProjectTabs tab={projectTab} onTab={(tab) => dispatch({ type: "project-tab", tab })} />
+              <ProjectTabs projectId={project?.id ?? null} tab={projectTab} onTab={(tab) => dispatch({ type: "project-tab", tab })} />
               <div className="proj-body">
                 <ActivityGraph key={project?.id ?? 0} project={project} agentsVersion={agentsVersion}
                   tab={projectTab}
@@ -359,6 +369,7 @@ function App() {
                   onOpenTerminal={setActiveId}
                   onOpenSettings={() => openSettingsAt("set-clis")}
                   agentId={nav0.agentId}
+                  decisionFocus={nav0.decisionFocus}
                   drawerTab={nav0.drawerTab}
                   onDrawer={onDrawer}
                   onTermSlot={setTermDock}

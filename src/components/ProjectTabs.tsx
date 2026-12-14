@@ -1,18 +1,22 @@
 import { useRef, type KeyboardEvent } from "react";
 import { useTranslation } from "react-i18next";
+import { useDecisions } from "../hooks/decisions";
 import "../nav.css";
 
 export const PROJECT_TABS = ["request", "history", "settings"] as const;
 export type ProjectTab = (typeof PROJECT_TABS)[number];
 
 interface Props {
+  /** Projet affiché : son nombre de décisions en attente s'affiche sur l'onglet Demande. */
+  projectId: number | null;
   tab: ProjectTab;
   onTab: (tab: ProjectTab) => void;
 }
 
 /** Onglets du projet : demande (chat et agents), historique, réglages. */
-export default function ProjectTabs({ tab, onTab }: Props) {
+export default function ProjectTabs({ projectId, tab, onTab }: Props) {
   const { t } = useTranslation();
+  const pending = useDecisions(projectId).length;
   const ref = useRef<HTMLDivElement>(null);
   const onKey = (e: KeyboardEvent<HTMLDivElement>) => {
     const i = PROJECT_TABS.indexOf(tab);
@@ -38,6 +42,11 @@ export default function ProjectTabs({ tab, onTab }: Props) {
           onClick={() => onTab(id)}
         >
           {t(`nav.tabs.${id}`)}
+          {id === "request" && pending > 0 && (
+            <span className="count-badge" data-testid="decisions-tab-count" title={t("decisions.count", { count: pending })}>
+              {pending}
+            </span>
+          )}
         </button>
       ))}
     </div>

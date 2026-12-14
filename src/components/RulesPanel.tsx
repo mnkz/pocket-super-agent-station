@@ -1,18 +1,15 @@
 import { useNullableDraft } from "../hooks/useDraft";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
-import { listen } from "@tauri-apps/api/event";
 import { ask } from "@tauri-apps/plugin-dialog";
 import { useTranslation } from "react-i18next";
-import { BookText, Check, ChevronDown, ChevronRight, Lightbulb, Pencil, RefreshCw, Save, X } from "lucide-react";
+import { BookText, ChevronDown, ChevronRight, RefreshCw, Save } from "lucide-react";
 import { errMsg } from "../hooks/resource";
 import { useToast } from "../hooks/useToast";
 import {
   RULE_FILES,
-  lessonsRes,
   rulesRes,
   type FileDiff,
-  type Lesson,
   type RuleFile,
 } from "../hooks/rules";
 
@@ -47,102 +44,17 @@ export function DiffBlock({ d }: { d: FileDiff }) {
   );
 }
 
-function LessonRow({ l, locked, onDone }: { l: Lesson; locked: boolean; onDone: () => void }) {
-  const { t } = useTranslation();
-  const toast = useToast();
-  const [editing, setEditing] = useState<boolean>(false);
-  const [text, setText] = useState<string>(l.text);
-  const [busy, setBusy] = useState<boolean>(false);
-
-  const run = async (cmd: "accept_lesson" | "reject_lesson", args: Record<string, unknown>) => {
-    setBusy(true);
-    try {
-      await invoke<Lesson>(cmd, args);
-      onDone();
-    } catch (e) {
-      toast.error(`${t("rules.lessonFailed")} : ${errMsg(e)}`);
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  return (
-    <li className="lesson" data-testid="lesson-row">
-      <div className="lesson-main">
-        <Lightbulb size={14} aria-hidden="true" className="lesson-icon" />
-        <div className="lesson-text">
-          {editing ? (
-            <textarea
-              rows={2}
-              value={text}
-              aria-label={t("rules.lessonEdit")}
-              data-testid="lesson-edit"
-              onChange={(e) => setText(e.target.value)}
-            />
-          ) : (
-            <span data-testid="lesson-text">{l.text}</span>
-          )}
-          <span className="muted small">
-            {t("rules.lessonFrom", { name: l.agentName ?? t("rules.lessonUnknownAgent") })}
-            {l.reason !== null && ` · ${l.reason}`}
-          </span>
-        </div>
-      </div>
-      <div className="lesson-actions">
-        <button
-          type="button"
-          className="btn btn--soft"
-          disabled={busy || locked || (editing && text.trim() === "")}
-          data-testid="lesson-accept"
-          onClick={() => void run("accept_lesson", { id: l.id, text: editing ? text : null })}
-        >
-          <Check size={14} aria-hidden="true" />
-          {t("rules.accept")}
-        </button>
-        {!editing && (
-          <button type="button" className="btn btn--ghost" disabled={busy || locked} data-testid="lesson-modify" onClick={() => setEditing(true)}>
-            <Pencil size={14} aria-hidden="true" />
-            {t("rules.modify")}
-          </button>
-        )}
-        <button
-          type="button"
-          className="btn btn--ghost"
-          disabled={busy}
-          data-testid="lesson-reject"
-          onClick={() => void run("reject_lesson", { id: l.id })}
-        >
-          <X size={14} aria-hidden="true" />
-          {t("rules.reject")}
-        </button>
-      </div>
-    </li>
-  );
-}
-
 /** Règles du projet : éditeur, synchronisation vers le dépôt et leçons proposées par les agents. */
 function RulesPanel({ projectId }: Props) {
   const { t } = useTranslation();
   const toast = useToast();
   const info = rulesRes.use(projectId);
-  const lessons = lessonsRes.use(projectId).data ?? [];
-  const pending = lessons.filter((l) => l.status === "pending");
-  const [open, setOpen] = useState<boolean | null>(null);
-  const isOpen = open ?? pending.length > 0;
+  const [isOpen, setOpen] = useState<boolean>(true);
   const [draft, setDraft] = useNullableDraft(`rules:${projectId}`);
   const [saving, setSaving] = useState<boolean>(false);
   const [files, setFiles] = useState<RuleFile[]>(["AGENTS.md", "CLAUDE.md"]);
   const [preview, setPreview] = useState<FileDiff[] | null>(null);
   const [busy, setBusy] = useState<boolean>(false);
-
-  useEffect(() => {
-    const un = listen<number>("chat-changed", (e) => {
-      if (e.payload === projectId) void lessonsRes.reload(projectId);
-    });
-    return () => {
-      void un.then((fn) => fn());
-    };
-  }, [projectId]);
 
   const saved = info.data?.text ?? "";
   const text = draft ?? saved;
@@ -202,11 +114,6 @@ function RulesPanel({ projectId }: Props) {
     setFiles((cur) => (cur.includes(f) ? cur.filter((x) => x !== f) : [...cur, f]));
   };
 
-  const lessonDone = () => {
-    void lessonsRes.reload(projectId);
-    void rulesRes.reload(projectId);
-  };
-
   return (
     <section className="usage rules" aria-label={t("rules.title")} data-testid="rules-panel">
       <div className="usage-head">
@@ -221,11 +128,6 @@ function RulesPanel({ projectId }: Props) {
           {isOpen ? <ChevronDown size={14} aria-hidden="true" /> : <ChevronRight size={14} aria-hidden="true" />}
           <BookText size={16} aria-hidden="true" />
           <h2 className="usage-title">{t("rules.title")}</h2>
-          {pending.length > 0 && (
-            <span className="count-badge" data-testid="lessons-badge" title={t("rules.pendingHint", { count: pending.length })}>
-              {pending.length}
-            </span>
-          )}
         </button>
       </div>
       {isOpen && (
@@ -305,20 +207,6 @@ function RulesPanel({ projectId }: Props) {
                 {preview.every((d) => !d.changed) && <span className="muted small">{t("rules.nothingToDo")}</span>}
               </div>
             </div>
-          )}
-
-          <h3 className="usage-h">{t("rules.lessonsTitle")}</h3>
-          {pending.length === 0 ? (
-            <p className="muted small">{t("rules.lessonsEmpty")}</p>
-          ) : (
-            <>
-              {dirty && <p className="muted small">{t("rules.saveFirst")}</p>}
-              <ul className="lessons" data-testid="lessons-list">
-                {pending.map((l) => (
-                  <LessonRow key={l.id} l={l} locked={dirty} onDone={lessonDone} />
-                ))}
-              </ul>
-            </>
           )}
         </div>
       )}
