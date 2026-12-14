@@ -101,11 +101,6 @@
   font: inherit;
   cursor: pointer;
 }
-.skills-repo-top {
-  display: flex;
-  justify-content: space-between;
-  gap: 8px;
-}
 .skills-repo-name {
   overflow: hidden;
   text-overflow: ellipsis;
@@ -538,6 +533,7 @@
   min-width: 240px;
 }
 .skills-repo-item {
+  position: relative;
   display: flex;
   flex-direction: column;
   gap: 6px;
@@ -554,9 +550,23 @@
   background: var(--accent-soft);
 }
 .skills-repo-actions {
+  position: absolute;
+  top: 8px;
+  right: 10px;
   display: flex;
   justify-content: flex-end;
-  min-height: 0;
+}
+.skills-repo-name {
+  padding-right: 96px;
+}
+.skills-fold {
+  margin-bottom: 8px;
+}
+.skills-fold > summary {
+  cursor: pointer;
+  color: var(--text-dim);
+  font-size: 0.85em;
+  margin-bottom: 6px;
 }
 .skills-flow {
   display: flex;

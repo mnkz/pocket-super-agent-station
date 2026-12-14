@@ -224,7 +224,7 @@ function ChooseBlock({
               />
               <span className="mono">{s.folder}</span>
               <span className="muted small">
-                {t("skillsLib.sizeFiles", { size: fmtBytes(s.bytes), files: s.files.toLocaleString() })}
+                {t("skillsLib.sizeFiles", { size: fmtBytes(s.bytes), files: s.files.toLocaleString(), count: s.files })}
               </span>
             </label>
           </li>

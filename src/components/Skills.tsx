@@ -435,7 +435,8 @@ function RepoDetailPane({ repo, currentProjectId }: { repo: RepoInfo; currentPro
 function Skills({ currentProjectId = null }: { currentProjectId?: number | null }) {
   const { t } = useTranslation();
   const cfg = libConfigRes.use("all").data;
-  const installed = installedRes.use("all").data ?? [];
+  const installedData = installedRes.use("all").data;
+  const installed = useMemo(() => installedData ?? [], [installedData]);
   const toast = useToast();
   const [view, setView] = useState<"explore" | "installed" | "packs">("explore");
   const [text, setText] = useState<string>(() => takePendingQuery() ?? "");
@@ -456,6 +457,7 @@ function Skills({ currentProjectId = null }: { currentProjectId?: number | null 
   const [ghErr, setGhErr] = useState<string>("");
   const [ghFlow, setGhFlow] = useState<{ target: InstallTarget; n: number } | null>(null);
   const [cardFlow, setCardFlow] = useState<string | null>(null);
+  const [filter, setFilter] = useState<"all" | "installed" | "active">("all");
   const enabled = cfg?.enabled === true;
   const minStars = cfg?.minStars ?? 50;
 
@@ -482,8 +484,14 @@ function Skills({ currentProjectId = null }: { currentProjectId?: number | null 
       if (sort === "updated") return b.updatedAt.localeCompare(a.updatedAt);
       return b.stars - a.stars;
     });
-    return list;
-  }, [res, req.n, sort]);
+    if (filter === "all") return list;
+    return list.filter((r) => {
+      const mine = installed.filter((i) => i.owner === r.owner && i.repo === r.name);
+      return filter === "installed"
+        ? mine.length > 0
+        : mine.some((i) => i.activeGlobal || i.activeProjects.length > 0);
+    });
+  }, [res, req.n, sort, filter, installed]);
   const repo = repos.find((r) => r.fullName === selected) ?? null;
 
   const submitGh = () => {
@@ -545,6 +553,8 @@ function Skills({ currentProjectId = null }: { currentProjectId?: number | null 
         </div>
       ) : (
         <>
+          <details className="skills-fold" open={ghErr !== "" || ghFlow !== null}>
+            <summary>{t("skillsLib.addFromUrl")}</summary>
           <form
             className="skills-github"
             data-testid="skills-github"
@@ -569,6 +579,7 @@ function Skills({ currentProjectId = null }: { currentProjectId?: number | null 
               <Download size={14} aria-hidden="true" /> {t("skillsLib.installShort")}
             </button>
           </form>
+          </details>
           {ghErr !== "" && (
             <p role="alert" className="alert" data-testid="skills-github-error">
               {ghErr}
@@ -599,6 +610,17 @@ function Skills({ currentProjectId = null }: { currentProjectId?: number | null 
                 onChange={(e) => setText(e.target.value)}
               />
             </label>
+            <button type="submit" className="btn btn--soft" data-testid="skills-search-btn">
+              <Search size={14} aria-hidden="true" /> {t("skillsLib.searchBtn")}
+            </button>
+            <button type="button" className="btn btn--ghost" onClick={() => submit(true)} title={t("skillsLib.refresh")}>
+              <RefreshCw size={14} aria-hidden="true" />
+              <span className="sr-only">{t("skillsLib.refresh")}</span>
+            </button>
+          </form>
+          <details className="skills-fold">
+            <summary>{t("skillsLib.filters")}</summary>
+            <div className="skills-search">
             <label className="field field--narrow">
               <span>{t("skillsLib.minStars")}</span>
               <input
@@ -624,14 +646,15 @@ function Skills({ currentProjectId = null }: { currentProjectId?: number | null 
                 <option value="name">{t("skillsLib.sortName")}</option>
               </select>
             </label>
-            <button type="submit" className="btn btn--soft" data-testid="skills-search-btn">
-              <Search size={14} aria-hidden="true" /> {t("skillsLib.searchBtn")}
-            </button>
-            <button type="button" className="btn btn--ghost" onClick={() => submit(true)} title={t("skillsLib.refresh")}>
-              <RefreshCw size={14} aria-hidden="true" />
-              <span className="sr-only">{t("skillsLib.refresh")}</span>
-            </button>
-          </form>
+            </div>
+          </details>
+          <div className="seg" role="group" aria-label={t("skillsLib.filters")}>
+            {(["all", "installed", "active"] as const).map((f) => (
+              <button key={f} type="button" aria-pressed={filter === f} data-testid={`skills-filter-${f}`} onClick={() => setFilter(f)}>
+                {t(`skillsLib.filter.${f}`)}
+              </button>
+            ))}
+          </div>
           {res.error !== "" && res.n === req.n && (
             <p role="alert" className="alert" data-testid="skills-error">
               {res.error}
@@ -678,14 +701,15 @@ function Skills({ currentProjectId = null }: { currentProjectId?: number | null 
                       data-repo={r.fullName}
                       onClick={() => setSelected(r.fullName)}
                     >
-                      <span className="skills-repo-top">
-                        <span className="skills-repo-name mono">{r.fullName}</span>
+                      <span className="skills-repo-name mono">{r.fullName}</span>
+                      <span className="skills-repo-desc small">{r.description === "" ? t("skillsLib.noDescription") : r.description}</span>
+                      <span className="muted small skills-repo-meta">
                         <span className="skills-stars" data-testid="skills-repo-stars">
                           <Star size={12} aria-hidden="true" /> {r.stars.toLocaleString()}
                         </span>
+                        {" · "}
+                        {t("skillsLib.updated", { date: fmtDate(r.updatedAt) })}
                       </span>
-                      <span className="skills-repo-desc small">{r.description === "" ? t("skillsLib.noDescription") : r.description}</span>
-                      <span className="muted small">{t("skillsLib.updated", { date: fmtDate(r.updatedAt) })}</span>
                     </button>
                     <div className="skills-repo-actions" data-testid="skills-repo-actions" data-state={state}>
                       {state === "none" ? (

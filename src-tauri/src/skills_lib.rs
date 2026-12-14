@@ -593,6 +593,15 @@ pub fn skill_dirs(tree: &TreeData, repo: &str) -> Vec<SkillRef> {
             })
         })
         .collect();
+    // Deux dossiers de même nom final s'installeraient au même endroit : on garde le chemin le plus court.
+    out.sort_by(|a, b| {
+        a.dir
+            .len()
+            .cmp(&b.dir.len())
+            .then_with(|| a.dir.cmp(&b.dir))
+    });
+    let mut seen = std::collections::HashSet::new();
+    out.retain(|r| seen.insert(r.folder.clone()));
     out.sort_by(|a, b| a.dir.cmp(&b.dir));
     out.truncate(MAX_SKILLS);
     out
