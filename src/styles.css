@@ -402,6 +402,8 @@ button:disabled {
 .node--agent.node--compact {
   padding-top: 6px;
   padding-bottom: 6px;
+  /* Place pour le bouton de coulisses en haut à droite. */
+  padding-right: 30px;
 }
 .node-compact-line {
   display: flex;
