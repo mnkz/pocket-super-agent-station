@@ -311,6 +311,7 @@ pub fn run() {
             skills_lib::skills_lib_remove,
             project_skills::project_skills_list,
             project_skills::project_skills_set,
+            project_skills::project_skill_remove_personal,
             skill_try::skills_lib_try,
             recommended::recommended_pack,
             recommended::recommended_pack_set,

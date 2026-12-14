@@ -771,17 +771,13 @@
   },
   "projectSkills": {
     "title": "Skills du projet",
-    "active": "Actifs dans ce projet",
-    "activeEmpty": "Aucun skill actif pour l'instant.",
-    "library": "Bibliothèque",
     "libraryEmpty": "Aucun skill installé. Ajoutez-en un depuis GitHub.",
     "add": "Ajouter un skill",
     "addPlaceholder": "owner/depot ou lien GitHub",
     "addGo": "Lire",
     "source": {
-      "global": "global",
-      "repo": "dépôt",
-      "profiles": "profils : {{names}}"
+      "global": "globale · toujours chargée",
+      "repo": "dans le dépôt"
     },
     "grid": {
       "label": "Skills livrées par rôle",
@@ -797,8 +793,7 @@
       "colCut": "Contexte minimal : les skills sont coupées pour ce rôle",
       "colCli": "CLI non prise en charge : ce rôle ne reçoit pas les skills"
     },
-    "type": "Type de projet : {{name}}",
-    "typeNone": "Type de projet : aucun (réglable dans Type et règles)",
+    "typeNone": "Aucun",
     "recommended": "recommandé",
     "preChecked": "Sélection recommandée pour ce type de projet, pas encore appliquée.",
     "applyRecommended": "Appliquer",
@@ -806,7 +801,15 @@
     "delivery": "Les skills sont livrées à chaque agent au lancement, dans son worktree ; votre dépôt n'est pas modifié. « Tous » et les rôles se cumulent.",
     "agentsTitle": "Agents du projet qui ont ce skill dans leur worktree",
     "confirmHigh": "Le skill « {{name}} » présente un risque élevé. L'activer quand même ?",
-    "saveFailed": "Réglage impossible"
+    "saveFailed": "Réglage impossible",
+    "sourceHint": {
+      "global": "Dans votre dossier perso : toute CLI claude la charge, agents compris, dans tous les projets.",
+      "repo": "Dans le dépôt du projet : toute CLI la charge."
+    },
+    "typeLabel": "Type de projet",
+    "removePersonal": "Retirer de mon dossier perso",
+    "confirmRemove": "Retirer « {{name}} » de votre dossier perso de skills ? Elle disparaîtra pour tous vos projets.",
+    "removeFailed": "Retrait impossible"
   },
   "usage": {
     "tokens_one": "{{value}} token",

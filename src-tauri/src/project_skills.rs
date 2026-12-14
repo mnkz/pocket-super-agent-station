@@ -155,23 +155,19 @@ pub fn select_for_profile(all: &[SkillId], rows: &[Row], profile_id: Option<i64>
 
 #[derive(Debug, Clone, Serialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
-pub struct ActiveSkill {
-    pub name: String,
-    pub description: String,
-    /// `global`, `repo` ou `profiles`.
-    pub source: String,
-    /// Noms des profils (source `profiles`).
-    pub profiles: Vec<String>,
-}
-
-#[derive(Debug, Clone, Serialize, PartialEq, Eq)]
-#[serde(rename_all = "camelCase")]
 pub struct LibSkill {
     pub owner: String,
     pub repo: String,
     pub skill: String,
     pub name: String,
     pub description: String,
+    /// `library` (réglable ici), `global` (dossier perso, toujours chargée par
+    /// les CLI) ou `repo` (dans le dépôt du projet, toujours chargée).
+    pub source: String,
+    /// Dossier de la skill sur le disque.
+    pub dir: String,
+    /// Skill du dossier perso que l'on peut retirer d'ici.
+    pub removable: bool,
     /// Colonne « Tous » : livrée à chaque agent du projet.
     pub all: bool,
     /// Colonnes par profil, indépendantes de « Tous » (l'union s'applique).
@@ -200,7 +196,7 @@ pub struct ProfileRef {
 #[derive(Debug, Clone, Serialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
 pub struct View {
-    pub active: Vec<ActiveSkill>,
+    /// Une seule liste : skills de la bibliothèque, globales et du dépôt.
     pub library: Vec<LibSkill>,
     pub profiles: Vec<ProfileRef>,
     /// Aucune skill n'est encore réglée pour ce projet.
@@ -233,22 +229,23 @@ pub fn consolidate(
     queries: &[String],
     counts: &BTreeMap<String, usize>,
 ) -> View {
-    let mut active: Vec<ActiveSkill> = visible
-        .iter()
-        .map(|s| ActiveSkill {
-            name: s.name.clone(),
-            description: s.description.clone(),
-            source: if s.source == "global" {
-                "global"
-            } else {
-                "repo"
-            }
-            .to_string(),
-            profiles: Vec::new(),
-        })
-        .collect();
     let mut library = Vec::new();
     for s in installed {
+        // Déjà lue par toute CLI : dossier perso (ou activée globalement) ou dossier du dépôt.
+        let seen = visible.iter().find(|v| v.name == s.name);
+        let legacy = s.active_projects.contains(&project_id);
+        let source = if s.active_global {
+            "global"
+        } else if legacy {
+            "library"
+        } else {
+            match seen.map(|v| v.source.as_str()) {
+                Some("global") => "global",
+                Some(_) => "repo",
+                None => "library",
+            }
+        };
+        let dir = seen.map_or_else(|| s.dir.clone(), |v| v.dir.clone());
         let k = key(&s.owner, &s.repo, &s.skill);
         let row = rows
             .iter()
@@ -263,22 +260,11 @@ pub fn consolidate(
             })
             .unwrap_or_default();
         // Une activation héritée du dossier du projet vaut « Tous ».
-        let in_all = s.active_projects.contains(&project_id)
+        let in_all = source != "library"
+            || legacy
             || all
                 .iter()
                 .any(|(o, r, n)| *o == s.owner && *r == s.repo && *n == s.skill);
-        if !in_all && !ids.is_empty() {
-            active.push(ActiveSkill {
-                name: s.name.clone(),
-                description: s.description.clone(),
-                source: "profiles".into(),
-                profiles: profiles
-                    .iter()
-                    .filter(|p| ids.contains(&p.id))
-                    .map(|p| p.name.clone())
-                    .collect(),
-            });
-        }
         let delivered: Vec<&ProfileRef> = profiles
             .iter()
             .filter(|p| in_all || ids.contains(&p.id))
@@ -289,6 +275,9 @@ pub fn consolidate(
             skill: s.skill.clone(),
             name: s.name.clone(),
             description: s.description.clone(),
+            source: source.into(),
+            dir,
+            removable: source == "global",
             all: in_all,
             profiles: ids,
             roles: delivered.len(),
@@ -301,9 +290,41 @@ pub fn consolidate(
             agents: counts.get(&k).copied().unwrap_or(0),
         });
     }
-    let fresh = !library.iter().any(|l| l.all || !l.profiles.is_empty());
+    // Skills lues par les CLI sans passer par la bibliothèque.
+    for v in visible {
+        if installed.iter().any(|s| s.name == v.name) {
+            continue;
+        }
+        let source = if v.source == "global" {
+            "global"
+        } else {
+            "repo"
+        };
+        library.push(LibSkill {
+            owner: String::new(),
+            repo: String::new(),
+            skill: String::new(),
+            name: v.name.clone(),
+            description: v.description.clone(),
+            source: source.into(),
+            dir: v.dir.clone(),
+            removable: source == "global",
+            all: true,
+            profiles: Vec::new(),
+            roles: profiles.len(),
+            blocked: profiles
+                .iter()
+                .filter(|p| p.skills_cut || p.cli_unsupported)
+                .map(|p| p.id)
+                .collect(),
+            recommended: false,
+            agents: 0,
+        });
+    }
+    let fresh = !library
+        .iter()
+        .any(|l| l.source == "library" && (l.all || !l.profiles.is_empty()));
     View {
-        active,
         library,
         profiles: profiles.to_vec(),
         fresh,
@@ -443,6 +464,40 @@ pub async fn project_skills_set(
         }
         let conn = db.0.lock().map_err(|e| e.to_string())?;
         apply_selection(&conn, project_id, &(owner, repo, skill), all, &profiles)
+    })
+    .await
+}
+
+/// Dossier d'une skill du dossier perso (`~/.claude/skills/x` ou `~/.codex/skills/x`) :
+/// refuse tout autre chemin.
+fn personal_skill_dir(home: &Path, dir: &str) -> Result<PathBuf, String> {
+    let p = PathBuf::from(dir);
+    let ok = !dir.contains("..")
+        && p.file_name().is_some()
+        && p.parent().is_some_and(|par| {
+            par == home.join(".claude").join("skills") || par == home.join(".codex").join("skills")
+        });
+    if ok {
+        Ok(p)
+    } else {
+        Err("Ce dossier n'est pas dans votre dossier perso de skills".into())
+    }
+}
+
+/// Retire une skill de votre dossier perso (elle disparaît pour tous les projets).
+#[tauri::command]
+pub async fn project_skill_remove_personal(dir: String) -> Result<(), String> {
+    crate::blocking(move || {
+        let home = skills_lib::home().ok_or("Dossier personnel introuvable")?;
+        let p = personal_skill_dir(&home, &dir)?;
+        let meta = std::fs::symlink_metadata(&p).map_err(|e| e.to_string())?;
+        if meta.file_type().is_symlink() {
+            std::fs::remove_dir(&p)
+                .or_else(|_| std::fs::remove_file(&p))
+                .map_err(|e| e.to_string())
+        } else {
+            std::fs::remove_dir_all(&p).map_err(|e| e.to_string())
+        }
     })
     .await
 }
@@ -598,19 +653,77 @@ mod tests {
         let counts = BTreeMap::from([("o/r/b".to_string(), 2usize)]);
         let v = consolidate(7, &visible, &installed, &rows, &[], &profiles, &[], &counts);
         let src: Vec<_> = v
-            .active
+            .library
             .iter()
-            .map(|a| (a.name.as_str(), a.source.as_str()))
+            .map(|l| (l.name.as_str(), l.source.as_str()))
             .collect();
-        assert_eq!(src, [("g", "global"), ("p", "repo"), ("b", "profiles")]);
-        assert_eq!(v.active[2].profiles, ["Dev"]);
+        assert_eq!(
+            src,
+            [
+                ("a", "library"),
+                ("b", "library"),
+                ("c", "library"),
+                ("g", "global"),
+                ("p", "repo")
+            ]
+        );
         let alls: Vec<_> = v.library.iter().map(|l| l.all).collect();
-        assert_eq!(alls, [true, false, false]);
+        assert_eq!(alls, [true, false, false, true, true]);
         assert!(v.library[2].profiles.is_empty());
         assert_eq!(v.library[1].profiles, [1]);
         assert_eq!(v.library[1].agents, 2);
         assert_eq!(v.library[0].agents, 0);
         assert_eq!(v.profiles.len(), 2);
+        // Globale et dépôt : livrées à tous les rôles ; seule la globale se retire.
+        assert_eq!((v.library[3].roles, v.library[3].removable), (2, true));
+        assert_eq!((v.library[4].roles, v.library[4].removable), (2, false));
+    }
+
+    #[test]
+    fn globale_installee_compte_n_sur_n() {
+        // `ponytail` : dans la bibliothèque ET dans ~/.claude/skills, jamais cochée ici.
+        let mut ponytail = vis("ponytail", "global");
+        ponytail.dir = "/home/u/.claude/skills/ponytail".into();
+        let installed = [inst("ponytail", &[]), inst("autre", &[])];
+        let profiles = [
+            pref(1, "Dev", false, false),
+            pref(2, "Relecteur", true, false),
+            pref(3, "Testeur", false, false),
+        ];
+        let v = consolidate(
+            7,
+            &[ponytail],
+            &installed,
+            &[],
+            &[],
+            &profiles,
+            &[],
+            &BTreeMap::new(),
+        );
+        // Une seule ligne pour ponytail, 3/3, « Tous » coché, dossier perso.
+        assert_eq!(v.library.len(), 2);
+        let p = &v.library[0];
+        assert_eq!((p.source.as_str(), p.all, p.roles), ("global", true, 3));
+        assert_eq!(p.dir, "/home/u/.claude/skills/ponytail");
+        assert!(p.removable);
+        // Le rôle à contexte minimal la reçoit mais ne s'en sert pas.
+        assert_eq!(p.blocked, [2]);
+        // L'autre reste réglable, à 0/3, et l'écran n'est pas « neuf » à cause de la globale.
+        assert_eq!(
+            (v.library[1].source.as_str(), v.library[1].roles),
+            ("library", 0)
+        );
+        assert!(v.fresh);
+    }
+
+    #[test]
+    fn seul_le_dossier_perso_peut_etre_retire() {
+        let home = Path::new("/home/u");
+        assert!(personal_skill_dir(home, "/home/u/.claude/skills/x").is_ok());
+        assert!(personal_skill_dir(home, "/home/u/.codex/skills/x").is_ok());
+        assert!(personal_skill_dir(home, "/home/u/.claude/skills").is_err());
+        assert!(personal_skill_dir(home, "/home/u/projet/.claude/skills/x").is_err());
+        assert!(personal_skill_dir(home, "/home/u/.claude/skills/../x").is_err());
     }
 
     fn pref(id: i64, name: &str, cut: bool, cli: bool) -> ProfileRef {

@@ -208,19 +208,18 @@ export const removeSkill = async (owner: string, repo: string, skill: string): P
 
 // ---- Skills d'un projet (vue consolidée)
 
-export interface ProjectActiveSkill {
-  name: string;
-  description: string;
-  source: "global" | "repo" | "profiles";
-  profiles: string[];
-}
-
 export interface ProjectLibSkill {
   owner: string;
   repo: string;
   skill: string;
   name: string;
   description: string;
+  /** `library` : réglable ici ; `global` / `repo` : toujours chargée par les CLI. */
+  source: "library" | "global" | "repo";
+  /** Dossier de la skill sur le disque. */
+  dir: string;
+  /** Skill du dossier perso que l'on peut retirer. */
+  removable: boolean;
   /** Colonne « Tous ». */
   all: boolean;
   /** Colonnes par profil, indépendantes de « Tous ». */
@@ -241,7 +240,6 @@ export interface ProjectProfileRef {
 }
 
 export interface ProjectSkillsView {
-  active: ProjectActiveSkill[];
   library: ProjectLibSkill[];
   profiles: ProjectProfileRef[];
   /** Aucune skill n'est encore réglée pour ce projet. */
@@ -265,6 +263,15 @@ export const setProjectSkill = async (args: {
     await invoke<void>("project_skills_set", args);
   } finally {
     await Promise.all([projectSkillsRes.reload(args.projectId), installedRes.reload("all")]);
+  }
+};
+
+/** Retire une skill de ~/.claude/skills (ou ~/.codex/skills) : elle disparaît pour tous les projets. */
+export const removePersonalSkill = async (projectId: number, dir: string): Promise<void> => {
+  try {
+    await invoke<void>("project_skill_remove_personal", { dir });
+  } finally {
+    await Promise.all([projectSkillsRes.reload(projectId), installedRes.reload("all")]);
   }
 };
 

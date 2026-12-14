@@ -771,17 +771,13 @@
   },
   "projectSkills": {
     "title": "Project skills",
-    "active": "Active in this project",
-    "activeEmpty": "No active skill yet.",
-    "library": "Library",
     "libraryEmpty": "No skill installed. Add one from GitHub.",
     "add": "Add a skill",
     "addPlaceholder": "owner/repo or GitHub link",
     "addGo": "Read",
     "source": {
-      "global": "global",
-      "repo": "repo",
-      "profiles": "profiles: {{names}}"
+      "global": "global · always loaded",
+      "repo": "in the repo"
     },
     "grid": {
       "label": "Skills delivered by role",
@@ -797,8 +793,7 @@
       "colCut": "Minimal context: skills are cut for this role",
       "colCli": "CLI not supported: this role does not receive skills"
     },
-    "type": "Project type: {{name}}",
-    "typeNone": "Project type: none (set it in Type and rules)",
+    "typeNone": "None",
     "recommended": "recommended",
     "preChecked": "Selection recommended for this project type, not applied yet.",
     "applyRecommended": "Apply",
@@ -806,7 +801,15 @@
     "delivery": "Skills are delivered to each agent at launch, inside its worktree; your repository is not modified. \"All\" and roles add up.",
     "agentsTitle": "Project agents that have this skill in their worktree",
     "confirmHigh": "The skill \"{{name}}\" is high risk. Activate it anyway?",
-    "saveFailed": "Could not apply"
+    "saveFailed": "Could not apply",
+    "sourceHint": {
+      "global": "In your personal folder: every claude CLI loads it, agents included, in all projects.",
+      "repo": "In the project repo: every CLI loads it."
+    },
+    "typeLabel": "Project type",
+    "removePersonal": "Remove from my personal folder",
+    "confirmRemove": "Remove \"{{name}}\" from your personal skills folder? It will disappear for all your projects.",
+    "removeFailed": "Could not remove"
   },
   "usage": {
     "tokens_one": "{{value}} token",

@@ -3,6 +3,8 @@ import { ask } from "@tauri-apps/plugin-dialog";
 import { useTranslation } from "react-i18next";
 import { Plus, TriangleAlert } from "lucide-react";
 import SkillInstall from "./SkillInstall";
+import { ctxProps, type MenuItem } from "./ContextMenu";
+import { openDirAction } from "../hooks/ctxActions";
 import { libErrorText } from "./libErrorText";
 import { useToast } from "../hooks/useToast";
 import {
@@ -10,6 +12,9 @@ import {
   libError,
   parseTarget,
   appliedTypeRes,
+  applyType,
+  clearType,
+  removePersonalSkill,
   projectSkillsRes,
   projectTypesRes,
   setProjectSkill,
@@ -17,7 +22,7 @@ import {
   type ProjectLibSkill,
 } from "../hooks/skills";
 
-const idOf = (s: ProjectLibSkill): string => `${s.owner}/${s.repo}/${s.skill}`;
+const idOf = (s: ProjectLibSkill): string => (s.source === "library" ? `${s.owner}/${s.repo}/${s.skill}` : `${s.source}:${s.dir}`);
 
 /** Onglet Skills d'un projet : ce qui agit déjà, et le réglage de la bibliothèque. */
 export default function ProjectSkillsPanel({ projectId }: { projectId: number }) {
@@ -27,7 +32,7 @@ export default function ProjectSkillsPanel({ projectId }: { projectId: number })
   const installed = installedRes.use("all").data;
   const lang = i18n.language.startsWith("fr") ? "fr" : "en";
   const typeId = appliedTypeRes.use(projectId).data?.typeId ?? null;
-  const typeName = projectTypesRes.use(lang).data?.find((x) => x.id === typeId)?.name ?? null;
+  const types = projectTypesRes.use(lang).data ?? [];
   const [dismissed, setDismissed] = useState<boolean>(false);
   const [adding, setAdding] = useState<boolean>(false);
   const [input, setInput] = useState<string>("");
@@ -70,41 +75,71 @@ export default function ProjectSkillsPanel({ projectId }: { projectId: number })
       });
   };
 
+  const changeType = async (id: string) => {
+    try {
+      if (id === "") {
+        if (typeId === null || !(await ask(t("projectType.confirmClear"), { kind: "warning" }))) return;
+        await clearType(projectId);
+        return;
+      }
+      const picked = types.find((x) => x.id === id);
+      if (picked === undefined) return;
+      const files = ["AGENTS.md", "CLAUDE.md"];
+      if (!(await ask(t("projectType.confirm", { files: files.join(", ") }), { kind: "warning" }))) return;
+      await applyType(projectId, id, picked.instructions, files);
+      toast.success(t("projectType.applied", { name: picked.name, count: files.length }));
+    } catch (e) {
+      toast.error(`${t("projectType.failed")} : ${libErrorText(t, e)}`);
+    }
+  };
+
+  const menuOf = (s: ProjectLibSkill): MenuItem[] => {
+    const items: MenuItem[] = [];
+    if (s.dir !== "") items.push({ id: "open", label: t("ctx.openFolder"), onSelect: openDirAction(t, toast, s.dir) });
+    if (s.removable) {
+      items.push({
+        id: "remove",
+        label: t("projectSkills.removePersonal"),
+        danger: true,
+        onSelect: async () => {
+          if (!(await ask(t("projectSkills.confirmRemove", { name: s.name }), { kind: "warning" }))) return;
+          try {
+            await removePersonalSkill(projectId, s.dir);
+          } catch (e) {
+            toast.error(`${t("projectSkills.removeFailed")} : ${libErrorText(t, e)}`);
+          }
+        },
+      });
+    }
+    return items;
+  };
+
   const data = view.data;
   // Nouveau projet : les skills recommandées pour son type sont pré-cochées dans « Tous » jusqu'à application.
-  const proposal = data !== undefined && data.fresh && !dismissed && data.library.some((s) => s.recommended);
+  const proposal = data !== undefined && data.fresh && !dismissed && data.library.some((s) => s.recommended && s.source === "library");
   const applyRecommended = async () => {
     setDismissed(true);
-    for (const s of data?.library.filter((x) => x.recommended) ?? []) await apply(s, true, s.profiles);
+    for (const s of data?.library.filter((x) => x.recommended && x.source === "library") ?? []) await apply(s, true, s.profiles);
   };
   return (
     <section className="proj-skills" data-testid="project-skills">
-      <h3>{t("projectSkills.active")}</h3>
-      {data === undefined ? null : data.active.length === 0 ? (
-        <p className="muted small">{t("projectSkills.activeEmpty")}</p>
-      ) : (
-        <ul className="proj-skills-list">
-          {data.active.map((a, i) => (
-            <li key={`${a.source}-${a.name}-${i}`} className="proj-skill">
-              <strong>{a.name}</strong>
-              <span className="tag tag--muted">
-                {t(`projectSkills.source.${a.source}`, { names: a.profiles.join(", ") })}
-              </span>
-              {a.description !== "" && <span className="muted small proj-skill-desc">{a.description}</span>}
-            </li>
-          ))}
-        </ul>
-      )}
-
       <div className="proj-skills-head">
-        <h3>{t("projectSkills.library")}</h3>
+        <h3>{t("projectSkills.title")}</h3>
         <button type="button" className="btn btn--ghost btn--sm" onClick={() => setAdding((v) => !v)}>
           <Plus size={14} aria-hidden="true" /> {t("projectSkills.add")}
         </button>
       </div>
-      <p className="small" data-testid="project-skills-type">
-        {typeName === null ? t("projectSkills.typeNone") : t("projectSkills.type", { name: typeName })}
-      </p>
+      <label className="proj-skills-type small" data-testid="project-skills-type">
+        {t("projectSkills.typeLabel")}{" "}
+        <select value={typeId ?? ""} onChange={(e) => void changeType(e.target.value)}>
+          <option value="">{t("projectSkills.typeNone")}</option>
+          {types.map((x) => (
+            <option key={x.id} value={x.id}>
+              {x.name}
+            </option>
+          ))}
+        </select>
+      </label>
       <p className="muted small">{t("projectSkills.delivery")}</p>
       {proposal && (
         <p className="alert alert--warn small" data-testid="project-skills-proposal">
@@ -166,15 +201,24 @@ export default function ProjectSkillsPanel({ projectId }: { projectId: number })
           </thead>
           <tbody>
             {data.library.map((s) => {
-              const preset = proposal && s.recommended;
+              const fixed = s.source !== "library";
+              const preset = proposal && s.recommended && !fixed;
               const all = s.all || preset;
               const cut = data.profiles.filter((p) => s.blocked.includes(p.id) && p.skillsCut).map((p) => p.name);
               const cli = data.profiles.filter((p) => s.blocked.includes(p.id) && p.cliUnsupported).map((p) => p.name);
               return (
-                <tr key={idOf(s)} className="proj-skill--lib">
+                <tr key={idOf(s)} className="proj-skill--lib" tabIndex={0} data-testid={`project-skill-${s.name}`} {...ctxProps(() => menuOf(s))}>
                   <th scope="row">
                     <strong>{s.name}</strong>
-                    {s.recommended && <span className="tag tag--muted">{t("projectSkills.recommended")}</span>}
+                    {fixed && (
+                      <span
+                        className="tag tag--muted"
+                        title={s.source === "global" ? t("projectSkills.sourceHint.global") : t("projectSkills.sourceHint.repo")}
+                      >
+                        {s.source === "global" ? t("projectSkills.source.global") : t("projectSkills.source.repo")}
+                      </span>
+                    )}
+                    {s.recommended && !fixed && <span className="tag tag--muted">{t("projectSkills.recommended")}</span>}
                     <span className="muted small proj-skill-roles">
                       {t("projectSkills.delivered", { n: preset ? data.profiles.length : s.roles, m: data.profiles.length })}
                       {s.agents > 0 && (
@@ -196,6 +240,7 @@ export default function ProjectSkillsPanel({ projectId }: { projectId: number })
                     <input
                       type="checkbox"
                       checked={all}
+                      disabled={fixed}
                       aria-label={t("projectSkills.grid.cell", { name: s.name, who: t("projectSkills.grid.all") })}
                       onChange={() => {
                         setDismissed(true);
@@ -207,7 +252,8 @@ export default function ProjectSkillsPanel({ projectId }: { projectId: number })
                     <td key={p.id}>
                       <input
                         type="checkbox"
-                        checked={s.profiles.includes(p.id)}
+                        checked={fixed || s.profiles.includes(p.id)}
+                        disabled={fixed}
                         aria-label={t("projectSkills.grid.cell", { name: s.name, who: p.name })}
                         onChange={() => {
                           setDismissed(true);
