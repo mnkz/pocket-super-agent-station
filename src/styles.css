@@ -4382,6 +4382,16 @@ button.dl-gutter:hover {
 .hist {
   padding: 12px 16px;
   overflow: auto;
+  container-type: inline-size;
+}
+/* Panneau étroit : l'origine passe dans le détail, le nom garde sa place. */
+@container (max-width: 620px) {
+  .hist-main {
+    grid-template-columns: minmax(110px, 1fr) 88px 96px minmax(48px, 120px) 48px;
+  }
+  .hist-main > .hist-cell:nth-of-type(3) {
+    display: none;
+  }
 }
 .hist-bar {
   display: flex;
@@ -4412,7 +4422,7 @@ button.dl-gutter:hover {
 /* Grille commune : chaque colonne a la même place sur toutes les lignes. */
 .hist-main {
   display: grid;
-  grid-template-columns: minmax(0, 260px) 104px 96px 120px minmax(80px, 1fr) 56px;
+  grid-template-columns: minmax(120px, 1fr) 96px 88px 104px minmax(60px, 200px) 52px;
   align-items: center;
   gap: 10px;
   width: 100%;
