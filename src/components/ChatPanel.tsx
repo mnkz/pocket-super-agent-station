@@ -450,7 +450,7 @@ function ChatPanel({ projectId, onSelectAgent, onOpenTerminal }: Props) {
         setError(t("chat.imageUnreadable"));
       }
     },
-    [t],
+    [t, setImages],
   );
 
   const onPaste = (e: ClipboardEvent<HTMLTextAreaElement>) => {
@@ -494,7 +494,7 @@ function ChatPanel({ projectId, onSelectAgent, onOpenTerminal }: Props) {
         setSending(false);
       }
     },
-    [projectId, sending, images, t, clearDraft],
+    [projectId, sending, images, t, clearDraft, setImages],
   );
 
   // La zone est désactivée pendant l'envoi : on lui rend le focus ensuite.
