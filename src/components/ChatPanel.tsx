@@ -40,6 +40,31 @@ const MAX_IMAGES = 5;
 const MAX_IMAGE_BYTES = 10 * 1024 * 1024;
 const IMAGE_TYPES = ["image/png", "image/jpeg", "image/webp", "image/gif"];
 
+/** Images jointes en attente par projet : mémoire du module seulement (pas de rechargement de fenêtre). */
+const pendingImages = new Map<number, Draft[]>();
+
+function usePendingImages(projectId: number): [Draft[], (u: Draft[] | ((cur: Draft[]) => Draft[])) => void] {
+  const [state, setState] = useState<{ projectId: number; list: Draft[] }>(() => ({
+    projectId,
+    list: pendingImages.get(projectId) ?? [],
+  }));
+  let current = state;
+  if (state.projectId !== projectId) {
+    current = { projectId, list: pendingImages.get(projectId) ?? [] };
+    setState(current);
+  }
+  const set = useCallback(
+    (u: Draft[] | ((cur: Draft[]) => Draft[])) => {
+      const next = typeof u === "function" ? u(pendingImages.get(projectId) ?? []) : u;
+      if (next.length === 0) pendingImages.delete(projectId);
+      else pendingImages.set(projectId, next);
+      setState({ projectId, list: next });
+    },
+    [projectId],
+  );
+  return [current.list, set];
+}
+
 interface Draft {
   id: number;
   /** URL `data:` de l'image (aperçu et envoi). */
@@ -366,8 +391,8 @@ function ChatPanel({ projectId, onSelectAgent, onOpenTerminal }: Props) {
   const [collapsed, setCollapsed] = useState<boolean>(initialCollapsed);
   const [draft, setDraft, clearDraft] = useDraft(`chat:${projectId}`);
   const [sending, setSending] = useState<boolean>(false);
-  const [images, setImages] = useState<Draft[]>([]);
-  const nextImage = useRef<number>(1);
+  const [images, setImages] = usePendingImages(projectId);
+  const nextImage = useRef<number>(Math.max(0, ...[...pendingImages.values()].flat().map((i) => i.id)) + 1);
   const fileRef = useRef<HTMLInputElement>(null);
   const [error, setError] = useState<string>("");
   const listRef = useRef<HTMLUListElement>(null);
