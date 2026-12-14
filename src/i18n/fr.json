@@ -2313,5 +2313,50 @@
       "plan": "le plan",
       "tasks": "la liste de tâches"
     }
+  },
+  "recipes": {
+    "proposed": "Recette proposée : {{name}}",
+    "start": "Lancer",
+    "cancel": "Annuler",
+    "stop": "Arrêter",
+    "resume": "Reprendre",
+    "retry": "Réessayer",
+    "save": "Enregistrer comme recette",
+    "saveName": "Nom de la recette",
+    "savedToast": "Recette enregistrée.",
+    "budget": "Budget en dollars",
+    "budgetPlaceholder": "Budget $",
+    "costOf": "{{spent}} / {{budget}}",
+    "output": "Sortie",
+    "running": "Recette en cours",
+    "status": {
+      "proposed": "Proposée",
+      "running": "En cours",
+      "paused": "En pause",
+      "done": "Terminée",
+      "failed": "Échec",
+      "cancelled": "Annulée"
+    },
+    "step": {
+      "todo": "À faire",
+      "running": "En cours",
+      "done": "Fait",
+      "failed": "Échec",
+      "blocked": "Bloquée"
+    },
+    "kind": {
+      "agent": "Agent",
+      "check": "Vérification",
+      "review": "Relecture",
+      "test": "Test",
+      "merge": "Fusion"
+    },
+    "saved": {
+      "title": "Recettes enregistrées",
+      "empty": "Aucune recette enregistrée.",
+      "steps_one": "{{count}} étape",
+      "steps_other": "{{count}} étapes",
+      "delete": "Supprimer"
+    }
   }
 }

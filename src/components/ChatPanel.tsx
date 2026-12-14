@@ -32,6 +32,7 @@ import { useToast } from "../hooks/useToast";
 import { RoleIcon } from "./RoleBadge";
 import { formatUsd } from "../format";
 import { clisRes } from "../hooks/data";
+import RecipeCard from "./RecipeCard";
 
 const COLLAPSED_KEY = "chat.collapsed";
 const MAX_IMAGES = 5;
@@ -618,6 +619,7 @@ function ChatPanel({ projectId, onSelectAgent, onOpenTerminal }: Props) {
               <Bubble key={m.id} m={m} answerable={!messages.slice(i + 1).some((x) => x.role === "user")} />
             ),
           )}
+          <RecipeCard projectId={projectId} onOpenTerminal={onOpenTerminal} />
           {canRestart && (
             <li className={requestDone && !confirmStop ? "chat-done" : "chat-newreq"}>
               {requestDone && !confirmStop && (

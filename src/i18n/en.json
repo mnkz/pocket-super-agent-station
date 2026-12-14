@@ -2313,5 +2313,50 @@
       "plan": "the plan",
       "tasks": "the task list"
     }
+  },
+  "recipes": {
+    "proposed": "Recipe proposed: {{name}}",
+    "start": "Run",
+    "cancel": "Cancel",
+    "stop": "Stop",
+    "resume": "Resume",
+    "retry": "Retry",
+    "save": "Save as recipe",
+    "saveName": "Recipe name",
+    "savedToast": "Recipe saved.",
+    "budget": "Budget in dollars",
+    "budgetPlaceholder": "Budget $",
+    "costOf": "{{spent}} / {{budget}}",
+    "output": "Output",
+    "running": "Current recipe",
+    "status": {
+      "proposed": "Proposed",
+      "running": "Running",
+      "paused": "Paused",
+      "done": "Done",
+      "failed": "Failed",
+      "cancelled": "Cancelled"
+    },
+    "step": {
+      "todo": "To do",
+      "running": "Running",
+      "done": "Done",
+      "failed": "Failed",
+      "blocked": "Blocked"
+    },
+    "kind": {
+      "agent": "Agent",
+      "check": "Check",
+      "review": "Review",
+      "test": "Test",
+      "merge": "Merge"
+    },
+    "saved": {
+      "title": "Saved recipes",
+      "empty": "No saved recipes.",
+      "steps_one": "{{count}} step",
+      "steps_other": "{{count}} steps",
+      "delete": "Delete"
+    }
   }
 }

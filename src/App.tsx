@@ -26,6 +26,7 @@ import { useSessions } from "./hooks/useSessions";
 import { errMsg } from "./hooks/resource";
 import { projectsRes, settingsRes } from "./hooks/data";
 import MissionControl from "./components/MissionControl";
+import RecipesSection from "./components/RecipesSection";
 import CommandPalette, { type PaletteNav } from "./components/CommandPalette";
 import { listenUsage } from "./hooks/usage";
 import { listenLive } from "./hooks/live";
@@ -349,7 +350,10 @@ function App() {
               <ProjectTabs tab={projectTab} onTab={setProjectTab} />
               <div className="proj-body">
                 {projectTab === "missions" ? (
-                  <MissionControl onOpenTerminal={setActiveId} onOpenProject={nav.project} />
+                  <>
+                    {project && <RecipesSection projectId={project.id} onOpenTerminal={setActiveId} />}
+                    <MissionControl onOpenTerminal={setActiveId} onOpenProject={nav.project} />
+                  </>
                 ) : (
                   <ActivityGraph key={project?.id ?? 0} project={project} agentsVersion={agentsVersion}
                     tab={projectTab}
