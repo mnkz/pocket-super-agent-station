@@ -121,6 +121,10 @@
       "title": "Request done",
       "closeAgents": "Close everything",
       "closeAgentsTip": "Stops sessions, cleans merged worktrees and removes finished agents. Agents with unmerged or modified work stay.",
+      "merge": "Merge",
+      "mergeTip": "Asks the orchestrator to merge the agents' work into the base branch.",
+      "mergeMessage": "Merge the finished agents' work into the base branch.",
+      "mergeFailed": "Could not send the merge request",
       "closeFailed": "Could not close everything"
     },
     "closeRequest": {
@@ -1381,6 +1385,8 @@
     }
   },
   "tasks": {
+    "noAgent": "No agent",
+    "openAgent": "Open agent {{name}}",
     "title": "Tasks",
     "toggle": "Show or hide tasks",
     "intro": "Import a split-up PRD (spec-kit tasks.md, Task Master tasks.json or a markdown list): one agent is launched per task as soon as its dependencies are done. Each agent only gets its own task.",

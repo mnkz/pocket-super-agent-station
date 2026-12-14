@@ -121,6 +121,10 @@
       "title": "Demande terminée",
       "closeAgents": "Tout clôturer",
       "closeAgentsTip": "Arrête les sessions, nettoie les worktrees fusionnés et retire les agents terminés. Les agents au travail non fusionné ou modifié restent.",
+      "merge": "Fusionner",
+      "mergeTip": "Demande à l'orchestrateur de fusionner le travail des agents dans la branche de base.",
+      "mergeMessage": "Fusionne le travail des agents terminés dans la branche de base.",
+      "mergeFailed": "Impossible d'envoyer la demande de fusion",
       "closeFailed": "Impossible de tout clôturer"
     },
     "closeRequest": {
@@ -1381,6 +1385,8 @@
     }
   },
   "tasks": {
+    "noAgent": "Sans agent",
+    "openAgent": "Ouvrir l'agent {{name}}",
     "title": "Tâches",
     "toggle": "Afficher ou masquer les tâches",
     "intro": "Importe un PRD découpé (spec-kit tasks.md, Task Master tasks.json ou liste markdown) : un agent est lancé par tâche dès que ses dépendances sont terminées. Chaque agent ne reçoit que sa tâche.",

@@ -34,7 +34,6 @@ import { useToast } from "../hooks/useToast";
 import { RoleIcon } from "./RoleBadge";
 import { formatUsd } from "../format";
 import { clisRes } from "../hooks/data";
-import { closeRequest, closeSummary } from "../hooks/closeRequest";
 import RecipeCard from "./RecipeCard";
 
 const COLLAPSED_KEY = "chat.collapsed";
@@ -530,52 +529,10 @@ function ChatPanel({ projectId, onSelectAgent, onOpenTerminal }: Props) {
   const sinceSep = messages.slice(messages.map((x) => x.kind).lastIndexOf("separator") + 1);
   const canRestart = state !== "running" && sinceSep.some((x) => x.role === "user" || x.role === "orchestrator");
 
-  // Bilan de fin de demande : dernier échange de l'orchestrateur marqué `final`.
-  const talk = sinceSep.filter((x) => x.role === "user" || x.role === "orchestrator");
-  const lastTalk = talk[talk.length - 1];
-  const requestDone = lastTalk?.role === "orchestrator" && !lastTalk.meta?.from && lastTalk.meta?.final === true;
-  const workersRunning = status?.workersRunning ?? 0;
-
-  const closeAgents = async () => {
-    setRestarting(true);
-    setConfirmClose(false);
-    try {
-      const report = await closeRequest(projectId);
-      setCloseNote(closeSummary(t, report));
-    } catch (e) {
-      toast.error(`${t("chat.requestDone.closeFailed")} : ${errMsg(e)}`);
-    } finally {
-      setRestarting(false);
-    }
-  };
-
-  // Choix proposé par le bilan final : même chemin que la réponse à une question `ask`.
-  const answerChoice = async (m: ChatMessage, value: string, always: boolean) => {
-    if (m.agentId === null) return;
-    setRestarting(true);
-    try {
-      await invoke<ChatMessage>("answer_ask", {
-        projectId: m.projectId,
-        agentId: m.agentId,
-        text: value,
-        messageId: m.id,
-        always,
-      });
-    } catch (e) {
-      toast.error(`${t("chat.answerFailed")} : ${errMsg(e)}`);
-    } finally {
-      setRestarting(false);
-    }
-  };
-
-  const [confirmClose, setConfirmClose] = useState(false);
-  const [closeNote, setCloseNote] = useState<string | null>(null);
-
   const newRequest = async (stopAgents: boolean) => {
     setRestarting(true);
     try {
       await invoke("new_request", { projectId, stopAgents });
-      setCloseNote(null);
       setConfirmStop(false);
       await Promise.all([chatRes.reload(projectId), orchestratorRes.reload(projectId)]);
     } catch (e) {
@@ -681,23 +638,8 @@ function ChatPanel({ projectId, onSelectAgent, onOpenTerminal }: Props) {
           )}
           <RecipeCard projectId={projectId} onOpenTerminal={onOpenTerminal} />
           {canRestart && (
-            <li className={requestDone && !confirmStop ? "chat-done" : "chat-newreq"}>
-              {requestDone && !confirmStop && (
-                <span className="chat-done-title">
-                  <CheckCircle2 size={14} aria-hidden="true" /> {t("chat.requestDone.title")}
-                </span>
-              )}
-              {confirmClose ? (
-                <>
-                  <span>{t("chat.closeRequest.confirm")}</span>
-                  <button type="button" className="btn btn--soft btn--sm" disabled={restarting} onClick={() => void closeAgents()}>
-                    {t("chat.newRequest.yes")}
-                  </button>
-                  <button type="button" className="btn btn--soft btn--sm" disabled={restarting} onClick={() => setConfirmClose(false)}>
-                    {t("chat.newRequest.cancel")}
-                  </button>
-                </>
-              ) : confirmStop ? (
+            <li className="chat-newreq">
+              {confirmStop ? (
                 <>
                   <span>{t("chat.newRequest.agentsRunning")}</span>
                   <button type="button" className="btn btn--soft btn--sm" disabled={restarting} onClick={() => void newRequest(true)}>
@@ -708,53 +650,16 @@ function ChatPanel({ projectId, onSelectAgent, onOpenTerminal }: Props) {
                   </button>
                 </>
               ) : (
-                <span className={requestDone ? "chat-done-actions" : undefined}>
-                  {requestDone &&
-                    lastTalk?.agentId != null &&
-                    (lastTalk.meta?.options ?? []).map((o) => (
-                      <button
-                        key={o}
-                        type="button"
-                        className="btn btn--soft btn--sm"
-                        disabled={restarting}
-                        onClick={() => void answerChoice(lastTalk, o, false)}
-                      >
-                        {o}
-                      </button>
-                    ))}
-                  {requestDone && lastTalk?.agentId != null && lastTalk.meta?.key !== undefined && (
-                    <button
-                      type="button"
-                      className="btn btn--soft btn--sm"
-                      disabled={restarting}
-                      onClick={() => void answerChoice(lastTalk, "oui", true)}
-                    >
-                      {t("chat.alwaysYes")}
-                    </button>
-                  )}
-                  {requestDone && (
-                    <button
-                      type="button"
-                      className="btn btn--soft btn--sm"
-                      data-tip={t("chat.requestDone.closeAgentsTip")}
-                      disabled={restarting}
-                      onClick={() => (workersRunning > 0 ? setConfirmClose(true) : void closeAgents())}
-                    >
-                      {t("chat.requestDone.closeAgents")}
-                    </button>
-                  )}
-                  <button
-                    type="button"
-                    className="btn btn--soft btn--sm"
-                    data-tip={t("chat.newRequest.tip")}
-                    disabled={restarting}
-                    onClick={() => void newRequest(false)}
-                  >
-                    {t("chat.newRequest.button")}
-                  </button>
-                </span>
+                <button
+                  type="button"
+                  className="btn btn--soft btn--sm"
+                  data-tip={t("chat.newRequest.tip")}
+                  disabled={restarting}
+                  onClick={() => void newRequest(false)}
+                >
+                  {t("chat.newRequest.button")}
+                </button>
               )}
-              {requestDone && closeNote !== null && <span className="muted">{closeNote}</span>}
             </li>
           )}
         </ul>

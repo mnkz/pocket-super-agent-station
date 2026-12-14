@@ -5503,3 +5503,17 @@ button:focus:not(:focus-visible),
 .hist-report {
   margin-left: auto;
 }
+.graph-fold > summary {
+  cursor: pointer;
+  padding: 6px 0;
+  font-size: 12px;
+  color: var(--text-dim);
+}
+.request-result {
+  margin: 8px 0;
+}
+.task-agent {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}

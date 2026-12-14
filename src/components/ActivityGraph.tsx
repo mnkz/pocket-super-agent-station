@@ -14,6 +14,7 @@ import { useAdvanced } from "../hooks/advanced";
 import WasteBadge from "./WasteBadge";
 import { AutonomyBadge } from "./AutonomyBar";
 import TaskGraphPanel from "./TaskGraphPanel";
+import RequestResult from "./RequestResult";
 import { stationRes } from "../hooks/station";
 import { useTrust } from "../hooks/trust";
 import { useSessions } from "../hooks/useSessions";
@@ -879,6 +880,11 @@ function ActivityGraph({ project, agentsVersion, onOpenSettings, onOpenTerminal,
       {tab === "history" ? (
         <HistoryView projectId={project.id} />
       ) : tab === "request" ? (
+      <>
+      <TaskGraphPanel projectId={project.id} onOpenAgent={(id) => openDrawer(id, drawerTab)} />
+      <RequestResult projectId={project.id} />
+      <details className="graph-fold" open>
+      <summary>{t("graph.canvas")}</summary>
       <div className="graph-wrap">
         <GraphCanvas
           storageKey={`psas.graph.${project.id}`}
@@ -1023,13 +1029,10 @@ function ActivityGraph({ project, agentsVersion, onOpenSettings, onOpenTerminal,
           ) : null}
         </GraphCanvas>
       </div>
+      </details>
+      <RecipesSection projectId={project.id} onOpenTerminal={showSession} />
+      </>
       ) : null}
-      {tab === "request" && (
-        <>
-          <TaskGraphPanel projectId={project.id} />
-          <RecipesSection projectId={project.id} onOpenTerminal={showSession} />
-        </>
-      )}
       {tab === "settings" && (
         <ProjectSettings
           projectId={project.id}

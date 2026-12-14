@@ -23,9 +23,14 @@ import { useToast } from "../hooks/useToast";
 import { useIntent } from "../hooks/intents";
 import { taskGraphRes, type LaunchReport, type TaskGraph, type TaskItem, type TaskStatus } from "../hooks/taskgraph";
 import TierBadge from "./TierBadge";
+import StatusDot, { visualStatus } from "./StatusDot";
+import { agentsRes } from "../hooks/data";
+import { useSessions } from "../hooks/useSessions";
 
 interface Props {
   projectId: number;
+  /** Ouvre le tiroir de l'agent qui exécute la tâche. */
+  onOpenAgent: (agentId: number) => void;
 }
 
 const STATUS_ICONS: Record<TaskStatus, LucideIcon> = {
@@ -47,8 +52,20 @@ function StatusBadge({ status }: { status: TaskStatus }) {
   );
 }
 
-function TaskRow({ task, busy, onRetry }: { task: TaskItem; busy: boolean; onRetry: (id: number) => void }) {
+function TaskRow({
+  task,
+  busy,
+  onRetry,
+  onOpenAgent,
+}: {
+  task: TaskItem;
+  busy: boolean;
+  onRetry: (id: number) => void;
+  onOpenAgent: (agentId: number) => void;
+}) {
   const { t } = useTranslation();
+  const sessions = useSessions();
+  const agent = (agentsRes.use(task.projectId).data ?? []).find((a) => a.id === task.agentId);
   return (
     <li className="task-row" data-testid="task-row" data-ext-id={task.extId}>
       <div className="task-main">
@@ -64,6 +81,23 @@ function TaskRow({ task, busy, onRetry }: { task: TaskItem; busy: boolean; onRet
           </span>
         )}
         {task.tier !== null && <TierBadge tier={task.tier} />}
+        {agent !== undefined ? (
+          <button
+            type="button"
+            className="btn btn--ghost btn--sm task-agent"
+            data-testid="task-agent"
+            aria-label={t("tasks.openAgent", { name: agent.name })}
+            onClick={() => onOpenAgent(agent.id)}
+          >
+            <StatusDot
+              status={visualStatus(agent.id, sessions, agent.sessionState)}
+              label={t(`agents.status.${visualStatus(agent.id, sessions, agent.sessionState)}`)}
+            />
+            {agent.name}
+          </button>
+        ) : (
+          <span className="muted small">{t("tasks.noAgent")}</span>
+        )}
         <StatusBadge status={task.status} />
         {task.status === "failed" && (
           <button
@@ -83,7 +117,7 @@ function TaskRow({ task, busy, onRetry }: { task: TaskItem; busy: boolean; onRet
 }
 
 /** Graphe de tâches importé d'un PRD : un agent par tâche, lancé quand ses dépendances sont finies. */
-function TaskGraphPanel({ projectId }: Props) {
+function TaskGraphPanel({ projectId, onOpenAgent }: Props) {
   const { t } = useTranslation();
   const toast = useToast();
   const res = taskGraphRes.use(projectId);
@@ -252,7 +286,7 @@ function TaskGraphPanel({ projectId }: Props) {
                   {tasks
                     .filter((x) => x.level === lv)
                     .map((x) => (
-                      <TaskRow key={x.id} task={x} busy={busy} onRetry={(id) => void retry(id)} />
+                      <TaskRow key={x.id} task={x} busy={busy} onRetry={(id) => void retry(id)} onOpenAgent={onOpenAgent} />
                     ))}
                 </ul>
               </div>
