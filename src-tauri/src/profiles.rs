@@ -199,6 +199,7 @@ macro_rules! review_line {
         "- Quand le brief te le demande, dépose tes remarques avec l'outil psas submit_review (fichier, ligne, texte, gravité) plutôt que de les écrire en prose."
     };
 }
+#[cfg(test)]
 const REVIEW_LINE: &str = review_line!();
 
 /// Lignes ajoutées aux consignes de l'orchestrateur : boucle de relecture,
@@ -210,7 +211,6 @@ macro_rules! orch_loop_lines {
 - Bilan de fin de demande : post_message avec final=true.\n"
     };
 }
-const ORCH_LOOP_LINES: &str = orch_loop_lines!();
 
 /// Lignes « recettes » ajoutées aux consignes de l'orchestrateur : un plan
 /// exécuté par la station, sans lui dans la boucle.
@@ -219,7 +219,6 @@ macro_rules! recipe_lines {
         "- Demande de plus d'une étape : écris UNE recette avec submit_recipe (elle prime sur submit_plan et spawn_agent). Consulte d'abord list_recipes et rejoue une recette enregistrée (saved) si elle convient. Mets un check (commande de build ou de test, une ligne) sur chaque étape dev, une relecture (review) puis un Testeur Haiku (test) avant la fusion (merge), et le niveau heavy seulement si c'est justifié. Ensuite ne lance, ne relis et ne relance rien : attends le message [station] de fin (la station ne te réveille qu'en cas d'échec définitif, de budget atteint ou à la fin). spawn_agent direct : réservé aux demandes d'une seule étape.\n"
     };
 }
-const RECIPE_LINES: &str = recipe_lines!();
 
 /// Ligne « pas de sous-agents internes » des consignes de l'orchestrateur.
 macro_rules! no_subagents_line {
@@ -227,6 +226,7 @@ macro_rules! no_subagents_line {
         "- N'utilise pas de sous-agents internes (outils Task / Agent) : délègue via spawn_agent / submit_recipe, pour que chaque agent soit visible et son coût suivi.\n"
     };
 }
+#[cfg(test)]
 const NO_SUBAGENTS_LINE: &str = no_subagents_line!();
 
 /// Ligne « verdict » des consignes du testeur (sans saut de ligne final).
@@ -235,6 +235,7 @@ macro_rules! verdict_line {
         "- Termine toujours par l'outil psas submit_verdict(pass, summary, failures) : pass=true seulement si tout passe ; failures = une entrée par échec (commande, sortie utile, cause probable). Sans verdict, ta session est considérée en échec."
     };
 }
+#[cfg(test)]
 const VERDICT_LINE: &str = verdict_line!();
 
 /// Consignes du chercheur intégré.
@@ -248,37 +249,6 @@ const RESEARCHER_INSTRUCTIONS: &str = "Tu es chercheur : tu cherches (web, docum
 pub fn researcher_instructions() -> &'static str {
     RESEARCHER_INSTRUCTIONS
 }
-
-/// Consignes de l'orchestrateur intégré avant la version « plan et parallèle ».
-const OLD_ORCHESTRATOR_INSTRUCTIONS: &str = concat!(
-    "Tu es l'orchestrateur : tu ne codes pas toi-même.\n\
-- Découpe la demande en tâches fermées : un objectif, les fichiers concernés, un critère de fin, une commande de vérification.\n\
-- Délègue chaque tâche à l'agent adapté (dev, relecteur, testeur), une à la fois, avec un brief court.\n\
-- Vérifie le résultat par une commande (build, test, lint), jamais par relecture complète.\n\
-- Garde les réponses courtes et indique seulement les décisions, blocages et prochaines étapes.\n\
-- Réponds à l'utilisateur et rends compte avec l'outil psas post_message ; pose tes questions avec ask_user.\n\
-- Pour les tâches mécaniques, appelle spawn_agent avec tier=light.",
-    "\n",
-    lesson_line!()
-);
-
-/// Consignes de l'orchestrateur intégré « plan et parallèle » (avant `submit_plan`).
-const ORCHESTRATOR_INSTRUCTIONS_V2: &str = concat!(
-    "Tu es l'orchestrateur : tu ne codes pas toi-même.\n\
-- Découpe la demande en tâches fermées : un objectif, les fichiers concernés, un critère de fin, une commande de vérification.\n\
-- Demande simple, un seul livrable : un seul agent.\n\
-- Deux livrables indépendants ou plus : écris d'abord le plan (tâches et dépendances) avec post_message, puis lance en parallèle, avec spawn_agent, toutes les tâches prêtes. Lance chaque suivante dès que ses dépendances sont terminées (get_status, read_result). Si spawn_agent répond « Limite atteinte », attends la fin d'un agent puis relance.\n\
-- Un agent = un livrable, jamais un agent fourre-tout. N éléments similaires à produire = N tâches parallèles.\n\
-- Choisis le niveau tâche par tâche : tier=light pour le mécanique ou une recherche simple, tier=standard par défaut, tier=heavy pour une conception difficile. Choisis aussi le rôle : chercheur, dev, relecteur, testeur.\n\
-- Recherche ou collecte d'infos : un chercheur, avant les tâches qui en dépendent ; recopie son rapport dans leur brief.\n\
-- Après les dev, lance un relecteur sur l'ensemble si le changement est conséquent.\n\
-- Exemple : un site avec 3 animations indépendantes et une page qui les réunit = T1 chercheur (références), T2 T3 T4 dev en parallèle (une animation chacun, après T1), T5 dev (la page, après T2 T3 T4), T6 relecteur (l'ensemble, après T5).\n\
-- Vérifie le résultat par une commande (build, test, lint), jamais par relecture complète.\n\
-- Garde les réponses courtes et indique seulement les décisions, blocages et prochaines étapes.\n\
-- Réponds à l'utilisateur et rends compte avec l'outil psas post_message ; pose tes questions avec ask_user.",
-    "\n",
-    lesson_line!()
-);
 
 const BUILTINS: [BuiltinSpec; 5] = [
     BuiltinSpec {
@@ -404,20 +374,10 @@ pub fn init(conn: &Connection, default_cli: &str) -> Result<(), String> {
     if n == 0 {
         reset_builtin(conn, default_cli)?;
     }
-    migrate_orchestrator_chat(conn)?;
-    migrate_orchestrator_tier(conn)?;
     migrate_dev_auto(conn)?;
     migrate_balanced_models(conn)?;
-    migrate_lesson_line(conn)?;
-    migrate_review_line(conn)?;
-    migrate_orchestrator_plan(conn)?;
-    migrate_orchestrator_submit_plan(conn)?;
-    migrate_orchestrator_images(conn)?;
-    migrate_orchestrator_loop(conn)?;
     migrate_researcher(conn, default_cli)?;
-    migrate_orchestrator_recipes(conn)?;
-    migrate_orchestrator_no_subagents(conn)?;
-    migrate_tester_verdict(conn)?;
+    migrate_builtin_instructions(conn)?;
     // La CLI Gemini a été remplacée par Antigravity (`agy`).
     conn.execute(
         "UPDATE profiles SET cli_id = 'agy' WHERE cli_id = 'gemini'",
@@ -427,75 +387,158 @@ pub fn init(conn: &Connection, default_cli: &str) -> Result<(), String> {
     Ok(())
 }
 
-/// Ligne ajoutée en M5.3 aux consignes de l'orchestrateur intégré.
-const CHAT_LINE: &str = "- Réponds à l'utilisateur et rends compte avec l'outil psas post_message ; pose tes questions avec ask_user.";
+/// Empreinte (16 premiers hex du sha256 de l'UTF-8) d'un texte de consignes.
+pub fn fingerprint(text: &str) -> String {
+    sha256_hex(text.as_bytes())[..16].to_string()
+}
 
-/// Migration unique : un orchestrateur intégré créé avant M5.3 reçoit la
-/// consigne du chat (ajoutée à la fin, le reste est conservé). Idempotente ;
-/// les profils non intégrés ne sont pas touchés.
-fn migrate_orchestrator_chat(conn: &Connection) -> Result<(), String> {
-    let rows: Vec<(i64, String)> = {
-        let mut stmt = conn
-            .prepare(
-                "SELECT id, instructions FROM profiles WHERE builtin = 1 AND role = 'orchestrator'",
-            )
-            .map_err(db_err)?;
-        stmt.query_map([], |r| Ok((r.get(0)?, r.get(1)?)))
-            .map_err(db_err)?
-            .collect::<Result<_, _>>()
-            .map_err(db_err)?
-    };
-    for (id, text) in rows {
-        if text.contains("post_message") {
-            continue;
+fn sha256_hex(data: &[u8]) -> String {
+    const K: [u32; 64] = [
+        0x428a2f98, 0x71374491, 0xb5c0fbcf, 0xe9b5dba5, 0x3956c25b, 0x59f111f1, 0x923f82a4,
+        0xab1c5ed5, 0xd807aa98, 0x12835b01, 0x243185be, 0x550c7dc3, 0x72be5d74, 0x80deb1fe,
+        0x9bdc06a7, 0xc19bf174, 0xe49b69c1, 0xefbe4786, 0x0fc19dc6, 0x240ca1cc, 0x2de92c6f,
+        0x4a7484aa, 0x5cb0a9dc, 0x76f988da, 0x983e5152, 0xa831c66d, 0xb00327c8, 0xbf597fc7,
+        0xc6e00bf3, 0xd5a79147, 0x06ca6351, 0x14292967, 0x27b70a85, 0x2e1b2138, 0x4d2c6dfc,
+        0x53380d13, 0x650a7354, 0x766a0abb, 0x81c2c92e, 0x92722c85, 0xa2bfe8a1, 0xa81a664b,
+        0xc24b8b70, 0xc76c51a3, 0xd192e819, 0xd6990624, 0xf40e3585, 0x106aa070, 0x19a4c116,
+        0x1e376c08, 0x2748774c, 0x34b0bcb5, 0x391c0cb3, 0x4ed8aa4a, 0x5b9cca4f, 0x682e6ff3,
+        0x748f82ee, 0x78a5636f, 0x84c87814, 0x8cc70208, 0x90befffa, 0xa4506ceb, 0xbef9a3f7,
+        0xc67178f2,
+    ];
+    let mut h: [u32; 8] = [
+        0x6a09e667, 0xbb67ae85, 0x3c6ef372, 0xa54ff53a, 0x510e527f, 0x9b05688c, 0x1f83d9ab,
+        0x5be0cd19,
+    ];
+    let mut msg = data.to_vec();
+    msg.push(0x80);
+    while msg.len() % 64 != 56 {
+        msg.push(0);
+    }
+    msg.extend_from_slice(&((data.len() as u64) * 8).to_be_bytes());
+    for chunk in msg.chunks(64) {
+        let mut w = [0u32; 64];
+        for (i, b) in chunk.chunks(4).enumerate() {
+            w[i] = u32::from_be_bytes([b[0], b[1], b[2], b[3]]);
         }
-        let next = if text.trim().is_empty() {
-            CHAT_LINE.to_string()
-        } else {
-            format!("{}\n{CHAT_LINE}", text.trim_end())
+        for i in 16..64 {
+            let s0 = w[i - 15].rotate_right(7) ^ w[i - 15].rotate_right(18) ^ (w[i - 15] >> 3);
+            let s1 = w[i - 2].rotate_right(17) ^ w[i - 2].rotate_right(19) ^ (w[i - 2] >> 10);
+            w[i] = w[i - 16]
+                .wrapping_add(s0)
+                .wrapping_add(w[i - 7])
+                .wrapping_add(s1);
+        }
+        let mut v = h;
+        for i in 0..64 {
+            let s1 = v[4].rotate_right(6) ^ v[4].rotate_right(11) ^ v[4].rotate_right(25);
+            let ch = (v[4] & v[5]) ^ (!v[4] & v[6]);
+            let t1 = v[7]
+                .wrapping_add(s1)
+                .wrapping_add(ch)
+                .wrapping_add(K[i])
+                .wrapping_add(w[i]);
+            let s0 = v[0].rotate_right(2) ^ v[0].rotate_right(13) ^ v[0].rotate_right(22);
+            let maj = (v[0] & v[1]) ^ (v[0] & v[2]) ^ (v[1] & v[2]);
+            let t2 = s0.wrapping_add(maj);
+            v = [
+                t1.wrapping_add(t2),
+                v[0],
+                v[1],
+                v[2],
+                v[3].wrapping_add(t1),
+                v[4],
+                v[5],
+                v[6],
+            ];
+        }
+        for i in 0..8 {
+            h[i] = h[i].wrapping_add(v[i]);
+        }
+    }
+    h.iter().map(|x| format!("{x:08x}")).collect()
+}
+
+/// Empreintes des consignes COURANTES de chaque profil intégré. Garde-fou :
+/// un test échoue si une consigne change sans que cette table soit mise à jour.
+///
+/// Pour modifier une consigne intégrée :
+/// 1. déplace l'empreinte actuelle du rôle de cette table vers `PAST_FINGERPRINTS` ;
+/// 2. mets ici l'empreinte de la nouvelle consigne (le test affiche la valeur
+///    attendue en cas d'écart).
+#[cfg(test)]
+const CURRENT_FINGERPRINTS: [(Role, &str); 5] = [
+    (Role::Orchestrator, "01ba7619d13c44d3"),
+    (Role::Dev, "c0303bb1b6a442a9"),
+    (Role::Reviewer, "592c6bba3db55744"),
+    (Role::Tester, "4e2146747f9ab147"),
+    (Role::Researcher, "68ced2d2ac92e67c"),
+];
+
+/// Empreintes de TOUTES les versions passées des consignes intégrées (y compris
+/// les états intermédiaires laissés par d'anciennes migrations, comme la ligne
+/// `propose_lesson` ajoutée avant `submit_review` chez le relecteur). Un profil
+/// intégré dont le texte stocké a l'une de ces empreintes n'a jamais été modifié
+/// par l'utilisateur : il reçoit la consigne courante. Un autre texte n'est pas touché.
+const PAST_FINGERPRINTS: &[(Role, &str)] = &[
+    (Role::Orchestrator, "97d4b69a0c012ddb"), // b2803d4
+    (Role::Orchestrator, "a63a6d38b779d644"), // b2803d4
+    (Role::Orchestrator, "4c0eb0b082462aa4"), // 37d8283
+    (Role::Orchestrator, "f5920f5e80b2ef8e"), // 37d8283
+    (Role::Orchestrator, "e20d2dd79b4165fb"), // 8a468a7
+    (Role::Orchestrator, "98355a39880c4459"), // 8a468a7
+    (Role::Orchestrator, "65697b546890663b"), // 3d825e2
+    (Role::Orchestrator, "e0a472669f62db8e"), // f7c21ad
+    (Role::Orchestrator, "08360f8bd50ef0fc"), // 7a0cc6b
+    (Role::Orchestrator, "94702b27ebea9d31"), // 2b1dbb2
+    (Role::Orchestrator, "35fdc7994cd033bd"), // e573663
+    (Role::Dev, "ca8c44e841891463"),          // b2803d4
+    (Role::Reviewer, "ad852e7fb0d7d1ec"),     // b2803d4
+    (Role::Reviewer, "1fb22fa4fadc60d5"),     // b2803d4
+    (Role::Reviewer, "5c08dc5d80444492"),     // b2803d4
+    (Role::Reviewer, "a3d135c7f1df5170"),     // b2803d4
+    (Role::Reviewer, "f9e051fc382c420f"),     // b2803d4
+    (Role::Reviewer, "7049d41053835020"),     // b2803d4
+    (Role::Reviewer, "eb83232d24fb12de"),     // 1cb8d47
+    (Role::Reviewer, "9bfb509f4a07210f"),     // 1cb8d47
+    (Role::Reviewer, "c6610f838ebcd9d3"),     // 1cb8d47
+    (Role::Tester, "e1ddb7fd1d7dc404"),       // b2803d4
+    (Role::Tester, "c09b03fd5a89bd66"),       // b2803d4
+    (Role::Researcher, "e142fb91ed4d0821"),   // 3d825e2
+];
+
+/// Remplace les consignes des profils intégrés par la version courante quand le
+/// texte stocké est exactement une version passée (empreinte connue). Sans
+/// marqueur : s'applique à chaque démarrage, donc rattrape aussi les bases dont
+/// d'anciennes migrations ont échoué. Un texte modifié par l'utilisateur ne bouge pas.
+fn migrate_builtin_instructions(conn: &Connection) -> Result<(), String> {
+    for spec in &BUILTINS {
+        let rows: Vec<(i64, String)> = {
+            let mut stmt = conn
+                .prepare("SELECT id, instructions FROM profiles WHERE builtin = 1 AND role = ?1")
+                .map_err(db_err)?;
+            stmt.query_map(params![spec.role.as_str()], |r| Ok((r.get(0)?, r.get(1)?)))
+                .map_err(db_err)?
+                .collect::<Result<_, _>>()
+                .map_err(db_err)?
         };
-        conn.execute(
-            "UPDATE profiles SET instructions = ?1 WHERE id = ?2",
-            params![next, id],
-        )
-        .map_err(db_err)?;
+        for (id, text) in rows {
+            if text != spec.instructions && is_past_version(spec.role, &text) {
+                conn.execute(
+                    "UPDATE profiles SET instructions = ?1 WHERE id = ?2",
+                    params![spec.instructions, id],
+                )
+                .map_err(db_err)?;
+            }
+        }
     }
     Ok(())
 }
 
-/// Consigne ajoutée en M6.1 aux consignes de l'orchestrateur intégré.
-const TIER_LINE: &str = "- Pour les tâches mécaniques, appelle spawn_agent avec tier=light.";
-
-/// Migration (M6.1) : l'orchestrateur intégré reçoit la consigne du niveau
-/// `light`, à la fin, une seule fois. Les profils non intégrés ne sont pas touchés.
-fn migrate_orchestrator_tier(conn: &Connection) -> Result<(), String> {
-    let rows: Vec<(i64, String)> = {
-        let mut stmt = conn
-            .prepare(
-                "SELECT id, instructions FROM profiles WHERE builtin = 1 AND role = 'orchestrator'",
-            )
-            .map_err(db_err)?;
-        stmt.query_map([], |r| Ok((r.get(0)?, r.get(1)?)))
-            .map_err(db_err)?
-            .collect::<Result<_, _>>()
-            .map_err(db_err)?
-    };
-    for (id, text) in rows {
-        if text.contains("tier=light") {
-            continue;
-        }
-        let next = if text.trim().is_empty() {
-            TIER_LINE.to_string()
-        } else {
-            format!("{}\n{TIER_LINE}", text.trim_end())
-        };
-        conn.execute(
-            "UPDATE profiles SET instructions = ?1 WHERE id = ?2",
-            params![next, id],
-        )
-        .map_err(db_err)?;
-    }
-    Ok(())
+fn is_past_version(role: Role, text: &str) -> bool {
+    let fp = fingerprint(text);
+    PAST_FINGERPRINTS
+        .iter()
+        .any(|(r, f)| *r == role && *f == fp)
 }
 
 /// Clé (table `settings`) qui marque la migration `dev` vers `auto` comme faite.
@@ -574,423 +617,6 @@ fn migrate_balanced_models(conn: &Connection) -> Result<(), String> {
     conn.execute(
         "INSERT INTO settings (key, value) VALUES (?1, 'true')",
         params![BALANCED_KEY],
-    )
-    .map(|_| ())
-    .map_err(db_err)
-}
-
-/// Clé (table `settings`) qui marque la migration de la ligne `propose_lesson` comme faite.
-const LESSON_KEY: &str = "migration.lessonLine";
-
-/// Migration douce unique (M6.4) : les profils intégrés existants reçoivent la
-/// ligne `propose_lesson` à la fin de leurs consignes (jamais deux fois). Les
-/// profils personnalisés ne sont pas touchés ; si l'utilisateur retire ensuite
-/// la ligne, elle ne revient pas.
-fn migrate_lesson_line(conn: &Connection) -> Result<(), String> {
-    conn.execute(
-        "CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT NOT NULL)",
-        [],
-    )
-    .map_err(db_err)?;
-    let done: bool = conn
-        .query_row(
-            "SELECT 1 FROM settings WHERE key = ?1",
-            params![LESSON_KEY],
-            |_| Ok(true),
-        )
-        .optional()
-        .map_err(db_err)?
-        .unwrap_or(false);
-    if done {
-        return Ok(());
-    }
-    let rows: Vec<(i64, String)> = {
-        let mut stmt = conn
-            .prepare("SELECT id, instructions FROM profiles WHERE builtin = 1")
-            .map_err(db_err)?;
-        stmt.query_map([], |r| Ok((r.get(0)?, r.get(1)?)))
-            .map_err(db_err)?
-            .collect::<Result<_, _>>()
-            .map_err(db_err)?
-    };
-    for (id, text) in rows {
-        if text.contains("propose_lesson") {
-            continue;
-        }
-        let next = if text.trim().is_empty() {
-            LESSON_LINE.to_string()
-        } else {
-            format!("{}\n{LESSON_LINE}", text.trim_end())
-        };
-        conn.execute(
-            "UPDATE profiles SET instructions = ?1 WHERE id = ?2",
-            params![next, id],
-        )
-        .map_err(db_err)?;
-    }
-    conn.execute(
-        "INSERT INTO settings (key, value) VALUES (?1, 'true')",
-        params![LESSON_KEY],
-    )
-    .map(|_| ())
-    .map_err(db_err)
-}
-
-/// Clé (table `settings`) qui marque la migration de la ligne `submit_review` comme faite.
-const REVIEW_KEY: &str = "migration.reviewLine";
-
-/// Migration douce unique (M7.1) : le relecteur intégré existant reçoit la
-/// ligne `submit_review` à la fin de ses consignes (jamais deux fois). Les
-/// autres profils ne sont pas touchés ; une ligne retirée ensuite ne revient pas.
-fn migrate_review_line(conn: &Connection) -> Result<(), String> {
-    conn.execute(
-        "CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT NOT NULL)",
-        [],
-    )
-    .map_err(db_err)?;
-    let done: bool = conn
-        .query_row(
-            "SELECT 1 FROM settings WHERE key = ?1",
-            params![REVIEW_KEY],
-            |_| Ok(true),
-        )
-        .optional()
-        .map_err(db_err)?
-        .unwrap_or(false);
-    if done {
-        return Ok(());
-    }
-    let rows: Vec<(i64, String)> = {
-        let mut stmt = conn
-            .prepare(
-                "SELECT id, instructions FROM profiles WHERE builtin = 1 AND role = 'reviewer'",
-            )
-            .map_err(db_err)?;
-        stmt.query_map([], |r| Ok((r.get(0)?, r.get(1)?)))
-            .map_err(db_err)?
-            .collect::<Result<_, _>>()
-            .map_err(db_err)?
-    };
-    for (id, text) in rows {
-        if text.contains("submit_review") {
-            continue;
-        }
-        let next = if text.trim().is_empty() {
-            REVIEW_LINE.to_string()
-        } else {
-            format!("{}\n{REVIEW_LINE}", text.trim_end())
-        };
-        conn.execute(
-            "UPDATE profiles SET instructions = ?1 WHERE id = ?2",
-            params![next, id],
-        )
-        .map_err(db_err)?;
-    }
-    conn.execute(
-        "INSERT INTO settings (key, value) VALUES (?1, 'true')",
-        params![REVIEW_KEY],
-    )
-    .map(|_| ())
-    .map_err(db_err)
-}
-
-/// Clé (table `settings`) qui marque la migration « plan et parallèle » comme faite.
-const ORCH_PLAN_KEY: &str = "migration.orchestratorPlan";
-
-/// Migration douce unique : l'orchestrateur intégré dont les consignes sont
-/// encore exactement les anciennes reçoit les nouvelles ; s'il est de plus sur
-/// claude avec le modèle `sonnet`, il passe à `opus`. Un profil modifié par
-/// l'utilisateur n'est pas touché.
-fn migrate_orchestrator_plan(conn: &Connection) -> Result<(), String> {
-    conn.execute(
-        "CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT NOT NULL)",
-        [],
-    )
-    .map_err(db_err)?;
-    let done: bool = conn
-        .query_row(
-            "SELECT 1 FROM settings WHERE key = ?1",
-            params![ORCH_PLAN_KEY],
-            |_| Ok(true),
-        )
-        .optional()
-        .map_err(db_err)?
-        .unwrap_or(false);
-    if done {
-        return Ok(());
-    }
-    let Some(spec) = BUILTINS.iter().find(|b| b.role == Role::Orchestrator) else {
-        return Ok(());
-    };
-    let rows: Vec<(i64, String, Option<String>, String)> = {
-        let mut stmt = conn
-            .prepare(
-                "SELECT id, cli_id, model, instructions FROM profiles WHERE builtin = 1 AND role = 'orchestrator'",
-            )
-            .map_err(db_err)?;
-        stmt.query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)))
-            .map_err(db_err)?
-            .collect::<Result<_, _>>()
-            .map_err(db_err)?
-    };
-    for (id, cli, model, text) in rows {
-        if text != OLD_ORCHESTRATOR_INSTRUCTIONS {
-            continue;
-        }
-        let next_model = if cli == "claude" && model.as_deref() == Some("sonnet") {
-            spec.claude_model.map(str::to_string)
-        } else {
-            model
-        };
-        conn.execute(
-            "UPDATE profiles SET instructions = ?1, model = ?2 WHERE id = ?3",
-            params![spec.instructions, next_model, id],
-        )
-        .map_err(db_err)?;
-    }
-    conn.execute(
-        "INSERT INTO settings (key, value) VALUES (?1, 'true')",
-        params![ORCH_PLAN_KEY],
-    )
-    .map(|_| ())
-    .map_err(db_err)
-}
-
-/// Clé (table `settings`) qui marque la migration « submit_plan » comme faite.
-const ORCH_SUBMIT_KEY: &str = "migration.orchestratorSubmitPlan";
-
-/// Migration douce unique : l'orchestrateur intégré dont les consignes sont
-/// encore exactement celles de « plan et parallèle » reçoit les nouvelles
-/// (submit_plan, ask_user avec choix, champ open). Un profil modifié n'est pas touché.
-fn migrate_orchestrator_submit_plan(conn: &Connection) -> Result<(), String> {
-    conn.execute(
-        "CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT NOT NULL)",
-        [],
-    )
-    .map_err(db_err)?;
-    let done: bool = conn
-        .query_row(
-            "SELECT 1 FROM settings WHERE key = ?1",
-            params![ORCH_SUBMIT_KEY],
-            |_| Ok(true),
-        )
-        .optional()
-        .map_err(db_err)?
-        .unwrap_or(false);
-    if done {
-        return Ok(());
-    }
-    let Some(spec) = BUILTINS.iter().find(|b| b.role == Role::Orchestrator) else {
-        return Ok(());
-    };
-    conn.execute(
-        "UPDATE profiles SET instructions = ?1
-         WHERE builtin = 1 AND role = 'orchestrator' AND instructions = ?2",
-        params![spec.instructions, ORCHESTRATOR_INSTRUCTIONS_V2],
-    )
-    .map_err(db_err)?;
-    conn.execute(
-        "INSERT INTO settings (key, value) VALUES (?1, 'true')",
-        params![ORCH_SUBMIT_KEY],
-    )
-    .map(|_| ())
-    .map_err(db_err)
-}
-
-/// Ligne « Image jointe » des consignes de l'orchestrateur (même texte que dans `BUILTINS`).
-const IMAGE_LINE_FULL: &str = "- Si le message de l'utilisateur contient « Image jointe : <chemin> », lis l'image à partir de ce chemin seulement si la tâche l'exige, et donne ce chemin dans le brief de l'agent qui en a besoin.\n";
-
-/// Clé (table `settings`) qui marque la migration « Image jointe » comme faite.
-const ORCH_IMAGES_KEY: &str = "migration.orchestratorImages";
-
-/// Migration douce unique : l'orchestrateur intégré qui a les consignes
-/// `submit_plan` sans la ligne « Image jointe » la reçoit (insérée avant la
-/// consigne sur ask_user). Un profil modifié n'est pas touché.
-fn migrate_orchestrator_images(conn: &Connection) -> Result<(), String> {
-    let done: bool = conn
-        .query_row(
-            "SELECT 1 FROM settings WHERE key = ?1",
-            params![ORCH_IMAGES_KEY],
-            |_| Ok(true),
-        )
-        .optional()
-        .map_err(db_err)?
-        .unwrap_or(false);
-    if done {
-        return Ok(());
-    }
-    let Some(spec) = BUILTINS.iter().find(|b| b.role == Role::Orchestrator) else {
-        return Ok(());
-    };
-    let base = without_no_subagents(spec.instructions);
-    let old = base.replace(IMAGE_LINE_FULL, "");
-    conn.execute(
-        "UPDATE profiles SET instructions = ?1
-         WHERE builtin = 1 AND role = 'orchestrator' AND instructions = ?2",
-        params![base, old],
-    )
-    .map_err(db_err)?;
-    conn.execute(
-        "INSERT INTO settings (key, value) VALUES (?1, 'true')",
-        params![ORCH_IMAGES_KEY],
-    )
-    .map(|_| ())
-    .map_err(db_err)
-}
-
-/// Clé (table `settings`) qui marque la migration « boucle de relecture » comme faite.
-const ORCH_LOOP_KEY: &str = "migration.orchestratorReviewLoop";
-
-/// Migration douce unique : l'orchestrateur intégré dont les consignes sont
-/// celles d'avant (avec ou sans la ligne « Image jointe ») reçoit les lignes
-/// `read_review` / `send_review`. Un profil modifié n'est pas touché.
-fn migrate_orchestrator_loop(conn: &Connection) -> Result<(), String> {
-    let done: bool = conn
-        .query_row(
-            "SELECT 1 FROM settings WHERE key = ?1",
-            params![ORCH_LOOP_KEY],
-            |_| Ok(true),
-        )
-        .optional()
-        .map_err(db_err)?
-        .unwrap_or(false);
-    if done {
-        return Ok(());
-    }
-    let Some(spec) = BUILTINS.iter().find(|b| b.role == Role::Orchestrator) else {
-        return Ok(());
-    };
-    let base = without_no_subagents(spec.instructions);
-    let old = base.replace(ORCH_LOOP_LINES, "");
-    let older = old.replace(IMAGE_LINE_FULL, "");
-    conn.execute(
-        "UPDATE profiles SET instructions = ?1
-         WHERE builtin = 1 AND role = 'orchestrator' AND instructions IN (?2, ?3)",
-        params![base, old, older],
-    )
-    .map_err(db_err)?;
-    conn.execute(
-        "INSERT INTO settings (key, value) VALUES (?1, 'true')",
-        params![ORCH_LOOP_KEY],
-    )
-    .map(|_| ())
-    .map_err(db_err)
-}
-
-/// Clé (table `settings`) qui marque la migration « recettes » comme faite.
-const ORCH_RECIPES_KEY: &str = "migration.orchestratorRecipes";
-
-/// Migration douce unique : l'orchestrateur intégré dont les consignes sont
-/// celles d'avant les recettes reçoit les lignes `submit_recipe`. Un profil
-/// modifié n'est pas touché.
-fn migrate_orchestrator_recipes(conn: &Connection) -> Result<(), String> {
-    let done: bool = conn
-        .query_row(
-            "SELECT 1 FROM settings WHERE key = ?1",
-            params![ORCH_RECIPES_KEY],
-            |_| Ok(true),
-        )
-        .optional()
-        .map_err(db_err)?
-        .unwrap_or(false);
-    if done {
-        return Ok(());
-    }
-    let Some(spec) = BUILTINS.iter().find(|b| b.role == Role::Orchestrator) else {
-        return Ok(());
-    };
-    let base = without_no_subagents(spec.instructions);
-    let old = base.replace(RECIPE_LINES, "");
-    conn.execute(
-        "UPDATE profiles SET instructions = ?1
-         WHERE builtin = 1 AND role = 'orchestrator' AND instructions = ?2",
-        params![base, old],
-    )
-    .map_err(db_err)?;
-    conn.execute(
-        "INSERT INTO settings (key, value) VALUES (?1, 'true')",
-        params![ORCH_RECIPES_KEY],
-    )
-    .map(|_| ())
-    .map_err(db_err)
-}
-
-/// Consignes de l'orchestrateur d'avant la ligne « pas de sous-agents internes ».
-fn without_no_subagents(full: &str) -> String {
-    full.replace(NO_SUBAGENTS_LINE, "")
-}
-
-/// Clé (table `settings`) qui marque la migration « pas de sous-agents » comme faite.
-const ORCH_NO_SUBAGENTS_KEY: &str = "migration.orchestratorNoSubagents";
-
-/// Migration douce unique : l'orchestrateur intégré dont les consignes sont
-/// celles d'avant la ligne « pas de sous-agents internes » la reçoit. Un profil
-/// modifié n'est pas touché.
-fn migrate_orchestrator_no_subagents(conn: &Connection) -> Result<(), String> {
-    let done: bool = conn
-        .query_row(
-            "SELECT 1 FROM settings WHERE key = ?1",
-            params![ORCH_NO_SUBAGENTS_KEY],
-            |_| Ok(true),
-        )
-        .optional()
-        .map_err(db_err)?
-        .unwrap_or(false);
-    if done {
-        return Ok(());
-    }
-    let Some(spec) = BUILTINS.iter().find(|b| b.role == Role::Orchestrator) else {
-        return Ok(());
-    };
-    conn.execute(
-        "UPDATE profiles SET instructions = ?1
-         WHERE builtin = 1 AND role = 'orchestrator' AND instructions = ?2",
-        params![spec.instructions, without_no_subagents(spec.instructions)],
-    )
-    .map_err(db_err)?;
-    conn.execute(
-        "INSERT INTO settings (key, value) VALUES (?1, 'true')",
-        params![ORCH_NO_SUBAGENTS_KEY],
-    )
-    .map(|_| ())
-    .map_err(db_err)
-}
-
-/// Clé (table `settings`) qui marque la migration « verdict du testeur » comme faite.
-const TESTER_VERDICT_KEY: &str = "migration.testerVerdict";
-
-/// Consignes du testeur d'avant la ligne `submit_verdict`.
-fn without_verdict(full: &str) -> String {
-    full.replace(&format!("{VERDICT_LINE}\n"), "")
-}
-
-/// Migration douce unique : le testeur intégré dont les consignes sont celles
-/// d'avant reçoit la ligne `submit_verdict`. Un profil modifié n'est pas touché.
-fn migrate_tester_verdict(conn: &Connection) -> Result<(), String> {
-    let done: bool = conn
-        .query_row(
-            "SELECT 1 FROM settings WHERE key = ?1",
-            params![TESTER_VERDICT_KEY],
-            |_| Ok(true),
-        )
-        .optional()
-        .map_err(db_err)?
-        .unwrap_or(false);
-    if done {
-        return Ok(());
-    }
-    let Some(spec) = BUILTINS.iter().find(|b| b.role == Role::Tester) else {
-        return Ok(());
-    };
-    conn.execute(
-        "UPDATE profiles SET instructions = ?1
-         WHERE builtin = 1 AND role = 'tester' AND instructions = ?2",
-        params![spec.instructions, without_verdict(spec.instructions)],
-    )
-    .map_err(db_err)?;
-    conn.execute(
-        "INSERT INTO settings (key, value) VALUES (?1, 'true')",
-        params![TESTER_VERDICT_KEY],
     )
     .map(|_| ())
     .map_err(db_err)
@@ -1493,144 +1119,6 @@ mod tests {
     }
 
     #[test]
-    fn migration_ajoute_la_consigne_du_chat_une_fois() {
-        let c = Connection::open_in_memory().unwrap();
-        init(&c, "claude").unwrap();
-        let orch = |c: &Connection| {
-            list(c)
-                .unwrap()
-                .into_iter()
-                .find(|p| p.role == Role::Orchestrator)
-                .unwrap()
-        };
-        let id = orch(&c).id;
-        c.execute(
-            "UPDATE profiles SET instructions = 'Ancienne consigne' WHERE id = ?1",
-            [id],
-        )
-        .unwrap();
-        // Un profil personnalisé d'orchestrateur sans la ligne n'est pas touché.
-        c.execute(
-            "INSERT INTO profiles (name, role, cli_id, permission_mode, instructions, builtin)
-             VALUES ('Perso', 'orchestrator', 'claude', 'ask', 'Mienne', 0)",
-            [],
-        )
-        .unwrap();
-        init(&c, "claude").unwrap();
-        init(&c, "claude").unwrap();
-        let ins = orch(&c).instructions;
-        assert!(ins.starts_with("Ancienne consigne\n"));
-        assert_eq!(ins.matches("post_message").count(), 1);
-        let perso: String = c
-            .query_row(
-                "SELECT instructions FROM profiles WHERE name = 'Perso'",
-                [],
-                |r| r.get(0),
-            )
-            .unwrap();
-        assert_eq!(perso, "Mienne");
-    }
-
-    #[test]
-    fn migration_ligne_submit_review() {
-        let c = Connection::open_in_memory().unwrap();
-        init(&c, "claude").unwrap();
-        // Les profils neufs ont déjà la ligne, une seule fois.
-        let reviewer = |c: &Connection| {
-            list(c)
-                .unwrap()
-                .into_iter()
-                .find(|p| p.builtin && p.role == Role::Reviewer)
-                .unwrap()
-        };
-        assert_eq!(
-            reviewer(&c).instructions.matches("submit_review").count(),
-            1
-        );
-        // Base d'avant M7.1 : ligne et marqueur absents.
-        c.execute(
-            "UPDATE profiles SET instructions = 'Ancienne consigne' WHERE builtin = 1",
-            [],
-        )
-        .unwrap();
-        c.execute("DELETE FROM settings WHERE key = ?1", params![REVIEW_KEY])
-            .unwrap();
-        init(&c, "claude").unwrap();
-        init(&c, "claude").unwrap();
-        for p in list(&c).unwrap().iter().filter(|p| p.builtin) {
-            let n = p.instructions.matches("submit_review").count();
-            if p.role == Role::Reviewer {
-                assert_eq!(n, 1);
-                assert!(p.instructions.starts_with("Ancienne consigne\n"));
-            } else {
-                assert_eq!(n, 0, "{}", p.name);
-            }
-        }
-        // Retirée par l'utilisateur : elle ne revient pas.
-        c.execute(
-            "UPDATE profiles SET instructions = 'Mienne' WHERE builtin = 1",
-            [],
-        )
-        .unwrap();
-        init(&c, "claude").unwrap();
-        assert_eq!(reviewer(&c).instructions, "Mienne");
-    }
-
-    #[test]
-    fn migration_ligne_propose_lesson() {
-        let c = Connection::open_in_memory().unwrap();
-        init(&c, "claude").unwrap();
-        // Base d'avant M6.4 : ligne absente, marqueur absent.
-        c.execute("UPDATE profiles SET instructions = 'Ancienne consigne'", [])
-            .unwrap();
-        c.execute("DELETE FROM settings WHERE key = ?1", params![LESSON_KEY])
-            .unwrap();
-        c.execute(
-            "INSERT INTO profiles (name, role, cli_id, permission_mode, instructions, builtin)
-             VALUES ('Perso', 'dev', 'claude', 'ask', 'Mienne', 0)",
-            [],
-        )
-        .unwrap();
-        init(&c, "claude").unwrap();
-        init(&c, "claude").unwrap();
-        for p in list(&c).unwrap() {
-            if p.builtin {
-                assert!(
-                    p.instructions.starts_with("Ancienne consigne\n"),
-                    "{}",
-                    p.name
-                );
-                assert_eq!(p.instructions.matches("propose_lesson").count(), 1);
-            } else {
-                assert_eq!(p.instructions, "Mienne");
-            }
-        }
-        // Une ligne retirée ensuite par l'utilisateur ne revient pas.
-        c.execute(
-            "UPDATE profiles SET instructions = 'Mienne' WHERE builtin = 1",
-            [],
-        )
-        .unwrap();
-        init(&c, "claude").unwrap();
-        assert!(
-            list(&c)
-                .unwrap()
-                .iter()
-                .all(|p| !p.instructions.contains("propose_lesson"))
-        );
-        // Les profils neufs la contiennent d'emblée.
-        let n = Connection::open_in_memory().unwrap();
-        init(&n, "claude").unwrap();
-        assert!(
-            list(&n)
-                .unwrap()
-                .iter()
-                .filter(|p| p.builtin)
-                .all(|p| p.instructions.ends_with(LESSON_LINE))
-        );
-    }
-
-    #[test]
     fn migration_dev_en_auto_une_seule_fois() {
         let c = Connection::open_in_memory().unwrap();
         init(&c, "claude").unwrap();
@@ -1786,88 +1274,12 @@ mod tests {
     }
 
     #[test]
-    fn migration_orchestrateur_vers_opus_seulement_si_non_modifie() {
-        let rewind = |c: &Connection| {
-            c.execute("DELETE FROM settings WHERE key = ?1", [ORCH_PLAN_KEY])
-                .unwrap();
-        };
-        // Non modifié : anciennes consignes et sonnet -> nouvelles consignes et opus.
-        let c = Connection::open_in_memory().unwrap();
-        init(&c, "claude").unwrap();
-        rewind(&c);
-        c.execute(
-            "UPDATE profiles SET model = 'sonnet', instructions = ?1 WHERE role = 'orchestrator'",
-            [OLD_ORCHESTRATOR_INSTRUCTIONS],
-        )
-        .unwrap();
-        init(&c, "claude").unwrap();
-        let o = orchestrateur(&c);
-        assert_eq!(o.model.as_deref(), Some("opus"));
-        assert_eq!(
-            o.instructions,
-            builtin_instructions(Role::Orchestrator).unwrap()
-        );
-        // Consignes modifiées : rien ne change.
-        rewind(&c);
-        c.execute(
-            "UPDATE profiles SET model = 'sonnet', instructions = 'à moi' WHERE role = 'orchestrator'",
-            [],
-        )
-        .unwrap();
-        init(&c, "claude").unwrap();
-        let o = orchestrateur(&c);
-        assert_eq!(o.model.as_deref(), Some("sonnet"));
-        assert!(o.instructions.starts_with("à moi") && !o.instructions.contains("parallèle"));
-        // Modèle choisi par l'utilisateur : conservé, consignes mises à jour.
-        rewind(&c);
-        c.execute(
-            "UPDATE profiles SET model = 'haiku', instructions = ?1 WHERE role = 'orchestrator'",
-            [OLD_ORCHESTRATOR_INSTRUCTIONS],
-        )
-        .unwrap();
-        init(&c, "claude").unwrap();
-        let o = orchestrateur(&c);
-        assert_eq!(o.model.as_deref(), Some("haiku"));
-        assert!(o.instructions.contains("parallèle"));
-        // Idempotente : les autres migrations ne réécrivent pas les nouvelles consignes.
-        init(&c, "claude").unwrap();
-        assert_eq!(
-            orchestrateur(&c).instructions,
-            builtin_instructions(Role::Orchestrator).unwrap()
-        );
-    }
-
-    #[test]
     fn consignes_orchestrateur_submit_plan_et_boutons() {
         let t = builtin_instructions(Role::Orchestrator).unwrap();
         assert!(t.contains("submit_plan") && t.contains("taskId"));
         assert!(t.contains("ask_user") && t.contains("git.push"));
         assert!(t.contains("open"));
         assert!(!t.contains("écris d'abord le plan"));
-    }
-
-    #[test]
-    fn migration_submit_plan_seulement_si_non_modifie() {
-        let c = Connection::open_in_memory().unwrap();
-        init(&c, "claude").unwrap();
-        let rewind = |c: &Connection, text: &str| {
-            c.execute("DELETE FROM settings WHERE key = ?1", [ORCH_SUBMIT_KEY])
-                .unwrap();
-            c.execute(
-                "UPDATE profiles SET instructions = ?1 WHERE role = 'orchestrator'",
-                [text],
-            )
-            .unwrap();
-        };
-        rewind(&c, ORCHESTRATOR_INSTRUCTIONS_V2);
-        init(&c, "claude").unwrap();
-        assert_eq!(
-            orchestrateur(&c).instructions,
-            builtin_instructions(Role::Orchestrator).unwrap()
-        );
-        rewind(&c, "à moi");
-        init(&c, "claude").unwrap();
-        assert!(orchestrateur(&c).instructions.starts_with("à moi"));
     }
 
     #[test]
@@ -1893,142 +1305,6 @@ mod tests {
         dev.role = Role::Dev;
         assert!(deny(&build_launch("claude", &dev)).is_empty());
         assert!(deny(&build_launch("codex", &o)).is_empty());
-        // Migration : consignes d'avant → ligne ajoutée ; profil modifié → intact.
-        let rewind = |c: &Connection, text: &str| {
-            c.execute(
-                "DELETE FROM settings WHERE key = ?1",
-                [ORCH_NO_SUBAGENTS_KEY],
-            )
-            .unwrap();
-            c.execute(
-                "UPDATE profiles SET instructions = ?1 WHERE role = 'orchestrator'",
-                [text],
-            )
-            .unwrap();
-        };
-        let full = builtin_instructions(Role::Orchestrator).unwrap();
-        rewind(&c, &without_no_subagents(&full));
-        init(&c, "claude").unwrap();
-        assert_eq!(orchestrateur(&c).instructions, full);
-        rewind(&c, "à moi");
-        init(&c, "claude").unwrap();
-        assert!(orchestrateur(&c).instructions.starts_with("à moi"));
-    }
-
-    #[test]
-    fn migration_verdict_du_testeur_seulement_si_non_modifie() {
-        let c = Connection::open_in_memory().unwrap();
-        init(&c, "claude").unwrap();
-        let full = builtin_instructions(Role::Tester).unwrap();
-        assert!(full.contains(VERDICT_LINE) && full.ends_with(LESSON_LINE));
-        let tester = |c: &Connection| -> String {
-            c.query_row(
-                "SELECT instructions FROM profiles WHERE role = 'tester'",
-                [],
-                |r| r.get(0),
-            )
-            .unwrap()
-        };
-        let rewind = |c: &Connection, text: &str| {
-            c.execute("DELETE FROM settings WHERE key = ?1", [TESTER_VERDICT_KEY])
-                .unwrap();
-            c.execute(
-                "UPDATE profiles SET instructions = ?1 WHERE role = 'tester'",
-                [text],
-            )
-            .unwrap();
-        };
-        rewind(&c, &without_verdict(full));
-        assert!(!tester(&c).contains("submit_verdict"));
-        init(&c, "claude").unwrap();
-        assert_eq!(tester(&c), full);
-        rewind(&c, "à moi");
-        init(&c, "claude").unwrap();
-        assert_eq!(tester(&c), "à moi");
-    }
-
-    #[test]
-    fn migration_ligne_image_jointe_seulement_si_non_modifie() {
-        let c = Connection::open_in_memory().unwrap();
-        init(&c, "claude").unwrap();
-        let full = builtin_instructions(Role::Orchestrator).unwrap();
-        assert!(full.contains(IMAGE_LINE_FULL));
-        let rewind = |c: &Connection, text: &str| {
-            c.execute(
-                "DELETE FROM settings WHERE key IN (?1, ?2)",
-                [ORCH_IMAGES_KEY, ORCH_NO_SUBAGENTS_KEY],
-            )
-            .unwrap();
-            c.execute(
-                "UPDATE profiles SET instructions = ?1 WHERE role = 'orchestrator'",
-                [text],
-            )
-            .unwrap();
-        };
-        rewind(
-            &c,
-            &without_no_subagents(&full).replace(IMAGE_LINE_FULL, ""),
-        );
-        init(&c, "claude").unwrap();
-        assert_eq!(orchestrateur(&c).instructions, full);
-        rewind(&c, "à moi");
-        init(&c, "claude").unwrap();
-        assert!(orchestrateur(&c).instructions.starts_with("à moi"));
-    }
-
-    #[test]
-    fn migration_recettes_seulement_si_non_modifie() {
-        let c = Connection::open_in_memory().unwrap();
-        init(&c, "claude").unwrap();
-        let full = builtin_instructions(Role::Orchestrator).unwrap();
-        assert!(full.contains("submit_recipe") && full.contains("list_recipes"));
-        let rewind = |c: &Connection, text: &str| {
-            c.execute(
-                "DELETE FROM settings WHERE key IN (?1, ?2)",
-                [ORCH_RECIPES_KEY, ORCH_NO_SUBAGENTS_KEY],
-            )
-            .unwrap();
-            c.execute(
-                "UPDATE profiles SET instructions = ?1 WHERE role = 'orchestrator'",
-                [text],
-            )
-            .unwrap();
-        };
-        rewind(&c, &without_no_subagents(&full).replace(RECIPE_LINES, ""));
-        init(&c, "claude").unwrap();
-        assert_eq!(orchestrateur(&c).instructions, full);
-        rewind(&c, "à moi");
-        init(&c, "claude").unwrap();
-        assert!(orchestrateur(&c).instructions.starts_with("à moi"));
-    }
-
-    #[test]
-    fn migration_boucle_de_relecture_seulement_si_non_modifie() {
-        let c = Connection::open_in_memory().unwrap();
-        init(&c, "claude").unwrap();
-        let full = builtin_instructions(Role::Orchestrator).unwrap();
-        assert!(full.contains("send_review") && full.contains("final=true"));
-        let rewind = |c: &Connection, text: &str| {
-            c.execute(
-                "DELETE FROM settings WHERE key IN (?1, ?2)",
-                [ORCH_LOOP_KEY, ORCH_NO_SUBAGENTS_KEY],
-            )
-            .unwrap();
-            c.execute(
-                "UPDATE profiles SET instructions = ?1 WHERE role = 'orchestrator'",
-                [text],
-            )
-            .unwrap();
-        };
-        rewind(
-            &c,
-            &without_no_subagents(&full).replace(ORCH_LOOP_LINES, ""),
-        );
-        init(&c, "claude").unwrap();
-        assert_eq!(orchestrateur(&c).instructions, full);
-        rewind(&c, "à moi");
-        init(&c, "claude").unwrap();
-        assert!(orchestrateur(&c).instructions.starts_with("à moi"));
     }
 
     #[test]
@@ -2356,5 +1632,103 @@ mod tests {
         for a in [Autonomy::Cautious, Autonomy::Balanced, Autonomy::Autonomous] {
             assert!(!args("agy", a).contains("dangerously-skip-permissions"));
         }
+    }
+
+    fn instructions_of(c: &Connection, role: Role) -> String {
+        list(c)
+            .unwrap()
+            .into_iter()
+            .find(|p| p.role == role && p.builtin)
+            .unwrap()
+            .instructions
+    }
+
+    fn set_instructions(c: &Connection, role: Role, text: &str) {
+        c.execute(
+            "UPDATE profiles SET instructions = ?1 WHERE builtin = 1 AND role = ?2",
+            params![text, role.as_str()],
+        )
+        .unwrap();
+    }
+
+    #[test]
+    fn sha256_connu() {
+        assert_eq!(
+            sha256_hex(b"abc"),
+            "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"
+        );
+        assert_eq!(fingerprint("").len(), 16);
+    }
+
+    #[test]
+    fn empreintes_courantes_a_jour() {
+        for spec in &BUILTINS {
+            let fp = fingerprint(spec.instructions);
+            let (_, known) = CURRENT_FINGERPRINTS
+                .iter()
+                .find(|(r, _)| *r == spec.role)
+                .expect("rôle absent de CURRENT_FINGERPRINTS");
+            assert_eq!(
+                *known, fp,
+                "La consigne intégrée de {:?} a changé. Déplace l'ancienne empreinte ({known}) dans \
+                 PAST_FINGERPRINTS, puis mets {fp} dans CURRENT_FINGERPRINTS : sans cela, les \
+                 profils déjà installés ne migreraient pas.",
+                spec.role
+            );
+            assert!(
+                !is_past_version(spec.role, spec.instructions),
+                "la consigne courante de {:?} figure dans PAST_FINGERPRINTS",
+                spec.role
+            );
+        }
+    }
+
+    #[test]
+    fn anciennes_consignes_migrent_vers_la_courante() {
+        // Orchestrateur installé en 0.2.3 (empreinte 08360f8bd50ef0fc).
+        let orch = include_str!("profiles_past/orchestrator_7a0cc6b.txt").replace("\r\n", "\n");
+        assert_eq!(fingerprint(&orch), "08360f8bd50ef0fc");
+        // Relecteur installé : ligne propose_lesson puis submit_review.
+        let rev_now = builtin_instructions(Role::Reviewer).unwrap();
+        let rev = rev_now.replace(&format!("\n{REVIEW_LINE}\n{LESSON_LINE}"), "")
+            + &format!("\n{LESSON_LINE}\n{REVIEW_LINE}");
+        assert_eq!(fingerprint(&rev), "a3d135c7f1df5170");
+        // Testeur d'avant submit_verdict.
+        let tester = builtin_instructions(Role::Tester)
+            .unwrap()
+            .replace(&format!("{VERDICT_LINE}\n"), "");
+        assert_eq!(fingerprint(&tester), "c09b03fd5a89bd66");
+
+        let c = conn();
+        init(&c, "claude").unwrap();
+        for (role, old) in [
+            (Role::Orchestrator, orch.as_str()),
+            (Role::Reviewer, rev.as_str()),
+            (Role::Tester, tester.as_str()),
+        ] {
+            set_instructions(&c, role, old);
+            init(&c, "claude").unwrap();
+            assert_eq!(
+                instructions_of(&c, role),
+                builtin_instructions(role).unwrap(),
+                "{role:?}"
+            );
+        }
+        // La consigne de l'orchestrateur connaît désormais les recettes et le bilan final.
+        let o = instructions_of(&c, Role::Orchestrator);
+        assert!(o.contains("read_review") && o.contains("submit_recipe") && o.contains("final"));
+    }
+
+    #[test]
+    fn consigne_modifiee_ne_migre_pas() {
+        let c = conn();
+        init(&c, "claude").unwrap();
+        let orch = include_str!("profiles_past/orchestrator_7a0cc6b.txt").replace("\r\n", "\n");
+        let edited = format!("{orch}\n- Ma règle perso.");
+        set_instructions(&c, Role::Orchestrator, &edited);
+        set_instructions(&c, Role::Dev, "à moi");
+        init(&c, "claude").unwrap();
+        assert_eq!(instructions_of(&c, Role::Orchestrator), edited);
+        assert_eq!(instructions_of(&c, Role::Dev), "à moi");
     }
 }
