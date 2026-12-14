@@ -80,6 +80,16 @@ function Terminal({ sessionId, active }: Props) {
     });
     const observer = new ResizeObserver(doFit);
     observer.observe(el);
+    // La police mono peut arriver après la première mesure : on remesure une fois chargée.
+    let disposed = false;
+    const remeasure = () => {
+      if (disposed) return;
+      term.options.fontFamily = "'JetBrains Mono Variable', Consolas, monospace";
+      doFit();
+      term.refresh(0, Math.max(0, term.rows - 1));
+    };
+    void document.fonts.load("13px 'JetBrains Mono Variable'").then(remeasure, () => undefined);
+    document.fonts.addEventListener("loadingdone", remeasure);
 
     const unregister = registerTerminal(el.closest<HTMLElement>(".xterm-host") ?? el, {
       getSelection: () => term.getSelection(),
@@ -88,6 +98,8 @@ function Terminal({ sessionId, active }: Props) {
     });
 
     return () => {
+      disposed = true;
+      document.fonts.removeEventListener("loadingdone", remeasure);
       unregister();
       observer.disconnect();
       input.dispose();

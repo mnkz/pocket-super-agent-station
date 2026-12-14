@@ -148,10 +148,12 @@ function Body({ s, lng }: { s: SavingsSummary; lng: string }) {
                   ) : (
                     <>
                       {t("savings.levers.benchGain", { pct: Math.round(l.benchGainPct) })}
-                      <br />
-                      <span className="muted small mono">
-                        {l.avoidedUsd === null || !l.active ? "—" : `≈ ${formatUsd(l.avoidedUsd, lng)}`}
-                      </span>
+                      {l.avoidedUsd !== null && l.active && (
+                        <>
+                          <br />
+                          <span className="muted small mono">{`≈ ${formatUsd(l.avoidedUsd, lng)}`}</span>
+                        </>
+                      )}
                     </>
                   )}
                 </td>

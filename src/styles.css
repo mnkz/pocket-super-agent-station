@@ -4541,8 +4541,10 @@ button.dl-gutter:hover {
 .node-root-title strong {
   min-width: 0;
   overflow: hidden;
-  white-space: nowrap;
-  text-overflow: ellipsis;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow-wrap: anywhere;
 }
 .gnode .node--root {
   width: 100%;
@@ -4735,6 +4737,14 @@ button.dl-gutter:hover {
 .view-switch .btn,
 .hist-bar .btn {
   white-space: nowrap;
+}
+.hist-bar .btn[aria-pressed="true"] {
+  background: var(--accent-soft);
+  color: var(--accent-strong);
+}
+.hist-row .tag {
+  background: var(--surface-2, rgba(128, 128, 128, 0.16));
+  color: var(--text-dim, var(--text));
 }
 .activity-head > div:first-child {
   flex: 1;
@@ -5016,6 +5026,7 @@ button.dl-gutter:hover {
 .savings-plot {
   display: flex;
   gap: 8px;
+  padding-top: 18px;
 }
 .savings-plot .savings-chart {
   flex: 1;

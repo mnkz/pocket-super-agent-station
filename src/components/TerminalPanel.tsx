@@ -40,7 +40,7 @@ function TerminalPanel({ sessions, activeId, onSelect, onClose, closing, hidden,
   const agents = agentsRes.useLoaded().flat();
   const profiles = profilesRes.use("all").data ?? [];
   const mcp = useMcpInfo();
-  const pane = usePaneSize("terminal", 320, MIN_H, () => Math.max(MIN_H, window.innerHeight - 180));
+  const pane = usePaneSize("terminal", 320, MIN_H, () => Math.max(MIN_H, Math.round(window.innerHeight * 0.6)));
   const height = pane.size;
   const [collapsedRaw, setCollapsed] = useState<boolean>(false);
   const collapsed = collapsedRaw && dock === null;
