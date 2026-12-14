@@ -160,6 +160,120 @@ pub fn init(conn: &Connection) -> Result<(), String> {
                 .map_err(db_err)?;
         }
     }
+    rebuild_autoincrement(conn)?;
+    conn.pragma_update(None, "foreign_keys", true)
+        .map_err(db_err)?;
+    Ok(())
+}
+
+/// Tables et colonnes qui portent un id d'agent : l'id d'un agent supprimé ne
+/// doit jamais être redonné, sinon ces lignes se rattacheraient au nouvel agent.
+const AGENT_ID_REFS: [(&str, &str); 9] = [
+    ("agents", "id"),
+    ("agent_history", "agent_id"),
+    ("chat_messages", "agent_id"),
+    ("task_items", "agent_id"),
+    ("diff_comments", "agent_id"),
+    ("bestof_tests", "agent_id"),
+    ("test_verdicts", "agent_id"),
+    ("agents", "parent_agent_id"),
+    ("agents", "review_of"),
+];
+
+/// Migration : `agents.id` devient `INTEGER PRIMARY KEY AUTOINCREMENT` (SQLite
+/// réutilisait sinon l'id d'un agent supprimé). La table est reconstruite
+/// (créée, copiée, supprimée, renommée) dans une transaction, clés étrangères
+/// coupées pendant l'opération ; la séquence démarre au plus grand id connu.
+fn rebuild_autoincrement(conn: &Connection) -> Result<(), String> {
+    let sql: String = conn
+        .query_row(
+            "SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'agents'",
+            [],
+            |r| r.get(0),
+        )
+        .map_err(db_err)?;
+    if sql.to_uppercase().contains("AUTOINCREMENT") {
+        return Ok(());
+    }
+    let cols: Vec<(String, String, bool, Option<String>)> = conn
+        .prepare(
+            "SELECT name, type, \"notnull\", dflt_value FROM pragma_table_info('agents') ORDER BY cid",
+        )
+        .map_err(db_err)?
+        .query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get::<_, i64>(2)? != 0, r.get(3)?)))
+        .map_err(db_err)?
+        .collect::<Result<_, _>>()
+        .map_err(db_err)?;
+    let defs: Vec<String> = cols
+        .iter()
+        .map(|(n, ty, notnull, dflt)| {
+            if n == "id" {
+                return "id INTEGER PRIMARY KEY AUTOINCREMENT".to_string();
+            }
+            let mut d = format!("\"{n}\" {ty}");
+            if *notnull {
+                d.push_str(" NOT NULL");
+            }
+            if let Some(v) = dflt {
+                d.push_str(&format!(" DEFAULT {v}"));
+            }
+            if n == "project_id" {
+                d.push_str(" REFERENCES projects(id) ON DELETE CASCADE");
+            }
+            d
+        })
+        .collect();
+    let names = cols
+        .iter()
+        .map(|(n, ..)| format!("\"{n}\""))
+        .collect::<Vec<_>>()
+        .join(", ");
+    let mut max_id: i64 = 0;
+    for (table, col) in AGENT_ID_REFS {
+        let exists = conn
+            .prepare("SELECT 1 FROM pragma_table_info(?1) WHERE name = ?2")
+            .and_then(|mut s| s.exists([table, col]))
+            .map_err(db_err)?;
+        if exists {
+            let m: Option<i64> = conn
+                .query_row(&format!("SELECT MAX({col}) FROM {table}"), [], |r| r.get(0))
+                .map_err(db_err)?;
+            max_id = max_id.max(m.unwrap_or(0));
+        }
+    }
+    // Sans cela, DROP TABLE supprimerait en cascade les lignes qui pointent vers `agents`.
+    conn.pragma_update(None, "foreign_keys", false)
+        .map_err(db_err)?;
+    let run = || -> rusqlite::Result<()> {
+        conn.execute_batch("BEGIN")?;
+        let steps = || -> rusqlite::Result<()> {
+            conn.execute_batch(&format!("CREATE TABLE agents_new ({})", defs.join(", ")))?;
+            conn.execute_batch(&format!(
+                "INSERT INTO agents_new ({names}) SELECT {names} FROM agents"
+            ))?;
+            conn.execute_batch("DROP TABLE agents; ALTER TABLE agents_new RENAME TO agents")?;
+            conn.execute("DELETE FROM sqlite_sequence WHERE name = 'agents'", [])?;
+            conn.execute(
+                "INSERT INTO sqlite_sequence (name, seq) VALUES ('agents', ?1)",
+                [max_id],
+            )?;
+            Ok(())
+        };
+        match steps() {
+            Ok(()) => conn.execute_batch("COMMIT"),
+            Err(e) => {
+                let _ = conn.execute_batch("ROLLBACK");
+                Err(e)
+            }
+        }
+    };
+    let res = run();
+    conn.pragma_update(None, "foreign_keys", true)
+        .map_err(db_err)?;
+    res.map_err(db_err)?;
+    crate::applog::info(format!(
+        "Migration : agents.id passe en AUTOINCREMENT (séquence à {max_id})"
+    ));
     Ok(())
 }
 
@@ -959,6 +1073,67 @@ mod tests {
         init(&c).unwrap();
         let a = get(&c, 1).unwrap();
         assert_eq!((a.name.as_str(), a.profile_id), ("vieux", None));
+    }
+
+    #[test]
+    fn migration_autoincrement_ne_reutilise_jamais_un_id() {
+        let c = Connection::open_in_memory().unwrap();
+        projects::init(&c).unwrap();
+        c.execute(
+            "INSERT INTO projects (id, name, path, added_at) VALUES (1, 'p', 'x', 0)",
+            [],
+        )
+        .unwrap();
+        // Ancien schéma : sans AUTOINCREMENT, avec une colonne ajoutée plus tard.
+        c.execute(
+            "CREATE TABLE agents (id INTEGER PRIMARY KEY, project_id INTEGER NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+             name TEXT NOT NULL, cli_id TEXT, branch TEXT NOT NULL, base_branch TEXT NOT NULL,
+             worktree_path TEXT NOT NULL, created_at INTEGER NOT NULL)",
+            [],
+        )
+        .unwrap();
+        for id in 1..=3 {
+            c.execute(
+                "INSERT INTO agents (id, project_id, name, branch, base_branch, worktree_path, created_at)
+                 VALUES (?1, 1, ?2, 'b', 'main', 'w', 5)",
+                params![id, format!("a{id}")],
+            )
+            .unwrap();
+        }
+        crate::chat::init(&c).unwrap();
+        // Un message garde la trace d'un agent déjà supprimé (id 9).
+        c.execute(
+            "INSERT INTO chat_messages (project_id, role, text, agent_id, created_at) VALUES (1, 'event', 't', 9, 0)",
+            [],
+        )
+        .unwrap();
+        init(&c).unwrap();
+        init(&c).unwrap();
+        // Les agents existants survivent.
+        assert_eq!(list(&c, 1).unwrap().len(), 3);
+        assert_eq!(get(&c, 2).unwrap().name, "a2");
+        // L'id du dernier agent supprimé n'est pas redonné, ni ceux déjà vus ailleurs.
+        c.execute("DELETE FROM agents WHERE id = 3", []).unwrap();
+        let ins = || {
+            c.execute(
+                "INSERT INTO agents (project_id, name, branch, base_branch, worktree_path, created_at)
+                 VALUES (1, 'n', 'b', 'main', 'w', 6)",
+                [],
+            )
+            .unwrap();
+            c.last_insert_rowid()
+        };
+        assert_eq!(ins(), 10);
+        c.execute("DELETE FROM agents WHERE id = 10", []).unwrap();
+        assert_eq!(ins(), 11);
+        let sql: String = c
+            .query_row(
+                "SELECT sql FROM sqlite_master WHERE name = 'agents'",
+                [],
+                |r| r.get(0),
+            )
+            .unwrap();
+        assert!(sql.contains("AUTOINCREMENT") && sql.contains("REFERENCES projects"));
     }
 
     #[test]

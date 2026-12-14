@@ -456,7 +456,7 @@ pub fn start(app: tauri::AppHandle) {
     let server = match tiny_http::Server::http("127.0.0.1:0") {
         Ok(s) => s,
         Err(e) => {
-            eprintln!("Serveur MCP indisponible : {e}");
+            crate::applog::error(format!("Serveur MCP indisponible : {e}"));
             return;
         }
     };

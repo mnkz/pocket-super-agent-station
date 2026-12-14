@@ -535,7 +535,7 @@ fn migrate_builtin_instructions(conn: &Connection) -> Result<(), String> {
     Ok(())
 }
 
-fn is_past_version(role: Role, text: &str) -> bool {
+pub(crate) fn is_past_version(role: Role, text: &str) -> bool {
     let fp = fingerprint(text);
     PAST_FINGERPRINTS
         .iter()

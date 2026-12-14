@@ -605,6 +605,11 @@ pub fn on_sessions_changed(app: &tauri::AppHandle) {
     // Chat de l'orchestrateur : indépendant du réglage de notification.
     for sess in &ended {
         if let Some(aid) = sess.agent_id {
+            crate::applog::info(format!(
+                "Agent {aid} terminé : code {:?}{}",
+                sess.exit_code,
+                if sess.stopped { ", arrêté" } else { "" }
+            ));
             crate::chat::on_agent_ended(app, aid, sess.exit_code, sess.stopped);
             // Historique : une ligne à chaque fin d'agent, avec jetons et coût.
             crate::history::on_agent_ended(app, aid, sess.exit_code, sess.stopped);

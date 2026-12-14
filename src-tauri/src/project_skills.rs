@@ -377,7 +377,7 @@ pub fn attach_for_agent(
     let (wt, skills) = match picked {
         Ok(p) => p,
         Err(e) => {
-            eprintln!("Skills par profil : lecture impossible : {e}");
+            crate::applog::warn(format!("Skills par profil : lecture impossible : {e}"));
             return;
         }
     };
@@ -388,7 +388,7 @@ pub fn attach_for_agent(
         }
         if let Err(e) = skill_try::attach_with(&lib, &wt, skills_lib::now_secs(), &o, &r, &s, true)
         {
-            eprintln!("Skills par profil : copie de {s} impossible : {e}");
+            crate::applog::warn(format!("Skills par profil : copie de {s} impossible : {e}"));
         }
     }
 }

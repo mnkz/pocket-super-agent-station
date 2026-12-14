@@ -977,6 +977,7 @@ fn active_run(conn: &Connection, project_id: i64) -> Result<Option<RecipeRun>, S
 
 fn set_run_status(conn: &Connection, run_id: i64, status: &str) -> Result<(), String> {
     let ended = matches!(status, RUN_DONE | RUN_FAILED | RUN_CANCELLED).then(now_s);
+    crate::applog::info(format!("Recette {run_id} : statut {status}"));
     conn.execute(
         "UPDATE recipe_runs SET status = ?1, ended_at = ?2 WHERE id = ?3",
         params![status, ended, run_id],

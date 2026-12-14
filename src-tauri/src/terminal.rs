@@ -462,10 +462,11 @@ impl Terminals {
         for (k, v) in env {
             cmd.env(k, v);
         }
-        let mut child = pair
-            .slave
-            .spawn_command(cmd)
-            .map_err(|e| format!("Impossible de lancer la commande : {e}"))?;
+        let mut child = pair.slave.spawn_command(cmd).map_err(|e| {
+            let msg = format!("Impossible de lancer la commande : {e}");
+            crate::applog::error(&msg);
+            msg
+        })?;
         drop(pair.slave);
         let mut reader = pair
             .master
@@ -476,6 +477,7 @@ impl Terminals {
             .take_writer()
             .map_err(|e| format!("Terminal : {e}"))?;
         let killer = child.clone_killer();
+        let launched_cli = cli_id.clone().unwrap_or_default();
         let id = {
             let mut m = lock(&self.sessions)?;
             let id = self.next.fetch_add(1, Ordering::Relaxed) + 1;
@@ -512,6 +514,11 @@ impl Terminals {
             );
             id
         };
+        if let Some(aid) = agent_id {
+            crate::applog::info(format!(
+                "Agent {aid} lancé (projet {project_id}, session {id}, CLI {launched_cli})"
+            ));
+        }
 
         let (done_tx, done_rx) = mpsc::channel::<()>();
         let sessions = self.sessions.clone();

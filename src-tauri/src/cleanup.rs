@@ -144,6 +144,12 @@ pub fn run(app: &tauri::AppHandle, project_id: i64) -> Result<Vec<i64>, String> 
             remove_worktree(repo, a);
         }
     }
+    if !ids.is_empty() {
+        crate::applog::info(format!(
+            "Ménage du projet {project_id} : {} agent(s) retiré(s)",
+            ids.len()
+        ));
+    }
     Ok(ids)
 }
 

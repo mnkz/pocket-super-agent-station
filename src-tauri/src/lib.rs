@@ -2,6 +2,7 @@ mod adapters;
 mod agent_models;
 mod agents;
 mod alerts;
+mod applog;
 mod attachments;
 mod audit;
 mod backstage;
@@ -15,6 +16,7 @@ mod compact;
 mod conflicts;
 mod dedup;
 mod demo;
+mod diagnostic;
 mod diff_comments;
 mod disk;
 mod git;
@@ -88,6 +90,20 @@ fn data_dir(app: tauri::AppHandle) -> Result<String, String> {
 #[tauri::command]
 fn open_data_dir(app: tauri::AppHandle) -> Result<(), String> {
     let dir = app.path().app_data_dir().map_err(|e| e.to_string())?;
+    open_folder(dir)
+}
+
+/// Ouvre le dossier des journaux (`<données>/logs`).
+#[tauri::command]
+fn open_logs_dir(app: tauri::AppHandle) -> Result<(), String> {
+    let dir = applog::logs_dir()
+        .map_or_else(|| app.path().app_data_dir().map(|d| d.join("logs")), Ok)
+        .map_err(|e| e.to_string())?;
+    std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+    open_folder(dir)
+}
+
+fn open_folder(dir: std::path::PathBuf) -> Result<(), String> {
     let opener = if cfg!(windows) {
         "explorer"
     } else if cfg!(target_os = "macos") {
@@ -142,6 +158,7 @@ pub fn run() {
         .setup(|app| {
             let dir = app.path().app_data_dir()?;
             std::fs::create_dir_all(&dir)?;
+            applog::init(&dir);
             // Adaptateurs de CLI de l'utilisateur, avant tout chargement des réglages.
             adapters::load_dir(&dir.join("adapters"));
             let conn = open_db(&dir.join("psas.db"))?;
@@ -230,6 +247,9 @@ pub fn run() {
             update::update_install,
             data_dir,
             open_data_dir,
+            open_logs_dir,
+            diagnostic::diagnostic_report,
+            diagnostic::diagnostic_save,
             settings::get_settings,
             settings::update_settings,
             clis::test_cli,
@@ -410,6 +430,7 @@ pub fn run() {
         .expect("error while building tauri application")
         .run(|app, event| {
             if let tauri::RunEvent::Exit = event {
+                applog::info("Arrêt de l'application");
                 resume::begin_shutdown();
                 update::install_on_exit(app);
                 app.state::<terminal::Terminals>().kill_all();
