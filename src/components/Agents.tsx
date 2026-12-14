@@ -280,7 +280,7 @@ function Agents({ projectId, sessions, onOpen, openingId = null, onChanged }: Pr
             const label = t(`agents.status.${status}`);
             const rowBusy = removingId === a.id || openingId === a.id;
             return (
-              <li key={a.id} className="agent-row">
+              <li key={a.id} className={`agent-row agent-row--${status}`}>
                 <button
                   type="button"
                   className="agent-main"

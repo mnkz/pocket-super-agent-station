@@ -1,3 +1,4 @@
+import { Check, X } from "lucide-react";
 import type { SessionInfo } from "../hooks/useSessions";
 
 export type VisualStatus = "running" | "ok" | "failed" | "none" | "interrupted";
@@ -22,6 +23,15 @@ interface Props {
 }
 
 function StatusDot({ status, label }: Props) {
+  // Fin d'agent : coche ou croix, plus lisible qu'une simple pastille grise.
+  if (status === "ok" || status === "failed") {
+    const Icon = status === "ok" ? Check : X;
+    return (
+      <span className={`dot-icon dot-icon--${status}`} role="img" aria-label={label} title={label}>
+        <Icon size={10} strokeWidth={3} aria-hidden="true" />
+      </span>
+    );
+  }
   return <span className={`dot dot--${status}`} role="img" aria-label={label} title={label} />;
 }
 

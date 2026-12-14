@@ -22,7 +22,7 @@
   --on-accent: #1a1200;
 
   --st-running: #4cc38a;
-  --st-ok: #7a8aa6;
+  --st-ok: #6f9fe8;
   --st-failed: #e5484d;
   --st-idle: #5c5c61;
 
@@ -361,6 +361,40 @@ button:disabled {
 }
 .dot--ok {
   background: var(--st-ok);
+}
+/* Agent terminé : coche bleue (succès) ou croix rouge (échec) dans une pastille. */
+.dot-icon {
+  display: inline-flex;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+}
+.dot-icon--ok {
+  color: var(--st-ok);
+  background: color-mix(in srgb, var(--st-ok) 18%, transparent);
+}
+.dot-icon--failed {
+  color: var(--st-failed);
+  background: color-mix(in srgb, var(--st-failed) 18%, transparent);
+}
+/* Même largeur que la coche : les noms restent alignés d'une ligne à l'autre. */
+.agent-main > .dot {
+  margin: 0 3px;
+}
+.agent-row--ok {
+  box-shadow: inset 2px 0 0 color-mix(in srgb, var(--st-ok) 70%, transparent);
+}
+.agent-row--failed {
+  box-shadow: inset 2px 0 0 color-mix(in srgb, var(--st-failed) 70%, transparent);
+}
+.node--agent.node--ok {
+  border-color: color-mix(in srgb, var(--st-ok) 45%, var(--border));
+}
+.node--agent.node--failed {
+  border-color: color-mix(in srgb, var(--st-failed) 45%, var(--border));
 }
 .dot--connected {
   background: var(--st-running);
