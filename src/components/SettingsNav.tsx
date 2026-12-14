@@ -23,11 +23,14 @@ interface SettingsBlock {
   kw: ParseKeys;
   /** Clé i18n du titre du bloc. */
   title: ParseKeys;
+  /** Réservé au mode Avancé : absent du menu sinon, mais atteignable par la palette. */
+  expert?: boolean;
 }
 
 interface SettingsCategory {
   id: SettingsCategoryId;
   icon: LucideIcon;
+  expert?: boolean;
   blocks: readonly SettingsBlock[];
 }
 
@@ -57,6 +60,7 @@ export const SETTINGS_CATEGORIES: readonly SettingsCategory[] = [
   {
     id: "routing",
     icon: Gauge,
+    expert: true,
     blocks: [
       { id: "set-routing", kw: "settings.nav.kw.routing", title: "routing.title" },
       { id: "set-compact", kw: "settings.nav.kw.compact", title: "compact.title" },
@@ -69,7 +73,7 @@ export const SETTINGS_CATEGORIES: readonly SettingsCategory[] = [
       { id: "set-disk", kw: "settings.nav.kw.disk", title: "disk.title" },
       { id: "set-skills-lib", kw: "settings.nav.kw.skillsLib", title: "skillsLib.settings.title" },
       { id: "set-advanced", kw: "settings.nav.kw.advanced", title: "settings.advanced.title" },
-      { id: "set-diagnostic", kw: "settings.nav.kw.diagnostic", title: "diagnostic.title" },
+      { id: "set-diagnostic", kw: "settings.nav.kw.diagnostic", title: "diagnostic.title", expert: true },
     ],
   },
   {
@@ -96,6 +100,8 @@ const fold = (s: string): string =>
     .replace(/[̀-ͯ]/g, "");
 
 interface Props {
+  /** Mode Avancé actif : affiche aussi les catégories et blocs experts. */
+  advanced: boolean;
   category: SettingsCategoryId;
   query: string;
   onQuery: (q: string) => void;
@@ -104,15 +110,15 @@ interface Props {
 }
 
 /** Barre latérale des paramètres : remplace la navigation habituelle tant que la page est ouverte. */
-export default function SettingsNav({ category, query, onQuery, onSelect, onBack }: Props) {
+export default function SettingsNav({ advanced, category, query, onQuery, onSelect, onBack }: Props) {
   const { t } = useTranslation();
   const listRef = useRef<HTMLDivElement>(null);
   const q = fold(query.trim());
 
-  const entries = SETTINGS_CATEGORIES.map((c) => {
+  const entries = SETTINGS_CATEGORIES.filter((c) => advanced || c.expert !== true).map((c) => {
     const label = t(`settings.nav.categories.${c.id}.title`);
     const catHit = q === "" || fold(label).includes(q);
-    const blocks = c.blocks.filter(
+    const blocks = c.blocks.filter((b) => advanced || b.expert !== true).filter(
       (b) => q === "" || catHit || fold(t(b.title)).includes(q) || fold(t(b.kw)).includes(q),
     );
     return { cat: c, label, blocks, show: q === "" ? true : blocks.length > 0 };

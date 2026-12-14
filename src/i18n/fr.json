@@ -303,6 +303,7 @@
       "label": "Réglages du projet",
       "skills": "Skills",
       "rules": "Type et règles",
+      "audit": "Audit des skills et MCP",
       "autonomy": "Autonomie",
       "auto": "Automatisations",
       "station": "Station et qualité visuelle",
@@ -432,6 +433,8 @@
     "saveFailed": "Impossible d'enregistrer les paramètres",
     "general": {
       "title": "Langue",
+      "advanced": "Mode Avancé",
+      "advancedHint": "Affiche les badges experts (niveau, autonomie, gaspillage, conflit) et les panneaux avancés (audit, preuves et banc, routage, diagnostic). Tout reste accessible par la palette.",
       "language": "Langue",
       "lang": {
         "system": "Système",
@@ -1438,6 +1441,8 @@
     }
   },
   "palette": {
+    "routing": "Réglages du routage",
+    "advancedTag": "avancé",
     "diagnostic": "Rapport de diagnostic",
     "shortcuts": "Raccourcis clavier",
     "title": "Palette de commandes",

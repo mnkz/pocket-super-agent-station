@@ -42,6 +42,7 @@ import { formatDuration, formatTokens, formatUsd } from "../format";
 import { useShares, useTodayShare, type Share } from "../hooks/share";
 import CostShare, { TodayCost } from "./CostShare";
 import RoleBadge from "./RoleBadge";
+import { useAdvanced } from "../hooks/advanced";
 import { useTrust } from "../hooks/trust";
 
 interface Props {
@@ -281,6 +282,7 @@ function AgentCard({ a, now, cliName, model, role, wasteHigh, share, busy, onOpe
 }
 
 function MissionControl({ onOpenTerminal, onOpenProject }: Props) {
+  const advanced = useAdvanced();
   const { t } = useTranslation();
   const toast = useToast();
   useMissionLive(2000);
@@ -504,7 +506,7 @@ function MissionControl({ onOpenTerminal, onOpenProject }: Props) {
               cliName={cliName(a.cliId)}
               model={modelOf.get(a.id) ?? null}
               role={roleOf(a)}
-              wasteHigh={wasteHigh.has(a.id)}
+              wasteHigh={advanced && wasteHigh.has(a.id)}
               share={shares.get(String(a.id))}
               busy={busy.has(a.id)}
               onOpenTerminal={onOpenTerminal}

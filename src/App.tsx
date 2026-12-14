@@ -7,6 +7,7 @@ import { LANG_STORAGE_KEY, resolveLanguage } from "./i18n";
 import Projects from "./components/Projects";
 import StatusBar from "./components/StatusBar";
 import SettingsView from "./components/Settings";
+import { useAdvanced } from "./hooks/advanced";
 import SettingsNav, { SETTINGS_CAT_STORAGE_KEY, categoryOfBlock } from "./components/SettingsNav";
 import Dashboard from "./components/Dashboard";
 import ProjectTabs, { PROJECT_TABS } from "./components/ProjectTabs";
@@ -59,6 +60,7 @@ function App() {
   const sessions = useSessions();
   const [closing, setClosing] = useState<ReadonlySet<number>>(new Set());
   const [nav0, dispatch] = useReducer(navReducer, undefined, initialNav);
+  const advanced = useAdvanced();
   const { zone, projectTab, agentId: activeId, onboardingOpen } = nav0;
   const showSettings = zone === "settings";
   const [agentsVersion, setAgentsVersion] = useState<number>(0);
@@ -149,7 +151,7 @@ function App() {
       bench: () => dispatch({ type: "usage", section: "proofs" }),
       skills: () => dispatch({ type: "library" }),
       usage: (section) => dispatch({ type: "usage", section }),
-      settings: () => dispatch({ type: "settings" }),
+      settings: (cat, block) => dispatch({ type: "settings", cat, block }),
       project: (id, where) => {
         if (projectsRes.peek("all").data?.some((x) => x.id === id) !== true) return;
         dispatch({ type: "project", id, tab: where?.tab ?? "request", section: where?.section });
@@ -221,6 +223,7 @@ function App() {
       <TitleBar />
       {showSettings ? (
         <SettingsNav
+          advanced={advanced}
           category={nav0.settingsCat}
           query={nav0.settingsQuery}
           onQuery={(query) => dispatch({ type: "settings-query", query })}
@@ -291,7 +294,7 @@ function App() {
             type="button"
             className="nav-btn"
             aria-pressed={showSettings}
-            onClick={nav.settings}
+            onClick={() => nav.settings()}
           >
             <SettingsIcon size={14} aria-hidden="true" /> {t("nav.settings")}
           </button>

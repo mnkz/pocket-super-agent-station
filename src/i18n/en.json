@@ -303,6 +303,7 @@
       "label": "Project settings",
       "skills": "Skills",
       "rules": "Type and rules",
+      "audit": "Skills and MCP audit",
       "autonomy": "Autonomy",
       "auto": "Automations",
       "station": "Station and visual quality",
@@ -432,6 +433,8 @@
     "saveFailed": "Could not save settings",
     "general": {
       "title": "Language",
+      "advanced": "Advanced mode",
+      "advancedHint": "Shows expert badges (tier, autonomy, waste, conflict) and advanced panels (audit, proofs and bench, routing, diagnostics). Everything stays reachable from the palette.",
       "language": "Language",
       "lang": {
         "system": "System",
@@ -1438,6 +1441,8 @@
     }
   },
   "palette": {
+    "routing": "Routing settings",
+    "advancedTag": "advanced",
     "diagnostic": "Diagnostic report",
     "shortcuts": "Keyboard shortcuts",
     "title": "Command palette",

@@ -10,6 +10,7 @@ import { useShares, useTodayShare } from "../hooks/share";
 import CostShare, { TodayCost } from "./CostShare";
 import ProjectSettings, { type ProjectSection } from "./ProjectSettings";
 import RecipesSection from "./RecipesSection";
+import { useAdvanced } from "../hooks/advanced";
 import WasteBadge from "./WasteBadge";
 import { AutonomyBadge } from "./AutonomyBar";
 import TaskGraphPanel from "./TaskGraphPanel";
@@ -269,6 +270,7 @@ function BudgetLine({ agentId, spent, isLive, budget, sessions }: BudgetLineProp
 }
 
 function ActivityGraph({ project, agentsVersion, onOpenSettings, onOpenTerminal, tab, section, onSection }: Props) {
+  const advanced = useAdvanced();
   const { t, i18n } = useTranslation();
   const sessions = useSessions();
   const projectId = project?.id ?? null;
@@ -685,8 +687,8 @@ function ActivityGraph({ project, agentsVersion, onOpenSettings, onOpenTerminal,
               )}
               <strong className="node-name" title={a.name}>{a.name}</strong>
               {role !== undefined && !chief && <RoleBadge role={role} />}
-              {a.tier !== null && <TierBadge tier={a.tier} />}
-              {a.cliId !== null && a.cliId !== DEMO_CLI && autonomy !== undefined && <AutonomyBadge autonomy={autonomy} />}
+              {advanced && a.tier !== null && <TierBadge tier={a.tier} />}
+              {advanced && a.cliId !== null && a.cliId !== DEMO_CLI && autonomy !== undefined && <AutonomyBadge autonomy={autonomy} />}
               {trustSession !== undefined && (
                 <span className="tag tag--waiting" title={t("trust.hint")} data-testid="trust-tag" data-agent={a.id}>
                   <ShieldQuestion size={11} aria-hidden="true" /> {t("trust.tag")}
@@ -708,8 +710,8 @@ function ActivityGraph({ project, agentsVersion, onOpenSettings, onOpenTerminal,
                   {t("conflicts.reviewTag")}
                 </span>
               )}
-              <ConflictBadge flags={flags.get(a.id)} base={a.baseBranch} />
-              <WasteBadge projectId={a.projectId} agentId={a.id} />
+              {advanced && <ConflictBadge flags={flags.get(a.id)} base={a.baseBranch} />}
+              {advanced && <WasteBadge projectId={a.projectId} agentId={a.id} />}
               {a.parentAgentId !== null && (
                 <span className="tag" title={t("mcp.child", { name: nameOf(a.parentAgentId) })}>
                   MCP

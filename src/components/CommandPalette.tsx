@@ -35,9 +35,10 @@ import { emitIntent } from "../hooks/intents";
 import { closeRequest, closeSummary } from "../hooks/closeRequest";
 import { copyDiagnostic } from "../hooks/diagnostic";
 import { missionRes, type MissionAgent } from "../hooks/mission";
+import type { SettingsCategoryId } from "./SettingsNav";
 import type { ProjectTab } from "./ProjectTabs";
-import { PROJECT_SECTIONS, type ProjectSection } from "./ProjectSettings";
-import { USAGE_SECTIONS, type UsageSection } from "./UsageHub";
+import { EXPERT_PROJECT_SECTIONS, PROJECT_SECTIONS, type ProjectSection } from "./ProjectSettings";
+import { EXPERT_USAGE_SECTIONS, USAGE_SECTIONS, type UsageSection } from "./UsageHub";
 
 export interface PaletteNav {
   home: () => void;
@@ -45,7 +46,7 @@ export interface PaletteNav {
   bench: () => void;
   skills: () => void;
   usage: (section?: UsageSection) => void;
-  settings: () => void;
+  settings: (cat?: SettingsCategoryId, block?: string) => void;
   project: (id: number, where?: { tab?: ProjectTab; section?: ProjectSection }) => void;
 }
 
@@ -173,20 +174,23 @@ function PaletteDialog({ project, nav, onOpenTerminal, recent, remember, onClose
   const items = useMemo<Item[]>(() => {
     const out: Item[] = [];
     const add = (i: Item) => out.push(i);
+    // Fonctions du mode Avancé : cachées des menus, toujours trouvables ici avec cette mention.
+    const adv = (label: string): string => `${label} (${t("palette.advancedTag")})`;
     add({ id: "go:home", section: "go", label: t("palette.home"), icon: LayoutDashboard, run: nav.home });
     add({ id: "go:mission", section: "go", label: t("palette.mission"), shortcut: "mission", icon: LayoutGrid, keywords: "mission control agents", run: nav.mission });
-    add({ id: "go:bench", section: "go", label: t("palette.bench"), icon: FlaskConical, run: nav.bench });
+    add({ id: "go:bench", section: "go", label: adv(t("palette.bench")), icon: FlaskConical, run: nav.bench });
     add({ id: "go:usage", section: "go", label: t("palette.usage"), icon: Gauge, keywords: "consommation usage economies cout tokens quota cli gaspillage waste", run: () => nav.usage() });
     for (const id of USAGE_SECTIONS) {
-      add({ id: `go:usage:${id}`, section: "go", label: t("palette.usageSection", { name: t(`nav.usageSections.${id}`) }), icon: Gauge, keywords: "consommation usage", run: () => nav.usage(id) });
+      add({ id: `go:usage:${id}`, section: "go", label: ((l) => (EXPERT_USAGE_SECTIONS.includes(id) ? adv(l) : l))(t("palette.usageSection", { name: t(`nav.usageSections.${id}`) })), icon: Gauge, keywords: "consommation usage", run: () => nav.usage(id) });
     }
     add({ id: "go:skills", section: "go", label: t("palette.skills"), icon: Library, keywords: "skills bibliotheque library github", run: nav.skills });
     add({ id: "go:settings", section: "go", label: t("palette.settings"), shortcut: "settings", icon: SettingsIcon, keywords: "reglages options", run: nav.settings });
+    add({ id: "go:routing", section: "go", label: adv(t("palette.routing")), icon: Gauge, keywords: "routage routing modele niveau tier compact compaction", run: () => nav.settings("routing", "set-routing") });
     add({ id: "go:shortcuts", section: "go", label: t("palette.shortcuts"), shortcut: "help", icon: Keyboard, keywords: "raccourcis clavier keyboard shortcuts keys", run: () => runShortcut("help") });
     add({
       id: "go:diagnostic",
       section: "go",
-      label: t("palette.diagnostic"),
+      label: adv(t("palette.diagnostic")),
       icon: Stethoscope,
       keywords: "diagnostic rapport journal logs erreurs bug report",
       run: () => {
@@ -207,7 +211,7 @@ function PaletteDialog({ project, nav, onOpenTerminal, recent, remember, onClose
       };
       const hint = project.name;
       for (const id of PROJECT_SECTIONS) {
-        add({ id: `proj:section:${id}`, section: "project", label: t("palette.projectSetting", { name: t(`nav.sections.${id}`) }), hint, icon: SettingsIcon, keywords: "reglages projet settings", run: () => nav.project(pid, { tab: "settings", section: id }) });
+        add({ id: `proj:section:${id}`, section: "project", label: ((l) => (EXPERT_PROJECT_SECTIONS.includes(id) ? adv(l) : l))(t("palette.projectSetting", { name: t(`nav.sections.${id}`) })), hint, icon: SettingsIcon, keywords: "reglages projet settings", run: () => nav.project(pid, { tab: "settings", section: id }) });
       }
       add({ id: "proj:newAgent", section: "project", label: t("palette.newAgent"), hint, icon: Plus, keywords: "creer agent", run: via("newAgent") });
       add({ id: "proj:bestOf", section: "project", label: t("palette.bestOf"), hint, icon: Swords, keywords: "best of n comparer", run: via("bestOf") });

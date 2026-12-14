@@ -44,6 +44,7 @@ import { useUpdateState, confirmAndInstall } from "../hooks/update";
 import InfoTip from "./InfoTip";
 import DiskPanel from "./DiskPanel";
 import DiagnosticPanel from "./DiagnosticPanel";
+import { setAdvanced, useAdvanced } from "../hooks/advanced";
 import ProfilesPanel from "./ProfilesPanel";
 import RoutingPanel from "./RoutingPanel";
 import StatusDot from "./StatusDot";
@@ -517,6 +518,7 @@ function GuidePanel({ onOnboarding, onDemoChanged }: Pick<Props, "onOnboarding" 
 }
 
 function SettingsView({ category, section = null, onOnboarding, onDemoChanged }: Props) {
+  const advanced = useAdvanced();
   const { t, i18n } = useTranslation();
   const mcp = useMcpInfo();
   const toast = useToast();
@@ -658,6 +660,21 @@ function SettingsView({ category, section = null, onOnboarding, onDemoChanged }:
                 ))}
               </div>
             </div>
+            <div className="field field--row">
+              <span id="set-advanced-mode">{t("settings.general.advanced")}</span>
+              <label className="switch">
+                <input
+                  type="checkbox"
+                  role="switch"
+                  checked={advanced}
+                  aria-labelledby="set-advanced-mode"
+                  data-testid="advanced-switch"
+                  onChange={(e) => setAdvanced(e.target.checked)}
+                />
+                <span className="switch-track" aria-hidden="true" />
+              </label>
+            </div>
+            <p className="muted small">{t("settings.general.advancedHint")}</p>
           </div>
           )}
 
