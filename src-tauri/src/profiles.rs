@@ -201,6 +201,17 @@ macro_rules! review_line {
 }
 const REVIEW_LINE: &str = review_line!();
 
+/// Lignes ajoutées aux consignes de l'orchestrateur : boucle de relecture,
+/// répartition dev / testeur, bilan final.
+macro_rules! orch_loop_lines {
+    () => {
+        "- Relecteur fini : lis ses remarques avec read_review(agentId) puis envoie-les au dev d'origine avec send_review, jamais à un nouveau dev. Une correction de remarques est de niveau standard (medium), jamais heavy.\n\
+- Vérifications dans le navigateur et tests de parcours : au Testeur (Haiku). Le dev code et lance build et tests unitaires, il ne pilote pas de navigateur.\n\
+- Bilan de fin de demande : post_message avec final=true.\n"
+    };
+}
+const ORCH_LOOP_LINES: &str = orch_loop_lines!();
+
 /// Consignes du chercheur intégré.
 const RESEARCHER_INSTRUCTIONS: &str = "Tu es chercheur : tu cherches (web, documentation, code) et tu rends un rapport sourcé, tu ne modifies pas le code.\n\
 - Cite chaque source avec son lien ; distingue les faits des avis.\n\
@@ -260,8 +271,9 @@ const BUILTINS: [BuiltinSpec; 5] = [
 - Un agent = un livrable, jamais un agent fourre-tout. N éléments similaires à produire = N tâches parallèles.\n\
 - Choisis le niveau tâche par tâche : tier=light pour le mécanique ou une recherche simple, tier=standard par défaut, tier=heavy pour une conception difficile. Choisis aussi le rôle : chercheur, dev, relecteur, testeur.\n\
 - Recherche ou collecte d'infos : un chercheur, avant les tâches qui en dépendent ; recopie son rapport dans leur brief.\n\
-- Après les dev, lance un relecteur sur l'ensemble si le changement est conséquent.\n\
-- Exemple : un site avec 3 animations indépendantes et une page qui les réunit = T1 chercheur (références), T2 T3 T4 dev en parallèle (une animation chacun, après T1), T5 dev (la page, après T2 T3 T4), T6 relecteur (l'ensemble, après T5).\n\
+- Après les dev, lance un relecteur sur l'ensemble si le changement est conséquent.\n",
+            orch_loop_lines!(),
+            "- Exemple : un site avec 3 animations indépendantes et une page qui les réunit = T1 chercheur (références), T2 T3 T4 dev en parallèle (une animation chacun, après T1), T5 dev (la page, après T2 T3 T4), T6 relecteur (l'ensemble, après T5).\n\
 - Vérifie le résultat par une commande (build, test, lint), jamais par relecture complète.\n\
 - Garde les réponses courtes et indique seulement les décisions, blocages et prochaines étapes.\n\
 - Réponds à l'utilisateur et rends compte avec l'outil psas post_message ; pour montrer un fichier (page, image, rapport), passe son chemin dans le champ open de post_message, jamais un long chemin dans le texte.\n\
@@ -373,6 +385,7 @@ pub fn init(conn: &Connection, default_cli: &str) -> Result<(), String> {
     migrate_orchestrator_plan(conn)?;
     migrate_orchestrator_submit_plan(conn)?;
     migrate_orchestrator_images(conn)?;
+    migrate_orchestrator_loop(conn)?;
     migrate_researcher(conn, default_cli)?;
     // La CLI Gemini a été remplacée par Antigravity (`agy`).
     conn.execute(
@@ -788,6 +801,44 @@ fn migrate_orchestrator_images(conn: &Connection) -> Result<(), String> {
     conn.execute(
         "INSERT INTO settings (key, value) VALUES (?1, 'true')",
         params![ORCH_IMAGES_KEY],
+    )
+    .map(|_| ())
+    .map_err(db_err)
+}
+
+/// Clé (table `settings`) qui marque la migration « boucle de relecture » comme faite.
+const ORCH_LOOP_KEY: &str = "migration.orchestratorReviewLoop";
+
+/// Migration douce unique : l'orchestrateur intégré dont les consignes sont
+/// celles d'avant (avec ou sans la ligne « Image jointe ») reçoit les lignes
+/// `read_review` / `send_review`. Un profil modifié n'est pas touché.
+fn migrate_orchestrator_loop(conn: &Connection) -> Result<(), String> {
+    let done: bool = conn
+        .query_row(
+            "SELECT 1 FROM settings WHERE key = ?1",
+            params![ORCH_LOOP_KEY],
+            |_| Ok(true),
+        )
+        .optional()
+        .map_err(db_err)?
+        .unwrap_or(false);
+    if done {
+        return Ok(());
+    }
+    let Some(spec) = BUILTINS.iter().find(|b| b.role == Role::Orchestrator) else {
+        return Ok(());
+    };
+    let old = spec.instructions.replace(ORCH_LOOP_LINES, "");
+    let older = old.replace(IMAGE_LINE_FULL, "");
+    conn.execute(
+        "UPDATE profiles SET instructions = ?1
+         WHERE builtin = 1 AND role = 'orchestrator' AND instructions IN (?2, ?3)",
+        params![spec.instructions, old, older],
+    )
+    .map_err(db_err)?;
+    conn.execute(
+        "INSERT INTO settings (key, value) VALUES (?1, 'true')",
+        params![ORCH_LOOP_KEY],
     )
     .map(|_| ())
     .map_err(db_err)
@@ -1676,6 +1727,29 @@ mod tests {
             .unwrap();
         };
         rewind(&c, &full.replace(IMAGE_LINE_FULL, ""));
+        init(&c, "claude").unwrap();
+        assert_eq!(orchestrateur(&c).instructions, full);
+        rewind(&c, "à moi");
+        init(&c, "claude").unwrap();
+        assert!(orchestrateur(&c).instructions.starts_with("à moi"));
+    }
+
+    #[test]
+    fn migration_boucle_de_relecture_seulement_si_non_modifie() {
+        let c = Connection::open_in_memory().unwrap();
+        init(&c, "claude").unwrap();
+        let full = builtin_instructions(Role::Orchestrator).unwrap();
+        assert!(full.contains("send_review") && full.contains("final=true"));
+        let rewind = |c: &Connection, text: &str| {
+            c.execute("DELETE FROM settings WHERE key = ?1", [ORCH_LOOP_KEY])
+                .unwrap();
+            c.execute(
+                "UPDATE profiles SET instructions = ?1 WHERE role = 'orchestrator'",
+                [text],
+            )
+            .unwrap();
+        };
+        rewind(&c, &full.replace(ORCH_LOOP_LINES, ""));
         init(&c, "claude").unwrap();
         assert_eq!(orchestrateur(&c).instructions, full);
         rewind(&c, "à moi");
