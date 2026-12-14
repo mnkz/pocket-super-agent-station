@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Bell, X } from "lucide-react";
-import { alertsRes, type Alert, type AlertKind } from "../hooks/alerts";
+import { alertsRes, markAlertsRead, type Alert, type AlertKind } from "../hooks/alerts";
 
 /** Alertes qui portent sur une décision : un clic ouvre la carte correspondante. */
 const DECISION_KINDS: readonly AlertKind[] = ["ask", "trust", "permission", "conflict"];
@@ -12,27 +12,25 @@ function AlertsBell({ onOpen }: { onOpen: (a: Alert) => void }) {
   const res = alertsRes.use("all");
   const alerts = res.data ?? [];
   const [open, setOpen] = useState<boolean>(false);
-  const [seenId, setSeenId] = useState<number>(0);
   const rootRef = useRef<HTMLDivElement>(null);
-  const newest = alerts[0]?.id ?? 0;
-  const unread = open ? 0 : alerts.filter((a) => a.id > seenId).length;
+  const unread = alerts.filter((a) => !a.read).length;
 
-  const toggle = () => {
-    setSeenId(newest);
-    setOpen((o) => !o);
-  };
+  // Panneau ouvert : tout ce qui est affiché (y compris l'arrivée en cours) est lu.
+  useEffect(() => {
+    if (open && unread > 0) void markAlertsRead();
+  }, [open, unread]);
+
+  const toggle = () => setOpen((o) => !o);
 
   useEffect(() => {
     if (!open) return;
     const onKey = (e: KeyboardEvent) => {
       if (e.key === "Escape") {
-        setSeenId(newest);
         setOpen(false);
       }
     };
     const onDown = (e: MouseEvent) => {
       if (rootRef.current !== null && e.target instanceof Node && !rootRef.current.contains(e.target)) {
-        setSeenId(newest);
         setOpen(false);
       }
     };
@@ -42,7 +40,7 @@ function AlertsBell({ onOpen }: { onOpen: (a: Alert) => void }) {
       document.removeEventListener("keydown", onKey);
       document.removeEventListener("mousedown", onDown);
     };
-  }, [open, newest]);
+  }, [open]);
 
   const time = (ts: number): string =>
     new Date(ts).toLocaleTimeString(i18n.language, { hour: "2-digit", minute: "2-digit", second: "2-digit" });

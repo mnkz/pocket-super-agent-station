@@ -2584,10 +2584,17 @@ input::placeholder {
   line-height: 28px;
   font-weight: 500;
   font-variant-numeric: tabular-nums;
-  white-space: nowrap;
+  min-width: 0;
+}
+/* Part du quota et montant passent à la ligne plutôt que de déborder sur la tuile voisine. */
+.dash-num .cost-share {
+  flex-wrap: wrap;
+  column-gap: 6px;
+  row-gap: 0;
 }
 .dash-hint {
   min-height: 16px;
+  overflow-wrap: anywhere;
 }
 .dash-card {
   min-width: 0;

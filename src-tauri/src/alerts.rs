@@ -62,6 +62,8 @@ pub struct Alert {
     pub message: String,
     /// Vrai pour une fin de session en échec.
     pub failed: bool,
+    /// Lue par l'utilisateur (cloche ouverte ou alerte ouverte) : ne compte plus.
+    pub read: bool,
 }
 
 // ---------- Machines à états (pures, testées) ----------
@@ -380,6 +382,21 @@ impl Alerts {
             .unwrap_or_default()
     }
 
+    /// Marque des alertes comme lues ; `None` : toutes. Renvoie vrai si quelque chose a changé.
+    pub fn mark_read(&self, ids: Option<&[u64]>) -> bool {
+        let Ok(mut i) = self.inner.lock() else {
+            return false;
+        };
+        let mut changed = false;
+        for a in i.history.iter_mut().filter(|a| !a.read) {
+            if ids.is_none_or(|l| l.contains(&a.id)) {
+                a.read = true;
+                changed = true;
+            }
+        }
+        changed
+    }
+
     /// Retire de l'historique les alertes d'agents supprimés (mode démo).
     pub fn forget_agents(&self, ids: &[i64]) {
         if let Ok(mut i) = self.inner.lock() {
@@ -443,6 +460,7 @@ fn dispatch_with(
         agent: agent.to_string(),
         message: msg,
         failed,
+        read: false,
     });
     let _ = app.emit("alerts-changed", ());
     if window_focused(app) {
@@ -912,6 +930,18 @@ pub fn start(app: tauri::AppHandle) {
     });
 }
 
+/// Marque des alertes comme lues (`ids` absent : toutes) et recharge la cloche.
+#[tauri::command]
+pub fn mark_alerts_read(
+    app: tauri::AppHandle,
+    alerts: tauri::State<Alerts>,
+    ids: Option<Vec<u64>>,
+) {
+    if alerts.mark_read(ids.as_deref()) {
+        let _ = app.emit("alerts-changed", ());
+    }
+}
+
 #[tauri::command]
 pub fn list_alerts(alerts: tauri::State<Alerts>) -> Vec<Alert> {
     alerts.list()
@@ -1072,6 +1102,28 @@ mod tests {
             "15 h 40"
         );
         assert_eq!(clock_at(Lang::En, (9 * 60 + 5) * 60_000, 0), "09:05");
+    }
+
+    #[test]
+    fn alertes_lues_ne_comptent_plus() {
+        let a = Alerts::new(PathBuf::new());
+        let mk = || Alert {
+            id: 0,
+            ts: 0,
+            kind: AlertKind::Waiting,
+            agent_id: None,
+            agent: "x".into(),
+            message: String::new(),
+            failed: false,
+            read: false,
+        };
+        let first = a.record(mk()).id;
+        a.record(mk());
+        assert!(a.mark_read(Some(&[first])));
+        assert_eq!(a.list().iter().filter(|x| !x.read).count(), 1);
+        assert!(a.mark_read(None));
+        assert!(!a.mark_read(None));
+        assert!(a.list().iter().all(|x| x.read));
     }
 
     #[test]

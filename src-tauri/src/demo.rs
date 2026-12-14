@@ -377,6 +377,13 @@ pub struct DemoRuntime {
     costs: Mutex<HashMap<i64, AgentCost>>,
 }
 
+impl DemoRuntime {
+    /// Tokens et coût simulés d'un agent de la démo (None hors démo).
+    pub fn cost_of(&self, agent_id: i64) -> Option<AgentCost> {
+        self.costs.lock().ok()?.get(&agent_id).cloned()
+    }
+}
+
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Status {

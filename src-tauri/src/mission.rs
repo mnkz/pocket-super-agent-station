@@ -299,12 +299,22 @@ pub async fn mission_overview(app: tauri::AppHandle) -> Result<MissionOverview, 
     crate::blocking(move || {
         let db = app.state::<Db>();
         let conn = db.0.lock().map_err(|e| e.to_string())?;
-        overview(
+        let mut o = overview(
             &conn,
             &app.state::<Terminals>(),
             &app.state::<OtelState>(),
             crate::usage::ingest::now_ms(),
-        )
+        )?;
+        // Agents de démo : tokens et coût simulés, même source que le graphe.
+        let demo = app.state::<crate::demo::DemoRuntime>();
+        for a in &mut o.agents {
+            if let Some(c) = demo.cost_of(a.agent.id) {
+                a.tokens = c.tokens;
+                a.cost_usd = c.cost_usd;
+                a.cost_partial = false;
+            }
+        }
+        Ok(o)
     })
     .await
 }

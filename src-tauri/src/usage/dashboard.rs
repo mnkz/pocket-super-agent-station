@@ -248,6 +248,7 @@ pub struct Dashboard {
 struct Inputs {
     projects: Vec<(i64, String, PathBuf)>,
     agents_total: usize,
+    demo_project: Option<i64>,
     rows: Vec<DayGroup>,
     resolver: Resolver,
     quotas: Vec<QuotaStatus>,
@@ -267,6 +268,7 @@ fn load_inputs(conn: &Connection, since: i64, tz_ms: i64, now: i64) -> Result<In
     Ok(Inputs {
         projects,
         agents_total: agents_total as usize,
+        demo_project: crate::demo::project_id(conn),
         rows: load_daily(conn, since, tz_ms)?,
         resolver: Resolver::load(conn)?,
         quotas: super::quota::status(conn, &settings, now)?,
@@ -289,20 +291,21 @@ pub async fn dashboard_summary(
     let tz_ms = i64::from(tz_offset_minutes.unwrap_or(0)) * 60_000;
     let now = super::ingest::now_ms();
     let since = ((now + tz_ms).div_euclid(DAY_MS) - (days - 1)) * DAY_MS - tz_ms;
+    let sessions = app.state::<crate::terminal::Terminals>().list();
+    let disk_bytes = crate::disk::cached_app_bytes(&app);
+    let inputs = with_conn(app, move |c| load_inputs(c, since, tz_ms, now)).await?;
+    // Les agents simulés de la démo ne comptent pas, comme dans le total.
     let running = {
-        let terminals = app.state::<crate::terminal::Terminals>();
-        let mut ids: Vec<i64> = terminals
-            .list()
+        let mut ids: Vec<i64> = sessions
             .iter()
             .filter(|s| s.status == crate::terminal::Status::Running)
+            .filter(|s| Some(s.project_id) != inputs.demo_project)
             .filter_map(|s| s.agent_id)
             .collect();
         ids.sort_unstable();
         ids.dedup();
         ids.len()
     };
-    let disk_bytes = crate::disk::cached_app_bytes(&app);
-    let inputs = with_conn(app, move |c| load_inputs(c, since, tz_ms, now)).await?;
     crate::blocking(move || {
         let agg = aggregate(&inputs.rows, &inputs.resolver, now, tz_ms, days);
         // Un git par projet, en parallèle : les erreurs comptent 0.

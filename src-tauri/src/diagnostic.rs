@@ -674,6 +674,7 @@ mod tests {
                 agent: "AgentMarkerNom".into(),
                 message: "MESSAGEMARKER alerte".into(),
                 failed: false,
+                read: false,
             }],
             log_lines,
         }

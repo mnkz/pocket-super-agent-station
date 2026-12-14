@@ -431,6 +431,7 @@ pub fn run() {
             usage::dashboard::dashboard_summary,
             usage::savings::savings_summary,
             alerts::list_alerts,
+            alerts::mark_alerts_read,
             rules::rules_get,
             rules::rules_save,
             rules::rules_sync_preview,
