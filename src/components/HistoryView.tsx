@@ -145,16 +145,19 @@ function HistoryView({ projectId }: { projectId: number }) {
               <button
                 type="button"
                 className="hist-main"
-                style={{ paddingLeft: 10 + depth * 22 }}
                 aria-expanded={open === e.agentId}
                 onClick={() => setOpen(open === e.agentId ? null : e.agentId)}
               >
-                <span className={`dot dot--${e.outcome === "failed" ? "failed" : e.outcome === "running" ? "running" : e.outcome === "stopped" ? "interrupted" : "ok"}`} aria-hidden="true" />
-                <strong className="hist-name" title={e.name}>{e.name}</strong>
-                {e.role !== null && <RoleBadge role={e.role as Role} />}
-                <span className="tag">{t(`history.origin.${e.origin}`)}</span>
-                <span className="muted small">{t(`history.outcome.${e.outcome}`)}</span>
-                {e.archived && <span className="tag">{t("history.removed")}</span>}
+                <span className="hist-who" style={{ paddingLeft: depth * 22 }}>
+                  <span className={`dot dot--${e.outcome === "failed" ? "failed" : e.outcome === "running" ? "running" : e.outcome === "stopped" ? "interrupted" : "ok"}`} aria-hidden="true" />
+                  <strong className="hist-name" title={e.name}>{e.name}</strong>
+                </span>
+                <span className="hist-cell">{e.role !== null && <RoleBadge role={e.role as Role} />}</span>
+                <span className="hist-cell"><span className="tag">{t(`history.origin.${e.origin}`)}</span></span>
+                <span className="hist-cell muted small">
+                  {t(`history.outcome.${e.outcome}`)}
+                  {e.archived && <span className="tag">{t("history.removed")}</span>}
+                </span>
                 <span className="hist-track" aria-hidden="true">
                   <span className="hist-bar-fill" style={{ left: `${left}%`, width: `${Math.min(width, 100 - left)}%` }} />
                 </span>
