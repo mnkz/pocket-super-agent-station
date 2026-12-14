@@ -558,6 +558,7 @@
         "skillsLib": "skills library online github token privacy network",
         "disk": "disk space worktrees cleanup storage",
         "advanced": "mcp local server otel telemetry auto resume",
+        "diagnostic": "diagnostic report log logs errors bug report",
         "about": "version folder data update startup",
         "vault": "vault secrets keys tokens environment variables history denials allowed projects",
         "compact": "output compactor compact outputs tools size threshold git log savings",
@@ -1425,6 +1426,7 @@
     }
   },
   "palette": {
+    "diagnostic": "Diagnostic report",
     "shortcuts": "Keyboard shortcuts",
     "title": "Command palette",
     "placeholder": "Search a command, project or agent…",
@@ -1991,6 +1993,25 @@
     "rememberCancel": "Not now",
     "on": "On",
     "off": "Off"
+  },
+  "diagnostic": {
+    "title": "Diagnostic report",
+    "intro": "A text to attach to a bug report: versions, states, durations, counters.",
+    "privacy": "No conversation text, code or secrets. Review before sending.",
+    "generate": "Generate",
+    "generating": "Generating…",
+    "copy": "Copy",
+    "copied": "Report copied.",
+    "save": "Save…",
+    "saved": "Report saved.",
+    "failed": "Could not build the report",
+    "saveFailed": "Could not save",
+    "preview": "Report preview",
+    "openLogs": "Open the logs folder",
+    "openLogsFailed": "Could not open",
+    "lastRequest": "Copy the last request's report",
+    "defaultName": "psas-diagnostic.md",
+    "fileType": "Markdown"
   },
   "history": {
     "view": "View",

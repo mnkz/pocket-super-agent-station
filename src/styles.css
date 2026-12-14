@@ -5437,3 +5437,28 @@ button:focus:not(:focus-visible),
   display: inline-flex;
   color: var(--text-dim);
 }
+
+/* Rapport de diagnostic */
+.diag-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+  margin: 8px 0;
+}
+.diag-logs {
+  margin-left: auto;
+  opacity: 0.8;
+}
+.diag-preview {
+  max-height: 320px;
+  overflow: auto;
+  white-space: pre;
+  padding: 10px;
+  border: 1px solid var(--border, rgba(127, 127, 127, 0.3));
+  border-radius: 8px;
+  background: var(--surface-2, rgba(127, 127, 127, 0.08));
+}
+.hist-report {
+  margin-left: auto;
+}

@@ -8,6 +8,9 @@ import { formatDateTime, formatDuration, formatTokens } from "../format";
 import CostShare from "./CostShare";
 import RoleBadge from "./RoleBadge";
 import type { Role } from "../hooks/profiles";
+import { copyDiagnostic } from "../hooks/diagnostic";
+import { errMsg } from "../hooks/resource";
+import { useToast } from "../hooks/useToast";
 
 export type Period = "today" | "week" | "all";
 
@@ -85,6 +88,7 @@ function Detail({ e, nameOf, cliName, now }: { e: HistoryEntry; nameOf: (id: num
 /** Historique : arbres de filiation par demande, agents passés atténués, frise de durée. */
 function HistoryView({ projectId }: { projectId: number }) {
   const { t } = useTranslation();
+  const toast = useToast();
   const [period, setPeriod] = useState<Period>("all");
   const [entries, setEntries] = useState<HistoryEntry[] | null>(null);
   const [failed, setFailed] = useState(false);
@@ -132,6 +136,18 @@ function HistoryView({ projectId }: { projectId: number }) {
           </button>
         ))}
         <span className="muted small hist-legend">{t("history.timeline")}</span>
+        <button
+          type="button"
+          className="btn btn--sm hist-report"
+          data-testid="hist-copy-report"
+          onClick={() =>
+            void copyDiagnostic(projectId, "last_request")
+              .then(() => toast.success(t("diagnostic.copied")))
+              .catch((e: unknown) => toast.error(`${t("diagnostic.failed")} : ${errMsg(e)}`))
+          }
+        >
+          {t("diagnostic.lastRequest")}
+        </button>
       </div>
       {failed && <p role="alert" className="alert">{t("history.loadFailed")}</p>}
       {entries !== null && rows.length === 0 && <p className="muted">{t("history.empty")}</p>}

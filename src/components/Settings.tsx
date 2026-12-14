@@ -43,6 +43,7 @@ import { useMcpInfo } from "../hooks/mcp";
 import { useUpdateState, confirmAndInstall } from "../hooks/update";
 import InfoTip from "./InfoTip";
 import DiskPanel from "./DiskPanel";
+import DiagnosticPanel from "./DiagnosticPanel";
 import ProfilesPanel from "./ProfilesPanel";
 import RoutingPanel from "./RoutingPanel";
 import Proofs from "./Proofs";
@@ -823,6 +824,8 @@ function SettingsView({ category, section = null, onOnboarding, onDemoChanged }:
             <SkillsLibSettings />
           </div>
           )}
+
+          {show("set-diagnostic") && <DiagnosticPanel />}
 
           {show("set-vault") && (
           <div className="settings-block" data-testid="settings-secrets">

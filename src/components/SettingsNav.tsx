@@ -70,6 +70,7 @@ export const SETTINGS_CATEGORIES: readonly SettingsCategory[] = [
       { id: "set-disk", kw: "settings.nav.kw.disk", title: "disk.title" },
       { id: "set-skills-lib", kw: "settings.nav.kw.skillsLib", title: "skillsLib.settings.title" },
       { id: "set-advanced", kw: "settings.nav.kw.advanced", title: "settings.advanced.title" },
+      { id: "set-diagnostic", kw: "settings.nav.kw.diagnostic", title: "diagnostic.title" },
     ],
   },
   {

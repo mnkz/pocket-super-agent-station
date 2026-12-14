@@ -558,6 +558,7 @@
         "skillsLib": "skills bibliothèque en ligne github jeton confidentialité réseau",
         "disk": "disque espace worktrees nettoyage stockage",
         "advanced": "mcp serveur local otel télémétrie reprise automatique",
+        "diagnostic": "rapport diagnostic journal logs erreurs signalement bug",
         "about": "version dossier données mise à jour démarrage",
         "vault": "coffre secrets clés jetons variables environnement historique refus projets autorisés",
         "compact": "compacteur sorties compact outils taille seuil git log économie",
@@ -1425,6 +1426,7 @@
     }
   },
   "palette": {
+    "diagnostic": "Rapport de diagnostic",
     "shortcuts": "Raccourcis clavier",
     "title": "Palette de commandes",
     "placeholder": "Rechercher une commande, un projet, un agent…",
@@ -1991,6 +1993,25 @@
     "rememberCancel": "Pas maintenant",
     "on": "Activé",
     "off": "Désactivé"
+  },
+  "diagnostic": {
+    "title": "Rapport de diagnostic",
+    "intro": "Un texte à joindre à un signalement : versions, états, durées, compteurs.",
+    "privacy": "Aucun texte de conversation, code ni secret. Relis avant d'envoyer.",
+    "generate": "Générer",
+    "generating": "Génération…",
+    "copy": "Copier",
+    "copied": "Rapport copié.",
+    "save": "Enregistrer…",
+    "saved": "Rapport enregistré.",
+    "failed": "Rapport impossible",
+    "saveFailed": "Enregistrement impossible",
+    "preview": "Aperçu du rapport",
+    "openLogs": "Ouvrir le dossier des journaux",
+    "openLogsFailed": "Ouverture impossible",
+    "lastRequest": "Copier le rapport de la dernière demande",
+    "defaultName": "psas-diagnostic.md",
+    "fileType": "Markdown"
   },
   "history": {
     "view": "Affichage",

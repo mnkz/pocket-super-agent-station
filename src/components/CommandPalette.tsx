@@ -22,6 +22,7 @@ import {
   History,
   Keyboard,
   Moon,
+  Stethoscope,
   type LucideIcon,
 } from "lucide-react";
 import "../palette.css";
@@ -31,6 +32,7 @@ import { errMsg } from "../hooks/resource";
 import { useToast } from "../hooks/useToast";
 import { emitIntent } from "../hooks/intents";
 import { closeRequest, closeSummary } from "../hooks/closeRequest";
+import { copyDiagnostic } from "../hooks/diagnostic";
 import { missionRes, type MissionAgent } from "../hooks/mission";
 
 export interface PaletteNav {
@@ -172,6 +174,18 @@ function PaletteDialog({ project, nav, onOpenTerminal, recent, remember, onClose
     add({ id: "go:skills", section: "go", label: t("palette.skills"), icon: Library, keywords: "skills bibliotheque library github", run: nav.skills });
     add({ id: "go:settings", section: "go", label: t("palette.settings"), shortcut: "settings", icon: SettingsIcon, keywords: "reglages options", run: nav.settings });
     add({ id: "go:shortcuts", section: "go", label: t("palette.shortcuts"), shortcut: "help", icon: Keyboard, keywords: "raccourcis clavier keyboard shortcuts keys", run: () => runShortcut("help") });
+    add({
+      id: "go:diagnostic",
+      section: "go",
+      label: t("palette.diagnostic"),
+      icon: Stethoscope,
+      keywords: "diagnostic rapport journal logs erreurs bug report",
+      run: () => {
+        copyDiagnostic(project?.id ?? null, "all")
+          .then(() => toast.success(t("diagnostic.copied")))
+          .catch((e: unknown) => toast.error(`${t("diagnostic.failed")} : ${errMsg(e)}`));
+      },
+    });
     for (const p of projects ?? []) {
       add({ id: `go:project:${p.id}`, section: "go", label: t("palette.openProject", { name: p.name }), hint: shortPath(p.path), icon: FolderGit2, keywords: p.name, run: () => nav.project(p.id) });
     }
