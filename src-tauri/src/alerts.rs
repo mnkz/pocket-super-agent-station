@@ -612,6 +612,8 @@ pub fn on_sessions_changed(app: &tauri::AppHandle) {
             crate::diff_comments::on_author_ended(app, aid, sess.exit_code, sess.stopped);
             // Tâche du graphe : terminée ou en échec, suivantes lancées en mode auto.
             crate::taskgraph::on_agent_ended(app, aid, sess.exit_code, sess.stopped);
+            // Étape de recette : check, relecture, suite du plan.
+            crate::recipes::on_agent_ended(app, aid, sess.exit_code, sess.stopped);
         }
     }
     let Some((conn, s)) = open_conn(app) else {

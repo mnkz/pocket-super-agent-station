@@ -32,6 +32,7 @@ mod profiles;
 mod project_skills;
 mod project_types;
 mod projects;
+mod recipes;
 mod recommended;
 mod resume;
 mod routing;
@@ -152,6 +153,7 @@ pub fn run() {
             diff_comments::init(&conn)?;
             bestof::init(&conn)?;
             taskgraph::init(&conn)?;
+            recipes::init(&conn)?;
             spec::init(&conn)?;
             history::init(&conn)?;
             night::init(&conn)?;
@@ -193,6 +195,7 @@ pub fn run() {
             conflicts::start(app.handle().clone());
             preview::start(app.handle().clone());
             resume::auto_resume_on_start(app.handle());
+            recipes::resume_on_start(app.handle());
             // Pièces jointes du chat de plus de 30 jours : supprimées au démarrage.
             let attach_root = dir.join("attachments");
             std::thread::spawn(move || {
@@ -346,6 +349,13 @@ pub fn run() {
             taskgraph::taskgraph_set_auto,
             taskgraph::taskgraph_retry,
             taskgraph::taskgraph_clear,
+            recipes::recipe_run_get,
+            recipes::recipe_start,
+            recipes::recipe_cancel,
+            recipes::recipe_retry_step,
+            recipes::recipe_save,
+            recipes::recipes_list,
+            recipes::recipe_delete,
             night::night_info,
             night::night_schedule,
             night::night_cancel,

@@ -372,7 +372,13 @@ pub fn on_agent_ended(app: &tauri::AppHandle, agent_id: i64, code: Option<u32>, 
         let kind = end_kind(code, stopped);
         // L'orchestrateur est prévenu dans sa session, sans attendre la stat de diff.
         let review = db.0.lock().ok().and_then(|c| review_info(&c, &agent));
-        notify_parent(&app.state::<Terminals>(), &agent, kind, code, review);
+        // Pendant une recette, l'orchestrateur dort : le bilan arrive à la fin.
+        let in_recipe =
+            db.0.lock()
+                .is_ok_and(|c| crate::recipes::is_recipe_agent(&c, agent.id));
+        if !in_recipe {
+            notify_parent(&app.state::<Terminals>(), &agent, kind, code, review);
+        }
         let diff = crate::git::diff_stats(
             std::path::Path::new(&agent.worktree_path),
             &agent.base_branch,
