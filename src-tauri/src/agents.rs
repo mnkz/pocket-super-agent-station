@@ -277,9 +277,28 @@ fn rebuild_autoincrement(conn: &Connection) -> Result<(), String> {
     Ok(())
 }
 
+/// Lettre accentuée -> équivalent ASCII (œ, æ et ß donnent deux lettres).
+fn translit(c: char) -> Vec<char> {
+    let s = match c {
+        'à' | 'á' | 'â' | 'ã' | 'ä' | 'å' => "a",
+        'ç' => "c",
+        'è' | 'é' | 'ê' | 'ë' => "e",
+        'ì' | 'í' | 'î' | 'ï' => "i",
+        'ñ' => "n",
+        'ò' | 'ó' | 'ô' | 'õ' | 'ö' => "o",
+        'ù' | 'ú' | 'û' | 'ü' => "u",
+        'ý' | 'ÿ' => "y",
+        'œ' => "oe",
+        'æ' => "ae",
+        'ß' => "ss",
+        _ => return vec![c],
+    };
+    s.chars().collect()
+}
+
 fn slug(name: &str) -> String {
     let mut out = String::new();
-    for c in name.trim().to_lowercase().chars() {
+    for c in name.trim().to_lowercase().chars().flat_map(translit) {
         if c.is_ascii_alphanumeric() {
             out.push(c);
         } else if !out.is_empty() && !out.ends_with('-') {
@@ -1154,7 +1173,8 @@ mod tests {
 
     #[test]
     fn slug_nettoie() {
-        assert_eq!(slug("  Été  Test!! "), "t-test");
+        assert_eq!(slug("  Été  Test!! "), "ete-test");
+        assert_eq!(slug("T1 Écrire le test"), "t1-ecrire-le-test");
         assert_eq!(slug("???"), "agent");
     }
 }

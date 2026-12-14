@@ -56,6 +56,8 @@ export function pendingDeps(task: TaskItem, all: TaskItem[]): string[] {
 export function StatusLine({ task, all, agentName }: { task: TaskItem; all: TaskItem[]; agentName: string | null }) {
   const { t } = useTranslation();
   const Icon = STATUS_ICONS[task.status];
+  // Un agent nommé d'après sa tâche (« T1 Écrire… ») répéterait le titre : on n'affiche que l'état.
+  if (agentName !== null && agentName.startsWith(`${task.extId} `)) agentName = null;
   const waiting = pendingDeps(task, all).join(", ");
   let label: string;
   if (task.status === "todo") label = waiting === "" ? t("tasks.line.ready") : t("tasks.line.waits", { list: waiting });

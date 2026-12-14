@@ -915,6 +915,7 @@ function ActivityGraph({ project, agentsVersion, onOpenSettings, onOpenTerminal,
           ready={!agentsLoading && !profilesState.loading && measured}
           rects={rects}
           label={t("graph.canvas")}
+          fitFloor={hasPlan ? 0.85 : undefined}
         >
           {(agents.length > 0 || terminals.length > 0) &&
             layout.cols.map((c) => (

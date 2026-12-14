@@ -1,10 +1,10 @@
 import type { TaskItem } from "../hooks/taskgraph";
 import { edgePath } from "./graphLayout";
 
-export const PLAN_W = 240;
-export const PLAN_H = 104;
-export const PLAN_COL_GAP = 72;
-const ROW_GAP = 14;
+export const PLAN_W = 200;
+export const PLAN_H = 92;
+export const PLAN_COL_GAP = 56;
+const ROW_GAP = 10;
 
 export interface PlanBox {
   task: TaskItem;

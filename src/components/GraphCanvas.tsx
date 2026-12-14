@@ -38,6 +38,8 @@ interface Props {
   /** Rectangles du contenu pour la mini-carte. */
   rects: MiniRect[];
   label: string;
+  /** Zoom minimal de l'ajustement automatique (le contenu défile au-delà). */
+  fitFloor?: number;
   children: ReactNode;
 }
 
@@ -58,9 +60,12 @@ function loadView(key: string): View | null {
 }
 
 /** Zoom et position qui font tenir tout le contenu dans le cadre (jamais plus de 100 %). */
-export function fitView(fw: number, fh: number, cw: number, ch: number): View {
-  const k = clamp(Math.min((fw - FIT_PAD) / cw, (fh - FIT_PAD) / ch, 1), MIN_ZOOM, MAX_ZOOM);
-  return { k, x: Math.round((fw - cw * k) / 2), y: Math.round((fh - ch * k) / 2) };
+export function fitView(fw: number, fh: number, cw: number, ch: number, floor = MIN_ZOOM): View {
+  const k = clamp(Math.min((fw - FIT_PAD) / cw, (fh - FIT_PAD) / ch, 1), floor, MAX_ZOOM);
+  // Contenu plus grand que le cadre (plancher atteint) : on cale en haut à gauche, on défile pour le reste.
+  const x = cw * k > fw ? FIT_PAD / 2 : Math.round((fw - cw * k) / 2);
+  const y = ch * k > fh ? FIT_PAD / 2 : Math.round((fh - ch * k) / 2);
+  return { k, x, y };
 }
 
 /**
@@ -68,7 +73,11 @@ export function fitView(fw: number, fh: number, cw: number, ch: number): View {
  * (ou barre d'espace maintenue) déplace, la molette, Ctrl+molette et le pincement
  * zooment autour du curseur, entre 20 % et 200 %.
  */
-function GraphCanvas({ storageKey, width, height, ready, rects, label, children }: Props) {
+function GraphCanvas({ storageKey, width, height, ready, rects, label, fitFloor = MIN_ZOOM, children }: Props) {
+  const fitFloorRef = useRef(fitFloor);
+  useEffect(() => {
+    fitFloorRef.current = fitFloor;
+  }, [fitFloor]);
   const { t } = useTranslation();
   const frameRef = useRef<HTMLDivElement | null>(null);
   const [view, setView] = useState<View>({ x: 0, y: 0, k: 1 });
@@ -96,10 +105,10 @@ function GraphCanvas({ storageKey, width, height, ready, rects, label, children 
   } else if (fittedFor !== storageKey && ready && size.w > 0 && size.h > 0 && width > 0) {
     setFittedFor(storageKey);
     setAuto(true);
-    setView(fitView(size.w, size.h, width, height));
+    setView(fitView(size.w, size.h, width, height, fitFloor));
   } else if (auto && fittedFor === storageKey && ready && size.w > 0 && width > 0) {
     // Contenu ou cadre redimensionné avant toute action de l'utilisateur : on recadre.
-    const v = fitView(size.w, size.h, width, height);
+    const v = fitView(size.w, size.h, width, height, fitFloor);
     if (v.k !== view.k || v.x !== view.x || v.y !== view.y) setView(v);
   }
   const contentRef = useRef({ width, height });
@@ -143,8 +152,8 @@ function GraphCanvas({ storageKey, width, height, ready, rects, label, children 
     const seen = rects.filter(
       (r) => r.x * k + x < size.w && (r.x + r.w) * k + x > 0 && r.y * k + y < size.h && (r.y + r.h) * k + y > 0,
     ).length;
-    if (seen * 2 < rects.length) apply(fitView(size.w, size.h, width, height), false);
-  }, [ready, fittedFor, storageKey, size, rects, width, height, apply]);
+    if (seen * 2 < rects.length) apply(fitView(size.w, size.h, width, height, fitFloor), false);
+  }, [ready, fittedFor, storageKey, size, rects, width, height, fitFloor, apply]);
 
   // Mémorisation (après un court silence, jamais avant le premier calage).
   useEffect(() => {
@@ -272,7 +281,7 @@ function GraphCanvas({ storageKey, width, height, ready, rects, label, children 
     const s = sizeRef.current;
     const c = contentRef.current;
     if (s.w > 0 && c.width > 0) {
-      apply(fitView(s.w, s.h, c.width, c.height), true);
+      apply(fitView(s.w, s.h, c.width, c.height, fitFloorRef.current), true);
       setAuto(true);
     }
   };
