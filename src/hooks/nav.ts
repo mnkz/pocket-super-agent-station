@@ -107,6 +107,7 @@ export function navReducer(s: NavState, a: NavAction): NavState {
         decisionFocus: { seq: (s.decisionFocus?.seq ?? 0) + 1, messageId: a.messageId },
       };
     case "select-project":
+      if (a.id === s.projectId) return s;
       return { ...s, projectId: a.id, agentId: a.id === s.projectId ? s.agentId : null };
     case "project-tab":
       return { ...s, projectTab: a.tab };

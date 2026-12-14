@@ -307,6 +307,7 @@
       "title": "Quotas",
       "empty": "No quota to show. Enable a CLI in Settings."
     },
+    "demoNote": "Demo mode: the dashboard only counts your real projects. Simulated agents are in Mission control.",
     "empty": {
       "title": "Welcome",
       "hint": "Add a project to follow its agents, commits and usage."
@@ -1557,7 +1558,8 @@
     "counters": "Global counters",
     "active": "active agents",
     "today": "cost today",
-    "asks": "pending requests",
+    "asks_one": "pending request",
+    "asks_other": "pending requests",
     "filters": "Filters",
     "filterState": "State",
     "filterProject": "Project",

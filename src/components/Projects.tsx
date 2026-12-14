@@ -55,6 +55,7 @@ function Projects({ sessions, selectedId, onSelect, onOpen, onBackstage, active,
   // Garde une sélection valide.
   useEffect(() => {
     if (!loaded) return;
+    if (selectedId === null && projects.length === 0) return;
     if (!projects.some((p) => p.id === selectedId)) onSelect(projects[0] ?? null);
   }, [loaded, projects, selectedId, onSelect]);
 

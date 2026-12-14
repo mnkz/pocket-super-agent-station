@@ -18,6 +18,7 @@ import {
 import { formatBytes, formatTokens, formatUsd } from "../format";
 import { dashboardRes, type DashboardRange, type Dashboard as DashboardData, type DayPoint } from "../hooks/dashboard";
 import { clisRes, projectsRes, type Project } from "../hooks/data";
+import { demoRes } from "../hooks/demo";
 import { diskRes } from "../hooks/disk";
 import { errMsg } from "../hooks/resource";
 import { useToast } from "../hooks/useToast";
@@ -204,6 +205,7 @@ function Dashboard({ onOpenProject, onOpenClis }: Props) {
   const state = dashboardRes.use(range);
   const clis = clisRes.use("all");
   const projects = projectsRes.use("all");
+  const demoOn = demoRes.use("all").data?.active === true;
   const todayShare = useTodayShare(null);
   const data: DashboardData | undefined = state.data;
   // Le disque n'est jamais recalculé ici : si le cache est vide, on le demande une fois.
@@ -273,6 +275,14 @@ function Dashboard({ onOpenProject, onOpenClis }: Props) {
   }
 
   if (data.projects === 0) {
+    if (demoOn) {
+      return (
+        <section className="dash" aria-label={t("dashboard.title")}>
+          {head}
+          <p className="hint" data-testid="dash-demo-note">{t("dashboard.demoNote")}</p>
+        </section>
+      );
+    }
     return (
       <section className="dash" aria-label={t("dashboard.title")}>
         {head}

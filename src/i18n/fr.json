@@ -307,6 +307,7 @@
       "title": "Quotas",
       "empty": "Aucun quota à afficher. Active une CLI dans Paramètres."
     },
+    "demoNote": "Mode démo : le tableau de bord ne compte que tes vrais projets. Les agents simulés sont dans Mission control.",
     "empty": {
       "title": "Bienvenue",
       "hint": "Ajoute un projet pour suivre ses agents, ses commits et ta consommation."
@@ -1557,7 +1558,8 @@
     "counters": "Compteurs globaux",
     "active": "agents actifs",
     "today": "coût du jour",
-    "asks": "demandes en attente",
+    "asks_one": "demande en attente",
+    "asks_other": "demandes en attente",
     "filters": "Filtres",
     "filterState": "État",
     "filterProject": "Projet",

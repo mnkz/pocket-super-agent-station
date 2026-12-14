@@ -31,6 +31,7 @@ import {
 } from "lucide-react";
 import "../mission.css";
 import { clisRes, projectsRes } from "../hooks/data";
+import { DEMO_CLI } from "../hooks/demo";
 import { errMsg } from "../hooks/resource";
 import { useToast } from "../hooks/useToast";
 import { agentModelsRes, listenModels } from "../hooks/models";
@@ -331,7 +332,7 @@ function MissionControl({ onOpenTerminal, onOpenProject }: Props) {
     () => new Set(wastes.flatMap((w) => w.agents.filter((x) => x.severity === "high").map((x) => x.agentId))),
     [wastes],
   );
-  const cliName = (id: string | null): string => (id === null ? t("agents.shell") : (clis.find((c) => c.id === id)?.name ?? id));
+  const cliName = (id: string | null): string => (id === null ? t("agents.shell") : id === DEMO_CLI ? t("demo.cliName") : (clis.find((c) => c.id === id)?.name ?? id));
   const roleOf = (a: MissionAgent) => profiles.find((p) => p.id === a.profileId)?.role;
 
   const shown = useMemo(() => {
@@ -432,7 +433,7 @@ function MissionControl({ onOpenTerminal, onOpenProject }: Props) {
           <li data-testid="mc-asks" className={asks > 0 ? "mc-counter--alert" : undefined}>
             <CircleHelp size={14} aria-hidden="true" />
             <strong className="mono">{asks}</strong>
-            <span>{t("mission.asks")}</span>
+            <span>{t("mission.asks", { count: asks })}</span>
           </li>
         </ul>
       </header>
