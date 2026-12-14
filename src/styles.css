@@ -3973,6 +3973,9 @@ button.dl-gutter:hover {
 .task-status--failed {
   color: var(--st-failed);
 }
+.task-status--stopped {
+  color: var(--text-dim);
+}
 .task-status--blocked {
   color: var(--text-dim);
   text-decoration: line-through;

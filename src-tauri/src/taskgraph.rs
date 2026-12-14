@@ -20,6 +20,13 @@ pub const RUNNING: &str = "running";
 pub const DONE: &str = "done";
 pub const FAILED: &str = "failed";
 pub const BLOCKED: &str = "blocked";
+/// Agent clôturé ou retiré avant la fin : à relancer, pas un échec.
+pub const STOPPED: &str = "stopped";
+
+/// Le projet de démonstration ne lance jamais de vraie CLI.
+fn is_demo_project(conn: &Connection, project_id: i64) -> bool {
+    crate::demo::project_id(conn) == Some(project_id)
+}
 
 fn db_err(e: rusqlite::Error) -> String {
     format!("Base de données : {e}")
@@ -506,11 +513,11 @@ pub fn init(conn: &Connection) -> Result<(), String> {
 
 /// Tâches du projet avec leur niveau, triées par niveau puis par ordre d'import.
 pub fn list(conn: &Connection, project_id: i64) -> Result<Vec<TaskItem>, String> {
-    // Un agent supprimé à la main ne finira jamais : sa tâche est en échec
+    // Un agent supprimé à la main ne finira jamais : sa tâche est arrêtée, à relancer
     // (sans agent encore = réservée par un lancement en cours, on n'y touche pas).
     let orphaned = conn
         .execute(
-            "UPDATE task_items SET status = 'failed', agent_id = NULL
+            "UPDATE task_items SET status = 'stopped', agent_id = NULL
              WHERE project_id = ?1 AND status = 'running' AND recipe_run_id IS NULL
                AND agent_id IS NOT NULL AND agent_id NOT IN (SELECT id FROM agents)",
             params![project_id],
@@ -680,7 +687,7 @@ pub fn ready_ids(tasks: &[TaskItem]) -> Vec<i64> {
 pub fn blocked_ids(tasks: &[TaskItem]) -> HashSet<i64> {
     let mut bad: HashSet<&str> = tasks
         .iter()
-        .filter(|t| t.status == FAILED)
+        .filter(|t| t.status == FAILED || t.status == STOPPED)
         .map(|t| t.ext_id.as_str())
         .collect();
     let mut blocked: HashSet<i64> = HashSet::new();
@@ -796,7 +803,7 @@ pub fn finish_task(conn: &Connection, task_id: i64, ok: bool) -> Result<(i64, bo
 /// dépendants, si plus rien n'est en échec, sont débloqués.
 pub fn retry(conn: &Connection, task_id: i64) -> Result<i64, String> {
     let t = get(conn, task_id)?;
-    if t.status != FAILED && t.status != BLOCKED {
+    if t.status != FAILED && t.status != BLOCKED && t.status != STOPPED {
         return Err("Seule une tâche échouée ou bloquée peut être relancée".into());
     }
     conn.execute(
@@ -1174,6 +1181,13 @@ pub fn launch_filtered(
 ) -> Result<LaunchReport, String> {
     let _guard = LAUNCH.lock().map_err(|e| e.to_string())?;
     let db = app.state::<Db>();
+    let demo = {
+        let conn = db.0.lock().map_err(|e| e.to_string())?;
+        is_demo_project(&conn, project_id)
+    };
+    if demo {
+        return Ok(LaunchReport::default());
+    }
     let root = app
         .path()
         .app_data_dir()
@@ -1270,6 +1284,13 @@ pub(crate) fn launch_one(
     extra: &LaunchHints,
 ) -> Result<(i64, Option<String>), String> {
     let db = app.state::<Db>();
+    let demo = {
+        let conn = db.0.lock().map_err(|e| e.to_string())?;
+        is_demo_project(&conn, task.project_id)
+    };
+    if demo {
+        return Err("Le projet de démonstration ne lance pas de vraie CLI".into());
+    }
     // Dépendances terminées : titre et branche de leur agent.
     let deps: Vec<(String, String, Option<String>, Option<String>)> = {
         let conn = db.0.lock().map_err(|e| e.to_string())?;
@@ -1434,7 +1455,7 @@ pub fn on_agent_resumed(conn: &Connection, agent_id: i64) -> Result<Option<i64>,
     let row: Option<(i64, i64)> = conn
         .query_row(
             "SELECT id, project_id FROM task_items
-             WHERE agent_id = ?1 AND status IN ('running', 'failed') AND recipe_run_id IS NULL",
+             WHERE agent_id = ?1 AND status IN ('running', 'failed', 'stopped') AND recipe_run_id IS NULL",
             params![agent_id],
             |r| Ok((r.get(0)?, r.get(1)?)),
         )
@@ -1599,14 +1620,8 @@ pub async fn taskgraph_add(
         let t = {
             let db = app.state::<Db>();
             let conn = db.0.lock().map_err(|e| e.to_string())?;
-            let t = add_task(&conn, project_id, &title, &detail, &deps)?;
-            // Un plan qu'on commence à la main est automatique aussi.
-            conn.execute(
-                "INSERT OR IGNORE INTO task_settings (project_id, auto) VALUES (?1, 1)",
-                params![project_id],
-            )
-            .map_err(db_err)?;
-            t
+            // L'ajout ne touche pas à l'état pause/auto du plan.
+            add_task(&conn, project_id, &title, &detail, &deps)?
         };
         after_edit(&app, project_id);
         Ok(t)
@@ -1942,12 +1957,12 @@ mod tests {
     }
 
     #[test]
-    fn agent_supprime_fait_echouer_la_tache() {
+    fn agent_supprime_rend_la_tache_arretee() {
         let (c, pid) = db_with_project("tg-orphan");
         import(&c, pid, &[def("A", &[]), def("B", &["A"])], false).unwrap();
         let a = run_task(&c, pid, "A");
         c.execute("DELETE FROM agents", []).unwrap();
-        assert_eq!(status_of(&c, pid, "A"), FAILED);
+        assert_eq!(status_of(&c, pid, "A"), STOPPED);
         assert_eq!(status_of(&c, pid, "B"), BLOCKED);
         let _ = a;
     }
@@ -1996,6 +2011,50 @@ mod tests {
         set_auto(&c, pid, false).unwrap();
         import(&c, pid, &[def("a", &[])], true).unwrap();
         assert!(!is_auto(&c, pid), "la pause de l'utilisateur est respectée");
+    }
+
+    #[test]
+    fn ajout_de_tache_ne_change_pas_la_pause() {
+        let (c, pid) = db_with_project("add-pause");
+        add_task(&c, pid, "a", "", &[]).unwrap();
+        assert!(!is_auto(&c, pid), "sans réglage : hors auto, comme côté UI");
+        set_auto(&c, pid, true).unwrap();
+        add_task(&c, pid, "b", "", &[]).unwrap();
+        assert!(is_auto(&c, pid));
+        set_auto(&c, pid, false).unwrap();
+        add_task(&c, pid, "c", "", &[]).unwrap();
+        assert!(!is_auto(&c, pid));
+    }
+
+    #[test]
+    fn agent_retire_donne_tache_arretee_et_relancable() {
+        let (c, pid) = db_with_project("stopped");
+        import(&c, pid, &[def("A", &[]), def("B", &["A"])], true).unwrap();
+        let a = list(&c, pid).unwrap()[0].id;
+        c.execute(
+            "UPDATE task_items SET status = 'running', agent_id = 9999 WHERE id = ?1",
+            [a],
+        )
+        .unwrap();
+        let l = list(&c, pid).unwrap();
+        assert_eq!(l[0].status, STOPPED);
+        assert_eq!(l[1].status, BLOCKED);
+        retry(&c, a).unwrap();
+        let l = list(&c, pid).unwrap();
+        assert_eq!((l[0].status.as_str(), l[1].status.as_str()), (TODO, TODO));
+    }
+
+    #[test]
+    fn projet_demo_reconnu_pour_la_garde() {
+        let (c, pid) = db_with_project("demo-guard");
+        crate::demo::init(&c).unwrap();
+        assert!(!is_demo_project(&c, pid));
+        c.execute(
+            "INSERT INTO demo_state (id, project_id, dir, started_at) VALUES (1, ?1, '', 0)",
+            [pid],
+        )
+        .unwrap();
+        assert!(is_demo_project(&c, pid));
     }
 
     #[test]

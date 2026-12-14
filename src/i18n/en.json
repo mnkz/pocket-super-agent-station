@@ -1484,7 +1484,8 @@
       "runningBy": "running · {{name}}",
       "doneBy": "done by {{name}}",
       "doneByOrchestrator": "done by the orchestrator",
-      "failed": "failed"
+      "failed": "failed",
+      "stopped": "stopped, to relaunch"
     },
     "menu": {
       "label": "Plan actions",

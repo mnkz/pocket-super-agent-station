@@ -1,7 +1,7 @@
 import { invoke } from "@tauri-apps/api/core";
 import { createResource } from "./resource";
 
-export type TaskStatus = "todo" | "running" | "done" | "failed" | "blocked";
+export type TaskStatus = "todo" | "running" | "done" | "failed" | "blocked" | "stopped";
 
 export interface TaskItem {
   id: number;

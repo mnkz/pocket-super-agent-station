@@ -1484,7 +1484,8 @@
       "runningBy": "en cours · {{name}}",
       "doneBy": "faite par {{name}}",
       "doneByOrchestrator": "faite par l'orchestrateur",
-      "failed": "échouée"
+      "failed": "échouée",
+      "stopped": "arrêtée, à relancer"
     },
     "menu": {
       "label": "Actions du plan",

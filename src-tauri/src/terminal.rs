@@ -1235,6 +1235,17 @@ fn launch_with(
     let (cwd, cli_id, clis_cfg, mut env, launch, profile, secrets, trust_auto, restriction, flags) = {
         let db = app.state::<crate::projects::Db>();
         let conn = lock(&db.inner().0)?;
+        // Garde : le projet démo ne lance jamais de vraie CLI.
+        if crate::demo::project_id(&conn) == Some(project_id) {
+            let effective = cli_id.clone().or_else(|| {
+                agent_id
+                    .and_then(|a| crate::agents::get(&conn, a).ok())
+                    .and_then(|a| a.cli_id)
+            });
+            if effective.as_deref() != Some(crate::demo::DEMO_CLI) {
+                return Err("Le projet de démonstration ne lance pas de vraie CLI".into());
+            }
+        }
         let settings = crate::settings::load(&conn)?;
         let clis_cfg = settings.clis;
         let (cwd, cli_id, launch, profile) = match agent_id {

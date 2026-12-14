@@ -8,6 +8,7 @@ import {
   ChevronRight,
   Circle,
   CircleCheck,
+  CircleStop,
   CircleX,
   FileDown,
   ListTodo,
@@ -42,6 +43,7 @@ export const STATUS_ICONS: Record<TaskStatus, LucideIcon> = {
   done: CircleCheck,
   failed: CircleX,
   blocked: Lock,
+  stopped: CircleStop,
 };
 
 type Editing = { kind: "add" } | { kind: "edit"; task: TaskItem } | null;
@@ -60,6 +62,7 @@ export function StatusLine({ task, all, agentName }: { task: TaskItem; all: Task
   else if (task.status === "blocked") label = t("tasks.line.blocked", { list: waiting });
   else if (task.status === "running") label = agentName === null ? t("tasks.line.running") : t("tasks.line.runningBy", { name: agentName });
   else if (task.status === "done") label = agentName === null ? t("tasks.line.doneByOrchestrator") : t("tasks.line.doneBy", { name: agentName });
+  else if (task.status === "stopped") label = t("tasks.line.stopped");
   else label = t("tasks.line.failed");
   return (
     <span className={`task-status task-status--${task.status}`} data-testid="task-status" data-status={task.status}>
@@ -102,7 +105,7 @@ export function taskMenu({
     const items: MenuItem[] = [];
     if (agent !== undefined) items.push({ id: "open-agent", label: t("ctx.openAgent"), onSelect: () => onOpenAgent(agent.id) });
     if (task.status === "todo") items.push({ id: "launch", label: t("tasks.menu.launchNow"), disabled: busy || !ready, onSelect: () => actions.onLaunch(task.id) });
-    if (task.status === "failed" || task.status === "blocked") items.push({ id: "retry", label: t("tasks.menu.retry"), disabled: busy, onSelect: () => actions.onRetry(task.id) });
+    if (task.status === "failed" || task.status === "blocked" || task.status === "stopped") items.push({ id: "retry", label: t("tasks.menu.retry"), disabled: busy, onSelect: () => actions.onRetry(task.id) });
     if (editable) items.push({ id: "skip", label: t("tasks.menu.skip"), disabled: busy, onSelect: () => actions.onSkip(task.id) });
     if (task.status !== "running") items.push({ id: "bestof", label: t("tasks.menu.bestOf"), disabled: busy, onSelect: () => actions.onBestOf(task) });
     if (editable) {
