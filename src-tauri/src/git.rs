@@ -78,6 +78,13 @@ pub fn worktree_remove(repo: &Path, path: &Path, force: bool) -> Result<(), Stri
     run(repo, &args).map(|_| ())
 }
 
+/// La branche locale existe-t-elle ? À n'appeler que sur un dépôt valide : un
+/// échec de `rev-parse` signifie alors « branche absente ».
+pub fn branch_exists(repo: &Path, branch: &str) -> bool {
+    let r = format!("refs/heads/{branch}");
+    run(repo, &["rev-parse", "--verify", "--quiet", &r]).is_ok()
+}
+
 pub fn branch_delete(repo: &Path, branch: &str) -> Result<(), String> {
     run(repo, &["branch", "-D", branch]).map(|_| ())
 }

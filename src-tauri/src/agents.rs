@@ -657,7 +657,7 @@ pub fn remove(db: &Mutex<Connection>, id: i64, delete_branch: bool) -> Result<()
                         if !crate::cleanup::safe_to_wipe(repo, dir) {
                             return Err(e);
                         }
-                        if std::fs::remove_dir_all(dir).is_err() && dir.exists() {
+                        if crate::cleanup::wipe_dir(repo, dir).is_err() && dir.exists() {
                             return Err(e);
                         }
                         break;
@@ -796,6 +796,9 @@ pub async fn agent_diff_stats(
 ) -> Result<git::DiffStats, String> {
     crate::blocking(move || {
         let (wt, base) = agent_dir(&app.state::<Db>(), agent_id)?;
+        if !Path::new(&wt).is_dir() {
+            return Ok(git::DiffStats::default());
+        }
         git::diff_stats(Path::new(&wt), &base)
     })
     .await
@@ -809,6 +812,9 @@ pub async fn agent_diff(
     crate::blocking(move || {
         let db = app.state::<Db>();
         let (wt, base) = agent_dir(&db, agent_id)?;
+        if !Path::new(&wt).is_dir() {
+            return Err("worktree_gone".into());
+        }
         let mut files = git::diff_files(Path::new(&wt), &base)?;
         // Le patch brut ne montre jamais une valeur du coffre.
         let vault = {

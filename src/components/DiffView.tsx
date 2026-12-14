@@ -118,6 +118,9 @@ function CommentCard({ c, onDelete }: { c: DiffComment; onDelete: (c: DiffCommen
   );
 }
 
+/** Erreur renvoyée par le cœur quand le worktree de l'agent n'existe plus. */
+const WORKTREE_GONE = "worktree_gone";
+
 function DiffView({ agentId, agentName, cliId, isReviewer, refreshKey, onClose }: Props) {
   const { t } = useTranslation();
   const drawerPane = usePaneSize("drawer", 600, 360, () => Math.max(360, Math.min(1100, window.innerWidth - 460)));
@@ -365,7 +368,8 @@ function DiffView({ agentId, agentName, cliId, isReviewer, refreshKey, onClose }
           <span className="muted small">{t("diff.secrets.hint")}</span>
         </div>
       )}
-      {error !== "" && <p role="alert" className="alert">{`${t("diff.loadFailed")} : ${error}`}</p>}
+      {error === WORKTREE_GONE && <p className="muted pad" role="status">{t("diff.cleaned")}</p>}
+      {error !== "" && error !== WORKTREE_GONE && <p role="alert" className="alert">{`${t("diff.loadFailed")} : ${error}`}</p>}
       {files === null && error === "" && (
         <p className="busy-note pad" role="status">
           <Loader2 size={13} className="spin" aria-hidden="true" /> {t("diff.loading")}

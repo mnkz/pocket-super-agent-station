@@ -77,14 +77,69 @@ pub fn safe_to_wipe(repo: &Path, dir: &Path) -> bool {
     dir != repo && !repo.starts_with(&dir) && !dir.join(".git").is_dir()
 }
 
+/// Retire l'attribut lecture seule de tout l'arbre, sans suivre les liens.
+fn clear_readonly_tree(p: &Path) {
+    let Ok(md) = std::fs::symlink_metadata(p) else {
+        return;
+    };
+    if md.file_type().is_symlink() {
+        return;
+    }
+    let mut perm = md.permissions();
+    if perm.readonly() {
+        #[allow(clippy::permissions_set_readonly_false)]
+        perm.set_readonly(false);
+        let _ = std::fs::set_permissions(p, perm);
+    }
+    if md.is_dir()
+        && let Ok(rd) = std::fs::read_dir(p)
+    {
+        for e in rd.flatten() {
+            clear_readonly_tree(&e.path());
+        }
+    }
+}
+
+/// Suppression robuste d'un dossier de worktree : jamais en dehors du garde-fou
+/// `safe_to_wipe`, un lien ou une jonction est délié sans être suivi, les
+/// fichiers en lecture seule sont libérés, et sous Windows le chemin canonique
+/// (`\\?\`) évite la limite des chemins longs. Chaque échec est journalisé.
+pub fn wipe_dir(repo: &Path, dir: &Path) -> Result<(), String> {
+    let Ok(md) = std::fs::symlink_metadata(dir) else {
+        return Ok(()); // déjà absent
+    };
+    if md.file_type().is_symlink() {
+        let r = std::fs::remove_dir(dir).or_else(|_| std::fs::remove_file(dir));
+        return r.map_err(|e| {
+            crate::applog::warn(format!("Ménage : lien de worktree non retiré ({e})"));
+            e.to_string()
+        });
+    }
+    let canon = std::fs::canonicalize(dir).unwrap_or_else(|_| dir.to_path_buf());
+    if !safe_to_wipe(repo, &canon) {
+        crate::applog::warn("Ménage : suppression du dossier refusée par le garde-fou");
+        return Err("garde-fou".into());
+    }
+    // Jonction `node_modules` : déliée sans être suivie.
+    let _ = std::fs::remove_dir(canon.join("node_modules"));
+    if std::fs::remove_dir_all(&canon).is_ok() {
+        return Ok(());
+    }
+    clear_readonly_tree(&canon);
+    std::fs::remove_dir_all(&canon).map_err(|e| {
+        crate::applog::warn(format!("Ménage : dossier de worktree non supprimé ({e})"));
+        e.to_string()
+    })
+}
+
 fn remove_worktree(repo: &Path, agent: &Agent) {
     let dir = Path::new(&agent.worktree_path);
     if dir.exists() {
         // `remove_dir` sur une jonction ou un lien retire le lien seul ; sur un
         // vrai dossier non vide il échoue sans rien toucher.
         let _ = std::fs::remove_dir(dir.join("node_modules"));
-        if git::worktree_remove(repo, dir, true).is_err() && safe_to_wipe(repo, dir) {
-            let _ = std::fs::remove_dir_all(dir);
+        if git::worktree_remove(repo, dir, true).is_err() {
+            let _ = wipe_dir(repo, dir);
         }
     }
     let _ = git::run(repo, &["worktree", "prune"]);
@@ -168,7 +223,15 @@ pub struct CloseCand {
     pub name: String,
     pub branch: String,
     pub base: String,
-    pub orchestrator: bool,
+    /// Jamais retiré : l'orchestrateur le plus récent (ou celui qui travaille
+    /// dans le dépôt lui-même).
+    pub protected: bool,
+    /// Le dépôt du projet est un dépôt git utilisable.
+    pub repo_ok: bool,
+    /// La branche n'existe plus (dépôt valide, branche absente).
+    pub branch_gone: bool,
+    /// Le dossier du worktree n'existe plus ou n'est plus un worktree git.
+    pub wt_gone: bool,
     /// Plus de session en cours.
     pub finished: bool,
     /// Worktree sans modification ni fichier non suivi (ou déjà retiré).
@@ -184,6 +247,7 @@ pub const KEEP_RUNNING: &str = "running";
 pub const KEEP_DIRTY: &str = "dirty";
 pub const KEEP_UNMERGED: &str = "unmerged";
 pub const KEEP_BASE: &str = "base";
+pub const KEEP_REPO: &str = "repo";
 
 /// Sépare les agents à retirer de la liste de ceux à garder, avec la raison.
 /// Retiré : terminé, propre, et fusionné ou sans rien produit. Jamais
@@ -191,9 +255,14 @@ pub const KEEP_BASE: &str = "base";
 pub fn plan_close(list: &[CloseCand]) -> (Vec<i64>, Vec<(i64, &'static str)>) {
     let mut remove: HashSet<i64> = HashSet::new();
     let mut kept: Vec<(i64, &'static str)> = Vec::new();
-    for c in list.iter().filter(|c| !c.orchestrator) {
+    for c in list.iter().filter(|c| !c.protected) {
         if !c.finished {
             kept.push((c.id, KEEP_RUNNING));
+        } else if !c.repo_ok {
+            kept.push((c.id, KEEP_REPO));
+        } else if c.branch_gone && c.wt_gone {
+            // Déjà nettoyé : ni branche ni worktree, il ne reste que la fiche.
+            remove.insert(c.id);
         } else if !c.clean {
             kept.push((c.id, KEEP_DIRTY));
         } else if c.merged || !c.produced {
@@ -275,15 +344,43 @@ pub async fn close_request(app: tauri::AppHandle, project_id: i64) -> Result<Clo
         } else {
             HashSet::new()
         };
+        let is_running = |id: i64| {
+            terminals
+                .session_for_agent(id)
+                .is_some_and(|s| s.status == Status::Running)
+        };
+        // Dossiers résiduels : plus des worktrees git (git les a désenregistrés).
+        if is_repo {
+            for a in &list {
+                let wt = Path::new(&a.worktree_path);
+                if !a.worktree_path.is_empty()
+                    && wt.is_dir()
+                    && !wt.join(".git").exists()
+                    && !is_running(a.id)
+                {
+                    let _ = wipe_dir(repo, wt);
+                }
+            }
+        }
+        let latest_orch = list
+            .iter()
+            .zip(&orch)
+            .filter(|&(_, &o)| o)
+            .map(|(a, _)| a.id)
+            .max();
+        let repo_canon = std::fs::canonicalize(repo).unwrap_or_else(|_| repo.to_path_buf());
         let cands: Vec<CloseCand> = list
             .iter()
             .zip(&orch)
             .map(|(a, &o)| {
-                let running = terminals
-                    .session_for_agent(a.id)
-                    .is_some_and(|s| s.status == Status::Running);
+                let running = is_running(a.id);
                 let wt = Path::new(&a.worktree_path);
-                let produced = if a.branch.is_empty() || !is_repo {
+                let wt_gone = !wt.is_dir() || !wt.join(".git").exists();
+                let in_repo = !a.worktree_path.is_empty()
+                    && std::fs::canonicalize(wt).is_ok_and(|p| p == repo_canon);
+                let branch_gone =
+                    is_repo && !a.branch.is_empty() && !git::branch_exists(repo, &a.branch);
+                let produced = if a.branch.is_empty() || !is_repo || branch_gone {
                     false
                 } else {
                     let range = format!("{}..{}", a.base_branch, a.branch);
@@ -297,9 +394,12 @@ pub async fn close_request(app: tauri::AppHandle, project_id: i64) -> Result<Clo
                     name: a.name.clone(),
                     branch: a.branch.clone(),
                     base: a.base_branch.clone(),
-                    orchestrator: o,
+                    protected: o && (Some(a.id) == latest_orch || in_repo),
+                    repo_ok: is_repo,
+                    branch_gone,
+                    wt_gone,
                     finished: !running && a.session_state.is_some(),
-                    clean: !wt.is_dir() || git::is_pristine(wt).unwrap_or(false),
+                    clean: wt_gone || git::is_pristine(wt).unwrap_or(false),
                     merged: merged.contains(&a.branch),
                     produced,
                 }
@@ -332,6 +432,27 @@ pub async fn close_request(app: tauri::AppHandle, project_id: i64) -> Result<Clo
                 }
             }
         }
+        // L'orchestrateur le plus récent reste, mais n'est plus « interrompu ».
+        if let Some(oid) = latest_orch
+            && let Ok(conn) = db.0.lock()
+        {
+            let interrupted = agents::get(&conn, oid)
+                .is_ok_and(|a| a.session_state.as_deref() == Some(crate::resume::INTERRUPTED));
+            if interrupted && !is_running(oid) {
+                let _ = conn.execute(
+                    "UPDATE agents SET session_state = ?1 WHERE id = ?2",
+                    rusqlite::params![crate::resume::EXITED, oid],
+                );
+            }
+        }
+        let mut reasons: std::collections::BTreeMap<&str, usize> = Default::default();
+        for k in &kept_out {
+            *reasons.entry(k.reason.as_str()).or_default() += 1;
+        }
+        crate::applog::info(format!(
+            "Tout clôturer, projet {project_id} : {closed} session(s) arrêtée(s), {removed} agent(s) retiré(s), {} gardé(s) {reasons:?}",
+            kept_out.len()
+        ));
         crate::chat::notify(&app, project_id);
         Ok(CloseReport {
             closed,
@@ -377,12 +498,75 @@ mod tests {
             name: format!("a{id}"),
             branch: branch.into(),
             base: "main".into(),
-            orchestrator: false,
+            protected: false,
+            repo_ok: true,
+            branch_gone: false,
+            wt_gone: false,
             finished: true,
             clean: true,
             merged: false,
             produced: true,
         }
+    }
+
+    #[test]
+    fn la_cloture_retire_un_agent_deja_nettoye() {
+        let mut gone = cc(1, "psas/x");
+        gone.branch_gone = true;
+        gone.wt_gone = true;
+        gone.clean = false; // contrôle impossible : worktree absent
+        gone.produced = false;
+        gone.merged = false;
+        // Branche absente mais worktree encore là et sale : gardé.
+        let mut dirty = cc(2, "psas/y");
+        dirty.branch_gone = true;
+        dirty.clean = false;
+        let (rm, kept) = plan_close(&[gone, dirty]);
+        assert_eq!(rm, vec![1]);
+        assert_eq!(kept, vec![(2, KEEP_DIRTY)]);
+    }
+
+    #[test]
+    fn la_cloture_garde_tout_si_le_depot_est_introuvable() {
+        let mut a = cc(1, "psas/x");
+        a.repo_ok = false;
+        a.produced = false;
+        let (rm, kept) = plan_close(&[a]);
+        assert!(rm.is_empty());
+        assert_eq!(kept, vec![(1, KEEP_REPO)]);
+    }
+
+    #[test]
+    fn la_cloture_retire_l_orchestrateur_ancien_et_garde_le_recent() {
+        let mut old = cc(1, "psas/o1");
+        old.merged = true;
+        let mut cur = cc(2, "psas/o2");
+        cur.protected = true;
+        let mut unmerged = cc(3, "psas/o0");
+        let (rm, kept) = plan_close(&[old, cur, unmerged]);
+        assert_eq!(rm, vec![1]);
+        assert_eq!(kept, vec![(3, KEEP_UNMERGED)]);
+    }
+
+    #[test]
+    fn suppression_robuste_d_un_dossier_avec_fichier_en_lecture_seule() {
+        let tmp = std::env::temp_dir().join(format!("psas-ro-{}", std::process::id()));
+        let repo = tmp.join("repo");
+        let wt = tmp.join("wt");
+        std::fs::create_dir_all(repo.join(".git")).unwrap();
+        std::fs::create_dir_all(wt.join("a").join("b")).unwrap();
+        let f = wt.join("a").join("b").join("ro.txt");
+        std::fs::write(&f, "x").unwrap();
+        let mut p = std::fs::metadata(&f).unwrap().permissions();
+        #[allow(clippy::permissions_set_readonly_false)]
+        p.set_readonly(true);
+        std::fs::set_permissions(&f, p).unwrap();
+        assert!(wipe_dir(&repo, &wt).is_ok());
+        assert!(!wt.exists());
+        // Le dépôt lui-même est refusé.
+        assert!(wipe_dir(&repo, &repo).is_err());
+        assert!(repo.exists());
+        let _ = std::fs::remove_dir_all(&tmp);
     }
 
     #[test]
@@ -398,7 +582,7 @@ mod tests {
         let mut running = cc(5, "psas/e");
         running.finished = false;
         let mut orch = cc(6, "");
-        orch.orchestrator = true;
+        orch.protected = true;
         let (rm, kept) = plan_close(&[merged, idle, unmerged, dirty, running, orch]);
         assert_eq!(rm, vec![1, 2]);
         assert_eq!(

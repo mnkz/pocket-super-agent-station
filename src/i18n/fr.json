@@ -132,6 +132,7 @@
       "dirty": "modifications non commitées",
       "unmerged": "travail non fusionné",
       "base": "sert de base à un autre agent",
+      "repo": "dépôt introuvable",
       "confirm": "Des agents tournent encore. Les arrêter et tout clôturer ?"
     },
     "newRequest": {
@@ -327,6 +328,7 @@
     "title": "Changements de {{name}}",
     "files": "Fichiers modifiés",
     "empty": "Aucun changement",
+    "cleaned": "Travail nettoyé : worktree supprimé après fusion.",
     "loading": "Chargement…",
     "selectFile": "Sélectionnez un fichier",
     "truncated": "Patch tronqué (trop volumineux)",

@@ -132,6 +132,7 @@
       "dirty": "uncommitted changes",
       "unmerged": "unmerged work",
       "base": "base of another agent",
+      "repo": "repository not found",
       "confirm": "Agents are still running. Stop them and close everything?"
     },
     "newRequest": {
@@ -327,6 +328,7 @@
     "title": "Changes of {{name}}",
     "files": "Changed files",
     "empty": "No changes",
+    "cleaned": "Work cleaned up: worktree removed after merge.",
     "loading": "Loading…",
     "selectFile": "Select a file",
     "truncated": "Patch truncated (too large)",
