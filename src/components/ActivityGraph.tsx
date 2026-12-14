@@ -867,10 +867,6 @@ function ActivityGraph({ project, agentsVersion, onOpenSettings, onOpenTerminal,
         <HistoryView projectId={project.id} />
       ) : tab === "request" ? (
       <>
-      <TaskGraphPanel projectId={project.id} onOpenAgent={(id) => openDrawer(id, drawerTab)} />
-      <RequestResult projectId={project.id} />
-      <details className="graph-fold" open>
-      <summary>{t("graph.canvas")}</summary>
       <div className="graph-wrap">
         <GraphCanvas
           storageKey={`psas.graph.${project.id}`}
@@ -1015,7 +1011,8 @@ function ActivityGraph({ project, agentsVersion, onOpenSettings, onOpenTerminal,
           ) : null}
         </GraphCanvas>
       </div>
-      </details>
+      <RequestResult projectId={project.id} />
+      <TaskGraphPanel projectId={project.id} onOpenAgent={(id) => openDrawer(id, drawerTab)} />
       <RecipesSection projectId={project.id} onOpenTerminal={showSession} />
       </>
       ) : null}
