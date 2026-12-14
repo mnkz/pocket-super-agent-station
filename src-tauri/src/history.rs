@@ -42,11 +42,12 @@ pub struct HistoryEntry {
     pub archived: bool,
 }
 
-/// Table d'archive ; supprimée avec le projet. Migration douce : `IF NOT EXISTS`.
-pub fn init(conn: &Connection) -> Result<(), String> {
-    conn.execute(
-        "CREATE TABLE IF NOT EXISTS agent_history (
-            agent_id INTEGER PRIMARY KEY,
+/// Colonnes d'une ligne d'historique (hors clé propre `row_id`).
+const HIST_COLS: &str = "agent_id, project_id, name, role, cli_id, model, tier, parent_agent_id, review_of, origin, created_at, ended_at, tokens, cost_usd, cost_partial, outcome";
+
+const HIST_TABLE: &str = "(
+            row_id INTEGER PRIMARY KEY AUTOINCREMENT,
+            agent_id INTEGER NOT NULL,
             project_id INTEGER NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
             name TEXT NOT NULL,
             role TEXT,
@@ -61,12 +62,45 @@ pub fn init(conn: &Connection) -> Result<(), String> {
             tokens INTEGER NOT NULL,
             cost_usd REAL NOT NULL,
             cost_partial INTEGER NOT NULL,
-            outcome TEXT NOT NULL
-        )",
-        [],
-    )
-    .map(|_| ())
-    .map_err(db_err)
+            outcome TEXT NOT NULL,
+            UNIQUE (agent_id, created_at)
+        )";
+
+/// Table d'archive ; supprimée avec le projet. Les ids d'agent peuvent être
+/// réutilisés par SQLite après une suppression : la clé de l'historique est donc
+/// propre (`row_id`) et une ligne est identifiée par (agent_id, created_at), pour
+/// qu'un nouvel agent n'écrase jamais l'historique d'un ancien. Migration de
+/// l'ancien schéma (clé `agent_id`) : lignes copiées sans perte.
+pub fn init(conn: &Connection) -> Result<(), String> {
+    let exists = conn
+        .prepare("SELECT 1 FROM pragma_table_info('agent_history') LIMIT 1")
+        .and_then(|mut s| s.exists([]))
+        .map_err(db_err)?;
+    if !exists {
+        return conn
+            .execute(&format!("CREATE TABLE agent_history {HIST_TABLE}"), [])
+            .map(|_| ())
+            .map_err(db_err);
+    }
+    let migrated = conn
+        .prepare("SELECT 1 FROM pragma_table_info('agent_history') WHERE name = 'row_id'")
+        .and_then(|mut s| s.exists([]))
+        .map_err(db_err)?;
+    if migrated {
+        return Ok(());
+    }
+    conn.execute_batch(&format!(
+        "BEGIN;
+         CREATE TABLE agent_history_new {HIST_TABLE};
+         INSERT INTO agent_history_new ({HIST_COLS}) SELECT {HIST_COLS} FROM agent_history ORDER BY created_at, agent_id;
+         DROP TABLE agent_history;
+         ALTER TABLE agent_history_new RENAME TO agent_history;
+         COMMIT;"
+    ))
+    .map_err(|e| {
+        let _ = conn.execute_batch("ROLLBACK");
+        db_err(e)
+    })
 }
 
 fn origin_of(conn: &Connection, a: &Agent) -> String {
@@ -229,8 +263,8 @@ fn write_row(conn: &Connection, agent: &Agent, forced: Option<&str>) {
     };
     let previous: Option<String> = conn
         .query_row(
-            "SELECT outcome FROM agent_history WHERE agent_id = ?1",
-            [agent.id],
+            "SELECT outcome FROM agent_history WHERE agent_id = ?1 AND created_at = ?2",
+            params![agent.id, e.created_at],
             |r| r.get(0),
         )
         .optional()
@@ -248,10 +282,17 @@ fn write_row(conn: &Connection, agent: &Agent, forced: Option<&str>) {
         outcome = p;
     }
     let _ = conn.execute(
-        "INSERT OR REPLACE INTO agent_history
+        "INSERT INTO agent_history
          (agent_id, project_id, name, role, cli_id, model, tier, parent_agent_id, review_of, origin,
           created_at, ended_at, tokens, cost_usd, cost_partial, outcome)
-         VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,?14,?15,?16)",
+         VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,?14,?15,?16)
+         ON CONFLICT (agent_id, created_at) DO UPDATE SET
+          project_id = excluded.project_id, name = excluded.name, role = excluded.role,
+          cli_id = excluded.cli_id, model = excluded.model, tier = excluded.tier,
+          parent_agent_id = excluded.parent_agent_id, review_of = excluded.review_of,
+          origin = excluded.origin, ended_at = excluded.ended_at, tokens = excluded.tokens,
+          cost_usd = excluded.cost_usd, cost_partial = excluded.cost_partial,
+          outcome = excluded.outcome",
         params![
             e.agent_id,
             e.project_id,
@@ -396,14 +437,20 @@ pub fn history(
     // précise l'issue (arrêté, échec) que la base seule ne devine pas ; le
     // reste vient de l'instantané.
     for e in &mut snap {
-        if let Some(r) = rows.iter().find(|r| r.agent_id == e.agent_id)
+        if let Some(r) = rows
+            .iter()
+            .find(|r| r.agent_id == e.agent_id && r.created_at == e.created_at)
             && matches!(e.outcome.as_str(), "done" | "idle")
             && matches!(r.outcome.as_str(), "stopped" | "failed")
         {
             e.outcome = r.outcome.clone();
         }
     }
-    rows.retain(|r| !live.iter().any(|a| a.id == r.agent_id));
+    rows.retain(|r| {
+        !live
+            .iter()
+            .any(|a| a.id == r.agent_id && a.created_at * 1000 == r.created_at)
+    });
     let mut all = rows;
     all.extend(snap);
     all.sort_by_key(|e| (e.created_at, e.agent_id));
@@ -548,5 +595,82 @@ mod tests {
         // La suppression ne perd pas l'issue « arrêté ».
         archive(&c, &crate::agents::get(&c, 3).unwrap());
         assert_eq!(outcome(3), "stopped");
+    }
+
+    #[test]
+    fn id_reutilise_n_ecrase_pas_l_historique() {
+        let c = Connection::open_in_memory().unwrap();
+        c.pragma_update(None, "foreign_keys", true).unwrap();
+        crate::projects::init(&c).unwrap();
+        crate::agents::init(&c).unwrap();
+        crate::usage::store::init(&c).unwrap();
+        init(&c).unwrap();
+        c.execute(
+            "INSERT INTO projects (id, name, path, added_at) VALUES (1, 'p', 'C:/p', 0)",
+            [],
+        )
+        .unwrap();
+        let add = |name: &str, at: i64| {
+            c.execute(
+                "INSERT INTO agents (id, project_id, name, cli_id, branch, base_branch, worktree_path, created_at)
+                 VALUES (7, 1, ?1, 'claude', 'b', 'main', 'C:/w', ?2)",
+                params![name, at],
+            )
+            .unwrap();
+            crate::agents::get(&c, 7).unwrap()
+        };
+        // Un agent d'id 7 est archivé puis supprimé ; un autre reprend l'id 7.
+        let first = add("ancien", 100);
+        archive(&c, &first);
+        c.execute("DELETE FROM agents WHERE id = 7", []).unwrap();
+        let second = add("nouveau", 200);
+        archive(&c, &second);
+        archive(&c, &second);
+        let n: i64 = c
+            .query_row("SELECT COUNT(*) FROM agent_history", [], |r| r.get(0))
+            .unwrap();
+        assert_eq!(n, 2);
+        let names: Vec<String> = history(&c, 1, None)
+            .unwrap()
+            .into_iter()
+            .map(|e| e.name)
+            .collect();
+        assert_eq!(names, ["ancien", "nouveau"]);
+    }
+
+    #[test]
+    fn migration_de_l_ancien_schema_garde_les_lignes() {
+        let c = Connection::open_in_memory().unwrap();
+        crate::projects::init(&c).unwrap();
+        c.execute(
+            "INSERT INTO projects (id, name, path, added_at) VALUES (1, 'p', 'C:/p', 0)",
+            [],
+        )
+        .unwrap();
+        c.execute(
+            "CREATE TABLE agent_history (
+                agent_id INTEGER PRIMARY KEY, project_id INTEGER NOT NULL, name TEXT NOT NULL,
+                role TEXT, cli_id TEXT, model TEXT, tier TEXT, parent_agent_id INTEGER,
+                review_of INTEGER, origin TEXT NOT NULL, created_at INTEGER NOT NULL,
+                ended_at INTEGER NOT NULL, tokens INTEGER NOT NULL, cost_usd REAL NOT NULL,
+                cost_partial INTEGER NOT NULL, outcome TEXT NOT NULL)",
+            [],
+        )
+        .unwrap();
+        for (id, at) in [(1, 10), (2, 20)] {
+            c.execute(
+                "INSERT INTO agent_history VALUES (?1, 1, ?2, NULL, NULL, NULL, NULL, NULL, NULL, 'mcp', ?3, ?3, 5, 0.5, 0, 'done')",
+                params![id, format!("a{id}"), at],
+            )
+            .unwrap();
+        }
+        init(&c).unwrap();
+        init(&c).unwrap();
+        let n: i64 = c
+            .query_row("SELECT COUNT(*) FROM agent_history", [], |r| r.get(0))
+            .unwrap();
+        assert_eq!(n, 2);
+        let e = archived(&c, 1).unwrap();
+        assert_eq!((e[0].name.as_str(), e[1].tokens), ("a1", 5));
     }
 }
