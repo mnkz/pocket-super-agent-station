@@ -229,6 +229,14 @@ macro_rules! no_subagents_line {
 }
 const NO_SUBAGENTS_LINE: &str = no_subagents_line!();
 
+/// Ligne « verdict » des consignes du testeur (sans saut de ligne final).
+macro_rules! verdict_line {
+    () => {
+        "- Termine toujours par l'outil psas submit_verdict(pass, summary, failures) : pass=true seulement si tout passe ; failures = une entrée par échec (commande, sortie utile, cause probable). Sans verdict, ta session est considérée en échec."
+    };
+}
+const VERDICT_LINE: &str = verdict_line!();
+
 /// Consignes du chercheur intégré.
 const RESEARCHER_INSTRUCTIONS: &str = "Tu es chercheur : tu cherches (web, documentation, code) et tu rends un rapport sourcé, tu ne modifies pas le code.\n\
 - Cite chaque source avec son lien ; distingue les faits des avis.\n\
@@ -349,7 +357,8 @@ const BUILTINS: [BuiltinSpec; 5] = [
 - Lance les tests, le build et le lint existants ; essaie les cas limites du changement.\n\
 - Pour chaque échec, donne la commande, la sortie utile (courte) et la cause probable.\n\
 - N'écris aucun correctif ; tu peux seulement proposer des tests à ajouter, sans les écrire dans le dépôt.\n\
-- Rends un rapport court : ce qui passe, ce qui échoue, ce qui n'a pas pu être testé.",
+- Rends un rapport court : ce qui passe, ce qui échoue, ce qui n'a pas pu être testé.\n",
+            verdict_line!(),
             "\n",
             lesson_line!()
         ),
@@ -408,6 +417,7 @@ pub fn init(conn: &Connection, default_cli: &str) -> Result<(), String> {
     migrate_researcher(conn, default_cli)?;
     migrate_orchestrator_recipes(conn)?;
     migrate_orchestrator_no_subagents(conn)?;
+    migrate_tester_verdict(conn)?;
     // La CLI Gemini a été remplacée par Antigravity (`agy`).
     conn.execute(
         "UPDATE profiles SET cli_id = 'agy' WHERE cli_id = 'gemini'",
@@ -941,6 +951,46 @@ fn migrate_orchestrator_no_subagents(conn: &Connection) -> Result<(), String> {
     conn.execute(
         "INSERT INTO settings (key, value) VALUES (?1, 'true')",
         params![ORCH_NO_SUBAGENTS_KEY],
+    )
+    .map(|_| ())
+    .map_err(db_err)
+}
+
+/// Clé (table `settings`) qui marque la migration « verdict du testeur » comme faite.
+const TESTER_VERDICT_KEY: &str = "migration.testerVerdict";
+
+/// Consignes du testeur d'avant la ligne `submit_verdict`.
+fn without_verdict(full: &str) -> String {
+    full.replace(&format!("{VERDICT_LINE}\n"), "")
+}
+
+/// Migration douce unique : le testeur intégré dont les consignes sont celles
+/// d'avant reçoit la ligne `submit_verdict`. Un profil modifié n'est pas touché.
+fn migrate_tester_verdict(conn: &Connection) -> Result<(), String> {
+    let done: bool = conn
+        .query_row(
+            "SELECT 1 FROM settings WHERE key = ?1",
+            params![TESTER_VERDICT_KEY],
+            |_| Ok(true),
+        )
+        .optional()
+        .map_err(db_err)?
+        .unwrap_or(false);
+    if done {
+        return Ok(());
+    }
+    let Some(spec) = BUILTINS.iter().find(|b| b.role == Role::Tester) else {
+        return Ok(());
+    };
+    conn.execute(
+        "UPDATE profiles SET instructions = ?1
+         WHERE builtin = 1 AND role = 'tester' AND instructions = ?2",
+        params![spec.instructions, without_verdict(spec.instructions)],
+    )
+    .map_err(db_err)?;
+    conn.execute(
+        "INSERT INTO settings (key, value) VALUES (?1, 'true')",
+        params![TESTER_VERDICT_KEY],
     )
     .map(|_| ())
     .map_err(db_err)
@@ -1863,6 +1913,38 @@ mod tests {
         rewind(&c, "à moi");
         init(&c, "claude").unwrap();
         assert!(orchestrateur(&c).instructions.starts_with("à moi"));
+    }
+
+    #[test]
+    fn migration_verdict_du_testeur_seulement_si_non_modifie() {
+        let c = Connection::open_in_memory().unwrap();
+        init(&c, "claude").unwrap();
+        let full = builtin_instructions(Role::Tester).unwrap();
+        assert!(full.contains(VERDICT_LINE) && full.ends_with(LESSON_LINE));
+        let tester = |c: &Connection| -> String {
+            c.query_row(
+                "SELECT instructions FROM profiles WHERE role = 'tester'",
+                [],
+                |r| r.get(0),
+            )
+            .unwrap()
+        };
+        let rewind = |c: &Connection, text: &str| {
+            c.execute("DELETE FROM settings WHERE key = ?1", [TESTER_VERDICT_KEY])
+                .unwrap();
+            c.execute(
+                "UPDATE profiles SET instructions = ?1 WHERE role = 'tester'",
+                [text],
+            )
+            .unwrap();
+        };
+        rewind(&c, &without_verdict(full));
+        assert!(!tester(&c).contains("submit_verdict"));
+        init(&c, "claude").unwrap();
+        assert_eq!(tester(&c), full);
+        rewind(&c, "à moi");
+        init(&c, "claude").unwrap();
+        assert_eq!(tester(&c), "à moi");
     }
 
     #[test]

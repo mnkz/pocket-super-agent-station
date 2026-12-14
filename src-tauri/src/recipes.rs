@@ -522,6 +522,10 @@ pub enum EndAction {
     Fail(String),
     RunCheck,
     ReadReview,
+    /// Le testeur a fini : son verdict (`submit_verdict`) décide de la suite.
+    ReadVerdict,
+    /// L'auteur a corrigé les échecs du test : le test est rejoué.
+    ReplayTest,
 }
 
 /// Que faire quand la session d'un agent de la recette se termine.
@@ -531,9 +535,71 @@ pub fn end_action(kind: Kind, phase: &str, ok: bool, has_check: bool) -> EndActi
     }
     match (kind, phase) {
         (Kind::Review, PH_REVIEW) => EndAction::ReadReview,
+        (Kind::Test, PH_TEST) => EndAction::ReadVerdict,
+        (Kind::Test, PH_FIX) => EndAction::ReplayTest,
         (Kind::Agent | Kind::Review, _) if has_check => EndAction::RunCheck,
         _ => EndAction::Done,
     }
+}
+
+/// Verdict du testeur (`submit_verdict`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Verdict {
+    pub pass: bool,
+    pub summary: String,
+    pub failures: Vec<String>,
+}
+
+/// Suite d'une étape `test` selon le verdict de son testeur.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum TestDecision {
+    /// Tout passe : sortie à afficher.
+    Done(String),
+    /// Échec définitif (pas de verdict, ou plus de correction permise).
+    Fail(String),
+    /// Les échecs repartent à l'auteur avec ce message, puis le test est rejoué.
+    Fix(String),
+}
+
+/// `attempts` corrections déjà demandées sur `retries` permises.
+pub fn test_decision(verdict: Option<&Verdict>, attempts: u8, retries: u8) -> TestDecision {
+    let Some(v) = verdict else {
+        return TestDecision::Fail(
+            "Le testeur n'a pas rendu de verdict : il doit appeler submit_verdict avant la fin de sa session.".into(),
+        );
+    };
+    if v.pass {
+        return TestDecision::Done(verdict_text(v));
+    }
+    match check_outcome(attempts, retries, false) {
+        CheckOutcome::Retry => TestDecision::Fix(verdict_feedback(v, attempts + 1, retries)),
+        _ => TestDecision::Fail(verdict_text(v)),
+    }
+}
+
+/// Verdict sur quelques lignes : résumé puis échecs.
+pub fn verdict_text(v: &Verdict) -> String {
+    let mut out = format!(
+        "{} : {}",
+        if v.pass {
+            "Tests réussis"
+        } else {
+            "Tests en échec"
+        },
+        v.summary.trim()
+    );
+    for f in &v.failures {
+        out.push_str(&format!("\n- {}", f.trim()));
+    }
+    out
+}
+
+/// Message renvoyé à l'auteur quand le testeur a trouvé des échecs.
+pub fn verdict_feedback(v: &Verdict, attempt: u8, retries: u8) -> String {
+    format!(
+        "Le testeur a trouvé des échecs (correction {attempt} sur {retries}).\n{}\n\nCorrige-les, relance les vérifications, puis termine avec task_done.",
+        tail(&verdict_text(v), FEEDBACK_KEEP)
+    )
 }
 
 /// Le budget est atteint (0 ou absent = illimité).
@@ -773,6 +839,17 @@ pub fn init(conn: &Connection) -> Result<(), String> {
     )
     .map_err(db_err)?;
     conn.execute(
+        "CREATE TABLE IF NOT EXISTS test_verdicts (
+            agent_id INTEGER PRIMARY KEY,
+            pass INTEGER NOT NULL,
+            summary TEXT NOT NULL,
+            failures TEXT NOT NULL,
+            created_at INTEGER NOT NULL
+        )",
+        [],
+    )
+    .map_err(db_err)?;
+    conn.execute(
         "CREATE TABLE IF NOT EXISTS recipes (
             id INTEGER PRIMARY KEY,
             name TEXT NOT NULL UNIQUE,
@@ -782,6 +859,42 @@ pub fn init(conn: &Connection) -> Result<(), String> {
         [],
     )
     .map(|_| ())
+    .map_err(db_err)
+}
+
+/// Enregistre le verdict d'un testeur (le dernier remplace le précédent).
+pub fn save_verdict(conn: &Connection, agent_id: i64, v: &Verdict) -> Result<(), String> {
+    conn.execute(
+        "INSERT INTO test_verdicts (agent_id, pass, summary, failures, created_at)
+         VALUES (?1, ?2, ?3, ?4, ?5)
+         ON CONFLICT(agent_id) DO UPDATE SET pass = excluded.pass,
+            summary = excluded.summary, failures = excluded.failures,
+            created_at = excluded.created_at",
+        params![
+            agent_id,
+            i64::from(v.pass),
+            v.summary,
+            serde_json::to_string(&v.failures).map_err(|e| e.to_string())?,
+            now_s()
+        ],
+    )
+    .map(|_| ())
+    .map_err(db_err)
+}
+
+pub fn load_verdict(conn: &Connection, agent_id: i64) -> Result<Option<Verdict>, String> {
+    conn.query_row(
+        "SELECT pass, summary, failures FROM test_verdicts WHERE agent_id = ?1",
+        params![agent_id],
+        |r| {
+            Ok(Verdict {
+                pass: r.get::<_, i64>(0)? != 0,
+                summary: r.get(1)?,
+                failures: serde_json::from_str(&r.get::<_, String>(2)?).unwrap_or_default(),
+            })
+        },
+    )
+    .optional()
     .map_err(db_err)
 }
 
@@ -1726,6 +1839,7 @@ fn handle_end(app: &tauri::AppHandle, agent_id: i64, ok: bool) {
                         == Some(agent_id)
                 }
                 Kind::Agent => s.agent_id == Some(agent_id),
+                Kind::Test => owner_agent(&steps, &s.ext_id) == Some(agent_id),
                 _ => false,
             }
     });
@@ -1743,6 +1857,52 @@ fn handle_end(app: &tauri::AppHandle, agent_id: i64, ok: bool) {
                 set_state(&conn, s.id, RUNNING, PH_CHECK);
                 drop(conn);
                 spawn_check(app, s.id);
+            }
+            EndAction::ReplayTest => {
+                // Nouveau testeur au prochain passage (les essais restent comptés).
+                set_state(&conn, s.id, TODO, "");
+            }
+            EndAction::ReadVerdict => {
+                let verdict = s
+                    .agent_id
+                    .and_then(|a| load_verdict(&conn, a).ok().flatten());
+                match test_decision(verdict.as_ref(), s.attempts, s.retries) {
+                    TestDecision::Done(out) => {
+                        set_output(&conn, s.id, &out);
+                        set_state(&conn, s.id, DONE, "");
+                    }
+                    TestDecision::Fail(why) => {
+                        set_output(&conn, s.id, &why);
+                        set_state(&conn, s.id, FAILED, "");
+                    }
+                    TestDecision::Fix(msg) => {
+                        let author = owner_agent(&steps, &s.ext_id);
+                        let _ = conn.execute(
+                            "UPDATE task_items SET attempts = attempts + 1 WHERE id = ?1",
+                            params![s.id],
+                        );
+                        drop(conn);
+                        let sent = author
+                            .ok_or_else(|| "auteur introuvable".to_string())
+                            .and_then(|a| feed_agent(app, a, &msg));
+                        if let Ok(conn) = db.0.lock() {
+                            match sent {
+                                Ok(()) => {
+                                    set_output(
+                                        &conn,
+                                        s.id,
+                                        "échecs renvoyés à l'auteur, le test sera rejoué",
+                                    );
+                                    set_state(&conn, s.id, RUNNING, PH_FIX);
+                                }
+                                Err(e) => {
+                                    set_output(&conn, s.id, &e);
+                                    set_state(&conn, s.id, FAILED, "");
+                                }
+                            }
+                        }
+                    }
+                }
             }
             EndAction::ReadReview => {
                 let author =
@@ -2351,8 +2511,74 @@ mod tests {
         );
         assert_eq!(
             end_action(Kind::Test, PH_TEST, true, false),
-            EndAction::Done
+            EndAction::ReadVerdict
         );
+        assert_eq!(
+            end_action(Kind::Test, PH_FIX, true, false),
+            EndAction::ReplayTest
+        );
+        assert!(matches!(
+            end_action(Kind::Test, PH_TEST, false, false),
+            EndAction::Fail(_)
+        ));
+    }
+
+    fn verdict(pass: bool) -> Verdict {
+        Verdict {
+            pass,
+            summary: "résumé".into(),
+            failures: vec!["cargo test : 2 échecs".into()],
+        }
+    }
+
+    #[test]
+    fn transitions_du_verdict_du_testeur() {
+        // Réussi : terminé.
+        assert!(matches!(
+            test_decision(Some(&verdict(true)), 0, 1),
+            TestDecision::Done(_)
+        ));
+        // Pas de verdict : échec avec un message clair.
+        match test_decision(None, 0, 1) {
+            TestDecision::Fail(m) => assert!(m.contains("submit_verdict")),
+            other => panic!("{other:?}"),
+        }
+        // Échec : renvoyé à l'auteur tant qu'il reste des essais, avec les échecs.
+        match test_decision(Some(&verdict(false)), 0, 2) {
+            TestDecision::Fix(m) => {
+                assert!(m.contains("1 sur 2") && m.contains("cargo test : 2 échecs"));
+            }
+            other => panic!("{other:?}"),
+        }
+        assert!(matches!(
+            test_decision(Some(&verdict(false)), 1, 2),
+            TestDecision::Fix(_)
+        ));
+        // Plus d'essai (ou retries = 0) : échec définitif.
+        assert!(matches!(
+            test_decision(Some(&verdict(false)), 2, 2),
+            TestDecision::Fail(_)
+        ));
+        assert!(matches!(
+            test_decision(Some(&verdict(false)), 0, 0),
+            TestDecision::Fail(_)
+        ));
+    }
+
+    #[test]
+    fn verdict_enregistre_et_remplace() {
+        let c = Connection::open_in_memory().unwrap();
+        init(&c).unwrap();
+        assert_eq!(load_verdict(&c, 7).unwrap(), None);
+        save_verdict(&c, 7, &verdict(false)).unwrap();
+        assert_eq!(load_verdict(&c, 7).unwrap(), Some(verdict(false)));
+        let ok = Verdict {
+            pass: true,
+            summary: "tout passe".into(),
+            failures: vec![],
+        };
+        save_verdict(&c, 7, &ok).unwrap();
+        assert_eq!(load_verdict(&c, 7).unwrap(), Some(ok));
     }
 
     #[test]

@@ -27,6 +27,8 @@ const MAX_LINES: usize = 500;
 const MAX_CHARS: usize = 20_000;
 const MAX_TASK: usize = 20_000;
 const MAX_REVIEW_COMMENTS: usize = 100;
+const MAX_VERDICT_FAILURES: usize = 30;
+const MAX_VERDICT_TEXT: usize = 1000;
 
 /// Ce dont les outils ont besoin ; l'app et les tests fournissent chacun le leur.
 pub trait Host: Send + Sync {
@@ -290,6 +292,15 @@ fn tool_defs() -> Value {
             }, "required": ["agentId", "comments"]}
         },
         {
+            "name": "submit_verdict",
+            "description": "Testeur : rends ton verdict final (obligatoire, une fois, en dernier). pass=true seulement si tout passe ; sinon failures liste chaque échec.",
+            "inputSchema": {"type": "object", "properties": {
+                "pass": {"type": "boolean", "description": "Vrai si tout passe"},
+                "summary": {"type": "string", "description": "Bilan en une ou deux phrases"},
+                "failures": {"type": "array", "maxItems": MAX_VERDICT_FAILURES, "items": {"type": "string"}, "description": "Un échec par entrée : commande, sortie utile, cause probable"}
+            }, "required": ["pass", "summary"]}
+        },
+        {
             "name": "read_review",
             "description": "Orchestrateur : lit les remarques non envoyées déposées par le relecteur sur le diff d'un agent (fichier, ligne, gravité, texte), format compact. À appeler quand un relecteur a fini.",
             "inputSchema": {"type": "object", "properties": {"agentId": {"type": "integer", "description": "Identifiant de l'agent relu (l'auteur du diff)"}}, "required": ["agentId"]}
@@ -356,6 +367,7 @@ fn call_tool(host: &dyn Host, grant: Grant, name: &str, args: &Value) -> Option<
         "ask_user" => ask_user(host, grant, args),
         "propose_lesson" => propose_lesson(host, grant, args),
         "submit_review" => submit_review(host, grant, args),
+        "submit_verdict" => submit_verdict(host, grant, args),
         "read_review" => read_review(host, grant, args),
         "send_review" => send_review(host, grant, args),
         "task_done" => task_done(host, grant),
@@ -370,7 +382,7 @@ fn call_tool(host: &dyn Host, grant: Grant, name: &str, args: &Value) -> Option<
     })
 }
 
-const ALL_TOOLS: [&str; 22] = [
+const ALL_TOOLS: [&str; 23] = [
     "submit_recipe",
     "list_recipes",
     "recipe_status",
@@ -389,6 +401,7 @@ const ALL_TOOLS: [&str; 22] = [
     "ask_user",
     "propose_lesson",
     "submit_review",
+    "submit_verdict",
     "task_done",
     "submit_plan",
     "search_output",
@@ -412,7 +425,9 @@ fn is_known_tool(name: &str) -> bool {
 /// le testeur lisent et rendent compte, dev et custom parlent seulement.
 fn role_allows(role: Role, tool: &str) -> bool {
     match role {
-        Role::Orchestrator => is_known_tool(tool),
+        // Le verdict est celui du testeur : l'orchestrateur ne le rend pas.
+        Role::Orchestrator => is_known_tool(tool) && tool != "submit_verdict",
+        Role::Tester if tool == "submit_verdict" => true,
         Role::Reviewer | Role::Tester => matches!(
             tool,
             "search_output"
@@ -1275,6 +1290,65 @@ fn submit_review(host: &dyn Host, grant: Grant, args: &Value) -> ToolResult {
     }))
 }
 
+/// `submit_verdict` : verdict du testeur. Dans une recette, il décide de l'étape
+/// `test` (la station lit la base à la fin de la session) ; sinon il est posté
+/// dans le chat, attribué au testeur.
+fn submit_verdict(host: &dyn Host, grant: Grant, args: &Value) -> ToolResult {
+    if grant_role(host, grant) != Role::Tester {
+        return Err("Seul le testeur rend un verdict".into());
+    }
+    let pass = args
+        .get("pass")
+        .and_then(Value::as_bool)
+        .ok_or("Paramètre `pass` manquant (booléen attendu)")?;
+    let summary = str_arg(args, "summary")?.trim().to_string();
+    if summary.is_empty() {
+        return Err("Paramètre `summary` vide".into());
+    }
+    let failures: Vec<String> = match args.get("failures") {
+        None | Some(Value::Null) => Vec::new(),
+        Some(Value::Array(a)) if a.len() <= MAX_VERDICT_FAILURES => a
+            .iter()
+            .map(|f| {
+                f.as_str()
+                    .map(|t| t.trim().chars().take(MAX_VERDICT_TEXT).collect::<String>())
+                    .filter(|t| !t.is_empty())
+                    .ok_or("`failures` : textes non vides attendus")
+            })
+            .collect::<Result<_, _>>()?,
+        Some(_) => {
+            return Err(format!(
+                "`failures` invalide (liste de textes, {MAX_VERDICT_FAILURES} max)"
+            ));
+        }
+    };
+    if !pass && failures.is_empty() {
+        return Err("Un verdict négatif liste ses échecs dans `failures`".into());
+    }
+    let verdict = crate::recipes::Verdict {
+        pass,
+        summary: summary.chars().take(MAX_VERDICT_TEXT).collect(),
+        failures,
+    };
+    let in_recipe = {
+        let conn = lock(host)?;
+        crate::recipes::save_verdict(&conn, grant.agent_id, &verdict)?;
+        crate::recipes::is_recipe_agent(&conn, grant.agent_id)
+    };
+    if !in_recipe {
+        chat_post(
+            host,
+            grant,
+            &crate::recipes::verdict_text(&verdict),
+            "",
+            Some(&json!({"verdict": if pass { "pass" } else { "fail" }})),
+        )?;
+    }
+    // Un testeur lancé par l'app a rendu son verdict : sa session se ferme.
+    finish_if_auto(host, grant);
+    Ok(json!({"recorded": true, "pass": pass, "inRecipe": in_recipe}))
+}
+
 /// Remarques non envoyées sur le diff de `agent_id`.
 fn open_comments(
     host: &dyn Host,
@@ -1555,6 +1629,7 @@ mod tests {
         crate::lessons::init(&c).unwrap();
         crate::diff_comments::init(&c).unwrap();
         crate::taskgraph::init(&c).unwrap();
+        crate::recipes::init(&c).unwrap();
         crate::secrets::init(&c).unwrap();
         crate::spec::init(&c).unwrap();
         profiles::init(&c, "claude").unwrap();
@@ -1696,6 +1771,38 @@ mod tests {
             listed(&f, &dev),
             ["post_message", "propose_lesson", "ask_user", "task_done"]
         );
+        // Le testeur est le seul à avoir `submit_verdict`.
+        let tester = mk(Role::Tester, "tes");
+        assert!(listed(&f, &tester).contains(&"submit_verdict".to_string()));
+        assert!(!listed(&f, &reviewer).contains(&"submit_verdict".to_string()));
+        assert_eq!(listed(&f, &f.tok_a).len(), 20);
+        // Hors recette : le verdict est posté dans le chat, attribué au testeur.
+        let (e, _) = call(
+            &f,
+            &tester,
+            "submit_verdict",
+            json!({"pass": false, "summary": "x"}),
+        );
+        assert!(e, "un verdict négatif sans échecs est refusé");
+        let (e, r) = call(
+            &f,
+            &tester,
+            "submit_verdict",
+            json!({"pass": false, "summary": "build cassé", "failures": ["cargo build : erreur E0432"]}),
+        );
+        assert!(!e, "{r}");
+        assert_eq!(r["inRecipe"], false);
+        let msgs = chat::list(&f.host.db.lock().unwrap(), f.a.project_id).unwrap();
+        let last = msgs.last().unwrap();
+        assert!(last.text.contains("build cassé") && last.text.contains("E0432"));
+        assert!(last.agent_id.is_some());
+        let v = raw_call(
+            &f,
+            &dev,
+            "submit_verdict",
+            json!({"pass": true, "summary": "ok"}),
+        );
+        assert_eq!(v["error"]["code"], -32601);
         // Appel hors liste : erreur JSON-RPC claire, rien d'exécuté.
         for (tok, tool) in [
             (&reviewer, "spawn_agent"),
@@ -1716,7 +1823,7 @@ mod tests {
             agents::list(&f.host.db.lock().unwrap(), f.a.project_id)
                 .unwrap()
                 .len(),
-            3
+            4
         );
         // Un outil autorisé passe ; un outil inconnu reste « inconnu ».
         assert!(!call(&f, &reviewer, "post_message", json!({"text": "ok"})).0);
