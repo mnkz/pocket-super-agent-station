@@ -17,6 +17,7 @@ import {
 } from "lucide-react";
 import "../skills.css";
 import { ctxProps } from "./ContextMenu";
+import { copyAction } from "../hooks/ctxActions";
 import Markdown from "./Markdown";
 import SkillsLibSettings from "./SkillsLibSettings";
 import SkillPacks from "./SkillPacks";
@@ -371,7 +372,20 @@ function RepoDetailPane({ repo, currentProjectId }: { repo: RepoInfo; currentPro
           ) : (
             <ul className="skills-repo-skills" data-testid="skills-repo-skills">
               {skills.map((s) => (
-                <li key={s.dir}>
+                <li
+                  key={s.dir}
+                  {...ctxProps(() => [
+                    ...(installed.some((i) => i.owner === repo.owner && i.repo === repo.name && i.skill === s.folder)
+                      ? []
+                      : [{ id: "install", label: t("ctx.install"), onSelect: () => { setDir(s.dir); setFlowDir(s.dir); } }]),
+                    { id: "copy", label: t("ctx.copyName"), onSelect: copyAction(t, toast, s.folder) },
+                    {
+                      id: "github",
+                      label: t("ctx.openGithub"),
+                      onSelect: () => void openUrl(`${repo.htmlUrl}/tree/HEAD/${s.dir}`).catch((e: unknown) => toast.error(errMsg(e))),
+                    },
+                  ])}
+                >
                   <button
                     type="button"
                     className="skills-skill-btn"

@@ -258,6 +258,3 @@
   flex-wrap: wrap;
   margin-top: auto;
 }
-.mc-stop:hover:not(:disabled) {
-  color: var(--st-failed);
-}

@@ -13,7 +13,6 @@ import {
   Coins,
   Flame,
   GitBranch,
-  GitCompare,
   Hash,
   Hourglass,
   LayoutGrid,
@@ -45,6 +44,8 @@ import CostShare, { TodayCost } from "./CostShare";
 import RoleBadge from "./RoleBadge";
 import { useAdvanced } from "../hooks/advanced";
 import { useTrust } from "../hooks/trust";
+import { ctxProps } from "./ContextMenu";
+import { agentMenu } from "../hooks/ctxActions";
 
 interface Props {
   onOpenTerminal: (sessionId: number) => void;
@@ -111,6 +112,7 @@ function AgentCard({ a, now, cliName, model, role, wasteHigh, share, busy, onOpe
   const lng = i18n.language;
   const [reply, setReply, clearReply] = useDraft(`reply:${a.id}`);
   const trust = useTrust();
+  const toast = useToast();
   const dur = durationMs(a, now);
   const pct = budgetPct(a);
   const running = a.state === "running" || a.state === "waiting" || a.state === "trust";
@@ -120,7 +122,26 @@ function AgentCard({ a, now, cliName, model, role, wasteHigh, share, busy, onOpe
     void onReply(a, reply).then(() => clearReply());
   };
   return (
-    <li className={`mc-card mc-card--${a.state}`} data-testid={`mc-card-${a.id}`} data-state={a.state}>
+    <li
+      className={`mc-card mc-card--${a.state}`}
+      data-testid={`mc-card-${a.id}`}
+      data-state={a.state}
+      tabIndex={0}
+      {...ctxProps(() =>
+        agentMenu({
+          t,
+          toast,
+          agent: a,
+          sessions: [],
+          lead: [
+            ...(a.sessionId !== null ? [{ id: "open", label: t("ctx.open"), onSelect: () => onOpenTerminal(a.sessionId ?? 0) }] : []),
+            { id: "diff", label: t("ctx.diff"), onSelect: () => onDiff(a) },
+            ...(running && a.sessionId !== null ? [{ id: "stop", label: t("ctx.stop"), disabled: busy, onSelect: () => onStop(a) }] : []),
+          ],
+          onResume: () => onResume(a),
+        }),
+      )}
+    >
       <div className="mc-card-top">
         <strong className="mc-name" title={a.name}>
           {a.name}
@@ -234,22 +255,6 @@ function AgentCard({ a, now, cliName, model, role, wasteHigh, share, busy, onOpe
           >
             <SquareTerminal size={13} aria-hidden="true" />
             {t("mission.open")}
-          </button>
-        )}
-        <button type="button" className="btn btn--sm btn--ghost" data-testid={`mc-diff-${a.id}`} onClick={() => onDiff(a)}>
-          <GitCompare size={13} aria-hidden="true" />
-          {t("mission.diff")}
-        </button>
-        {running && a.sessionId !== null && (
-          <button
-            type="button"
-            className="btn btn--sm btn--ghost mc-stop"
-            data-testid={`mc-stop-${a.id}`}
-            disabled={busy}
-            onClick={() => onStop(a)}
-          >
-            <Square size={13} aria-hidden="true" />
-            {t("mission.stop")}
           </button>
         )}
         {a.state === "trust" && a.sessionId !== null && (

@@ -2,7 +2,8 @@ import { useState } from "react";
 import InfoTip from "./InfoTip";
 import { ask } from "@tauri-apps/plugin-dialog";
 import { useTranslation } from "react-i18next";
-import { Copy, Loader2, Pencil, Plus, RotateCcw, Trash2 } from "lucide-react";
+import { Loader2, Pencil, Plus, RotateCcw } from "lucide-react";
+import { ctxProps } from "./ContextMenu";
 import { clisRes } from "../hooks/data";
 import {
   PERMISSION_MODES,
@@ -292,7 +293,21 @@ function ProfilesPanel() {
       )}
       <ul className="cli-cards">
         {profiles.map((p) => (
-          <li key={p.id} className="cli-card profile-card">
+          <li
+            key={p.id}
+            className="cli-card profile-card"
+            tabIndex={0}
+            {...ctxProps(() => [
+              { id: "edit", label: t("profiles.editShort"), disabled: busy, onSelect: () => setEditing(editing === p.id ? null : p.id) },
+              { id: "duplicate", label: t("profiles.duplicateShort"), disabled: busy, onSelect: () => duplicate(p) },
+              ...(p.builtin
+                ? []
+                : [
+                    { kind: "separator" as const, id: "s1" },
+                    { id: "delete", label: t("profiles.deleteShort"), danger: true, disabled: busy, onSelect: () => remove(p) },
+                  ]),
+            ])}
+          >
             <div className="cli-card-head">
               <strong className="cli-card-name">{p.name}</strong>
               <RoleBadge role={p.role} />
@@ -310,28 +325,6 @@ function ProfilesPanel() {
                 >
                   <Pencil size={13} aria-hidden="true" />
                 </button>
-                <button
-                  type="button"
-                  className="icon-btn"
-                  aria-label={t("profiles.duplicate", { name: p.name })}
-                  title={t("profiles.duplicateShort")}
-                  disabled={busy}
-                  onClick={() => void duplicate(p)}
-                >
-                  <Copy size={13} aria-hidden="true" />
-                </button>
-                {!p.builtin && (
-                  <button
-                    type="button"
-                    className="icon-btn icon-btn--danger"
-                    aria-label={t("profiles.delete", { name: p.name })}
-                    title={t("profiles.deleteShort")}
-                    disabled={busy}
-                    onClick={() => void remove(p)}
-                  >
-                    <Trash2 size={13} aria-hidden="true" />
-                  </button>
-                )}
               </span>
             </div>
             <p className="cli-card-meta muted small">
