@@ -51,6 +51,8 @@ export interface LEdge {
   /** `null` : le projet. */
   from: number | null;
   to: number;
+  /** Tracé orthogonal par un tronc commun, quand l'orchestrateur a plusieurs enfants. */
+  path?: string;
 }
 
 export interface Layout {
@@ -77,11 +79,36 @@ interface Row {
 interface Block {
   head: Agent | null;
   rows: Row[];
+  /** Rangées réparties en colonnes (calculé après tri). */
+  cols: Row[][];
+  /** Plusieurs colonnes : les relecteurs sont posés sous leur auteur, dans la même colonne. */
+  inline: boolean;
   /** Relecteurs de l'orchestrateur : sous les enfants. */
   headReviewers: Agent[];
 }
 
 const stack = (hs: number[]): number => hs.reduce((a, b) => a + b, 0) + ITEM_GAP * Math.max(0, hs.length - 1);
+
+/** Hauteur maximale d'une colonne d'enfants : quatre cartes complètes. */
+const COL_CAP = 4 * EST_H + 3 * ITEM_GAP;
+
+/** Répartit des hauteurs en colonnes consécutives sans dépasser `COL_CAP` ; renvoie les indices par colonne. */
+function pack(hs: number[]): number[][] {
+  const out: number[][] = [];
+  let cur: number[] = [];
+  let curH = 0;
+  hs.forEach((h, i) => {
+    if (cur.length > 0 && curH + ITEM_GAP + h > COL_CAP) {
+      out.push(cur);
+      cur = [];
+      curH = 0;
+    }
+    curH += (cur.length > 0 ? ITEM_GAP : 0) + h;
+    cur.push(i);
+  });
+  if (cur.length > 0) out.push(cur);
+  return out;
+}
 
 /**
  * Disposition hiérarchique de gauche à droite : projet, orchestrateurs, agents
@@ -102,6 +129,7 @@ export function layoutGraph(
   isOrchestrator: (a: Agent) => boolean,
   heights: Heights,
   termIds: number[] = [],
+  finished: ReadonlySet<number> = new Set<number>(),
 ): Layout {
   const hOf = (id: number | "root"): number => heights.get(id) ?? EST_H;
   const byId = new Map(agents.map((a) => [a.id, a]));
@@ -126,21 +154,45 @@ export function layoutGraph(
     const l = level(a);
     if (l === "reviewer") continue;
     if (l === "orchestrator") {
-      const b: Block = { head: a, rows: [], headReviewers: reviewersOf.get(a.id) ?? [] };
+      const b: Block = { head: a, rows: [], headReviewers: reviewersOf.get(a.id) ?? [], cols: [], inline: false };
       blocks.push(b);
       blockOf.set(a.id, b);
     } else if (parentOrch(a) === null) {
-      blocks.push({ head: null, rows: [rowOf(a)], headReviewers: [] });
+      blocks.push({ head: null, rows: [rowOf(a)], headReviewers: [], cols: [], inline: false });
     }
   }
   for (const a of agents) {
     const p = level(a) === "agent" ? parentOrch(a) : null;
     if (p !== null) blockOf.get(p.id)?.rows.push(rowOf(a));
   }
+  // Enfants d'un orchestrateur : en cours d'abord, puis terminés (les plus récents en premier).
+  const rowH = (r: Row, inline: boolean): number =>
+    inline
+      ? hOf(r.author.id) + (r.reviewers.length > 0 ? ITEM_GAP + stack(r.reviewers.map((v) => hOf(v.id))) : 0)
+      : Math.max(hOf(r.author.id), stack(r.reviewers.map((v) => hOf(v.id))));
+  for (const b of blocks) {
+    if (b.head !== null) {
+      b.rows.sort((p, q) => {
+        const fp = finished.has(p.author.id);
+        const fq = finished.has(q.author.id);
+        if (fp !== fq) return fp ? 1 : -1;
+        return fp ? q.author.id - p.author.id : p.author.id - q.author.id;
+      });
+    }
+    let groups = pack(b.rows.map((r) => rowH(r, false)));
+    if (groups.length > 1) {
+      b.inline = true;
+      groups = pack(b.rows.map((r) => rowH(r, true)));
+    }
+    b.cols = groups.map((g) => g.flatMap((i) => (b.rows[i] === undefined ? [] : [b.rows[i] as Row])));
+  }
+  const nAgentCols = Math.max(1, ...blocks.map((b) => b.cols.length));
+  const revInColumn = (b: Block): boolean => !b.inline;
+  const hasRevCol = blocks.some((b) => b.headReviewers.length > 0 || (revInColumn(b) && b.rows.some((r) => r.reviewers.length > 0)));
 
   const hasOrch = blocks.some((b) => b.head !== null);
   const hasAgent = agents.some((a) => level(a) === "agent");
-  const hasRev = agents.some(isReviewer);
+  const hasRev = hasRevCol;
 
   // Colonnes utilisées uniquement : pas de colonne vide.
   const cols: LCol[] = [];
@@ -155,17 +207,22 @@ export function layoutGraph(
   for (const key of ["orchestrator", "agent", "reviewer"] as const) {
     const used = key === "orchestrator" ? hasOrch : key === "agent" ? hasAgent : hasRev;
     if (!used) continue;
-    cols.push({ key, x, w: WIDTH[key] });
+    const n = key === "agent" ? nAgentCols : 1;
+    const span = n * WIDTH[key] + (n - 1) * COL_GAP;
+    cols.push({ key, x, w: span });
     colX.set(key, x);
-    x += WIDTH[key] + COL_GAP;
+    x += span + COL_GAP;
   }
+  const agentX = (k: number): number => (colX.get("agent") ?? PAD) + k * (WIDTH.agent + COL_GAP);
   const width = x - COL_GAP + PAD;
 
   const boxes = new Map<number, LBox>();
-  const place = (id: number, level: Level, cy: number): void => {
+  const place = (id: number, level: Level, cy: number, px?: number): void => {
     const h = hOf(id);
-    boxes.set(id, { x: colX.get(level) ?? PAD, y: cy - h / 2, w: WIDTH[level], h, cy });
+    boxes.set(id, { x: px ?? colX.get(level) ?? PAD, y: cy - h / 2, w: WIDTH[level], h, cy });
   };
+  /** Tronc commun (bas des colonnes d'enfants) par orchestrateur. */
+  const rails = new Map<number, number>();
   /** Empile des relecteurs centrés sur `cy`. */
   const placeReviewers = (rs: Agent[], cy: number): void => {
     let top = cy - stack(rs.map((r) => hOf(r.id))) / 2;
@@ -179,8 +236,8 @@ export function layoutGraph(
   const topCenters: number[] = [];
   for (const b of blocks) {
     // Coordonnées relatives au haut du bloc ; décalées ensuite pour que rien ne passe sous 0.
-    const rowHs = b.rows.map((r) => Math.max(hOf(r.author.id), stack(r.reviewers.map((v) => hOf(v.id)))));
-    const kidsH = stack(rowHs);
+    const colRowHs = b.cols.map((c) => c.map((r) => rowH(r, b.inline)));
+    const kidsH = Math.max(0, ...colRowHs.map(stack));
     const extraH = stack(b.headReviewers.map((v) => hOf(v.id)));
     const colH = kidsH + (extraH > 0 ? (kidsH > 0 ? ITEM_GAP : 0) + extraH : 0);
     const headCy = b.rows.length > 0 ? kidsH / 2 : colH / 2;
@@ -188,14 +245,28 @@ export function layoutGraph(
     const top = Math.min(0, b.head === null ? 0 : headCy - headH / 2);
     const bottom = Math.max(colH, b.head === null ? 0 : headCy + headH / 2);
     const origin = cursor - top;
-    let y = 0;
-    b.rows.forEach((r, i) => {
-      const rh = rowHs[i] ?? 0;
-      place(r.author.id, "agent", origin + y + rh / 2);
-      placeReviewers(r.reviewers, origin + y + rh / 2);
-      y += rh + ITEM_GAP;
+    b.cols.forEach((col, k) => {
+      let y = 0;
+      col.forEach((r, i) => {
+        const rh = colRowHs[k]?.[i] ?? 0;
+        if (b.inline) {
+          // Auteur en haut de la rangée, relecteurs juste dessous : le lien de relecture reste court.
+          const ah = hOf(r.author.id);
+          place(r.author.id, "agent", origin + y + ah / 2, agentX(k));
+          let ry = origin + y + ah + ITEM_GAP;
+          for (const v of r.reviewers) {
+            place(v.id, "reviewer", ry + hOf(v.id) / 2, agentX(k));
+            ry += hOf(v.id) + ITEM_GAP;
+          }
+        } else {
+          place(r.author.id, "agent", origin + y + rh / 2);
+          placeReviewers(r.reviewers, origin + y + rh / 2);
+        }
+        y += rh + ITEM_GAP;
+      });
     });
     if (b.head !== null) {
+      rails.set(b.head.id, origin + kidsH + 10);
       place(b.head.id, "orchestrator", origin + headCy);
       if (extraH > 0) {
         const start = origin + kidsH + (kidsH > 0 ? ITEM_GAP : 0);
@@ -235,7 +306,23 @@ export function layoutGraph(
   for (const a of agents) {
     if (level(a) === "reviewer") continue;
     const p = level(a) === "agent" ? parentOrch(a) : null;
-    tree.push({ from: p === null ? null : p.id, to: a.id });
+    const edge: LEdge = { from: p === null ? null : p.id, to: a.id };
+    const pb = p === null ? undefined : boxes.get(p.id);
+    const cb = boxes.get(a.id);
+    const blk = p === null ? undefined : blockOf.get(p.id);
+    if (p !== null && pb !== undefined && cb !== undefined && blk !== undefined && blk.rows.length > 1) {
+      // Tronc commun dans la gouttière avant chaque colonne ; les colonnes suivantes passent sous les cartes.
+      const k = blk.cols.findIndex((c) => c.some((r) => r.author.id === a.id));
+      const x1 = pb.x + pb.w;
+      const g0 = x1 + COL_GAP / 2;
+      const gk = agentX(k) - COL_GAP / 2;
+      const rail = rails.get(p.id) ?? cb.cy;
+      edge.path =
+        k <= 0
+          ? `M${x1} ${pb.cy} H ${g0} V ${cb.cy} H ${cb.x}`
+          : `M${x1} ${pb.cy} H ${g0} V ${rail} H ${gk} V ${cb.cy} H ${cb.x}`;
+    }
+    tree.push(edge);
   }
   const reviews: LEdge[] = agents.filter(isReviewer).map((r) => ({ from: r.reviewOf, to: r.id }));
   const height = Math.max(contentBottom, root.y + root.h, termsBottom) + PAD;

@@ -272,7 +272,7 @@ function BudgetLine({ agentId, spent, isLive, budget, sessions }: BudgetLineProp
 }
 
 function ActivityGraph({ project, agentsVersion, onOpenSettings, onOpenTerminal, tab }: Props) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const sessions = useSessions();
   const projectId = project?.id ?? null;
   const agentsState = agentsRes.use(projectId);
@@ -284,6 +284,16 @@ function ActivityGraph({ project, agentsVersion, onOpenSettings, onOpenTerminal,
   const toast = useToast();
   const [terminals, setTerminals] = useState<ProjectTerminal[]>([]);
   const [now, setNow] = useState<number>(() => Date.now());
+  const [selected, setSelected] = useState<number | null>(null);
+  // Agents terminés (ok ou échec) : cartes compactes, rangées après les agents en cours.
+  const finished = useMemo(() => {
+    const ids = new Set<number>();
+    for (const a of agents) {
+      const st = visualStatus(a.id, sessions, a.sessionState);
+      if ((st === "ok" || st === "failed") && a.reviewState !== "waiting" && a.reviewState !== "cancelled") ids.add(a.id);
+    }
+    return ids;
+  }, [agents, sessions]);
   const layout = useMemo(
     () =>
       layoutGraph(
@@ -291,8 +301,9 @@ function ActivityGraph({ project, agentsVersion, onOpenSettings, onOpenTerminal,
         (a) => profiles.find((p) => p.id === a.profileId)?.role === "orchestrator",
         heights,
         terminals.map((x) => x.sessionId),
+        finished,
       ),
-    [agents, profiles, heights, terminals],
+    [agents, profiles, heights, terminals, finished],
   );
   // Terminaux hors agents : liste, port et dernière ligne fournis par Rust ; relevé périodique tant qu'un tourne.
   const termsRunning = terminals.some((x) => x.status === "running");
@@ -389,7 +400,6 @@ function ActivityGraph({ project, agentsVersion, onOpenSettings, onOpenTerminal,
   const conflictState = conflictsRes.use(projectId);
   const flags = useMemo(() => flagsByAgent(conflictState.data), [conflictState.data]);
   const [stats, setStats] = useState<Record<number, DiffStats>>({});
-  const [selected, setSelected] = useState<number | null>(null);
   const [backstageId, setBackstageId] = useState<number | null>(null);
   const [tick, setTick] = useState<number>(0);
   const [previewIds, setPreviewIds] = useState<number[]>([]);
@@ -522,6 +532,12 @@ function ActivityGraph({ project, agentsVersion, onOpenSettings, onOpenTerminal,
     if (r.kind === "review") {
       const x1 = A.x + A.w;
       const x2 = B.x - 3;
+      if (A.x === B.x) {
+        // Relecteur sous son auteur, dans la même colonne : lien vertical court.
+        const vx = A.x + 20;
+        crossEdges.push({ r, d: `M${vx} ${A.y + A.h} V ${B.y - 3}`, label: null });
+        return;
+      }
       crossEdges.push({ r, d: edgePath(x1, A.cy, x2, B.cy), label: { x: x2 - 36, y: B.cy - 8 } });
       return;
     }
@@ -602,6 +618,9 @@ function ActivityGraph({ project, agentsVersion, onOpenSettings, onOpenTerminal,
     const spent = Math.max(entry?.spentUsd ?? 0, liveCost ?? 0);
     const isLive = liveCost !== undefined && liveCost >= (entry?.spentUsd ?? 0) && liveCost > 0;
     const classes = ["node", "node--agent", `node--${status}`];
+    const compact = finished.has(a.id) && !chief && selected !== a.id;
+    if (finished.has(a.id) && !chief) classes.push("node--done");
+    if (compact) classes.push("node--compact");
     if (chief) classes.push("node--chief");
     if (waiting) classes.push("node--waiting");
     if (cancelled) classes.push("node--cancelled");
@@ -640,6 +659,20 @@ function ActivityGraph({ project, agentsVersion, onOpenSettings, onOpenTerminal,
               if (selected !== a.id && sid !== undefined) onOpenTerminal(sid);
             }}
           >
+            {compact ? (
+              <div className="node-compact-line">
+                <StatusDot status={status} label={label} />
+                <strong className="node-name" title={a.name}>{a.name}</strong>
+                {role !== undefined && <RoleBadge role={role} />}
+                {s !== undefined && (
+                  <span className="mono small node-compact-diff">
+                    <span className="add">+{s.insertions}</span> <span className="del">−{s.deletions}</span>
+                  </span>
+                )}
+                {!inDemo && spent > 0 && <span className="mono small muted">{formatUsd(spent, i18n.language)}</span>}
+              </div>
+            ) : (
+            <>
             <div className="node-top">
               {chief && (
                 <span className="chief-icon" aria-hidden="true">
@@ -725,6 +758,8 @@ function ActivityGraph({ project, agentsVersion, onOpenSettings, onOpenTerminal,
                   </>
                 )}
               </>
+            )}
+            </>
             )}
           </button>
           {status === "interrupted" && a.reviewState === null && (
@@ -857,7 +892,7 @@ function ActivityGraph({ project, agentsVersion, onOpenSettings, onOpenTerminal,
                   className={`edge edge--${visualStatus(e.to, sessions, posOf.get(e.to)?.agent.sessionState)}`}
                   data-parent={e.from ?? "root"}
                   data-child={e.to}
-                  d={edgePath(x1, y1, child.x, child.cy)}
+                  d={e.path ?? edgePath(x1, y1, child.x, child.cy)}
                 />
               );
             })}

@@ -396,6 +396,33 @@ button:disabled {
 .node--agent.node--failed {
   border-color: color-mix(in srgb, var(--st-failed) 45%, var(--border));
 }
+.node--agent.node--done {
+  border-style: dashed;
+}
+.node--agent.node--compact {
+  padding-top: 6px;
+  padding-bottom: 6px;
+}
+.node-compact-line {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+.node-compact-line .node-name {
+  flex: 1 1 0;
+  font-size: 13px;
+}
+.node-compact-line > * {
+  flex-shrink: 0;
+}
+.node-compact-line > .node-name {
+  flex-shrink: 1;
+}
+.node-compact-diff {
+  font-variant-numeric: tabular-nums;
+  font-size: 11px;
+}
 .dot--connected {
   background: var(--st-running);
 }
