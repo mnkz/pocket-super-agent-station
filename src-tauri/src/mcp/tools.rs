@@ -175,7 +175,8 @@ fn tool_defs() -> Value {
                 "task": {"type": "string", "description": "Brief de la tâche : objectif, fichiers, critère de fin, commande de vérification"},
                 "name": {"type": "string", "description": "Nom de l'agent (par défaut : nom du profil)"},
                 "reviewOf": {"type": "integer", "description": "Profil relecteur : identifiant de l'agent à relire (donné ensuite à submit_review)"},
-                "tier": {"type": "string", "enum": ["light", "standard", "heavy"], "description": "Niveau de modèle, pour un profil dont le modèle est auto : light pour une tâche mécanique (renommer, formater, doc, import, test simple), heavy pour une tâche de fond (architecture, sécurité, bug difficile). Absent : choisi d'après le texte de la tâche."},
+                "tier": {"type": "string", "enum": ["light", "standard", "heavy"], "description": "Niveau de modèle, pour un profil dont le modèle est auto : light pour une tâche mécanique (renommer, formater, doc, import, test simple), heavy seulement pour de la conception/architecture ou un problème que standard a raté (exige `reason`, sinon ramené à standard). Absent : choisi d'après le texte de la tâche."},
+                "reason": {"type": "string", "description": "Obligatoire avec tier=heavy : raison courte (une phrase)."},
                 "taskId": {"type": "string", "description": "Identifiant d'une tâche du plan (submit_plan) que cet agent exécute : elle est marquée terminée ou en échec à la fin de l'agent. Ses dépendances doivent être terminées."}
             }, "required": ["profile", "task"]}
         },
@@ -247,6 +248,7 @@ fn tool_defs() -> Value {
                     "brief": {"type": "string", "description": "Brief : objectif, fichiers, critère de fin, commande de vérification"},
                     "deps": {"type": "array", "items": {"type": "string"}, "description": "Identifiants des tâches à terminer d'abord"},
                     "tier": {"type": "string", "enum": ["light", "standard", "heavy"]},
+                    "reason": {"type": "string", "description": "Obligatoire avec tier=heavy (une phrase), sinon ramené à standard"},
                     "role": {"type": "string", "enum": ["dev", "reviewer", "tester", "researcher"], "description": "Rôle de l'agent (défaut dev)"},
                     "profile": {"type": "string", "description": "Nom d'un profil de list_profiles (remplace role)"}
                 }, "required": ["id", "title", "brief"]}},
@@ -257,7 +259,7 @@ fn tool_defs() -> Value {
             "name": "submit_recipe",
             "description": "Soumet une recette : un plan JSON que la station exécute seule, sans toi (étapes agent, check, review, test, merge). Elle relance un agent dont le check échoue, renvoie les remarques du relecteur à l'auteur et fusionne. Tu n'es réveillé qu'en cas d'échec définitif, de budget atteint ou à la fin (bilan). Vérifie d'abord list_recipes. Réponse : runId et status (proposed = attend la validation de l'utilisateur dans l'app, running = lancée).",
             "inputSchema": {"type": "object", "properties": {
-                "recipe": {"type": "object", "description": "{name, budgetUsd?, steps:[{id, kind: agent|check|review|test|merge, title?, brief (agent, test), profile?, tier? (light|standard|heavy), check? (commande après l'agent, une ligne ≤300 car.), retries? (0-3, défaut 1), run (kind check), of (review/check: un id ; merge: liste d'ids d'étapes agent), deps:[ids]}]}, 30 étapes max"},
+                "recipe": {"type": "object", "description": "{name, budgetUsd?, steps:[{id, kind: agent|check|review|test|merge, title?, brief (agent, test), profile?, tier? (light|standard|heavy ; heavy exige reason, sinon standard), reason?, check? (commande après l'agent, une ligne ≤300 car.), retries? (0-3, défaut 1), run (kind check), of (review/check: un id ; merge: liste d'ids d'étapes agent), deps:[ids]}]}, 30 étapes max"},
                 "saved": {"type": "string", "description": "Nom d'une recette de list_recipes à rejouer telle quelle (à la place de recipe)"}
             }}
         },
@@ -589,6 +591,15 @@ fn spawn_agent(host: &dyn Host, grant: Grant, args: &Value) -> ToolResult {
         })?),
         Some(_) => return Err("Paramètre `tier` invalide (texte attendu)".into()),
     };
+    // heavy exige une raison courte ; sans elle, standard.
+    let (explicit, tier_note) = match explicit {
+        Some(t) => {
+            let (t, downgraded) =
+                routing::gate_heavy(t, args.get("reason").and_then(Value::as_str));
+            (Some(t), downgraded.then_some(routing::HEAVY_NOTE))
+        }
+        None => (None, None),
+    };
     let review_of = match args.get("reviewOf") {
         None | Some(Value::Null) => None,
         Some(v) => {
@@ -689,7 +700,7 @@ fn spawn_agent(host: &dyn Host, grant: Grant, args: &Value) -> ToolResult {
             Ok(json!({
             "agentId": agent.id, "sessionId": session, "name": agent.name,
             "profile": profile.name, "cli": profile.cli_id, "branch": agent.branch,
-            "tier": agent.tier, "taskId": task_ext,
+            "tier": agent.tier, "taskId": task_ext, "tierNote": tier_note,
             }))
         }
         Err(e) => {
@@ -1079,6 +1090,7 @@ fn submit_recipe(host: &dyn Host, grant: Grant, args: &Value) -> ToolResult {
     host.recipe_changed(grant.project_id);
     Ok(json!({
         "runId": done.run_id, "status": done.status,
+        "tierNote": (!done.heavy_downgraded.is_empty()).then(|| format!("Étapes {} : {}", done.heavy_downgraded.join(", "), routing::HEAVY_NOTE)),
         "note": if done.status == crate::recipes::RUN_RUNNING {
             "Recette lancée par la station. Ne lance aucun agent toi-même : attends le message de fin."
         } else {
@@ -1124,6 +1136,7 @@ fn submit_plan(host: &dyn Host, grant: Grant, args: &Value) -> ToolResult {
         .unwrap_or(false);
     let all = profiles::list(&*lock(host)?)?;
     let mut tasks = Vec::new();
+    let mut downgrades: Vec<String> = Vec::new();
     for (i, t) in list.iter().enumerate() {
         let field = |k: &str| t.get(k).and_then(Value::as_str).map(str::trim);
         let id = field("id")
@@ -1155,12 +1168,15 @@ fn submit_plan(host: &dyn Host, grant: Grant, args: &Value) -> ToolResult {
         };
         let tier = match field("tier") {
             None | Some("") => None,
-            Some(v) => Some(
-                routing::Tier::parse(v)
-                    .ok_or_else(|| format!("Tâche {id} : tier invalide : {v}"))?
-                    .as_str()
-                    .to_string(),
-            ),
+            Some(v) => {
+                let parsed = routing::Tier::parse(v)
+                    .ok_or_else(|| format!("Tâche {id} : tier invalide : {v}"))?;
+                let (eff, downgraded) = routing::gate_heavy(parsed, field("reason"));
+                if downgraded {
+                    downgrades.push(id.to_string());
+                }
+                Some(eff.as_str().to_string())
+            }
         };
         // Profil nommé, sinon premier profil du rôle demandé (dev par défaut).
         let profile = match (field("profile").filter(|s| !s.is_empty()), field("role")) {
@@ -1201,6 +1217,7 @@ fn submit_plan(host: &dyn Host, grant: Grant, args: &Value) -> ToolResult {
     host.plan_changed(grant.project_id);
     Ok(json!({
         "submitted": true, "tasks": tasks.len(), "ready": ready, "auto": auto,
+        "tierNote": (!downgrades.is_empty()).then(|| format!("Tâches {} : {}", downgrades.join(", "), routing::HEAVY_NOTE)),
         "note": if auto {
             "Mode auto : la station lance les tâches prêtes et les suivantes à mesure des fins."
         } else {
@@ -2241,6 +2258,9 @@ mod tests {
             let mut a = json!({"profile": "Dev", "task": task});
             if let Some(t) = tier {
                 a["tier"] = json!(t);
+                if t == "heavy" {
+                    a["reason"] = json!("conception de l'architecture");
+                }
             }
             // Une place à chaque appel : on ne garde que le dernier agent créé.
             station::update(

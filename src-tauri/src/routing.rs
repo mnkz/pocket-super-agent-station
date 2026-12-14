@@ -43,6 +43,19 @@ impl Tier {
     }
 }
 
+/// Réponse donnée quand `heavy` est demandé sans `reason`.
+pub const HEAVY_NOTE: &str = "tier=heavy refusé faute de `reason` : ramené à standard. heavy n'est permis, avec une `reason` courte, que pour de la conception/architecture ou un problème que standard a déjà raté ; retouches, corrections et réglages = standard.";
+
+/// `heavy` exige une raison non vide. Renvoie le niveau effectif et vrai si
+/// `heavy` a été ramené à `standard`.
+pub fn gate_heavy(tier: Tier, reason: Option<&str>) -> (Tier, bool) {
+    if tier == Tier::Heavy && reason.is_none_or(|r| r.trim().is_empty()) {
+        (Tier::Standard, true)
+    } else {
+        (tier, false)
+    }
+}
+
 /// Modèle par défaut d'un (CLI, niveau) : celui que déclare l'adaptateur.
 fn default_model(cli: &str, tier: Tier) -> &'static str {
     crate::adapters::get(cli).map_or("", |a| a.model.tier(tier.as_str()))
@@ -551,5 +564,14 @@ mod tests {
         // Sans agy parmi les CLI connues, la ligne disparaît.
         r.normalize(&["claude"]);
         assert!(!r.0.contains_key(AGY_EFFORT_ROW));
+    }
+
+    #[test]
+    fn heavy_exige_une_raison() {
+        assert_eq!(gate_heavy(Tier::Heavy, None), (Tier::Standard, true));
+        assert_eq!(gate_heavy(Tier::Heavy, Some("  ")), (Tier::Standard, true));
+        assert_eq!(gate_heavy(Tier::Heavy, Some("archi")), (Tier::Heavy, false));
+        assert_eq!(gate_heavy(Tier::Light, None), (Tier::Light, false));
+        assert_eq!(gate_heavy(Tier::Standard, None), (Tier::Standard, false));
     }
 }

@@ -216,7 +216,7 @@ macro_rules! orch_loop_lines {
 /// exécuté par la station, sans lui dans la boucle.
 macro_rules! recipe_lines {
     () => {
-        "- Demande de plus d'une étape : écris UNE recette avec submit_recipe (elle prime sur submit_plan et spawn_agent). Consulte d'abord list_recipes et rejoue une recette enregistrée (saved) si elle convient. Mets un check (commande de build ou de test, une ligne) sur chaque étape dev, une relecture (review) puis un Testeur Haiku (test) avant la fusion (merge), et le niveau heavy seulement si c'est justifié. Ensuite ne lance, ne relis et ne relance rien : attends le message [station] de fin (la station ne te réveille qu'en cas d'échec définitif, de budget atteint ou à la fin). spawn_agent direct : réservé aux demandes d'une seule étape.\n"
+        "- Demande de plus d'une étape : écris UNE recette avec submit_recipe (elle prime sur submit_plan et spawn_agent). Consulte d'abord list_recipes et rejoue une recette enregistrée (saved) si elle convient. Mets un check (commande de build ou de test, une ligne) sur chaque étape dev, une relecture (review) puis un Testeur Haiku (test) avant la fusion (merge), et le niveau heavy (avec reason) seulement pour de la conception ou un problème que standard a raté. Ensuite ne lance, ne relis et ne relance rien : attends le message [station] de fin (la station ne te réveille qu'en cas d'échec définitif, de budget atteint ou à la fin). spawn_agent direct : réservé aux demandes d'une seule étape.\n"
     };
 }
 
@@ -264,7 +264,7 @@ const BUILTINS: [BuiltinSpec; 5] = [
 - Deux livrables indépendants ou plus : soumets d'abord le plan (tâches et dépendances) avec submit_plan, pas avec post_message. Si le mode auto du projet est actif, la station lance les tâches prêtes ; sinon lance toi-même en parallèle, avec spawn_agent (taskId = l'identifiant de la tâche), toutes les tâches prêtes. Lance chaque suivante dès que ses dépendances sont terminées. Si spawn_agent répond « Limite atteinte », attends la fin d'un agent puis relance.\n\
 - Tu es prévenu dans ta session quand un agent finit : lis alors read_result. get_status donne l'état réel (outcome, durationSecs, endedAt) ; ne devine jamais une durée ou une fin.\n\
 - Un agent = un livrable, jamais un agent fourre-tout. N éléments similaires à produire = N tâches parallèles.\n\
-- Choisis le niveau tâche par tâche : tier=light pour le mécanique ou une recherche simple, tier=standard par défaut, tier=heavy pour une conception difficile. Choisis aussi le rôle : chercheur, dev, relecteur, testeur.\n\
+- Choisis le niveau tâche par tâche : tier=light pour le mécanique ou une recherche simple, tier=standard par défaut, tier=heavy SEULEMENT pour de la conception/architecture ou un problème que standard a déjà raté, avec un champ reason d'une phrase (sans reason, la station ramène à standard) ; retouches, corrections, réglages et petits changements = standard. Choisis aussi le rôle : chercheur, dev, relecteur, testeur.\n\
 - Recherche ou collecte d'infos : un chercheur, avant les tâches qui en dépendent ; recopie son rapport dans leur brief.\n\
 - Après les dev, lance un relecteur sur l'ensemble si le changement est conséquent.\n",
             orch_loop_lines!(),
@@ -467,7 +467,7 @@ fn sha256_hex(data: &[u8]) -> String {
 ///    attendue en cas d'écart).
 #[cfg(test)]
 const CURRENT_FINGERPRINTS: [(Role, &str); 5] = [
-    (Role::Orchestrator, "01ba7619d13c44d3"),
+    (Role::Orchestrator, "5871f3ac1aa23db8"),
     (Role::Dev, "c0303bb1b6a442a9"),
     (Role::Reviewer, "592c6bba3db55744"),
     (Role::Tester, "4e2146747f9ab147"),
@@ -480,6 +480,7 @@ const CURRENT_FINGERPRINTS: [(Role, &str); 5] = [
 /// intégré dont le texte stocké a l'une de ces empreintes n'a jamais été modifié
 /// par l'utilisateur : il reçoit la consigne courante. Un autre texte n'est pas touché.
 const PAST_FINGERPRINTS: &[(Role, &str)] = &[
+    (Role::Orchestrator, "01ba7619d13c44d3"), // 3d17836 (sans la règle « heavy exige reason »)
     (Role::Orchestrator, "97d4b69a0c012ddb"), // b2803d4
     (Role::Orchestrator, "a63a6d38b779d644"), // b2803d4
     (Role::Orchestrator, "4c0eb0b082462aa4"), // 37d8283

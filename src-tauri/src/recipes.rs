@@ -106,6 +106,9 @@ pub struct Step {
     pub profile: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none", default)]
     pub tier: Option<String>,
+    /// Raison de `tier = heavy` (obligatoire, sinon l'étape passe à standard).
+    #[serde(skip_serializing_if = "Option::is_none", default)]
+    pub reason: Option<String>,
     pub title: String,
     #[serde(default)]
     pub brief: String,
@@ -192,7 +195,18 @@ fn id_list(id: &str, key: &str, v: &Value) -> Result<Vec<String>, String> {
 }
 
 /// Valide et normalise une recette soumise (JSON, jamais de code exécutable).
+#[cfg(test)]
 pub fn parse_recipe(v: &Value, profs: &[ProfileRef]) -> Result<Recipe, String> {
+    parse_recipe_noted(v, profs).map(|(r, _)| r)
+}
+
+/// Comme `parse_recipe`, avec les ids des étapes dont `heavy` a été ramené à
+/// `standard` faute de `reason`.
+pub fn parse_recipe_noted(
+    v: &Value,
+    profs: &[ProfileRef],
+) -> Result<(Recipe, Vec<String>), String> {
+    let mut heavy_downgraded: Vec<String> = Vec::new();
     let name = str_field(v, "name")
         .filter(|n| !n.is_empty())
         .ok_or("Recette : `name` manquant")?;
@@ -268,20 +282,28 @@ pub fn parse_recipe(v: &Value, profs: &[ProfileRef]) -> Result<Recipe, String> {
                     format!("Étape {id} : `retries` doit être entre 0 et {MAX_RETRIES}")
                 })? as u8,
         };
+        let reason = str_field(s, "reason")
+            .filter(|r| !r.is_empty())
+            .map(str::to_string);
         let tier = match str_field(s, "tier") {
             None | Some("") => None,
-            Some(t) => Some(
+            Some(t) => {
                 // « medium » (vocabulaire des profils) = niveau standard.
-                routing::Tier::parse(if t.eq_ignore_ascii_case("medium") {
+                let parsed = routing::Tier::parse(if t.eq_ignore_ascii_case("medium") {
                     "standard"
                 } else {
                     t
                 })
-                .ok_or_else(|| format!("Étape {id} : tier invalide : {t}"))?
-                .as_str()
-                .to_string(),
-            ),
+                .ok_or_else(|| format!("Étape {id} : tier invalide : {t}"))?;
+                // heavy exige une raison courte ; sans elle, standard.
+                let (eff, downgraded) = routing::gate_heavy(parsed, reason.as_deref());
+                if downgraded {
+                    heavy_downgraded.push(id.to_string());
+                }
+                Some(eff.as_str().to_string())
+            }
         };
+        let reason = reason.filter(|_| tier.as_deref() == Some("heavy"));
         let asked = str_field(s, "profile").filter(|p| !p.is_empty());
         let profile = match asked {
             None => None,
@@ -323,6 +345,7 @@ pub fn parse_recipe(v: &Value, profs: &[ProfileRef]) -> Result<Recipe, String> {
             kind,
             profile: profile.map(|p| p.name.clone()),
             tier,
+            reason,
             title: str_field(s, "title")
                 .filter(|t| !t.is_empty())
                 .unwrap_or(id)
@@ -360,11 +383,14 @@ pub fn parse_recipe(v: &Value, profs: &[ProfileRef]) -> Result<Recipe, String> {
             }
         }
     }
-    Ok(Recipe {
-        name: name.to_string(),
-        budget_usd,
-        steps,
-    })
+    Ok((
+        Recipe {
+            name: name.to_string(),
+            budget_usd,
+            steps,
+        },
+        heavy_downgraded,
+    ))
 }
 
 // ---------------------------------------------------------------------------
@@ -1108,6 +1134,8 @@ pub struct Submitted {
     pub run_id: i64,
     /// `proposed` (attend le bouton de l'interface) ou `running` (autonomie « Autonome »).
     pub status: String,
+    /// Étapes dont `heavy` a été ramené à `standard` faute de `reason`.
+    pub heavy_downgraded: Vec<String>,
 }
 
 /// Enregistre une recette soumise par l'orchestrateur `owner`. `saved` : nom
@@ -1136,7 +1164,7 @@ pub fn submit(
         }
         (None, None) => return Err("Paramètre `recipe` manquant (objet JSON attendu)".into()),
     };
-    let parsed = parse_recipe(&value, &profs)?;
+    let (parsed, heavy_downgraded) = parse_recipe_noted(&value, &profs)?;
     match active_run(conn, project_id)? {
         Some(r) if r.status != RUN_PROPOSED => {
             return Err(format!(
@@ -1158,6 +1186,7 @@ pub fn submit(
     Ok(Submitted {
         run_id,
         status: status.to_string(),
+        heavy_downgraded,
     })
 }
 
@@ -2697,5 +2726,22 @@ mod tests {
         let third = submit(&c, 1, None, None, Some("ASTRO")).unwrap();
         assert_eq!(load_steps(&c, third.run_id).unwrap().len(), 5);
         assert!(submit(&c, 1, None, None, Some("nope")).is_err());
+    }
+
+    #[test]
+    fn heavy_sans_raison_devient_standard() {
+        let v = json!({"name": "R", "steps": [
+            {"id": "a", "kind": "agent", "profile": "Dev", "tier": "heavy", "brief": "x"},
+            {"id": "b", "kind": "agent", "profile": "Dev", "tier": "heavy", "reason": "archi", "brief": "y"}
+        ]});
+        let (r, down) = parse_recipe_noted(&v, &profs()).unwrap();
+        assert_eq!(down, ["a"]);
+        assert_eq!(r.steps[0].tier.as_deref(), Some("standard"));
+        assert_eq!(r.steps[1].tier.as_deref(), Some("heavy"));
+        // La raison survit à l'enregistrement : la recette rejouée reste heavy.
+        let (again, down) =
+            parse_recipe_noted(&serde_json::to_value(&r).unwrap(), &profs()).unwrap();
+        assert!(down.is_empty());
+        assert_eq!(again, r);
     }
 }
