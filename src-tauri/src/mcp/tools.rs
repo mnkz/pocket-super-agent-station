@@ -209,6 +209,7 @@ fn tool_defs() -> Value {
             "description": "Répond à l'utilisateur dans le chat de la station : réponse, compte rendu, avancement.",
             "inputSchema": {"type": "object", "properties": {
                 "text": {"type": "string", "description": "Message court, en texte simple"},
+                "final": {"type": "boolean", "description": "Orchestrateur : vrai pour le bilan de fin de demande (le chat affiche alors la carte « Demande terminée »)"},
                 "open": {"type": "string", "description": "Fichier à montrer à l'utilisateur (.html, image, pdf, md…), chemin dans le projet ou dans le worktree de l'agent : le chat affiche un bouton « Ouvrir ». Préfère-le à un chemin écrit dans le texte."}
             }, "required": ["text"]}
         },
@@ -264,6 +265,19 @@ fn tool_defs() -> Value {
             }, "required": ["agentId", "comments"]}
         },
         {
+            "name": "read_review",
+            "description": "Orchestrateur : lit les remarques non envoyées déposées par le relecteur sur le diff d'un agent (fichier, ligne, gravité, texte), format compact. À appeler quand un relecteur a fini.",
+            "inputSchema": {"type": "object", "properties": {"agentId": {"type": "integer", "description": "Identifiant de l'agent relu (l'auteur du diff)"}}, "required": ["agentId"]}
+        },
+        {
+            "name": "send_review",
+            "description": "Orchestrateur : envoie les remarques de relecture à l'agent auteur (dans son terminal s'il tourne, sinon il est relancé dans son worktree avec les remarques) : pas de nouveau dev à lancer. Les remarques envoyées sont marquées comme telles.",
+            "inputSchema": {"type": "object", "properties": {
+                "agentId": {"type": "integer", "description": "Identifiant de l'agent relu (l'auteur du diff)"},
+                "ids": {"type": "array", "items": {"type": "integer"}, "description": "Identifiants de remarques (de read_review) à envoyer ; absent : toutes"}
+            }, "required": ["agentId"]}
+        },
+        {
             "name": "spec_template",
             "description": "Mode « Spec d'abord » : gabarit Markdown (format Spec Kit) du document à rédiger : spec, plan ou tasks.",
             "inputSchema": {"type": "object", "properties": {
@@ -317,6 +331,8 @@ fn call_tool(host: &dyn Host, grant: Grant, name: &str, args: &Value) -> Option<
         "ask_user" => ask_user(host, grant, args),
         "propose_lesson" => propose_lesson(host, grant, args),
         "submit_review" => submit_review(host, grant, args),
+        "read_review" => read_review(host, grant, args),
+        "send_review" => send_review(host, grant, args),
         "task_done" => task_done(host, grant),
         "submit_plan" => submit_plan(host, grant, args),
         "spec_template" => spec_template(args),
@@ -326,7 +342,9 @@ fn call_tool(host: &dyn Host, grant: Grant, name: &str, args: &Value) -> Option<
     })
 }
 
-const ALL_TOOLS: [&str; 17] = [
+const ALL_TOOLS: [&str; 19] = [
+    "read_review",
+    "send_review",
     "spec_template",
     "submit_spec",
     "list_profiles",
@@ -888,7 +906,7 @@ fn chat_post(
 
 fn post_message(host: &dyn Host, grant: Grant, args: &Value) -> ToolResult {
     // `open` : fichier du projet ou du worktree, validé ici puis à chaque clic.
-    let meta = match args.get("open") {
+    let mut meta = match args.get("open") {
         None | Some(Value::Null) => None,
         Some(Value::String(raw)) if raw.trim().is_empty() => None,
         Some(Value::String(raw)) => {
@@ -897,6 +915,12 @@ fn post_message(host: &dyn Host, grant: Grant, args: &Value) -> ToolResult {
         }
         Some(_) => return Err("Paramètre `open` invalide (texte attendu)".into()),
     };
+    if args.get("final").and_then(Value::as_bool) == Some(true) {
+        let m = meta.get_or_insert_with(|| json!({}));
+        if let Some(o) = m.as_object_mut() {
+            o.insert("final".into(), json!(true));
+        }
+    }
     let msg = chat_post(host, grant, str_arg(args, "text")?, "", meta.as_ref())?;
     Ok(json!({"posted": true, "messageId": msg.id}))
 }
@@ -1168,6 +1192,112 @@ fn submit_review(host: &dyn Host, grant: Grant, args: &Value) -> ToolResult {
     }))
 }
 
+/// Remarques non envoyées sur le diff de `agent_id`.
+fn open_comments(
+    host: &dyn Host,
+    agent_id: i64,
+) -> Result<Vec<crate::diff_comments::DiffComment>, String> {
+    Ok(crate::diff_comments::list(&*lock(host)?, agent_id)?
+        .into_iter()
+        .filter(|c| c.status == crate::diff_comments::STATUS_OPEN)
+        .collect())
+}
+
+/// `read_review` : les remarques du relecteur, lisibles par l'orchestrateur.
+fn read_review(host: &dyn Host, grant: Grant, args: &Value) -> ToolResult {
+    let author = owned(host, grant, agent_id_arg(args)?)?;
+    let open = open_comments(host, author.id)?;
+    let items: Vec<Value> = open
+        .iter()
+        .map(|c| {
+            json!({
+                "id": c.id, "file": c.file, "line": c.line, "endLine": c.end_line,
+                "severity": c.severity, "text": c.text,
+            })
+        })
+        .collect();
+    Ok(json!({
+        "agentId": author.id, "count": open.len(), "comments": items,
+        "note": if open.is_empty() {
+            "Aucune remarque en attente : rien à corriger."
+        } else {
+            "Envoie-les à l'auteur avec send_review (pas de nouveau dev)."
+        }
+    }))
+}
+
+/// `send_review` : les remarques partent à l'agent auteur, dans son terminal
+/// s'il tourne, sinon il est relancé dans son worktree avec elles comme message.
+fn send_review(host: &dyn Host, grant: Grant, args: &Value) -> ToolResult {
+    let author = owned(host, grant, agent_id_arg(args)?)?;
+    let mut open = open_comments(host, author.id)?;
+    if let Some(ids) = args.get("ids") {
+        let ids: Vec<i64> = ids
+            .as_array()
+            .ok_or("Paramètre `ids` invalide (liste d'entiers attendue)")?
+            .iter()
+            .filter_map(Value::as_i64)
+            .collect();
+        open.retain(|c| ids.contains(&c.id));
+    }
+    if open.is_empty() {
+        return Err("Aucune remarque à envoyer".into());
+    }
+    let msg = crate::diff_comments::compose_message(&open);
+    let running = host
+        .terminals()
+        .session_for_agent(author.id)
+        .filter(|s| s.status == Status::Running);
+    let mode = match running {
+        Some(s) => {
+            let on = host
+                .terminals()
+                .buffer(s.session_id)
+                .is_some_and(|b| crate::diff_comments::bracketed_paste_on(&b));
+            host.terminals().submit_line(
+                s.session_id,
+                &crate::diff_comments::terminal_payload(&msg, on),
+            )?;
+            "terminal"
+        }
+        None => {
+            let unusable = author.cli_id.is_none() || !Path::new(&author.worktree_path).is_dir();
+            if unusable {
+                return Err(format!(
+                    "L'agent {} ne peut pas être relancé (CLI ou worktree introuvable) : utilise spawn_agent avec ces remarques comme brief :\n{msg}",
+                    author.id
+                ));
+            }
+            host.terminals().mark_auto(author.id);
+            host.start_session(&author, Some(&msg)).map_err(|e| {
+                format!(
+                    "L'agent {} ne peut pas reprendre ({e}) : utilise spawn_agent avec ces remarques comme brief :\n{msg}",
+                    author.id
+                )
+            })?;
+            "relaunched"
+        }
+    };
+    {
+        let conn = lock(host)?;
+        let ids: Vec<i64> = open.iter().map(|c| c.id).collect();
+        crate::diff_comments::mark_sent(&conn, &ids)?;
+        let meta = json!({"name": author.name, "count": open.len(), "direction": "sent"});
+        let _ = chat::add(
+            &conn,
+            grant.project_id,
+            chat::ROLE_EVENT,
+            &msg,
+            Some(author.id),
+            chat::KIND_REVIEW,
+            Some(&meta),
+        );
+    }
+    host.comments_changed(author.id);
+    host.chat_changed(grant.project_id);
+    Ok(json!({"sent": open.len(), "agentId": author.id, "mode": mode}))
+}
+
 fn spec_template(args: &Value) -> ToolResult {
     let stage = str_arg(args, "stage")?;
     crate::spec::template(stage)
@@ -1243,7 +1373,8 @@ fn task_done(host: &dyn Host, grant: Grant) -> ToolResult {
     // Session fermée : sa fin sera annoncée à l'orchestrateur dès qu'elle sera
     // terminée. Sinon (agent lancé à la main), l'annonce part maintenant.
     if !closing && let Ok(agent) = owned(host, grant, grant.agent_id) {
-        chat::notify_parent(host.terminals(), &agent, chat::KIND_DONE, Some(0));
+        let review = lock(host).ok().and_then(|c| chat::review_info(&c, &agent));
+        chat::notify_parent(host.terminals(), &agent, chat::KIND_DONE, Some(0), review);
     }
     Ok(json!({
         "done": true, "closing": closing,
@@ -1463,7 +1594,7 @@ mod tests {
             .unwrap();
             f.state.token_for_agent(f.a.project_id, a.id)
         };
-        assert_eq!(listed(&f, &f.tok_a).len(), 15);
+        assert_eq!(listed(&f, &f.tok_a).len(), 17);
         let reviewer = mk(Role::Reviewer, "rel");
         assert_eq!(
             listed(&f, &reviewer),
@@ -1594,6 +1725,8 @@ mod tests {
                 "submit_plan",
                 "task_done",
                 "submit_review",
+                "read_review",
+                "send_review",
                 "spec_template",
                 "submit_spec"
             ]
@@ -1978,6 +2111,30 @@ mod tests {
                 .len(),
             2
         );
+        // L'orchestrateur lit puis envoie les remarques à l'auteur ; le relecteur n'y a pas droit.
+        let (e, r) = call(&f, &f.tok_a, "read_review", json!({"agentId": author.id}));
+        assert!(!e, "{r}");
+        assert_eq!(r["count"], 2);
+        assert_eq!(r["comments"][0]["file"], "a.txt");
+        assert!(
+            raw_call(&f, &tok, "read_review", json!({"agentId": author.id}))["error"].is_object()
+        );
+        let first = r["comments"][0]["id"].as_i64().unwrap();
+        let (e, r) = call(
+            &f,
+            &f.tok_a,
+            "send_review",
+            json!({"agentId": author.id, "ids": [first]}),
+        );
+        assert!(!e, "{r}");
+        assert_eq!(
+            (r["sent"].as_i64(), r["mode"].as_str()),
+            (Some(1), Some("relaunched"))
+        );
+        let (_, r) = call(&f, &f.tok_a, "read_review", json!({"agentId": author.id}));
+        assert_eq!(r["count"], 1);
+        let (e, _) = call(&f, &f.tok_b, "send_review", json!({"agentId": author.id}));
+        assert!(e);
         let _ = std::fs::remove_dir_all(&root);
     }
 
@@ -2358,7 +2515,8 @@ mod tests {
             &f.host.terminals,
             &agent,
             chat::KIND_DONE,
-            Some(0)
+            Some(0),
+            None
         ));
         let got =
             String::from_utf8(orch.input.recv_timeout(Duration::from_secs(2)).unwrap()).unwrap();
@@ -2372,14 +2530,22 @@ mod tests {
             &f.host.terminals,
             &agent,
             chat::KIND_DONE,
-            Some(0)
+            Some(0),
+            None
         ));
         // Arrêt manuel : annoncé « arrêté ».
         assert!(
-            chat::end_notice("Dev", 3, chat::KIND_STOPPED, Some(1), 125)
+            chat::end_notice("Dev", 3, chat::KIND_STOPPED, Some(1), 125, None)
                 .contains("arrêté après 2 min")
         );
-        assert!(chat::end_notice("Dev", 3, chat::KIND_FAILED, Some(1), 5).contains("code 1"));
+        assert!(chat::end_notice("Dev", 3, chat::KIND_FAILED, Some(1), 5, None).contains("code 1"));
+        // Relecteur : le message nomme read_review et send_review.
+        let n = chat::end_notice("Rel", 4, chat::KIND_DONE, Some(0), 60, Some((3, 2)));
+        assert!(n.contains("2 remarque") && n.contains("read_review") && n.contains("send_review"));
+        assert!(
+            chat::end_notice("Rel", 4, chat::KIND_DONE, Some(0), 60, Some((3, 0)))
+                .contains("Aucune remarque")
+        );
         let _ = std::fs::remove_dir_all(&f.host.root);
     }
 

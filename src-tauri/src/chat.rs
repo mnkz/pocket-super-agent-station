@@ -358,7 +358,8 @@ pub fn on_agent_ended(app: &tauri::AppHandle, agent_id: i64, code: Option<u32>, 
         }
         let kind = end_kind(code, stopped);
         // L'orchestrateur est prévenu dans sa session, sans attendre la stat de diff.
-        notify_parent(&app.state::<Terminals>(), &agent, kind, code);
+        let review = db.0.lock().ok().and_then(|c| review_info(&c, &agent));
+        notify_parent(&app.state::<Terminals>(), &agent, kind, code, review);
         let diff = crate::git::diff_stats(
             std::path::Path::new(&agent.worktree_path),
             &agent.base_branch,
@@ -396,17 +397,47 @@ pub fn fmt_duration(secs: u64) -> String {
 
 /// Message court écrit dans la session de l'orchestrateur quand un de ses
 /// agents finit : nom, issue, durée réelle, et où lire le résultat.
-pub fn end_notice(name: &str, agent_id: i64, kind: &str, code: Option<u32>, secs: u64) -> String {
+///
+/// `review` : pour un relecteur, (agent relu, remarques non envoyées) ; le
+/// message nomme alors `read_review` / `send_review`.
+pub fn end_notice(
+    name: &str,
+    agent_id: i64,
+    kind: &str,
+    code: Option<u32>,
+    secs: u64,
+    review: Option<(i64, usize)>,
+) -> String {
     let status = match (kind, code) {
         (KIND_DONE, _) => "terminé".to_string(),
         (KIND_STOPPED, _) => "arrêté".to_string(),
         (_, Some(c)) => format!("en échec (code {c})"),
         _ => "en échec".to_string(),
     };
+    let tail = match review {
+        Some((author, n)) if n > 0 => format!(
+            " Il y a {n} remarque(s) sur l'agent {author} : lis-les avec read_review(agentId={author}), puis envoie-les à son auteur avec send_review(agentId={author}) (pas de nouveau dev)."
+        ),
+        Some((author, _)) => format!(" Aucune remarque sur l'agent {author} : prêt à fusionner."),
+        None => format!(" Lis read_result(agentId={agent_id})."),
+    };
     format!(
-        "[station] L'agent « {name} » (agentId {agent_id}) est {status} après {}. Lis read_result(agentId={agent_id}).",
+        "[station] L'agent « {name} » (agentId {agent_id}) est {status} après {}.{tail}",
         fmt_duration(secs)
     )
+}
+
+/// Pour un relecteur : (agent relu, nombre de remarques non envoyées).
+pub fn review_info(conn: &Connection, agent: &agents::Agent) -> Option<(i64, usize)> {
+    let author = agent.review_of?;
+    let n = crate::diff_comments::list(conn, author)
+        .map(|l| {
+            l.iter()
+                .filter(|c| c.status == crate::diff_comments::STATUS_OPEN)
+                .count()
+        })
+        .unwrap_or(0);
+    Some((author, n))
 }
 
 /// Annonce la fin de `agent` à son orchestrateur, dans sa session, une seule
@@ -417,6 +448,7 @@ pub fn notify_parent(
     agent: &agents::Agent,
     kind: &str,
     code: Option<u32>,
+    review: Option<(i64, usize)>,
 ) -> bool {
     let Some(parent) = agent.parent_agent_id else {
         return false;
@@ -438,7 +470,7 @@ pub fn notify_parent(
         .ended_at
         .unwrap_or(now_s)
         .saturating_sub(child.started_at);
-    let text = end_notice(&agent.name, agent.id, kind, code, secs);
+    let text = end_notice(&agent.name, agent.id, kind, code, secs, review);
     terminals.submit_line(target.session_id, &text).is_ok()
 }
 

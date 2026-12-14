@@ -176,7 +176,7 @@ pub fn compose_message(list: &[DiffComment]) -> String {
 
 /// Vrai si le programme du terminal a activé le « bracketed paste » (dernier
 /// `?2004h` plus récent que le dernier `?2004l`).
-fn bracketed_paste_on(buf: &str) -> bool {
+pub(crate) fn bracketed_paste_on(buf: &str) -> bool {
     match (buf.rfind("\x1b[?2004h"), buf.rfind("\x1b[?2004l")) {
         (Some(h), Some(l)) => h > l,
         (Some(_), None) => true,
@@ -187,7 +187,7 @@ fn bracketed_paste_on(buf: &str) -> bool {
 /// Octets écrits dans le terminal : un collage balisé (les retours à la ligne
 /// ne valident pas la saisie), Entrée étant écrite à part ; sans « bracketed paste » (un
 /// shell), une ligne par commande.
-fn terminal_payload(msg: &str, bracketed: bool) -> String {
+pub(crate) fn terminal_payload(msg: &str, bracketed: bool) -> String {
     if bracketed {
         format!("\x1b[200~{msg}\x1b[201~")
     } else {
