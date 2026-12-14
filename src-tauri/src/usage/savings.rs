@@ -351,7 +351,7 @@ pub async fn savings_summary(
             .collect::<Result<_, _>>()
             .map_err(db_err)?;
         let rows = load_daily(c, since, tz_ms)?;
-        let quotas = super::quota::status(c, &settings, now)?;
+        let quotas = super::quota::status_with_reference(c, &settings, now)?;
         compute(
             &rows,
             &Resolver::load(c)?,

@@ -82,6 +82,8 @@ export interface Settings {
   defaultCliId: string | null;
   clis: Record<string, CliSetting>;
   budgets: Record<string, Budget>;
+  /** Quota hebdo de référence par CLI (en $ estimés) ; absent = valeur par défaut, 0 = désactivé. */
+  referenceWeekUsd: Record<string, number>;
   notifications: Notifications;
   /** Modèle par CLI et par niveau ; chaîne vide = modèle par défaut de la CLI. */
   routing: Record<string, Record<"light" | "standard" | "heavy", string>>;
@@ -105,6 +107,8 @@ export interface SettingsPatch {
   clis?: Record<string, Partial<CliSetting>>;
   /** `null` retire le budget d'un CLI. */
   budgets?: Record<string, Partial<Budget> | null>;
+  /** `null` rétablit la valeur par défaut. */
+  referenceWeekUsd?: Record<string, number | null>;
   notifications?: Partial<Notifications>;
   routing?: Record<string, Partial<Record<"light" | "standard" | "heavy", string>>>;
   telemetry?: { injectOtel?: boolean };
@@ -166,8 +170,7 @@ export async function updateSettings(patch: SettingsPatch): Promise<Settings> {
   const next = await invoke<Settings>("update_settings", { patch });
   settingsRes.set("all", next);
   if (patch.clis !== undefined) await clisRes.reload("all");
-  if (patch.budgets !== undefined) await quotaRes.reload("all");
-  return next;
+  if (patch.budgets !== undefined) await quotaRes.reload("all");  return next;
 }
 
 export type UpdateMode = "off" | "notify" | "auto";

@@ -33,12 +33,16 @@ pub struct Share {
     pub percent: f64,
     pub basis: Basis,
     pub capacity_usd: f64,
+    /// Vrai si la capacité vient du quota hebdo de référence (estimation des
+    /// réglages) ou du budget du jour, et non d'un quota mesuré.
+    pub estimated: bool,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Capacity {
     pub basis: Basis,
     pub usd: f64,
+    pub reference: bool,
 }
 
 /// Fenêtre de quota reconnue : 5 h (≤ 10 h) ou hebdo (6 à 8 jours) ; les autres sont ignorées.
@@ -78,10 +82,12 @@ pub fn capacities(
         if !q.supported || q.stale {
             continue;
         }
-        let usd_budget = q.source == Source::Budget
-            && s.budgets
-                .get(&q.cli_id)
-                .is_some_and(|b| b.unit == BudgetUnit::Usd);
+        let reference = q.source == Source::Reference;
+        let usd_budget = reference
+            || (q.source == Source::Budget
+                && s.budgets
+                    .get(&q.cli_id)
+                    .is_some_and(|b| b.unit == BudgetUnit::Usd));
         for w in &q.windows {
             let Some(basis) = window_basis(&w.label, w.window_minutes) else {
                 continue;
@@ -99,9 +105,11 @@ pub fn capacities(
                 estimate_capacity(w.used_percent, used)
             };
             if let Some(usd) = usd {
-                out.entry(q.cli_id.clone())
-                    .or_default()
-                    .push(Capacity { basis, usd });
+                out.entry(q.cli_id.clone()).or_default().push(Capacity {
+                    basis,
+                    usd,
+                    reference,
+                });
             }
         }
     }
@@ -125,12 +133,14 @@ pub fn share(spend_usd: f64, caps: &[Capacity], day_limit_usd: Option<f64>) -> O
             percent: spend / c.usd * 100.0,
             basis: c.basis,
             capacity_usd: c.usd,
+            estimated: c.reference,
         });
     }
     day_limit_usd.filter(|l| *l > 0.0).map(|l| Share {
         percent: spend / l * 100.0,
         basis: Basis::Day,
         capacity_usd: l,
+        estimated: true,
     })
 }
 
@@ -232,7 +242,12 @@ pub async fn usage_shares(
     query::with_conn(app, move |c| {
         let settings = crate::settings::load(c)?;
         let now = super::ingest::now_ms();
-        let caps = capacities(c, &settings, &quota::status(c, &settings, now)?, now)?;
+        let caps = capacities(
+            c,
+            &settings,
+            &quota::status_with_reference(c, &settings, now)?,
+            now,
+        )?;
         Ok(queries
             .into_iter()
             .map(|q| {
@@ -260,7 +275,12 @@ pub async fn usage_share_today(
     query::with_conn(app, move |c| {
         let settings = crate::settings::load(c)?;
         let now = super::ingest::now_ms();
-        let caps = capacities(c, &settings, &quota::status(c, &settings, now)?, now)?;
+        let caps = capacities(
+            c,
+            &settings,
+            &quota::status_with_reference(c, &settings, now)?,
+            now,
+        )?;
         let since = crate::budget::day_start_ms(crate::budget::day_index(now));
         let per_cli = cost_by_cli(c, since, station_only.unwrap_or(false))?;
         Ok(today_summary(&per_cli, &caps, day_limit(c, project_id)))
@@ -275,7 +295,11 @@ mod tests {
     use crate::usage::{UsageEvent, store};
 
     fn cap(basis: Basis, usd: f64) -> Capacity {
-        Capacity { basis, usd }
+        Capacity {
+            basis,
+            usd,
+            reference: false,
+        }
     }
 
     #[test]
@@ -415,6 +439,28 @@ mod tests {
         let mut stale = st(Source::Cli, "primary", 300, 50.0, None);
         stale.stale = true;
         assert!(capacities(&conn, &s, &[stale], now).unwrap().is_empty());
+        // Quota de référence : capacité = limite de réglage, marquée estimée.
+        let c = capacities(
+            &conn,
+            &s,
+            &[st(Source::Reference, "week", 10_080, 3.0, Some(50.0))],
+            now,
+        )
+        .unwrap();
+        assert_eq!(
+            c["claude"][0],
+            Capacity {
+                basis: Basis::Week,
+                usd: 50.0,
+                reference: true
+            }
+        );
+        assert!(share(5.0, &c["claude"], None).unwrap().estimated);
+        assert!(
+            !share(1.0, &[cap(Basis::Week, 50.0)], None)
+                .unwrap()
+                .estimated
+        );
         let low = st(Source::Cli, "primary", 300, 0.2, None);
         assert!(capacities(&conn, &s, &[low], now).unwrap().is_empty());
     }

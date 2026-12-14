@@ -17,6 +17,8 @@ pub const WEEK_MS: i64 = 7 * 86_400_000;
 pub enum Source {
     Cli,
     Budget,
+    /// Quota hebdo de référence des réglages (estimation, jamais un quota réel).
+    Reference,
     None,
 }
 
@@ -162,6 +164,37 @@ pub fn status(conn: &Connection, s: &Settings, now: i64) -> Result<Vec<QuotaStat
     Ok(out)
 }
 
+/// Comme `status`, mais complète les CLI sans quota connu (ou périmé) par une
+/// fenêtre hebdo estimée sur le quota de référence des réglages (`Source::Reference`).
+/// Réservé aux affichages en % de coût : jamais utilisé pour les alertes ni le mode nuit.
+pub fn status_with_reference(
+    conn: &Connection,
+    s: &Settings,
+    now: i64,
+) -> Result<Vec<QuotaStatus>, String> {
+    let mut out = status(conn, s, now)?;
+    for st in &mut out {
+        if !st.supported || (st.source != Source::None && !st.stale) {
+            continue;
+        }
+        let Some(limit) = s.reference_week(&st.cli_id) else {
+            continue;
+        };
+        let (used, oldest) = window_usage(conn, &st.cli_id, BudgetUnit::Usd, WEEK_MS, now)?;
+        st.windows = vec![QuotaWindow {
+            label: "week".into(),
+            window_minutes: WEEK_MS / 60_000,
+            used_percent: percent(used, limit),
+            resets_at: oldest.map(|t| (t + WEEK_MS) / 1000),
+            used: Some(used),
+            limit: Some(limit),
+        }];
+        st.source = Source::Reference;
+        st.stale = false;
+    }
+    Ok(out)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -225,6 +258,46 @@ mod tests {
         );
         let other = st.iter().find(|x| x.cli_id == "codex").unwrap();
         assert_eq!(other.source, Source::None);
+    }
+
+    #[test]
+    fn quota_de_reference_en_dernier_recours() {
+        let conn = Connection::open_in_memory().unwrap();
+        store::init(&conn).unwrap();
+        let now = 10 * WEEK_MS;
+        // 1 M tokens d'entrée Sonnet : coût connu, converti en % du quota de référence.
+        store::upsert_event(&conn, &ev(now - 1000, 1_000_000, 0, "a")).unwrap();
+        let cost = pricing::cost("claude-sonnet-4-5", 1_000_000, 0, 999, 0).unwrap();
+        let mut s = Settings::default();
+        s.reference_week_usd.insert("claude".into(), cost * 4.0);
+        s.reference_week_usd.insert("codex".into(), 0.0);
+        let st = status_with_reference(&conn, &s, now).unwrap();
+        let c = st.iter().find(|x| x.cli_id == "claude").unwrap();
+        assert_eq!(c.source, Source::Reference);
+        assert!((c.windows[0].used_percent - 25.0).abs() < 1e-6);
+        assert_eq!(c.windows[0].label, "week");
+        // Désactivé (0) : reste sans quota.
+        let codex = st.iter().find(|x| x.cli_id == "codex").unwrap();
+        assert_eq!(codex.source, Source::None);
+        // Un quota réel prime sur la référence.
+        let w = RateWindow {
+            used_percent: 40.0,
+            window_minutes: 300,
+            resets_at: Some(now / 1000 + 3600),
+        };
+        store::save_rate(
+            &conn,
+            "claude",
+            &RateSnapshot {
+                ts: now,
+                primary: Some(w),
+                secondary: None,
+            },
+        )
+        .unwrap();
+        let st = status_with_reference(&conn, &s, now).unwrap();
+        let c = st.iter().find(|x| x.cli_id == "claude").unwrap();
+        assert_eq!(c.source, Source::Cli);
     }
 
     #[test]

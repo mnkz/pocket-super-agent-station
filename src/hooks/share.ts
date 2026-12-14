@@ -9,6 +9,8 @@ export interface Share {
   percent: number;
   basis: ShareBasis;
   capacityUsd: number;
+  /** Vrai si la capacité est une estimation (quota de référence ou budget du jour), pas un quota mesuré. */
+  estimated: boolean;
 }
 
 export interface ShareQuery {

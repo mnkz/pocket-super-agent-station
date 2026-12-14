@@ -444,7 +444,9 @@
         "fiveHour": "Per 5 h",
         "week": "Per 7 days",
         "placeholder": "None",
-        "invalid": "Invalid value: a positive number is expected"
+        "invalid": "Invalid value: a positive number is expected",
+        "reference": "Reference weekly quota (estimated $)",
+        "referenceHint": "Used to show costs as a % when the CLI's real quota is unknown. Default: $100 (an estimate; adjust to your plan). 0 turns the estimate off; an empty field restores the default."
       }
     },
     "advanced": {
@@ -1853,6 +1855,7 @@
       "week": "of the weekly quota",
       "day": "of the daily budget"
     },
+    "estimated": "estimate: {{usd}} reference weekly quota (adjustable in Settings), not a measured quota",
     "todayTile": "Quota today",
     "todayTileHint": "{{period}} over the period · {{today}} today",
     "topCli": "{{cli}} leads",

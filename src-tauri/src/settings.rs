@@ -129,6 +129,10 @@ pub struct Settings {
     pub default_cli_id: Option<String>,
     pub clis: BTreeMap<String, CliSetting>,
     pub budgets: BTreeMap<String, Budget>,
+    /// Quota hebdo de référence par CLI, en $ estimés : sert à exprimer les
+    /// coûts en % quand aucun quota réel n'est connu. Absent : valeur par
+    /// défaut (`DEFAULT_REFERENCE_WEEK_USD`) ; 0 : estimation désactivée.
+    pub reference_week_usd: BTreeMap<String, f64>,
     pub notifications: Notifications,
     /// Modèle par CLI et par niveau de tâche (M6.1).
     pub routing: crate::routing::Routing,
@@ -146,12 +150,28 @@ pub struct Settings {
     pub bench_work_dir: Option<String>,
 }
 
+/// Quota hebdo de référence par défaut (en $ estimés, ordre de grandeur d'un
+/// abonnement courant) : une estimation, pas une valeur lue chez le fournisseur.
+pub const DEFAULT_REFERENCE_WEEK_USD: f64 = 100.0;
+
 impl Settings {
+    /// Quota hebdo de référence (USD estimés) d'un CLI ; `None` si désactivé.
+    pub fn reference_week(&self, cli: &str) -> Option<f64> {
+        let v = self
+            .reference_week_usd
+            .get(cli)
+            .copied()
+            .unwrap_or(DEFAULT_REFERENCE_WEEK_USD);
+        (v.is_finite() && v > 0.0).then_some(v)
+    }
+
     /// Ajoute une entrée par CLI connue et retire les identifiants inconnus.
     fn normalized(mut self) -> Self {
         let ids = crate::clis::known_ids();
         self.clis.retain(|k, _| ids.contains(&k.as_str()));
         self.budgets.retain(|k, _| ids.contains(&k.as_str()));
+        self.reference_week_usd
+            .retain(|k, v| ids.contains(&k.as_str()) && v.is_finite() && *v >= 0.0);
         for id in &ids {
             self.clis.entry((*id).to_string()).or_default();
         }
@@ -254,6 +274,10 @@ pub fn update(conn: &Connection, patch: &Value) -> Result<Settings, String> {
     if let Some(Value::Object(b)) = value.get_mut("budgets") {
         b.retain(|_, v| !v.is_null());
     }
+    // `null` rétablit la valeur par défaut du quota de référence.
+    if let Some(Value::Object(b)) = value.get_mut("referenceWeekUsd") {
+        b.retain(|_, v| !v.is_null());
+    }
     let next: Settings =
         serde_json::from_value(value).map_err(|e| format!("Réglages invalides : {e}"))?;
     let next = next.normalized();
@@ -292,6 +316,10 @@ pub async fn update_settings(app: tauri::AppHandle, patch: Value) -> Result<Sett
         };
         if before.clis != after.clis {
             crate::clis::invalidate(&app);
+        }
+        if before.reference_week_usd != after.reference_week_usd {
+            // Les parts de quota (%) se recalculent sur l'événement d'usage.
+            let _ = tauri::Emitter::emit(&app, "usage-changed", ());
         }
         Ok(after)
     })
@@ -436,6 +464,23 @@ mod tests {
         assert_eq!(s.budgets["claude"].five_hour, Some(12.5));
         let s = update(&c, &json!({ "budgets": { "claude": null } })).unwrap();
         assert!(s.budgets.is_empty());
+    }
+
+    #[test]
+    fn quota_hebdo_de_reference() {
+        let c = mem();
+        let s = load(&c).unwrap();
+        assert_eq!(s.reference_week("claude"), Some(DEFAULT_REFERENCE_WEEK_USD));
+        let s = update(
+            &c,
+            &json!({ "referenceWeekUsd": { "claude": 250, "codex": 0, "inconnu": 5 } }),
+        )
+        .unwrap();
+        assert_eq!(s.reference_week("claude"), Some(250.0));
+        assert_eq!(s.reference_week("codex"), None);
+        assert!(!s.reference_week_usd.contains_key("inconnu"));
+        let s = update(&c, &json!({ "referenceWeekUsd": { "claude": null } })).unwrap();
+        assert_eq!(s.reference_week("claude"), Some(DEFAULT_REFERENCE_WEEK_USD));
     }
 
     #[test]

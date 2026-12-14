@@ -9,10 +9,18 @@ export function formatPercent(p: number, lng: string): string {
   return `${new Intl.NumberFormat(lng, { maximumFractionDigits: p < 10 ? 1 : 0 }).format(p)} %`;
 }
 
-/** Libellé complet : « 4 % du quota 5 h ». */
+/** « ≈ 4 % » quand la part repose sur une estimation, « 4 % » quand le quota est mesuré. */
+export function formatShare(s: Share, lng: string): string {
+  return `${s.estimated ? "≈ " : ""}${formatPercent(s.percent, lng)}`;
+}
+
+/** Libellé complet : « 4 % du quota 5 h », avec l'origine du chiffre si c'est une estimation. */
 export function useShareLabel(): (s: Share) => string {
   const { t, i18n } = useTranslation();
-  return (s) => t("share.label", { pct: formatPercent(s.percent, i18n.language), basis: t(`share.basis.${s.basis}`) });
+  return (s) => {
+    const base = t("share.label", { pct: formatShare(s, i18n.language), basis: t(`share.basis.${s.basis}`) });
+    return s.estimated && s.basis === "week" ? `${base} (${t("share.estimated", { usd: formatUsd(s.capacityUsd, i18n.language) })})` : base;
+  };
 }
 
 interface Props {
@@ -31,7 +39,7 @@ function CostShare({ usd, share, fallback, testId }: Props) {
   if (share === null || share === undefined) return <span data-testid={testId}>{money}</span>;
   return (
     <span className="cost-share" title={`${label(share)} · ${money}`} data-testid={testId}>
-      <strong className="cost-share-pct">{formatPercent(share.percent, i18n.language)}</strong>
+      <strong className="cost-share-pct">{formatShare(share, i18n.language)}</strong>
       <small className="cost-share-usd">{money}</small>
     </span>
   );
@@ -62,7 +70,7 @@ export function TodayCost({ usd, today, testId }: { usd: number; today: TodaySha
   if (today?.headline === null || today === undefined) return <span data-testid={testId}>{money}</span>;
   return (
     <span className="cost-share" title={tip(today, usd)} data-testid={testId}>
-      <strong className="cost-share-pct">{formatPercent(today.headline.percent, i18n.language)}</strong>
+      <strong className="cost-share-pct">{formatShare(today.headline, i18n.language)}</strong>
       <small className="cost-share-usd">{money}</small>
     </span>
   );

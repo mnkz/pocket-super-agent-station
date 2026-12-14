@@ -123,6 +123,20 @@ function BudgetFields({ cli, budget, disabled, onSave }: BudgetProps) {
   const [draft, setDraft] = useState<{ fiveHour?: string; week?: string }>({});
   const unit: BudgetUnit = budget?.unit ?? "tokens";
   const text = (k: "fiveHour" | "week"): string => draft[k] ?? (budget?.[k] == null ? "" : String(budget[k]));
+  const refValue = settingsRes.use("all").data?.referenceWeekUsd[cli.id];
+  const [refDraft, setRefDraft] = useState<string | undefined>(undefined);
+
+  const commitRef = (raw: string) => {
+    setRefDraft(undefined);
+    const trimmed = raw.trim();
+    const value = trimmed === "" ? null : Number(trimmed);
+    if (value !== null && (!Number.isFinite(value) || value < 0)) {
+      toast.error(t("settings.cli.budget.invalid"));
+      return;
+    }
+    if (value === (refValue ?? null)) return;
+    void onSave({ referenceWeekUsd: { [cli.id]: value } });
+  };
 
   const commit = (k: "fiveHour" | "week", raw: string) => {
     setDraft((d) => ({ ...d, [k]: undefined }));
@@ -189,6 +203,29 @@ function BudgetFields({ cli, budget, disabled, onSave }: BudgetProps) {
         </div>
         {field("fiveHour")}
         {field("week")}
+      </div>
+      <div className="budget-row">
+        <div className="field">
+          <label htmlFor={`budget-${cli.id}-ref`}>{t("settings.cli.budget.reference")}</label>
+          <input
+            id={`budget-${cli.id}-ref`}
+            type="number"
+            min={0}
+            step="any"
+            inputMode="decimal"
+            className="mono"
+            value={refDraft ?? (refValue === undefined ? "" : String(refValue))}
+            disabled={disabled}
+            title={t("settings.cli.budget.referenceHint")}
+            placeholder="100"
+            onChange={(e) => setRefDraft(e.target.value)}
+            onBlur={(e) => commitRef(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === "Enter") commitRef(e.currentTarget.value);
+            }}
+          />
+        </div>
+        <p className="muted small">{t("settings.cli.budget.referenceHint")}</p>
       </div>
     </div>
   );

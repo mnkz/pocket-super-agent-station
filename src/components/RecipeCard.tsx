@@ -3,7 +3,10 @@ import { invoke } from "@tauri-apps/api/core";
 import { useTranslation } from "react-i18next";
 import { Bot, CheckCircle2, GitMerge, ListChecks, Loader2, FlaskConical, Search, XCircle, type LucideIcon } from "lucide-react";
 import { formatUsd } from "../format";
+import { agentsRes } from "../hooks/data";
+import { useShares, type Share } from "../hooks/share";
 import { errMsg } from "../hooks/resource";
+import CostShare from "./CostShare";
 import { recipeRunRes, recipesRes, useRecipeRun, useRecipes, type RecipeStep, type StepKind } from "../hooks/recipes";
 import { useSessions } from "../hooks/useSessions";
 import { useToast } from "../hooks/useToast";
@@ -23,11 +26,11 @@ interface Props {
   onOpenTerminal: (sessionId: number) => void;
 }
 
-function StepRow({ step, wide, proposed, lng, onOpen, onRetry }: {
+function StepRow({ step, wide, proposed, share, onOpen, onRetry }: {
   step: RecipeStep;
   wide: boolean;
   proposed: boolean;
-  lng: string;
+  share: Share | null | undefined;
   onOpen: (agentId: number) => void;
   onRetry: (stepId: number) => void;
 }) {
@@ -57,7 +60,12 @@ function StepRow({ step, wide, proposed, lng, onOpen, onRetry }: {
             {step.status === "failed" && <XCircle size={12} aria-hidden="true" />}
             {t(`recipes.step.${step.status}`)}
             {tries !== "" && <span className="mono"> {tries}</span>}
-            {step.costUsd > 0 && <span className="mono"> {formatUsd(step.costUsd, lng)}</span>}
+            {step.costUsd > 0 && (
+              <>
+                {" "}
+                <CostShare usd={step.costUsd} share={share} />
+              </>
+            )}
           </span>
         )}
         {step.status === "failed" && (
@@ -87,6 +95,21 @@ function RecipeCard({ projectId, wide = false, onOpenTerminal }: Props) {
   const [busy, setBusy] = useState<boolean>(false);
   const [name, setName] = useState<string | null>(null);
   const lng = i18n.language;
+  const agents = agentsRes.use(projectId).data;
+  const cliOf = (agentId: number | null): string | null =>
+    agentId === null ? null : (agents?.find((a) => a.id === agentId)?.cliId ?? null);
+  // Part du quota : par étape (CLI de son agent) et pour le total (CLI de l'orchestrateur).
+  const runCli = cliOf(view?.run.ownerAgentId ?? null) ?? cliOf(view?.steps.find((s) => s.agentId !== null)?.agentId ?? null);
+  const shares = useShares(
+    view === null
+      ? []
+      : [
+          ...(view.run.spentUsd > 0 ? [{ key: "run", cliId: runCli, projectId, usd: view.run.spentUsd }] : []),
+          ...view.steps
+            .filter((s) => s.costUsd > 0)
+            .map((s) => ({ key: `s${s.id}`, cliId: cliOf(s.agentId) ?? runCli, projectId, usd: s.costUsd })),
+        ],
+  );
 
   if (view === null) return null;
   const { run, steps } = view;
@@ -136,7 +159,7 @@ function RecipeCard({ projectId, wide = false, onOpenTerminal }: Props) {
             step={s}
             wide={wide}
             proposed={proposed}
-            lng={lng}
+            share={shares.get(`s${s.id}`)}
             onOpen={openAgent}
             onRetry={(id) => void act("recipe_retry_step", { taskId: id })}
           />
@@ -145,9 +168,11 @@ function RecipeCard({ projectId, wide = false, onOpenTerminal }: Props) {
       <div className="recipe-foot">
         {(run.budgetUsd !== null || run.spentUsd > 0) && (
           <span className="recipe-cost mono">
-            {run.budgetUsd !== null
-              ? t("recipes.costOf", { spent: cost(run.spentUsd), budget: cost(run.budgetUsd) })
-              : cost(run.spentUsd)}
+            {run.budgetUsd !== null ? (
+              t("recipes.costOf", { spent: cost(run.spentUsd), budget: cost(run.budgetUsd) })
+            ) : (
+              <CostShare usd={run.spentUsd} share={shares.get("run")} />
+            )}
           </span>
         )}
         {proposed && (
