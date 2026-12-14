@@ -549,6 +549,25 @@ function ChatPanel({ projectId, onSelectAgent, onOpenTerminal }: Props) {
     }
   };
 
+  // Choix proposé par le bilan final : même chemin que la réponse à une question `ask`.
+  const answerChoice = async (m: ChatMessage, value: string, always: boolean) => {
+    if (m.agentId === null) return;
+    setRestarting(true);
+    try {
+      await invoke<ChatMessage>("answer_ask", {
+        projectId: m.projectId,
+        agentId: m.agentId,
+        text: value,
+        messageId: m.id,
+        always,
+      });
+    } catch (e) {
+      toast.error(`${t("chat.answerFailed")} : ${errMsg(e)}`);
+    } finally {
+      setRestarting(false);
+    }
+  };
+
   const [confirmClose, setConfirmClose] = useState(false);
   const [closeNote, setCloseNote] = useState<string | null>(null);
 
@@ -690,6 +709,29 @@ function ChatPanel({ projectId, onSelectAgent, onOpenTerminal }: Props) {
                 </>
               ) : (
                 <span className={requestDone ? "chat-done-actions" : undefined}>
+                  {requestDone &&
+                    lastTalk?.agentId != null &&
+                    (lastTalk.meta?.options ?? []).map((o) => (
+                      <button
+                        key={o}
+                        type="button"
+                        className="btn btn--soft btn--sm"
+                        disabled={restarting}
+                        onClick={() => void answerChoice(lastTalk, o, false)}
+                      >
+                        {o}
+                      </button>
+                    ))}
+                  {requestDone && lastTalk?.agentId != null && lastTalk.meta?.key !== undefined && (
+                    <button
+                      type="button"
+                      className="btn btn--soft btn--sm"
+                      disabled={restarting}
+                      onClick={() => void answerChoice(lastTalk, "oui", true)}
+                    >
+                      {t("chat.alwaysYes")}
+                    </button>
+                  )}
                   {requestDone && (
                     <button
                       type="button"

@@ -218,6 +218,8 @@ fn tool_defs() -> Value {
             "inputSchema": {"type": "object", "properties": {
                 "text": {"type": "string", "description": "Message court, en texte simple"},
                 "final": {"type": "boolean", "description": "Orchestrateur : vrai pour le bilan de fin de demande (le chat affiche alors la carte « Demande terminée »)"},
+                "options": {"type": "array", "minItems": 2, "maxItems": 4, "items": {"type": "string"}, "description": "Avec final : 2 à 4 réponses courtes si le bilan propose une suite (fusion, APK, déploiement…) ; la carte « Demande terminée » les montre en boutons (optionnel)"},
+                "key": {"type": "string", "description": "Avec final et options : identifiant stable d'une décision récurrente (merge…) ; ajoute « Oui, toujours », et si déjà choisi pour ce projet la réponse est « oui (règle du projet) » sans boutons (optionnel)"},
                 "open": {"type": "string", "description": "Fichier à montrer à l'utilisateur (.html, image, pdf, md…), chemin dans le projet ou dans le worktree de l'agent : le chat affiche un bouton « Ouvrir ». Préfère-le à un chemin écrit dans le texte."}
             }, "required": ["text"]}
         },
@@ -975,10 +977,37 @@ fn post_message(host: &dyn Host, grant: Grant, args: &Value) -> ToolResult {
     let asked_final = args.get("final").and_then(Value::as_bool) == Some(true);
     // `final` (bilan de fin de demande) est réservé à l'orchestrateur.
     let is_final = asked_final && grant_role(host, grant) == Role::Orchestrator;
+    let options = parse_options(args);
+    let key = args
+        .get("key")
+        .and_then(Value::as_str)
+        .map(str::trim)
+        .filter(|k| chat::valid_key(k));
+    let mut auto = false;
     if is_final {
+        // Choix du bilan : mêmes règles que `ask_user` (2 à 4 libellés).
+        if !options.is_empty() && options.len() < 2 {
+            return Err("`options` : 2 à 4 libellés courts (ou aucun)".into());
+        }
+        // Règle « toujours » déjà prise : pas de boutons, réponse automatique « oui ».
+        let key = match key {
+            Some(k) if crate::vault::always_has(&*lock(host)?, grant.project_id, k) => {
+                auto = true;
+                None
+            }
+            k => k,
+        };
+        let choices = if auto {
+            None
+        } else {
+            choices_meta(&options, key)
+        };
         let m = meta.get_or_insert_with(|| json!({}));
         if let Some(o) = m.as_object_mut() {
             o.insert("final".into(), json!(true));
+            if let Some(Value::Object(c)) = choices {
+                o.extend(c);
+            }
         }
     }
     let msg = chat_post(host, grant, str_arg(args, "text")?, "", meta.as_ref())?;
@@ -990,6 +1019,13 @@ fn post_message(host: &dyn Host, grant: Grant, args: &Value) -> ToolResult {
         out["note"] = json!(
             "`final` ignoré : réservé à l'orchestrateur ; ton message est posté normalement."
         );
+    } else if auto {
+        out["auto"] = json!(true);
+        out["answer"] = json!("oui (règle du projet)");
+        out["note"] =
+            json!("Règle « toujours » du projet : considère que l'utilisateur a répondu oui.");
+    } else if !options.is_empty() && !is_final {
+        out["note"] = json!("`options` ignorées : réservées au bilan `final`.");
     }
     Ok(out)
 }
@@ -1009,6 +1045,32 @@ fn propose_lesson(host: &dyn Host, grant: Grant, args: &Value) -> ToolResult {
         "proposed": true, "lessonId": lesson.id, "status": lesson.status,
         "note": "L'utilisateur décidera d'accepter, de modifier ou de rejeter cette règle."
     }))
+}
+
+/// Libellés de réponse proposés (`options`) : nettoyés, vides écartés, 4 au plus.
+fn parse_options(args: &Value) -> Vec<String> {
+    args.get("options")
+        .and_then(Value::as_array)
+        .map(|a| {
+            a.iter()
+                .filter_map(|v| v.as_str())
+                .map(|s| s.trim().to_string())
+                .filter(|s| !s.is_empty())
+                .take(crate::toast::MAX_BUTTONS + 1)
+                .collect()
+        })
+        .unwrap_or_default()
+}
+
+/// Meta d'un message à choix (`ask` ou bilan final) : `options` et `key` éventuelle.
+fn choices_meta(options: &[String], key: Option<&str>) -> Option<Value> {
+    (!options.is_empty() || key.is_some()).then(|| {
+        let mut m = json!({ "options": options });
+        if let (Some(k), Some(o)) = (key, m.as_object_mut()) {
+            o.insert("key".into(), json!(k));
+        }
+        m
+    })
 }
 
 fn ask_user(host: &dyn Host, grant: Grant, args: &Value) -> ToolResult {
@@ -1042,25 +1104,8 @@ fn ask_user(host: &dyn Host, grant: Grant, args: &Value) -> ToolResult {
         }));
     }
     // Réponses courtes proposées (3 au plus) : boutons de la notification.
-    let options: Vec<String> = args
-        .get("options")
-        .and_then(Value::as_array)
-        .map(|a| {
-            a.iter()
-                .filter_map(|v| v.as_str())
-                .map(|s| s.trim().to_string())
-                .filter(|s| !s.is_empty())
-                .take(crate::toast::MAX_BUTTONS + 1)
-                .collect()
-        })
-        .unwrap_or_default();
-    let meta = (!options.is_empty() || key.is_some()).then(|| {
-        let mut m = json!({ "options": options });
-        if let (Some(k), Some(o)) = (key, m.as_object_mut()) {
-            o.insert("key".into(), json!(k));
-        }
-        m
-    });
+    let options = parse_options(args);
+    let meta = choices_meta(&options, key);
     let msg = chat_post(
         host,
         grant,
@@ -2639,6 +2684,64 @@ mod tests {
             json!({"question": "?", "key": "Pas Valide"}),
         );
         assert_eq!(r["asked"], json!(true));
+        let _ = std::fs::remove_dir_all(&f.host.root);
+    }
+
+    #[test]
+    fn post_message_final_accepte_des_options() {
+        let f = fixture("finalopts", false);
+        // Un seul libellé : refusé.
+        let (e, _) = call(
+            &f,
+            &f.tok_a,
+            "post_message",
+            json!({"text": "Fini. Je fusionne ?", "final": true, "options": ["Oui"]}),
+        );
+        assert!(e);
+        let (e, r) = call(
+            &f,
+            &f.tok_a,
+            "post_message",
+            json!({"text": "Fini. Je fusionne ?", "final": true,
+                   "options": ["Oui, fusionne", " Non ", "", "A", "B", "C"], "key": "merge"}),
+        );
+        assert!(!e, "{r}");
+        {
+            let conn = f.host.db.lock().unwrap();
+            let l = chat::list(&conn, f.a.project_id).unwrap();
+            let m = l.last().unwrap();
+            let meta = m.meta.as_ref().unwrap();
+            assert_eq!(meta["final"], json!(true));
+            assert_eq!(meta["key"], "merge");
+            assert_eq!(meta["options"], json!(["Oui, fusionne", "Non", "A", "B"]));
+            crate::vault::set_always(&conn, f.a.project_id, "merge", true).unwrap();
+        }
+        // Règle « toujours » : pas de boutons, réponse automatique.
+        let (e, r) = call(
+            &f,
+            &f.tok_a,
+            "post_message",
+            json!({"text": "Bilan 2", "final": true, "options": ["Oui", "Non"], "key": "merge"}),
+        );
+        assert!(!e, "{r}");
+        assert_eq!(r["answer"], "oui (règle du projet)");
+        let conn = f.host.db.lock().unwrap();
+        let l = chat::list(&conn, f.a.project_id).unwrap();
+        let meta = l.last().unwrap().meta.as_ref().unwrap();
+        assert!(meta.get("options").is_none() && meta["final"] == json!(true));
+        drop(conn);
+        // Hors final : options ignorées, message posté sans boutons.
+        let (e, r) = call(
+            &f,
+            &f.tok_a,
+            "post_message",
+            json!({"text": "Question ?", "options": ["Oui", "Non"]}),
+        );
+        assert!(!e, "{r}");
+        let conn = f.host.db.lock().unwrap();
+        let l = chat::list(&conn, f.a.project_id).unwrap();
+        assert!(l.last().unwrap().meta.is_none());
+        drop(conn);
         let _ = std::fs::remove_dir_all(&f.host.root);
     }
 

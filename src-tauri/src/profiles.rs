@@ -208,7 +208,7 @@ macro_rules! orch_loop_lines {
     () => {
         "- Relecteur fini : lis ses remarques avec read_review(agentId) puis envoie-les au dev d'origine avec send_review, jamais à un nouveau dev. Une correction de remarques est de niveau standard (medium), jamais heavy.\n\
 - Vérifications dans le navigateur et tests de parcours : au Testeur (Haiku). Le dev code et lance build et tests unitaires, il ne pilote pas de navigateur.\n\
-- Bilan de fin de demande : post_message avec final=true.\n"
+- Bilan de fin de demande : post_message avec final=true. Un bilan final qui propose une suite (fusion, APK, déploiement…) donne `options` (ex. \"Oui, fusionne\", \"Non, je teste d'abord\") ; jamais une question sans options.\n"
     };
 }
 
@@ -467,7 +467,7 @@ fn sha256_hex(data: &[u8]) -> String {
 ///    attendue en cas d'écart).
 #[cfg(test)]
 const CURRENT_FINGERPRINTS: [(Role, &str); 5] = [
-    (Role::Orchestrator, "5871f3ac1aa23db8"),
+    (Role::Orchestrator, "82157e21370a1961"),
     (Role::Dev, "c0303bb1b6a442a9"),
     (Role::Reviewer, "592c6bba3db55744"),
     (Role::Tester, "4e2146747f9ab147"),
@@ -492,6 +492,7 @@ const PAST_FINGERPRINTS: &[(Role, &str)] = &[
     (Role::Orchestrator, "08360f8bd50ef0fc"), // 7a0cc6b
     (Role::Orchestrator, "94702b27ebea9d31"), // 2b1dbb2
     (Role::Orchestrator, "35fdc7994cd033bd"), // e573663
+    (Role::Orchestrator, "5871f3ac1aa23db8"), // 4090098 (bilan final sans options)
     (Role::Dev, "ca8c44e841891463"),          // b2803d4
     (Role::Reviewer, "ad852e7fb0d7d1ec"),     // b2803d4
     (Role::Reviewer, "1fb22fa4fadc60d5"),     // b2803d4
@@ -1718,6 +1719,23 @@ mod tests {
         // La consigne de l'orchestrateur connaît désormais les recettes et le bilan final.
         let o = instructions_of(&c, Role::Orchestrator);
         assert!(o.contains("read_review") && o.contains("submit_recipe") && o.contains("final"));
+    }
+
+    #[test]
+    fn consigne_sans_options_du_bilan_final_migre() {
+        let now = builtin_instructions(Role::Orchestrator).unwrap();
+        let old = now.replace(
+            " Un bilan final qui propose une suite (fusion, APK, déploiement…) donne `options` (ex. \"Oui, fusionne\", \"Non, je teste d'abord\") ; jamais une question sans options.",
+            "",
+        );
+        assert_eq!(fingerprint(&old), "5871f3ac1aa23db8");
+        let c = conn();
+        init(&c, "claude").unwrap();
+        set_instructions(&c, Role::Orchestrator, &old);
+        init(&c, "claude").unwrap();
+        let o = instructions_of(&c, Role::Orchestrator);
+        assert_eq!(o, now);
+        assert!(o.contains("jamais une question sans options"));
     }
 
     #[test]
