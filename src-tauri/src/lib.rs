@@ -143,11 +143,14 @@ pub fn run() {
     // Debug seulement : `PSAS_INSTANCE=nom` donne à l'app un autre identifiant,
     // donc un autre dossier de données (base, worktrees) : tester sans toucher
     // à la base réelle. Ignoré dans un build release.
+    // Un nom invalide arrête l'app : l'ignorer ouvrirait la base réelle.
     if cfg!(debug_assertions)
-        && let Some(name) = std::env::var("PSAS_INSTANCE")
-            .ok()
-            .filter(|n| !n.is_empty() && n.chars().all(|c| c.is_ascii_alphanumeric()))
+        && let Ok(name) = std::env::var("PSAS_INSTANCE")
     {
+        assert!(
+            !name.is_empty() && name.chars().all(|c| c.is_ascii_alphanumeric()),
+            "PSAS_INSTANCE={name:?} invalide : lettres et chiffres ASCII seulement (pas de tiret)"
+        );
         let id = format!("{}.{name}", context.config().identifier);
         context.config_mut().identifier = id;
     }
