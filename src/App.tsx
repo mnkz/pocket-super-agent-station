@@ -10,7 +10,7 @@ import SettingsView from "./components/Settings";
 import { useAdvanced } from "./hooks/advanced";
 import SettingsNav, { SETTINGS_CAT_STORAGE_KEY, categoryOfBlock } from "./components/SettingsNav";
 import Dashboard from "./components/Dashboard";
-import ProjectTabs, { PROJECT_TABS } from "./components/ProjectTabs";
+import { PROJECT_TABS } from "./components/ProjectTabs";
 import ShortcutsHelp from "./components/ShortcutsHelp";
 import { useShortcuts } from "./shortcuts";
 import "./nav.css";
@@ -356,10 +356,10 @@ function App() {
             </div>
           ) : (
             <div className="proj-view">
-              <ProjectTabs projectId={project?.id ?? null} tab={projectTab} onTab={(tab) => dispatch({ type: "project-tab", tab })} />
               <div className="proj-body">
                 <ActivityGraph key={project?.id ?? 0} project={project} agentsVersion={agentsVersion}
                   tab={projectTab}
+                  onTab={(tab) => dispatch({ type: "project-tab", tab })}
                   section={nav0.projectSection}
                   onSection={(section) => dispatch({ type: "project-section", section })}
                   onOpenTerminal={setActiveId}

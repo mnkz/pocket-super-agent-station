@@ -4,6 +4,8 @@ import { useCallback, useEffect, useRef, useState, type ClipboardEvent, type Dra
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { ask } from "@tauri-apps/plugin-dialog";
+import { AskReply } from "./DecisionCards";
+import { useDecisions } from "../hooks/decisions";
 import { useTranslation } from "react-i18next";
 import {
   CheckCircle2,
@@ -289,6 +291,7 @@ function Bubble({ m }: { m: ChatMessage }) {
     );
   }
   const ask = m.kind === "ask";
+  const pending = useDecisions(m.projectId).find((d) => d.kind === "ask" && d.messageId === m.id);
   // Un agent enfant garde le rôle « orchestrator » en base : son nom vient de `meta.from`.
   const author = m.meta?.from ?? t("chat.orchestrator");
   const openFile = () => {
@@ -304,6 +307,16 @@ function Bubble({ m }: { m: ChatMessage }) {
       <div className="chat-col">
         {ask && <span className="chat-ask-tag">{t("chat.asking")}</span>}
         <div className="chat-bubble">{m.text}</div>
+        {ask && pending?.kind === "ask" && ((m.meta?.options ?? []).length > 0 || m.meta?.key !== undefined) && (
+          <AskReply
+            compact
+            projectId={m.projectId}
+            agentId={pending.agentId}
+            messageId={m.id}
+            options={m.meta?.options ?? []}
+            always={m.meta?.key !== undefined}
+          />
+        )}
         {m.meta?.open !== undefined && (
           <button type="button" className="btn btn--soft btn--sm" onClick={openFile}>
             <ExternalLink size={12} aria-hidden="true" /> {t("chat.open")}
