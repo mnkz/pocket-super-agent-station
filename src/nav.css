@@ -229,3 +229,9 @@
   flex-wrap: wrap;
   gap: 6px;
 }
+
+/* Onglets dans la colonne principale, au-dessus du titre du projet */
+.activity > .proj-tabs {
+  padding: 0;
+  margin-bottom: 20px;
+}

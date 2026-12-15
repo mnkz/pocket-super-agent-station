@@ -4,6 +4,8 @@ import { useCallback, useEffect, useRef, useState, type ClipboardEvent, type Dra
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { ask } from "@tauri-apps/plugin-dialog";
+import { AskReply } from "./DecisionCards";
+import { useDecisions } from "../hooks/decisions";
 import { useTranslation } from "react-i18next";
 import {
   CheckCircle2,
@@ -267,6 +269,22 @@ function EventLine({ m, onSelectAgent }: { m: ChatMessage; onSelectAgent: (id: n
   );
 }
 
+/** Réponses d'une question d'agent : abonné aux décisions seulement pour les messages `ask`. */
+function AskActions({ m }: { m: ChatMessage }) {
+  const pending = useDecisions(m.projectId).find((d) => d.kind === "ask" && d.messageId === m.id);
+  if (pending?.kind !== "ask") return null;
+  return (
+    <AskReply
+      compact
+      projectId={m.projectId}
+      agentId={pending.agentId}
+      messageId={m.id}
+      options={m.meta?.options ?? []}
+      always={m.meta?.key !== undefined}
+    />
+  );
+}
+
 function Bubble({ m }: { m: ChatMessage }) {
   const { t, i18n } = useTranslation();
   const toast = useToast();
@@ -297,13 +315,14 @@ function Bubble({ m }: { m: ChatMessage }) {
     );
   };
   return (
-    <li className={ask ? "chat-msg chat-msg--orch chat-msg--ask" : "chat-msg chat-msg--orch"}>
+    <li data-msg={m.id} className={ask ? "chat-msg chat-msg--orch chat-msg--ask" : "chat-msg chat-msg--orch"}>
       <span className="chat-avatar" aria-hidden="true">
         {ask ? <CircleHelp size={13} /> : <RoleIcon role={m.meta?.fromRole ?? "orchestrator"} size={13} />}
       </span>
       <div className="chat-col">
         {ask && <span className="chat-ask-tag">{t("chat.asking")}</span>}
         <div className="chat-bubble">{m.text}</div>
+        {ask && ((m.meta?.options ?? []).length > 0 || m.meta?.key !== undefined) && <AskActions m={m} />}
         {m.meta?.open !== undefined && (
           <button type="button" className="btn btn--soft btn--sm" onClick={openFile}>
             <ExternalLink size={12} aria-hidden="true" /> {t("chat.open")}

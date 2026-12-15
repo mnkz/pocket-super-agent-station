@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { useTranslation } from "react-i18next";
 import {
@@ -25,12 +25,14 @@ import { useToast } from "../hooks/useToast";
 import type { ResumeApi } from "../hooks/resume";
 
 /** Réponse rapide à la demande d'un agent : boutons des options proposées et saisie libre. */
-function AskReply({ projectId, agentId, messageId, options, always }: {
+export function AskReply({ projectId, agentId, messageId, options, always, compact = false }: {
   projectId: number;
   agentId: number;
   messageId: number;
   options: string[];
   always: boolean;
+  /** Boutons seulement (le chat a déjà sa zone de saisie). */
+  compact?: boolean;
 }) {
   const { t } = useTranslation();
   const toast = useToast();
@@ -61,7 +63,7 @@ function AskReply({ projectId, agentId, messageId, options, always }: {
           )}
         </div>
       )}
-      <form
+      {!compact && <form
         className="ask-form"
         onSubmit={(e) => {
           e.preventDefault();
@@ -79,7 +81,7 @@ function AskReply({ projectId, agentId, messageId, options, always }: {
         <button type="submit" className="btn btn--sm btn--primary" disabled={busy || text.trim() === ""}>
           {t("chat.answerSend")}
         </button>
-      </form>
+      </form>}
     </div>
   );
 }
@@ -163,27 +165,37 @@ interface Props {
 /** Fil des décisions : tout ce qui attend l'utilisateur dans le projet, une carte par élément. */
 function DecisionCards({ projectId, resume, onOpenTerminal, onOpenDiff, focus }: Props) {
   const { t } = useTranslation();
-  const decisions = useDecisions(projectId);
+  const all = useDecisions(projectId);
+  // Les questions des agents se traitent dans le chat, à gauche : la vue projet ne les répète pas.
+  const decisions = useMemo(() => all.filter((d) => d.kind !== "ask"), [all]);
   const trust = useTrust();
   const messages = chatRes.use(projectId).data ?? [];
   const listRef = useRef<HTMLUListElement>(null);
 
   // Notification ou cloche : on fait défiler jusqu'à la carte demandée (sinon la première) et on la met en évidence.
   const seq = focus?.seq ?? 0;
-  const target = focus?.messageId ?? null;
-  const ready = decisions.length > 0;
+  const ready = all.length > 0;
   const done = useRef<number>(0);
   useEffect(() => {
     if (seq === 0 || seq === done.current || !ready) return;
     done.current = seq;
-    const id = decisions.find((d) => d.kind === "ask" && d.messageId === target)?.id ?? decisions[0]?.id ?? null;
+    // Question d'agent : elle vit dans le chat, on y fait défiler jusqu'à son message.
+    const ask = all.find((d) => d.kind === "ask" && d.messageId === focus?.messageId);
+    if (ask !== undefined) {
+      const msg = document.querySelector(`[data-msg="${ask.kind === "ask" ? ask.messageId : 0}"]`);
+      msg?.scrollIntoView({ block: "center" });
+      msg?.classList.add("decision--lit");
+      window.setTimeout(() => msg?.classList.remove("decision--lit"), 2500);
+      return;
+    }
+    const id = decisions[0]?.id ?? null;
     if (id === null) return;
     const el = listRef.current?.querySelector(`[data-decision="${id}"]`);
     el?.scrollIntoView({ block: "center" });
     // Mise en évidence directe sur l'élément : pas d'état React pour un effet de 2,5 s.
     el?.classList.add("decision--lit");
     window.setTimeout(() => el?.classList.remove("decision--lit"), 2500);
-  }, [seq, target, ready, decisions]);
+  }, [seq, ready, all, decisions, focus?.messageId]);
 
   if (decisions.length === 0) return null;
 

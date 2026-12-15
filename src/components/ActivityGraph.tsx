@@ -33,7 +33,7 @@ import RoleBadge, { RoleIcon } from "./RoleBadge";
 import GraphCanvas, { type MiniRect } from "./GraphCanvas";
 import { COL_GAP, edgePath, LABEL_H, layoutGraph, PAD, type Heights, type LNode, type LTerm } from "./graphLayout";
 import HistoryView from "./HistoryView";
-import type { ProjectTab } from "./ProjectTabs";
+import ProjectTabs, { type ProjectTab } from "./ProjectTabs";
 import { fetchTerminals, type ProjectTerminal } from "../hooks/history";
 import { useToast } from "../hooks/useToast";
 import { errMsg } from "../hooks/resource";
@@ -58,6 +58,7 @@ interface Props {
   onOpenSettings: () => void;
   /** Onglet du projet affiché (choisi dans la barre d'onglets de l'application). */
   tab: ProjectTab;
+  onTab: (tab: ProjectTab) => void;
   /** Section ouverte dans l'onglet Réglages. */
   section: ProjectSection;
   onSection: (section: ProjectSection) => void;
@@ -286,7 +287,7 @@ function BudgetLine({ agentId, spent, isLive, budget, sessions }: BudgetLineProp
   );
 }
 
-function ActivityGraph({ project, agentsVersion, onOpenSettings, onOpenTerminal, tab, section, onSection, agentId, drawerTab, onDrawer, onTermSlot, decisionFocus }: Props) {
+function ActivityGraph({ project, agentsVersion, onOpenSettings, onOpenTerminal, tab, onTab, section, onSection, agentId, drawerTab, onDrawer, onTermSlot, decisionFocus }: Props) {
   const advanced = useAdvanced();
   const { t, i18n } = useTranslation();
   const sessions = useSessions();
@@ -859,6 +860,7 @@ function ActivityGraph({ project, agentsVersion, onOpenSettings, onOpenTerminal,
     <div className="activity-layout">
     <ChatPanel projectId={project.id} onSelectAgent={(id) => onDrawer(id)} onOpenTerminal={showSession} />
     <section className="activity" aria-label={t("activity.title")}>
+      <ProjectTabs projectId={project.id} tab={tab} onTab={onTab} />
       <header className="activity-head">
         <div>
           <h1 className="activity-title">{project.name}</h1>
