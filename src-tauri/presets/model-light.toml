@@ -1,0 +1,8 @@
+id = "model-light"
+name = "preset.model-light.name"
+description = "preset.model-light.description"
+# Modèle léger : Modèle du niveau léger forcé (banc seulement)
+hidden = true
+cli = "claude"
+tier = "light"
+levers = []

@@ -1,0 +1,8 @@
+id = "lean-effort-routed"
+name = "preset.lean-effort-routed.name"
+description = "preset.lean-effort-routed.description"
+# Économe : Contexte minimal, effort par niveau, modèle léger pour les petites tâches
+default = true
+measured = "BENCH.md run 5 : -92 % de coût, 14/14"
+cli = "claude"
+levers = ["lean", "effort", "sharedCache", "tierRouting"]

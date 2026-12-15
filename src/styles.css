@@ -1182,6 +1182,13 @@ input::placeholder {
 .chat-input:disabled {
   opacity: 0.6;
 }
+.chat-preset {
+  flex-shrink: 0;
+  max-width: 96px;
+  height: 32px;
+  font-size: 12px;
+  text-overflow: ellipsis;
+}
 .chat-send {
   flex-shrink: 0;
   width: 32px;

@@ -1,0 +1,6 @@
+id = "ponytail"
+name = "preset.ponytail.name"
+description = "preset.ponytail.description"
+# Ponytail : Consigne ponytail ajoutée à l'invite système
+cli = "claude"
+levers = ["ponytail"]

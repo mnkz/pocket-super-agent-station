@@ -1,0 +1,6 @@
+id = "lean"
+name = "preset.lean.name"
+description = "preset.lean.description"
+# Contexte réduit : Sans MCP ni skills superflus, cache partagé
+cli = "claude"
+levers = ["lean", "sharedCache"]

@@ -55,6 +55,7 @@ pub struct Lever {
     pub apply: fn(&Ctx, &mut RunPlan),
     /// Levier « consignes » : inclus dans `optimized` et `routed`. Les leviers
     /// de contexte (`lean`, `bare`, …) n'entrent que dans leurs variantes.
+    #[cfg_attr(not(test), allow(dead_code))]
     pub core: bool,
 }
 
@@ -176,91 +177,26 @@ pub fn fixed_tier(variant: &str) -> Option<Tier> {
     variant.strip_prefix(FIXED_PREFIX).and_then(Tier::parse)
 }
 
+/// Variantes du banc : le catalogue de presets (une seule source).
 pub fn variants() -> Vec<VariantDef> {
-    let mut v = vec![
-        VariantDef {
-            id: "baseline",
-            levers: vec![],
-            tier: None,
-        },
-        VariantDef {
-            id: "optimized",
-            levers: LEVERS
+    static CACHE: std::sync::OnceLock<Vec<VariantDef>> = std::sync::OnceLock::new();
+    CACHE
+        .get_or_init(|| {
+            crate::stations::preset::catalog()
                 .iter()
-                .filter(|l| l.core && l.id != ROUTING)
-                .map(|l| l.id)
-                .collect(),
-            tier: None,
-        },
-        VariantDef {
-            id: "routed",
-            levers: LEVERS.iter().filter(|l| l.core).map(|l| l.id).collect(),
-            tier: None,
-        },
-        VariantDef {
-            id: "lean",
-            levers: vec![LEAN, SHARED_CACHE],
-            tier: None,
-        },
-        VariantDef {
-            id: "bare",
-            levers: vec![LEAN, BARE, SHARED_CACHE],
-            tier: None,
-        },
-        VariantDef {
-            id: "lean-effort",
-            levers: vec![LEAN, EFFORT, SHARED_CACHE],
-            tier: None,
-        },
-        // Défaut de production : lean (skills gardées), sans effort ni routage.
-        VariantDef {
-            id: "lean-skills",
-            levers: vec![LEAN_SKILLS, SHARED_CACHE],
-            tier: None,
-        },
-        // Routage actuel : le modèle suit le niveau du classifieur de production.
-        VariantDef {
-            id: "lean-effort-routed",
-            levers: vec![LEAN, EFFORT, SHARED_CACHE, TIER_ROUTING],
-            tier: None,
-        },
-        VariantDef {
-            id: "short-prompt",
-            levers: vec![LEAN, SHORT_PROMPT, SHARED_CACHE],
-            tier: None,
-        },
-        // Baseline + consigne ponytail.
-        VariantDef {
-            id: "ponytail",
-            levers: vec![PONYTAIL],
-            tier: None,
-        },
-        // Réglage de production + consigne ponytail.
-        VariantDef {
-            id: "lean-effort-routed-ponytail",
-            levers: vec![LEAN, EFFORT, SHARED_CACHE, TIER_ROUTING, PONYTAIL],
-            tier: None,
-        },
-        // Réglage de production + compacteur de sorties.
-        VariantDef {
-            id: "lean-effort-routed-compact",
-            levers: vec![LEAN, EFFORT, SHARED_CACHE, TIER_ROUTING, COMPACT],
-            tier: None,
-        },
-    ];
-    // Mêmes leviers que baseline (aucun) : seul le modèle change.
-    for (id, tier) in [
-        ("model-light", Tier::Light),
-        ("model-standard", Tier::Standard),
-        ("model-heavy", Tier::Heavy),
-    ] {
-        v.push(VariantDef {
-            id,
-            levers: vec![],
-            tier: Some(tier.as_str()),
-        });
-    }
-    v
+                .map(|p| VariantDef {
+                    // Chaîne conservée pour toute la vie du processus (catalogue fixe).
+                    id: Box::leak(p.id.clone().into_boxed_str()),
+                    levers: p
+                        .levers
+                        .iter()
+                        .filter_map(|l| LEVERS.iter().find(|k| k.id == l).map(|k| k.id))
+                        .collect(),
+                    tier: p.tier.as_deref().and_then(Tier::parse).map(Tier::as_str),
+                })
+                .collect()
+        })
+        .clone()
 }
 
 /// Modèle forcé par une variante « modèle fixe » pour cette CLI (la CLI
@@ -670,6 +606,120 @@ pub fn agents_md(task: &Task) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    // Liste en dur d'avant les presets : le catalogue doit produire les mêmes variantes et plans.
+    fn legacy_variants() -> Vec<VariantDef> {
+        let mut v = vec![
+            VariantDef {
+                id: "baseline",
+                levers: vec![],
+                tier: None,
+            },
+            VariantDef {
+                id: "optimized",
+                levers: LEVERS
+                    .iter()
+                    .filter(|l| l.core && l.id != ROUTING)
+                    .map(|l| l.id)
+                    .collect(),
+                tier: None,
+            },
+            VariantDef {
+                id: "routed",
+                levers: LEVERS.iter().filter(|l| l.core).map(|l| l.id).collect(),
+                tier: None,
+            },
+            VariantDef {
+                id: "lean",
+                levers: vec![LEAN, SHARED_CACHE],
+                tier: None,
+            },
+            VariantDef {
+                id: "bare",
+                levers: vec![LEAN, BARE, SHARED_CACHE],
+                tier: None,
+            },
+            VariantDef {
+                id: "lean-effort",
+                levers: vec![LEAN, EFFORT, SHARED_CACHE],
+                tier: None,
+            },
+            // Défaut de production : lean (skills gardées), sans effort ni routage.
+            VariantDef {
+                id: "lean-skills",
+                levers: vec![LEAN_SKILLS, SHARED_CACHE],
+                tier: None,
+            },
+            // Routage actuel : le modèle suit le niveau du classifieur de production.
+            VariantDef {
+                id: "lean-effort-routed",
+                levers: vec![LEAN, EFFORT, SHARED_CACHE, TIER_ROUTING],
+                tier: None,
+            },
+            VariantDef {
+                id: "short-prompt",
+                levers: vec![LEAN, SHORT_PROMPT, SHARED_CACHE],
+                tier: None,
+            },
+            // Baseline + consigne ponytail.
+            VariantDef {
+                id: "ponytail",
+                levers: vec![PONYTAIL],
+                tier: None,
+            },
+            // Réglage de production + consigne ponytail.
+            VariantDef {
+                id: "lean-effort-routed-ponytail",
+                levers: vec![LEAN, EFFORT, SHARED_CACHE, TIER_ROUTING, PONYTAIL],
+                tier: None,
+            },
+            // Réglage de production + compacteur de sorties.
+            VariantDef {
+                id: "lean-effort-routed-compact",
+                levers: vec![LEAN, EFFORT, SHARED_CACHE, TIER_ROUTING, COMPACT],
+                tier: None,
+            },
+        ];
+        // Mêmes leviers que baseline (aucun) : seul le modèle change.
+        for (id, tier) in [
+            ("model-light", Tier::Light),
+            ("model-standard", Tier::Standard),
+            ("model-heavy", Tier::Heavy),
+        ] {
+            v.push(VariantDef {
+                id,
+                levers: vec![],
+                tier: Some(tier.as_str()),
+            });
+        }
+        v
+    }
+
+    #[test]
+    fn catalogue_equivaut_a_la_liste_en_dur() {
+        let (old, new) = (legacy_variants(), variants());
+        assert_eq!(old.len(), new.len());
+        let task = task();
+        let routing = Routing::default();
+        for (o, n) in old.iter().zip(&new) {
+            assert_eq!((o.id, &o.levers, o.tier), (n.id, &n.levers, n.tier));
+            for cli in ["claude", "codex", "grok", "agy"] {
+                let f = |v: &str| {
+                    plan_full(
+                        v,
+                        cli,
+                        &task,
+                        &routing,
+                        Some("p"),
+                        None,
+                        Some(std::path::Path::new(TEST_DIR)),
+                    )
+                };
+                assert_eq!(f(o.id), f(n.id), "{} {cli}", o.id);
+            }
+        }
+    }
+
     use crate::bench::tasks::load_all;
 
     fn task() -> Task {

@@ -16,7 +16,7 @@ pub mod stats;
 mod store;
 pub(crate) mod suites;
 pub(crate) mod tasks;
-mod variants;
+pub(crate) mod variants;
 
 use crate::projects::Db;
 use crate::routing::{Routing, Tier};

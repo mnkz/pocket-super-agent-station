@@ -7,6 +7,7 @@ import { ask } from "@tauri-apps/plugin-dialog";
 import { AskReply } from "./DecisionCards";
 import { useDecisions } from "../hooks/decisions";
 import { useTranslation } from "react-i18next";
+import type { TFunction } from "i18next";
 import {
   CheckCircle2,
   CircleHelp,
@@ -37,6 +38,7 @@ import { RoleIcon } from "./RoleBadge";
 import { formatUsd } from "../format";
 import { clisRes } from "../hooks/data";
 import RecipeCard from "./RecipeCard";
+import { presetChoiceRes, presetsRes, setPreset, type Preset } from "../hooks/station";
 
 const COLLAPSED_KEY = "chat.collapsed";
 const MAX_IMAGES = 5;
@@ -338,6 +340,39 @@ function Bubble({ m }: { m: ChatMessage }) {
 
 function stateLabelKey(s: OrchestratorState): `chat.state.${OrchestratorState}` {
   return `chat.state.${s}`;
+}
+
+/** Libellé ou description d'un preset : clé i18n si elle commence par `preset.`, sinon texte brut. */
+function presetText(t: TFunction, v: string): string {
+  return v.startsWith("preset.") ? t(v, { defaultValue: v }) : v;
+}
+
+/** Menu compact du preset de la demande, près du bouton d'envoi. */
+function PresetMenu({ projectId, disabled }: { projectId: number; disabled: boolean }) {
+  const { t } = useTranslation();
+  const toast = useToast();
+  const presets: Preset[] = presetsRes.use(0).data ?? [];
+  const chosen = presetChoiceRes.use(projectId).data;
+  const current = presets.find((p) => p.id === chosen);
+  if (presets.length === 0) return null;
+  return (
+    <select
+      className="chat-preset"
+      value={current?.id ?? ""}
+      disabled={disabled}
+      aria-label={t("chat.presetLabel")}
+      title={current ? presetText(t, current.description) : t("chat.presetLabel")}
+      onChange={(e) => {
+        setPreset(projectId, e.target.value).catch((err: unknown) => toast.error(errMsg(err)));
+      }}
+    >
+      {presets.map((p) => (
+        <option key={p.id} value={p.id} title={presetText(t, p.description)}>
+          {presetText(t, p.name)}
+        </option>
+      ))}
+    </select>
+  );
 }
 
 function ChatPanel({ projectId, onSelectAgent, onOpenTerminal }: Props) {
@@ -686,6 +721,7 @@ function ChatPanel({ projectId, onSelectAgent, onOpenTerminal }: Props) {
             onKeyDown={onKeyDown}
             onPaste={onPaste}
           />
+          <PresetMenu projectId={projectId} disabled={sending} />
           <button
             type="submit"
             className="btn btn--primary chat-send"

@@ -106,6 +106,8 @@ pub struct StationSettings {
     pub spec_first: bool,
     /// « Qualité visuelle » : `None` = défaut selon le type de projet.
     pub visual_quality: Option<bool>,
+    /// Dernier preset choisi pour le projet (`None` : le défaut du catalogue).
+    pub preset: Option<String>,
 }
 
 impl Default for StationSettings {
@@ -122,6 +124,7 @@ impl Default for StationSettings {
             trust_repo: false,
             spec_first: false,
             visual_quality: None,
+            preset: None,
         }
     }
 }
@@ -141,6 +144,7 @@ pub struct SettingsPatch {
     pub trust_repo: Option<bool>,
     pub spec_first: Option<bool>,
     pub visual_quality: Option<bool>,
+    pub preset: Option<String>,
 }
 
 /// Une variable injectée. `reason` est un code (`node.shared`, `port`…) que
@@ -309,6 +313,12 @@ pub fn update(
     }
     if let Some(v) = patch.visual_quality {
         s.visual_quality = Some(v);
+    }
+    if let Some(id) = &patch.preset {
+        if crate::stations::preset::get(id).is_none_or(|p| p.hidden) {
+            return Err(format!("Preset inconnu : {id}"));
+        }
+        s.preset = Some(id.clone());
     }
     // « Autonome » n'existe qu'avec l'isolation de station.
     if s.autonomy == crate::profiles::Autonomy::Autonomous && !s.isolation {

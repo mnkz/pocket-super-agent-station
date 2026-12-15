@@ -1,0 +1,8 @@
+id = "model-heavy"
+name = "preset.model-heavy.name"
+description = "preset.model-heavy.description"
+# Modèle lourd : Modèle du niveau lourd forcé (banc seulement)
+hidden = true
+cli = "claude"
+tier = "heavy"
+levers = []

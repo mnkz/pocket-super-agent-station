@@ -1,0 +1,6 @@
+id = "short-prompt"
+name = "preset.short-prompt.name"
+description = "preset.short-prompt.description"
+# Invite courte : Contexte réduit avec invite système courte
+cli = "claude"
+levers = ["lean", "shortPrompt", "sharedCache"]

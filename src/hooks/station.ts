@@ -100,3 +100,24 @@ export async function setVisualQuality(projectId: number, on: boolean): Promise<
   visualQualityRes.set(projectId, v);
   await stationRes.reload(projectId);
 }
+
+/** Preset du catalogue (cachés exclus). `name` et `description` : clé i18n si elle commence par `preset.`. */
+export interface Preset {
+  id: string;
+  name: string;
+  description: string;
+  default: boolean;
+}
+
+/** Catalogue affiché dans le menu ; clé fixe (`0`). */
+export const presetsRes = createResource<number, Preset[]>(() => invoke<Preset[]>("presets_list"));
+
+/** Dernier preset choisi du projet (le défaut sans choix). */
+export const presetChoiceRes = createResource<number, string>((projectId) =>
+  invoke<string>("preset_get", { projectId }),
+);
+
+export async function setPreset(projectId: number, id: string): Promise<void> {
+  const v = await invoke<string>("preset_set", { projectId, id });
+  presetChoiceRes.set(projectId, v);
+}

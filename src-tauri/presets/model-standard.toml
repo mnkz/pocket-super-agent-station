@@ -1,0 +1,8 @@
+id = "model-standard"
+name = "preset.model-standard.name"
+description = "preset.model-standard.description"
+# Modèle standard : Modèle du niveau standard forcé (banc seulement)
+hidden = true
+cli = "claude"
+tier = "standard"
+levers = []

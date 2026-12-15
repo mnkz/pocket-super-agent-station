@@ -1,0 +1,6 @@
+id = "lean-effort-routed-compact"
+name = "preset.lean-effort-routed-compact.name"
+description = "preset.lean-effort-routed-compact.description"
+# Économe + compacteur : Réglage économe avec compacteur de sorties
+cli = "claude"
+levers = ["lean", "effort", "sharedCache", "tierRouting", "compact"]
