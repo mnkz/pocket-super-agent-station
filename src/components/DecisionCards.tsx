@@ -174,11 +174,20 @@ function DecisionCards({ projectId, resume, onOpenTerminal, onOpenDiff, focus }:
 
   // Notification ou cloche : on fait défiler jusqu'à la carte demandée (sinon la première) et on la met en évidence.
   const seq = focus?.seq ?? 0;
-  const ready = decisions.length > 0;
+  const ready = all.length > 0;
   const done = useRef<number>(0);
   useEffect(() => {
     if (seq === 0 || seq === done.current || !ready) return;
     done.current = seq;
+    // Question d'agent : elle vit dans le chat, on y fait défiler jusqu'à son message.
+    const ask = all.find((d) => d.kind === "ask" && d.messageId === focus?.messageId);
+    if (ask !== undefined) {
+      const msg = document.querySelector(`[data-msg="${ask.kind === "ask" ? ask.messageId : 0}"]`);
+      msg?.scrollIntoView({ block: "center" });
+      msg?.classList.add("decision--lit");
+      window.setTimeout(() => msg?.classList.remove("decision--lit"), 2500);
+      return;
+    }
     const id = decisions[0]?.id ?? null;
     if (id === null) return;
     const el = listRef.current?.querySelector(`[data-decision="${id}"]`);
@@ -186,7 +195,7 @@ function DecisionCards({ projectId, resume, onOpenTerminal, onOpenDiff, focus }:
     // Mise en évidence directe sur l'élément : pas d'état React pour un effet de 2,5 s.
     el?.classList.add("decision--lit");
     window.setTimeout(() => el?.classList.remove("decision--lit"), 2500);
-  }, [seq, ready, decisions]);
+  }, [seq, ready, all, decisions, focus?.messageId]);
 
   if (decisions.length === 0) return null;
 
