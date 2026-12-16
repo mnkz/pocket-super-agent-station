@@ -277,6 +277,18 @@ pub struct Terminals {
     done: Arc<Mutex<std::collections::HashSet<u32>>>,
     /// Sessions dont la fin a déjà été annoncée à l'orchestrateur (une seule fois).
     announced: Mutex<std::collections::HashSet<u32>>,
+    /// Sessions d'agents finis fermées automatiquement : leur sortie reste lisible
+    /// (`read_result`, carte de l'agent) sans onglet ni PTY.
+    archive: Mutex<Vec<(SessionInfo, String)>>,
+}
+
+/// Nombre de sorties d'agents finis gardées après fermeture automatique.
+const ARCHIVE_MAX: usize = 40;
+
+/// Un agent fini ferme son onglet et sa session ; l'orchestrateur reste ouvert
+/// et rien n'est fermé tant que le processus tourne ou si le réglage est coupé.
+pub fn should_auto_close(is_orchestrator: bool, status: Status, enabled: bool) -> bool {
+    enabled && !is_orchestrator && status == Status::Exited
 }
 
 fn lock<T>(m: &Mutex<T>) -> Result<std::sync::MutexGuard<'_, T>, String> {
@@ -708,6 +720,35 @@ impl Terminals {
             .find(|s| s.status == Status::Running)
             .or_else(|| list.iter().rev().find(of_agent))
             .cloned()
+            .or_else(|| {
+                let a = self.archive.lock().ok()?;
+                a.iter()
+                    .rev()
+                    .find(|(i, _)| i.agent_id == Some(agent_id))
+                    .map(|(i, _)| i.clone())
+            })
+    }
+
+    /// Ferme la session d'un agent fini (onglet et PTY) en gardant sa sortie.
+    /// Sans effet si la session tourne encore ou n'existe plus.
+    pub fn close_finished(&self, id: u32, on_change: &OnChange) {
+        let removed = {
+            let Ok(mut m) = self.sessions.lock() else {
+                return;
+            };
+            if m.get(&id).is_none_or(|s| s.info.status != Status::Exited) {
+                return;
+            }
+            m.remove(&id)
+        };
+        if let Some(s) = removed {
+            if let Ok(mut a) = self.archive.lock() {
+                a.push((s.info.clone(), s.buffer.clone()));
+                let extra = a.len().saturating_sub(ARCHIVE_MAX);
+                a.drain(..extra);
+            }
+            on_change();
+        }
     }
 
     /// Ports d'URLs locales vues dans la sortie du terminal en cours de l'agent.
@@ -729,6 +770,12 @@ impl Terminals {
             .lock()
             .ok()
             .and_then(|m| m.get(&id).map(|s| s.buffer.clone()))
+            .or_else(|| {
+                let a = self.archive.lock().ok()?;
+                a.iter()
+                    .find(|(i, _)| i.session_id == id)
+                    .map(|(_, b)| b.clone())
+            })
     }
 
     /// Vrai si la CLI de la session affiche un écran de permission (motifs de
@@ -1610,6 +1657,15 @@ pub fn kill_terminal(terminals: tauri::State<Terminals>, id: u32) -> Result<(), 
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn fermeture_auto_agent_fini_oui_orchestrateur_non() {
+        use super::{Status, should_auto_close};
+        assert!(should_auto_close(false, Status::Exited, true));
+        assert!(!should_auto_close(true, Status::Exited, true));
+        assert!(!should_auto_close(false, Status::Running, true));
+        assert!(!should_auto_close(false, Status::Exited, false));
+    }
+
     #[test]
     fn derniere_ligne_sans_ansi() {
         assert_eq!(

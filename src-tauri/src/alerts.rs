@@ -600,6 +600,32 @@ fn agent_name(conn: &Connection, id: i64) -> String {
         .unwrap_or_else(|_| format!("Agent #{id}"))
 }
 
+/// Agent fini (hors orchestrateur) : onglet et session fermés après un court
+/// délai, le temps que les traitements de fin lisent la sortie.
+fn auto_close_later(app: &tauri::AppHandle, agent_id: i64, session_id: u32) {
+    let is_orch = app.try_state::<crate::projects::Db>().is_some_and(|db| {
+        db.0.lock().is_ok_and(|c| {
+            let Ok(a) = crate::agents::get(&c, agent_id) else {
+                return false;
+            };
+            crate::profiles::list(&c).is_ok_and(|ps| {
+                ps.iter().any(|p| {
+                    Some(p.id) == a.profile_id && p.role == crate::profiles::Role::Orchestrator
+                })
+            })
+        })
+    });
+    if !crate::terminal::should_auto_close(is_orch, crate::terminal::Status::Exited, true) {
+        return;
+    }
+    let app = app.clone();
+    std::thread::spawn(move || {
+        std::thread::sleep(std::time::Duration::from_secs(5));
+        let notify = crate::terminal::change_notifier(&app);
+        app.state::<Terminals>().close_finished(session_id, &notify);
+    });
+}
+
 /// Appelé à chaque changement de sessions : signale les fins de session.
 pub fn on_sessions_changed(app: &tauri::AppHandle) {
     // État de session en base d'abord : la place d'un agent terminé est libre
@@ -637,6 +663,7 @@ pub fn on_sessions_changed(app: &tauri::AppHandle) {
             crate::taskgraph::on_agent_ended(app, aid, sess.exit_code, sess.stopped);
             // Étape de recette : check, relecture, suite du plan.
             crate::recipes::on_agent_ended(app, aid, sess.exit_code, sess.stopped);
+            auto_close_later(app, aid, sess.session_id);
         }
     }
     let Some((conn, s)) = open_conn(app) else {
