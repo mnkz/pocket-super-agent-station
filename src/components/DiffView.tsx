@@ -35,8 +35,10 @@ interface Props {
   /** Vrai pour un agent relecteur (il n'est pas relu à son tour). */
   isReviewer: boolean;
   refreshKey: number;
-  /** Largeur du tiroir : borne la colonne des fichiers. */
+  /** Largeur de l'espace agent : borne la colonne des fichiers. */
   drawerWidth: number;
+  /** « diff » : fichiers et patch ; « review » : relecture, commentaires envoyés et secrets. */
+  mode?: "diff" | "review";
 }
 
 const STATUS_LETTER: Record<FileStatus, string> = {
@@ -122,7 +124,8 @@ function CommentCard({ c, onDelete }: { c: DiffComment; onDelete: (c: DiffCommen
 /** Erreur renvoyée par le cœur quand le worktree de l'agent n'existe plus. */
 const WORKTREE_GONE = "worktree_gone";
 
-function DiffView({ agentId, agentName, cliId, isReviewer, refreshKey, drawerWidth }: Props) {
+function DiffView({ agentId, agentName, cliId, isReviewer, refreshKey, drawerWidth, mode = "diff" }: Props) {
+  const reviewMode = mode === "review";
   const { t } = useTranslation();
   const filesPane = usePaneSize("diffFiles", 220, 140, () => Math.max(140, Math.min(420, drawerWidth - 240)));
   const toast = useToast();
@@ -257,7 +260,7 @@ function DiffView({ agentId, agentName, cliId, isReviewer, refreshKey, drawerWid
     <div className="diff-view" aria-label={t("diff.title", { name: agentName })} aria-busy={files === null && error === ""}>
       <header className="drawer-head drawer-head--sub">
         <div className="drawer-actions">
-          {files !== null && files.length > 0 && !isReviewer && (
+          {reviewMode && files !== null && files.length > 0 && !isReviewer && (
             <button
               type="button"
               className="btn btn--soft btn--sm"
@@ -283,7 +286,7 @@ function DiffView({ agentId, agentName, cliId, isReviewer, refreshKey, drawerWid
           </button>
         </div>
       </header>
-      {reviewOpen && (
+      {reviewMode && reviewOpen && (
         <div className="drawer-strip" role="group" aria-label={t("diff.review.button")}>
           <label className="field field--inline">
             <span>{t("diff.review.cli")}</span>
@@ -313,7 +316,7 @@ function DiffView({ agentId, agentName, cliId, isReviewer, refreshKey, drawerWid
           </button>
         </div>
       )}
-      {relaunchAsk && (
+      {reviewMode && relaunchAsk && (
         <div className="drawer-strip" role="alert" data-testid="relaunch-ask">
           <span>{t("diff.comments.relaunchAsk", { name: agentName })}</span>
           <button type="button" className="btn btn--primary btn--sm" disabled={sending} onClick={() => send(true)}>
@@ -349,6 +352,17 @@ function DiffView({ agentId, agentName, cliId, isReviewer, refreshKey, drawerWid
           <span className="muted small">{t("diff.secrets.hint")}</span>
         </div>
       )}
+      {reviewMode && comments.length > 0 && (
+        <ul className="agent-review-comments" aria-label={t("agentSpace.comments")} data-testid="review-comments">
+          {comments.map((c) => (
+            <li key={c.id}>
+              <span className="mono small muted">{c.file}:{c.line}</span>
+              <CommentCard c={c} onDelete={removeComment} />
+            </li>
+          ))}
+        </ul>
+      )}
+      {reviewMode && comments.length === 0 && files !== null && <p className="muted pad">{t("agentSpace.noComments")}</p>}
       {error === WORKTREE_GONE && <p className="muted pad" role="status">{t("diff.cleaned")}</p>}
       {error !== "" && error !== WORKTREE_GONE && <p role="alert" className="alert">{`${t("diff.loadFailed")} : ${error}`}</p>}
       {files === null && error === "" && (
@@ -356,8 +370,8 @@ function DiffView({ agentId, agentName, cliId, isReviewer, refreshKey, drawerWid
           <Loader2 size={13} className="spin" aria-hidden="true" /> {t("diff.loading")}
         </p>
       )}
-      {files !== null && files.length === 0 && <p className="muted pad">{t("diff.empty")}</p>}
-      {files !== null && files.length > 0 && (
+      {!reviewMode && files !== null && files.length === 0 && <p className="muted pad">{t("diff.empty")}</p>}
+      {!reviewMode && files !== null && files.length > 0 && (
         <div className="drawer-body" style={{ gridTemplateColumns: `${filesPane.size}px minmax(0, 1fr)` }}>
           <Splitter
             pane={filesPane}

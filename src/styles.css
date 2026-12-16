@@ -1370,20 +1370,42 @@ input::placeholder {
 }
 
 /* ===== Diff drawer ===== */
-.drawer {
-  position: absolute;
-  top: 0;
-  right: 0;
-  bottom: 0;
-  z-index: 5;
-  width: min(600px, 56%);
+.agent-space {
+  position: relative;
+  order: -1;
+  flex: 0 0 560px;
+  min-width: 0;
   max-width: 100%;
+  min-height: 0;
   display: flex;
   flex-direction: column;
   background: var(--surface-1);
-  border-left: 1px solid var(--border-strong);
-  box-shadow: -8px 0 24px rgba(0, 0, 0, 0.3);
-  animation: slide-in 240ms var(--ease-curve);
+  border-right: 1px solid var(--border-strong);
+}
+.agent-space-title {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.agent-space-chat {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+}
+.agent-space-chat[hidden],
+.drawer-term[hidden] {
+  display: none;
+}
+.chat--embedded {
+  flex: 1;
+  width: auto;
+  border-right: 0;
+}
+.agent-review-comments {
+  list-style: none;
+  margin: 0;
+  padding: 8px 12px;
+  overflow-y: auto;
 }
 @keyframes slide-in {
   from {

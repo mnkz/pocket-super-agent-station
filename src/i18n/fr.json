@@ -324,9 +324,8 @@
   "panes": {
     "sidebar": "Redimensionner la barre latérale",
     "chat": "Redimensionner le chat",
-    "drawer": "Redimensionner le panneau de changements",
     "diffFiles": "Redimensionner la liste des fichiers",
-    "terminal": "Redimensionner le terminal"
+    "agentSpace": "Redimensionner l'espace agent"
   },
   "nav": {
     "home": "Cockpit",
@@ -1354,17 +1353,6 @@
     "colAgents": "Agents",
     "colReviewers": "Relecteurs",
     "colTerminals": "Terminaux"
-  },
-  "drawer": {
-    "title": "{{name}}",
-    "close": "Fermer le tiroir",
-    "tabs": "Détail de l'agent",
-    "tab": {
-      "diff": "Diff",
-      "terminal": "Terminal",
-      "preview": "Aperçu",
-      "backstage": "Coulisses"
-    }
   },
   "preview": {
     "button": "Aperçu",
@@ -2611,6 +2599,22 @@
     "lean-effort-routed-compact": {
       "name": "Économe + compacteur",
       "description": "Réglage économe avec compacteur de sorties"
+    }
+  },
+  "agentSpace": {
+    "title": "Espace agent : {{name}}",
+    "orchestrator": "Orchestrateur",
+    "close": "Revenir à l'orchestrateur",
+    "tabs": "Espace agent",
+    "comments": "Commentaires de revue",
+    "noComments": "Aucun commentaire de revue. Lancez une revue ou commentez des lignes dans l'onglet Diff.",
+    "tab": {
+      "chat": "Chat",
+      "terminal": "Terminal",
+      "diff": "Diff",
+      "review": "Revue",
+      "preview": "Aperçu",
+      "backstage": "Infos"
     }
   }
 }

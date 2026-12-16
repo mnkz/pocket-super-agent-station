@@ -18,7 +18,7 @@ import Skills from "./components/Skills";
 import { registerProjectNav, registerSkillsNav } from "./hooks/skills";
 import ActivityGraph from "./components/ActivityGraph";
 import TerminalPanel from "./components/TerminalPanel";
-import type { DrawerTab } from "./components/AgentDrawer";
+import type { AgentTab } from "./components/AgentSpace";
 import { useSessions } from "./hooks/useSessions";
 import { errMsg } from "./hooks/resource";
 import { projectsRes, settingsRes } from "./hooks/data";
@@ -70,9 +70,9 @@ function App() {
   useDecisionsLive();
   const { zone, projectTab, sessionId: activeId, onboardingOpen } = nav0;
   const showSettings = zone === "settings";
-  // Emplacement du terminal dans le tiroir d'un agent (onglet Terminal), sinon null.
+  // Emplacement du terminal dans l'espace agent (onglet Terminal), sinon null.
   const [termDock, setTermDock] = useState<HTMLElement | null>(null);
-  const onDrawer = useCallback((agentId: number | null, tab?: DrawerTab) => dispatch({ type: "drawer", agentId, tab }), []);
+  const onDrawer = useCallback((agentId: number | null, tab?: AgentTab) => dispatch({ type: "drawer", agentId, tab }), []);
   const openAgent = useCallback<OpenAgent>(
     (projectId, agentId, opts) => dispatch({ type: "open-agent", projectId, agentId, ...opts }),
     [],
@@ -153,6 +153,16 @@ function App() {
   }, [showSettings, nav0.settingsQuery]);
 
   const setActiveId = useCallback((id: number) => dispatch({ type: "session", id }), []);
+  // Ouvre une session dans l'onglet Terminal de l'espace agent (le terminal n'a plus d'autre emplacement).
+  const openTerminal = useCallback(
+    (id: number) => {
+      const s = sessions.find((x) => x.sessionId === id);
+      dispatch({ type: "session", id });
+      dispatch({ type: "project", id: s?.projectId });
+      dispatch({ type: "drawer", agentId: s?.agentId ?? null, tab: "terminal" });
+    },
+    [sessions],
+  );
 
   // Navigation pour la palette de commandes et le mission control.
   const nav = useMemo<PaletteNav>(
@@ -226,6 +236,11 @@ function App() {
       const target = PROJECT_TABS[Number(n) - 1];
       if (!projectView || target === undefined) return false;
       dispatch({ type: "project-tab", tab: target });
+      return true;
+    },
+    toggleTerminal: () => {
+      if (!projectView) return false;
+      dispatch({ type: "drawer", agentId: nav0.agentId, tab: nav0.drawerTab === "terminal" ? "chat" : "terminal" });
       return true;
     },
     prevProject: () => stepProject(-1),
@@ -333,7 +348,7 @@ function App() {
             <Onboarding
               onClose={() => dispatch({ type: "onboarding", open: false })}
               onOpenProject={(p) => dispatch({ type: "project", id: p.id })}
-              onOpenTerminal={setActiveId}
+              onOpenTerminal={openTerminal}
               onDemoStarted={(id) => nav.project(id)}
             />
           ) : showSettings ? (
@@ -361,7 +376,7 @@ function App() {
                 onOpenClis={() => nav.usage("clis")}
                 onOpenProject={(p) => dispatch({ type: "project", id: p.id })}
               />
-              <MissionControl onOpenTerminal={setActiveId} />
+              <MissionControl onOpenTerminal={openTerminal} />
             </div>
           ) : (
             <div className="proj-view">
@@ -384,9 +399,9 @@ function App() {
           )}
         </div>
         <TerminalPanel sessions={sessions} activeId={currentId} onSelect={setActiveId} onClose={closeSession} closing={closing}
-          hidden={(!showOnboarding && zone !== "project") || (nav0.agentId !== null && termDock === null)} dock={termDock} />
+          hidden={zone !== "project" || nav0.drawerTab !== "terminal"} dock={termDock} />
       </main>
-      <CommandPalette project={project} nav={nav} onOpenTerminal={setActiveId} />
+      <CommandPalette project={project} nav={nav} onOpenTerminal={openTerminal} />
       <ShortcutsHelp />
       <StatusBar
         sessions={sessions}

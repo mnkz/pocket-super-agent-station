@@ -28,7 +28,7 @@ import { ctxProps } from "./ContextMenu";
 import { agentMenu, copyAction } from "../hooks/ctxActions";
 import { askDiscard, useKeptIds } from "../hooks/closeRequest";
 import CloseReportCard from "./CloseReportCard";
-import AgentDrawer, { type DrawerTab } from "./AgentDrawer";
+import AgentSpace, { type AgentTab } from "./AgentSpace";
 import type { PreviewTarget } from "./PreviewPanel";
 import { firstByAgent, previewsRes } from "../hooks/preview";
 import { profilesRes } from "../hooks/profiles";
@@ -43,7 +43,6 @@ import { errMsg } from "../hooks/resource";
 import { agentModelsRes, listenModels, type AgentModel } from "../hooks/models";
 import TierBadge from "./TierBadge";
 import StatusDot, { visualStatus } from "./StatusDot";
-import ChatPanel from "./ChatPanel";
 import SpecPanel from "./SpecPanel";
 import { DemoCostLine } from "./DemoBar";
 import { DEMO_CLI, demoRes } from "../hooks/demo";
@@ -69,9 +68,9 @@ interface Props {
   onOpenTerminal: (sessionId: number) => void;
   /** Agent dont le tiroir est ouvert et son onglet (état de navigation). */
   agentId: number | null;
-  drawerTab: DrawerTab;
+  drawerTab: AgentTab;
   /** Ouvre le tiroir d'un agent (null : le ferme). */
-  onDrawer: (agentId: number | null, tab?: DrawerTab) => void;
+  onDrawer: (agentId: number | null, tab?: AgentTab) => void;
   /** Reçoit l'emplacement du terminal dans le tiroir. */
   onTermSlot: (el: HTMLElement | null) => void;
   /** Décision à mettre en avant (notification, cloche). */
@@ -299,12 +298,12 @@ function ActivityGraph({ project, agentsVersion, onOpenSettings, onOpenTerminal,
   const openAgent: OpenAgentHere = (id, opts) => {
     if (projectId !== null) nav.openAgent(projectId, id, opts);
   };
-  /** Terminal hors agent (shell, orchestrateur, recette) : il s'affiche en bas, le tiroir se ferme. */
+  /** Terminal choisi : il s'affiche dans l'onglet Terminal de l'espace agent (celui de son agent, sinon l'orchestrateur). */
   // Terminal choisi : le chat montre le fil de son agent (jusqu'à la prochaine sélection dans le graphe).
   const [termAgentId, setTermAgentId] = useState<number | null>(null);
   const showSession = (sessionId: number) => {
     setTermAgentId(sessions.find((s) => s.sessionId === sessionId)?.agentId ?? null);
-    onDrawer(null);
+    onDrawer(sessions.find((s) => s.sessionId === sessionId)?.agentId ?? null, "terminal");
     onOpenTerminal(sessionId);
   };
   const agentsState = agentsRes.use(projectId);
@@ -509,7 +508,7 @@ function ActivityGraph({ project, agentsVersion, onOpenSettings, onOpenTerminal,
     const running = own.filter((x) => x.status === "running");
     return (running[running.length - 1] ?? own[own.length - 1])?.sessionId;
   };
-  const openDrawer = (id: number, tab: DrawerTab) => {
+  const openDrawer = (id: number, tab: AgentTab) => {
     setCompareIds([]);
     openAgent(id, { tab });
     if (tab === "terminal") {
@@ -867,7 +866,31 @@ function ActivityGraph({ project, agentsVersion, onOpenSettings, onOpenTerminal,
 
   return (
     <div className="activity-layout">
-    <ChatPanel projectId={project.id} focusAgentId={agentId ?? termAgentId} onSelectAgent={(id) => openAgent(id)} onOpenTerminal={showSession} />
+    <AgentSpace
+      key={selectedAgent?.id ?? 0}
+      projectId={project.id}
+      agent={selectedAgent}
+      tab={drawerTab}
+      onTab={(tab) => (selectedAgent === null ? onDrawer(null, tab) : openDrawer(selectedAgent.id, tab))}
+      onClose={() => onDrawer(null, "chat")}
+      focusAgentId={agentId ?? termAgentId}
+      onSelectAgent={(id) => openAgent(id, { tab: "chat" })}
+      onOpenTerminal={showSession}
+      refreshKey={tick}
+      previewTargets={previewTargets}
+      onRemovePreview={(id) => {
+        if (comparing) setCompareIds((cur) => cur.filter((x) => x !== id));
+        else if (selectedAgent !== null) openAgent(selectedAgent.id, { tab: "diff" });
+      }}
+      resume={
+        selectedAgent !== null &&
+        visualStatus(selectedAgent.id, sessions, selectedAgent.sessionState, selectedAgent.sessionExit) === "interrupted" &&
+        selectedAgent.reviewState === null
+          ? { busy: resume.busy, fallback: !selectedAgent.resumeNative, onResume: () => void resume.one(selectedAgent) }
+          : undefined
+      }
+      onTermSlot={onTermSlot}
+    />
     <section className="activity" aria-label={t("activity.title")}>
       <ProjectTabs projectId={project.id} tab={tab} onTab={onTab} />
       <header className="activity-head">
@@ -1076,27 +1099,6 @@ function ActivityGraph({ project, agentsVersion, onOpenSettings, onOpenTerminal,
           section={section}
           onSection={onSection}
           onOpenSettings={onOpenSettings}
-        />
-      )}
-      {selectedAgent !== null && (
-        <AgentDrawer
-          key={selectedAgent.id}
-          agent={selectedAgent}
-          tab={drawerTab}
-          onTab={(tab) => openDrawer(selectedAgent.id, tab)}
-          onClose={() => onDrawer(null)}
-          refreshKey={tick}
-          previewTargets={previewTargets}
-          onRemovePreview={(id) => {
-            if (comparing) setCompareIds((cur) => cur.filter((x) => x !== id));
-            else openAgent(selectedAgent.id, { tab: "diff" });
-          }}
-          resume={
-            visualStatus(selectedAgent.id, sessions, selectedAgent.sessionState, selectedAgent.sessionExit) === "interrupted" && selectedAgent.reviewState === null
-              ? { busy: resume.busy, fallback: !selectedAgent.resumeNative, onResume: () => void resume.one(selectedAgent) }
-              : undefined
-          }
-          onTermSlot={onTermSlot}
         />
       )}
     </section>

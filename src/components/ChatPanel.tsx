@@ -147,6 +147,8 @@ interface Props {
   onSelectAgent: (agentId: number) => void;
   /** Affiche le terminal de cette session. */
   onOpenTerminal: (sessionId: number) => void;
+  /** Dans l'espace agent : ni poignée, ni repli, la largeur vient du conteneur. */
+  embedded?: boolean;
 }
 
 const EVENT_ICONS: Record<string, LucideIcon> = {
@@ -377,7 +379,7 @@ function PresetMenu({ projectId, disabled }: { projectId: number; disabled: bool
   );
 }
 
-function ChatPanel({ projectId, focusAgentId, onSelectAgent, onOpenTerminal }: Props) {
+function ChatPanel({ projectId, focusAgentId, onSelectAgent, onOpenTerminal, embedded = false }: Props) {
   const { t, i18n } = useTranslation();
   const toast = useToast();
   const [confirmStop, setConfirmStop] = useState<boolean>(false);
@@ -557,7 +559,7 @@ function ChatPanel({ projectId, focusAgentId, onSelectAgent, onOpenTerminal }: P
     }
   };
 
-  if (collapsed) {
+  if (collapsed && !embedded) {
     return (
       <aside className="chat chat--collapsed" aria-label={t("chat.region")}>
         <button type="button" className="icon-btn" aria-label={t("chat.expand")} title={t("chat.expand")} onClick={toggle}>
@@ -570,8 +572,12 @@ function ChatPanel({ projectId, focusAgentId, onSelectAgent, onOpenTerminal }: P
   }
 
   return (
-    <aside className="chat" aria-label={t("chat.region")} style={{ width: pane.size, flexBasis: pane.size }}>
-      <Splitter pane={pane} orientation="vertical" label={t("panes.chat")} />
+    <aside
+      className={embedded ? "chat chat--embedded" : "chat"}
+      aria-label={t("chat.region")}
+      style={embedded ? undefined : { width: pane.size, flexBasis: pane.size }}
+    >
+      {!embedded && <Splitter pane={pane} orientation="vertical" label={t("panes.chat")} />}
       <header className="chat-head">
         <div className="chat-head-main">
           <h2 className="chat-title">
@@ -604,9 +610,11 @@ function ChatPanel({ projectId, focusAgentId, onSelectAgent, onOpenTerminal }: P
         >
           <Trash2 size={14} aria-hidden="true" />
         </button>
-        <button type="button" className="icon-btn" aria-label={t("chat.collapse")} title={t("chat.collapse")} onClick={toggle}>
-          <PanelLeftClose size={15} aria-hidden="true" />
-        </button>
+        {!embedded && (
+          <button type="button" className="icon-btn" aria-label={t("chat.collapse")} title={t("chat.collapse")} onClick={toggle}>
+            <PanelLeftClose size={15} aria-hidden="true" />
+          </button>
+        )}
       </header>
       {thread !== null && (
         <p className="chat-thread small" data-testid="chat-thread" aria-label={t("chat.thread.label")}>
