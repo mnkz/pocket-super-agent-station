@@ -915,7 +915,7 @@ mod tests {
         old.merged = true;
         let mut cur = cc(2, "psas/o2");
         cur.protected = true;
-        let mut unmerged = cc(3, "psas/o0");
+        let unmerged = cc(3, "psas/o0");
         let (rm, kept) = plan_close(&[old, cur, unmerged]);
         assert_eq!(rm, vec![1]);
         assert_eq!(kept, vec![(3, KEEP_UNMERGED)]);

@@ -361,13 +361,17 @@ function PresetMenu({ projectId, disabled }: { projectId: number; disabled: bool
       value={current?.id ?? ""}
       disabled={disabled}
       aria-label={t("chat.presetLabel")}
-      title={current ? presetText(t, current.description) : t("chat.presetLabel")}
+      title={
+        current
+          ? `${presetText(t, current.name)} — ${presetText(t, current.description)}`
+          : t("chat.presetLabel")
+      }
       onChange={(e) => {
         setPreset(projectId, e.target.value).catch((err: unknown) => toast.error(errMsg(err)));
       }}
     >
       {presets.map((p) => (
-        <option key={p.id} value={p.id} title={presetText(t, p.description)}>
+        <option key={p.id} value={p.id} title={`${presetText(t, p.name)} — ${presetText(t, p.description)}`}>
           {presetText(t, p.name)}
         </option>
       ))}
