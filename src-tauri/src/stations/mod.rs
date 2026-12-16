@@ -1,2 +1,372 @@
 //! Stations : une demande = une station, lancée avec un preset.
+//! Table `stations`, rattachement des agents (`agents.station_id`) et migration
+//! des agents existants.
 pub mod preset;
+
+use crate::projects::Db;
+use rusqlite::{Connection, OptionalExtension, params};
+use serde::Serialize;
+use tauri::Manager;
+
+fn db_err(e: rusqlite::Error) -> String {
+    format!("base de données : {e}")
+}
+
+fn now_secs() -> i64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_secs() as i64)
+        .unwrap_or(0)
+}
+
+/// Preset caché vide : les réglages du projet s'appliquent, rien ne change.
+pub const LEGACY_ID: &str = "legacy";
+const LEGACY_TOML: &str = "id = \"legacy\"\nname = \"legacy\"\nhidden = true\n";
+
+#[derive(Debug, Clone, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct Station {
+    pub id: i64,
+    pub project_id: i64,
+    pub preset_id: String,
+    pub preset_toml: String,
+    pub request: String,
+    pub bestof_group: Option<i64>,
+    pub created_at: i64,
+    pub ended_at: Option<i64>,
+    /// Station rangée hors de la vue ; restaurable avec `restore`.
+    pub archived_at: Option<i64>,
+}
+
+const COLS: &str = "id, project_id, preset_id, preset_toml, request, bestof_group, created_at, ended_at, archived_at";
+
+fn from_row(r: &rusqlite::Row) -> rusqlite::Result<Station> {
+    Ok(Station {
+        id: r.get(0)?,
+        project_id: r.get(1)?,
+        preset_id: r.get(2)?,
+        preset_toml: r.get(3)?,
+        request: r.get(4)?,
+        bestof_group: r.get(5)?,
+        created_at: r.get(6)?,
+        ended_at: r.get(7)?,
+        archived_at: r.get(8)?,
+    })
+}
+
+/// À appeler après `agents::init`, `bestof::init` et `projects::init`.
+/// Crée la table puis migre les agents sans station ; idempotent.
+pub fn init(conn: &Connection) -> Result<(), String> {
+    conn.execute(
+        "CREATE TABLE IF NOT EXISTS stations (
+            id INTEGER PRIMARY KEY,
+            project_id INTEGER NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+            preset_id TEXT NOT NULL,
+            preset_toml TEXT NOT NULL,
+            request TEXT NOT NULL,
+            bestof_group INTEGER REFERENCES bestof_groups(id),
+            created_at INTEGER NOT NULL,
+            ended_at INTEGER,
+            archived_at INTEGER
+        )",
+        [],
+    )
+    .map_err(db_err)?;
+    migrate(conn)
+}
+
+pub fn create(
+    conn: &Connection,
+    project_id: i64,
+    preset_id: &str,
+    preset_toml: &str,
+    request: &str,
+    bestof_group: Option<i64>,
+) -> Result<Station, String> {
+    conn.execute(
+        "INSERT INTO stations (project_id, preset_id, preset_toml, request, bestof_group, created_at)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
+        params![project_id, preset_id, preset_toml, request, bestof_group, now_secs()],
+    )
+    .map_err(db_err)?;
+    get(conn, conn.last_insert_rowid())
+}
+
+pub fn get(conn: &Connection, id: i64) -> Result<Station, String> {
+    conn.query_row(
+        &format!("SELECT {COLS} FROM stations WHERE id = ?1"),
+        [id],
+        from_row,
+    )
+    .optional()
+    .map_err(db_err)?
+    .ok_or_else(|| format!("station {id} introuvable"))
+}
+
+/// Preset d'une station, modifiable : il vaut pour les prochains agents lancés
+/// (les agents déjà lancés gardent leurs arguments). Copie figée du catalogue.
+pub fn set_preset(conn: &Connection, id: i64, preset_id: &str) -> Result<Station, String> {
+    let p = preset::get(preset_id).ok_or_else(|| format!("preset inconnu : {preset_id}"))?;
+    let toml = toml::to_string(p).map_err(|e| e.to_string())?;
+    let n = conn
+        .execute(
+            "UPDATE stations SET preset_id = ?1, preset_toml = ?2 WHERE id = ?3",
+            params![preset_id, toml, id],
+        )
+        .map_err(db_err)?;
+    if n == 0 {
+        return Err(format!("station {id} introuvable"));
+    }
+    get(conn, id)
+}
+
+pub fn archive(conn: &Connection, id: i64) -> Result<Station, String> {
+    conn.execute(
+        "UPDATE stations SET archived_at = COALESCE(archived_at, ?1) WHERE id = ?2",
+        params![now_secs(), id],
+    )
+    .map_err(db_err)?;
+    get(conn, id)
+}
+
+/// Une station archivée redevient visible ; sans effet sur une station active.
+pub fn restore(conn: &Connection, id: i64) -> Result<Station, String> {
+    conn.execute("UPDATE stations SET archived_at = NULL WHERE id = ?1", [id])
+        .map_err(db_err)?;
+    get(conn, id)
+}
+
+/// Pose `ended_at` quand tous les agents de la station sont clôturés.
+pub fn end_if_done(conn: &Connection, station_id: i64, ended_at: i64) -> Result<(), String> {
+    conn.execute(
+        "UPDATE stations SET ended_at = ?2 WHERE id = ?1 AND ended_at IS NULL",
+        params![station_id, ended_at],
+    )
+    .map_err(db_err)?;
+    Ok(())
+}
+
+fn table_exists(conn: &Connection, name: &str) -> Result<bool, String> {
+    conn.query_row(
+        "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?1",
+        [name],
+        |_| Ok(()),
+    )
+    .optional()
+    .map(|o| o.is_some())
+    .map_err(db_err)
+}
+
+/// Chaque agent sans station et sans parent valide devient sa propre station
+/// `legacy` (les candidats d'un groupe best-of gardent leur groupe) ; les
+/// descendants héritent ensuite de la station de leur parent.
+fn migrate(conn: &Connection) -> Result<(), String> {
+    let has_history = table_exists(conn, "history")?;
+    let roots: Vec<(i64, i64, String, i64, Option<i64>)> = {
+        let mut st = conn
+            .prepare(
+                "SELECT id, project_id, name, created_at, bestof_group FROM agents
+                 WHERE station_id IS NULL
+                   AND (parent_agent_id IS NULL
+                        OR parent_agent_id NOT IN (SELECT id FROM agents))
+                 ORDER BY id",
+            )
+            .map_err(db_err)?;
+        st.query_map([], |r| {
+            Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?))
+        })
+        .map_err(db_err)?
+        .collect::<Result<_, _>>()
+        .map_err(db_err)?
+    };
+    for (agent_id, project_id, name, created_at, group) in roots {
+        // Groupe supprimé : la clé étrangère refuserait la référence.
+        let group = match group {
+            Some(g) => conn
+                .query_row("SELECT 1 FROM bestof_groups WHERE id = ?1", [g], |_| Ok(g))
+                .optional()
+                .map_err(db_err)?,
+            None => None,
+        };
+        // Clôturé = ligne d'historique terminée (ms) ; sinon en cours.
+        let ended: Option<i64> = if has_history {
+            conn.query_row(
+                "SELECT ended_at / 1000 FROM history WHERE agent_id = ?1 AND outcome != 'running'",
+                [agent_id],
+                |r| r.get(0),
+            )
+            .optional()
+            .map_err(db_err)?
+        } else {
+            None
+        };
+        conn.execute(
+            "INSERT INTO stations (project_id, preset_id, preset_toml, request, bestof_group, created_at, ended_at)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
+            params![project_id, LEGACY_ID, LEGACY_TOML, name, group, created_at, ended],
+        )
+        .map_err(db_err)?;
+        conn.execute(
+            "UPDATE agents SET station_id = ?1 WHERE id = ?2",
+            params![conn.last_insert_rowid(), agent_id],
+        )
+        .map_err(db_err)?;
+    }
+    // Descendants : un niveau par passage, jusqu'à stabilité.
+    loop {
+        let n = conn
+            .execute(
+                "UPDATE agents SET station_id =
+                   (SELECT p.station_id FROM agents p WHERE p.id = agents.parent_agent_id)
+                 WHERE station_id IS NULL
+                   AND (SELECT p.station_id FROM agents p WHERE p.id = agents.parent_agent_id) IS NOT NULL",
+                [],
+            )
+            .map_err(db_err)?;
+        if n == 0 {
+            break;
+        }
+    }
+    // Reste (cycle de parents) : chacun sa station.
+    let rest: Vec<i64> = {
+        let mut st = conn
+            .prepare("SELECT id FROM agents WHERE station_id IS NULL")
+            .map_err(db_err)?;
+        st.query_map([], |r| r.get(0))
+            .map_err(db_err)?
+            .collect::<Result<_, _>>()
+            .map_err(db_err)?
+    };
+    for id in rest {
+        conn.execute(
+            "UPDATE agents SET parent_agent_id = NULL WHERE id = ?1",
+            [id],
+        )
+        .map_err(db_err)?;
+    }
+    if conn
+        .query_row("SELECT 1 FROM agents WHERE station_id IS NULL", [], |_| {
+            Ok(())
+        })
+        .optional()
+        .map_err(db_err)?
+        .is_some()
+    {
+        return migrate(conn);
+    }
+    Ok(())
+}
+
+/// Restaure une station archivée.
+#[tauri::command]
+pub async fn station_restore(app: tauri::AppHandle, id: i64) -> Result<Station, String> {
+    crate::blocking(move || {
+        let db = app.state::<Db>();
+        let conn = db.0.lock().map_err(|e| e.to_string())?;
+        restore(&conn, id)
+    })
+    .await
+}
+
+/// Change le preset d'une station : vaut pour ses prochains agents.
+#[tauri::command]
+pub async fn station_set_preset(
+    app: tauri::AppHandle,
+    id: i64,
+    preset_id: String,
+) -> Result<Station, String> {
+    crate::blocking(move || {
+        let db = app.state::<Db>();
+        let conn = db.0.lock().map_err(|e| e.to_string())?;
+        set_preset(&conn, id, &preset_id)
+    })
+    .await
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn setup() -> Connection {
+        let c = Connection::open_in_memory().unwrap();
+        crate::projects::init(&c).unwrap();
+        crate::agents::init(&c).unwrap();
+        crate::bestof::init(&c).unwrap();
+        c.execute(
+            "INSERT INTO projects (id, name, path, added_at) VALUES (1, 'p', '/p', 0)",
+            [],
+        )
+        .unwrap();
+        c
+    }
+
+    fn agent(c: &Connection, id: i64, parent: Option<i64>, group: Option<i64>) {
+        c.execute(
+            "INSERT INTO agents (id, project_id, name, branch, base_branch, worktree_path, created_at, parent_agent_id, bestof_group)
+             VALUES (?1, 1, ?2, 'b', 'main', '/w', ?3, ?4, ?5)",
+            params![id, format!("a{id}"), 100 + id, parent, group],
+        )
+        .unwrap();
+    }
+
+    fn sid(c: &Connection, id: i64) -> Option<i64> {
+        c.query_row("SELECT station_id FROM agents WHERE id = ?1", [id], |r| {
+            r.get(0)
+        })
+        .unwrap()
+    }
+
+    #[test]
+    fn migration_orchestrateur_enfants_et_bestof_idempotente() {
+        let c = setup();
+        c.execute(
+            "INSERT INTO bestof_groups (id, project_id, task, created_at) VALUES (7, 1, 't', 1)",
+            [],
+        )
+        .unwrap();
+        agent(&c, 1, None, None); // orchestrateur
+        agent(&c, 2, Some(1), None); // enfant
+        agent(&c, 3, Some(2), None); // petit-enfant
+        agent(&c, 4, None, Some(7)); // candidat best-of
+        agent(&c, 5, None, Some(7)); // candidat best-of
+        agent(&c, 6, Some(99), None); // parent supprimé
+        init(&c).unwrap();
+        let n: i64 = c
+            .query_row("SELECT COUNT(*) FROM stations", [], |r| r.get(0))
+            .unwrap();
+        assert_eq!(n, 4);
+        assert_eq!(sid(&c, 1), sid(&c, 2));
+        assert_eq!(sid(&c, 1), sid(&c, 3));
+        assert_ne!(sid(&c, 4), sid(&c, 5));
+        assert_ne!(sid(&c, 6), sid(&c, 1));
+        let s = get(&c, sid(&c, 4).unwrap()).unwrap();
+        assert_eq!(
+            (s.preset_id.as_str(), s.bestof_group, s.request.as_str()),
+            ("legacy", Some(7), "a4")
+        );
+        assert_eq!(s.created_at, 104);
+        let before: Vec<Option<i64>> = (1..=6).map(|i| sid(&c, i)).collect();
+        init(&c).unwrap();
+        init(&c).unwrap();
+        let n: i64 = c
+            .query_row("SELECT COUNT(*) FROM stations", [], |r| r.get(0))
+            .unwrap();
+        assert_eq!(n, 4);
+        assert_eq!(before, (1..=6).map(|i| sid(&c, i)).collect::<Vec<_>>());
+    }
+
+    #[test]
+    fn archive_restore_et_preset_modifiable() {
+        let c = setup();
+        init(&c).unwrap();
+        let s = create(&c, 1, "legacy", LEGACY_TOML, "demande", None).unwrap();
+        assert!(s.archived_at.is_none());
+        assert!(archive(&c, s.id).unwrap().archived_at.is_some());
+        assert!(restore(&c, s.id).unwrap().archived_at.is_none());
+        let s = set_preset(&c, s.id, preset::default_preset().id.as_str()).unwrap();
+        assert_eq!(s.preset_id, preset::default_preset().id);
+        assert!(preset::parse(&s.preset_toml).is_ok());
+        assert!(set_preset(&c, s.id, "nope").is_err());
+        assert!(set_preset(&c, 999, preset::default_preset().id.as_str()).is_err());
+    }
+}

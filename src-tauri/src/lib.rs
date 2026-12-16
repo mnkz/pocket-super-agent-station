@@ -185,6 +185,7 @@ pub fn run() {
             bench::init(&conn)?;
             diff_comments::init(&conn)?;
             bestof::init(&conn)?;
+            stations::init(&conn)?;
             taskgraph::init(&conn)?;
             recipes::init(&conn)?;
             spec::init(&conn)?;
@@ -279,6 +280,8 @@ pub fn run() {
             stations::preset::presets_list,
             stations::preset::preset_get,
             stations::preset::preset_set,
+            stations::station_restore,
+            stations::station_set_preset,
             station::get_project_settings,
             station::update_project_settings,
             station::get_station_env,
