@@ -1,164 +1,190 @@
-# Spec : stations et presets
+# Spec : stations et presets (v2)
 
-Statut : proposition, 2026-12-15. Aucun code n'est écrit avant validation.
+Statut : proposition v2, 2026-12-16, à valider. L'étape 1 (presets dans le menu du chat) est livrée. La v1 voyait une station comme « une demande » ; la v2 en fait un **environnement persistant**. Inspiration UI : `orca-recherche.md` (on s'inspire, pas de fork).
 
-**Problème.** « Station » désigne aujourd'hui trois choses : l'app, l'environnement isolé d'un projet (`station.rs` : caches, ports, temp, réglages du projet) et le serveur MCP. On ne voit jamais une station à l'écran. Les réglages qui font baisser le coût (variantes du banc) ne sont choisissables qu'au banc.
-
-**Règle de la spec.** Ne rien complexifier : réutiliser l'existant, étendre plutôt qu'ajouter un système. Un preset ne contient que des réglages qui existent déjà. Tout gain annoncé passe d'abord au banc (`docs/BENCH.md`).
+**Règle.** Ne rien complexifier : réutiliser l'existant, étendre plutôt qu'ajouter un système. Tout gain de coût annoncé passe d'abord au banc (`docs/BENCH.md`).
 
 ## 1. Vocabulaire
 
-| Mot | Sens | Où dans le code |
+| Mot | Sens | Code |
 |---|---|---|
-| **Station** | Une exécution visible : un preset appliqué à une demande, dans un projet, avec son orchestrateur et ses agents. Elle naît à l'envoi de la demande, se termine quand ses agents sont clôturés, puis passe dans l'historique. | Nouveau : `src-tauri/src/stations/` |
-| **Preset** | Fichier TOML versionné qui regroupe des réglages existants. Une variante du banc = un preset. | Nouveau : `src-tauri/presets/*.toml`, `stations/preset.rs` |
-| **Isolation** | L'ex-« station » du projet : caches, ports, temp, plafond d'agents, budgets, autonomie. | `station.rs` renommé `isolation.rs` (voir ci-dessous) |
-| **Stations sœurs** | N stations lancées sur la même demande avec des presets différents, pour comparer. | Extension de `bestof.rs` |
-| L'app, le serveur MCP | Gardent leur nom (« Pocket Super Agent Station », serveur MCP de l'app). L'interface dit « l'app », plus « la station », pour ces deux sens. | i18n seulement |
+| **Station** | Environnement nommé et persistant d'un projet : un orchestrateur, un preset, des skills, une méthode, un budget. Reçoit plusieurs demandes. Sert à comparer skills et méthodes côte à côte sur un même projet. | `src-tauri/src/stations/mod.rs` |
+| **Station « Par défaut »** | Créée avec chaque projet (et par migration). Reçoit tout agent lancé hors station. Non supprimable. | colonne `is_default` |
+| **Preset** | Fichier TOML de réglages existants (leviers du banc, routage, cache, autonomie). Livré à l'étape 1. | `stations/preset.rs`, `src-tauri/presets/*.toml` |
+| **Méthode** | La recette par défaut de la station (`recipes.rs`). Pas de nouveau concept. | `recipes.rs` |
+| **Isolation** | L'ex-« station » de `station.rs` : caches, ports, temp, plafonds du projet. | renommage, étape 9 |
+| **Espace agent** | La zone centrale qui montre l'agent sélectionné (orchestrateur, dev, relecteur…) en onglets. | `AgentSpace.tsx` |
 
-**Renommage Rust.** `station.rs` → `isolation.rs` est mécanique (65 références `station::` dans 21 fichiers, un `sed` + `cargo build`) : on le fait, sinon le nouveau module `stations/` et l'ancien `station.rs` se confondent. On **garde** : la table SQLite `project_settings`, le type `StationSettings` (renommé en alias `IsolationSettings` seulement si le diff reste mécanique), le dossier disque `<app_data>/stations/<id>/` et les variables d'environnement déjà injectées. Les renommer casserait les worktrees, caches et terminaux existants pour aucun gain visible.
+Branches : toutes les stations d'un projet partagent la branche principale du projet. Seuls les worktrees des agents sont isolés (rien ne change dans `worktree.rs`/`git.rs`).
 
-**Collision « preset ».** `presets.rs` existe déjà (catalogue de profils d'agent, UI « Presets d'agent »). Son libellé devient « Profils prêts à l'emploi » (i18n), le fichier devient `profile_presets.rs`. Le mot « preset » est réservé aux presets de station.
-
-## 2. Format du preset
-
-TOML (crate `toml` déjà en dépendance). Un fichier par preset. Chaque champ correspond à un réglage existant ; un champ absent = le réglage du projet s'applique (rien ne change).
-
-| Champ | Réglage existant réutilisé |
-|---|---|
-| `cli`, `model` | `profiles` (CLI et modèle de l'orchestrateur et des devs) ; `model = "auto"` = routage |
-| `[routing]` | `routing::Routing` (modèle et effort par niveau, `tier_routing`) |
-| `levers` | `bench/variants.rs` `LEVERS` : `lean`, `leanSkills`, `bare`, `effort`, `shortPrompt`, `ponytail`, `compact`, `sharedCache`, … |
-| `skills` | skills et packs du projet (`project_skills.rs`, `skill_packs.rs`), ex. `ponytail`, `rtk` |
-| `[cache]` | `station::Modes` (node, python, models, xdg, tmp : `isolated` / `shared` / `off`) |
-| `recipe` | recette par défaut (`recipes.rs`) |
-| `autonomy` | `profiles::Autonomy` (`cautious` / `balanced` / `autonomous`), plafonnée par l'isolation du projet |
-| `hidden` | Preset de banc seulement (ex. `baseline`, `model-light`) : absent du menu |
-| `default` | Un seul preset l'a : le meilleur mesuré au banc |
-
-Exemple, `src-tauri/presets/lean-effort-routed.toml` (le défaut actuel de production) :
-
-```toml
-id = "lean-effort-routed"
-name = "Économe"                       # libellé du menu (clé i18n si commence par "preset.")
-description = "Contexte minimal, effort par niveau, modèle léger pour les petites tâches"
-default = true
-measured = "BENCH.md run 5 : -92 % de coût, 14/14"
-
-cli = "claude"
-model = "auto"                          # le routage choisit
-levers = ["lean", "effort", "sharedCache", "tierRouting"]
-skills = []
-autonomy = "balanced"
-
-[routing]
-tier_routing = true
-
-[cache]
-node = "shared"
-python = "shared"
-```
-
-Où vivent les presets :
-- **Intégrés** : `src-tauri/presets/*.toml`, embarqués par `include_str!`. Ce sont les variantes du banc. `bench::variants::variants()` les lit au lieu de sa liste en dur : une seule source.
-- **Du projet** (étape 6, optionnel) : `<dépôt>/.psas/presets/*.toml`, versionnés avec le code. Même format, validés au chargement (leviers et skills inconnus = erreur lisible).
-
-Le preset ne s'écrit jamais dans `project_settings` : il s'applique au lancement des agents de sa station, par-dessus les réglages du projet. L'isolation garde le dernier mot (plafond d'autonomie, budgets durs, plafond d'agents).
-
-## 3. Modèle de données (SQLite)
-
-Une table, une colonne. Rien d'autre.
+## 2. Modèle de données
 
 ```sql
 CREATE TABLE IF NOT EXISTS stations (
   id INTEGER PRIMARY KEY,
   project_id INTEGER NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
-  preset_id TEXT NOT NULL,          -- id du fichier TOML
-  preset_toml TEXT NOT NULL,        -- copie figée au lancement (le fichier peut changer ensuite)
-  request TEXT NOT NULL,            -- la demande envoyée
-  bestof_group INTEGER REFERENCES bestof_groups(id), -- stations sœurs, NULL si seule
+  name TEXT NOT NULL,
+  is_default INTEGER NOT NULL DEFAULT 0,
+  preset_id TEXT NOT NULL,           -- id du catalogue ; inconnu au chargement = preset par défaut + alerte
+  skills TEXT NOT NULL DEFAULT '[]', -- JSON : ids de skills/packs ajoutés aux worktrees de la station
+  orch_cli TEXT, orch_model TEXT,    -- NULL = profil orchestrateur du projet
+  recipe_id TEXT,                    -- méthode ; NULL = recette par défaut du projet
+  budget_usd REAL,                   -- NULL = budget du projet seul
   created_at INTEGER NOT NULL,
-  ended_at INTEGER                  -- NULL = en cours ; renseigné = historique
+  archived_at INTEGER,               -- archivée = hors sidebar, agents gardés dans l'historique
+  UNIQUE(project_id, name)
 );
-ALTER TABLE agents ADD COLUMN station_id INTEGER;  -- même motif que les migrations de agents.rs
+CREATE UNIQUE INDEX IF NOT EXISTS stations_one_default ON stations(project_id) WHERE is_default = 1;
+ALTER TABLE agents ADD COLUMN station_id INTEGER;  -- motif des migrations de agents.rs
 ```
 
-- **Coût, durée, état** : calculés, pas stockés. Coût = somme de `usage_events` des agents de la station (déjà fait par agent) ; état = agrégat de `mission::state_of` des agents ; durée = `ended_at - created_at`.
-- **Rattachement** : l'orchestrateur créé à l'envoi d'une demande reçoit le `station_id` ; un agent créé par MCP (`spawn_agent`) hérite du `station_id` de son `parent_agent_id`. Un agent lancé à la main hors demande crée sa propre station avec le preset par défaut.
-- **Fin** : quand le dernier agent de la station est clôturé (`history::record_end`), `ended_at` est posé. `history` garde ses lignes par agent ; la vue Historique les groupe par `station_id`.
-- **Migration** (dans `stations::init`, idempotente) : pour chaque agent sans `station_id` et sans parent, créer une station `preset_id = "legacy"`, `request` = brief de l'agent (ou nom), `created_at` = celui de l'agent, `ended_at` = date de fin si l'agent est clôturé ; puis propager le `station_id` aux descendants par `parent_agent_id`. Les candidats d'un `bestof_group` existant deviennent chacun une station, liées par `bestof_group`. `legacy` est un preset caché vide (= réglages du projet), donc rien ne change pour eux.
+- **Calculé, pas stocké** : coût = somme `usage_events` des agents de la station ; état = agrégat `mission::state_of` ; nombre d'agents actifs.
+- **Rattachement** (une seule fonction `stations::resolve(conn, project_id, explicit, parent)`) : station explicite si donnée ; sinon celle du `parent_agent_id` (agents créés par MCP `spawn_agent`, relecteurs, best-of) ; sinon la station « Par défaut » du projet. Appelée dans `agents::create`, donc tous les chemins sont couverts.
+- **Orchestrateur** : un par station. `send_chat` reçoit `stationId` ; `chat::start_orchestrator` lit CLI, modèle, preset, skills et recette de la station. Le fil de chat reste celui de l'orchestrateur (déjà séparé par orchestrateur).
+- **Budget** : `budget.rs` refuse un lancement si le coût de la station dépasse `budget_usd` (même message que le budget jour du projet, qui reste appliqué).
+- **Migration** (`stations::init`, idempotente, en transaction) : pour chaque projet sans station par défaut, créer « Par défaut » avec `preset_id` = `project_settings.preset` (le choix actuel du menu) ou le défaut du catalogue ; puis `UPDATE agents SET station_id = <défaut> WHERE station_id IS NULL AND project_id = …`. Deux passages = même résultat (test). `project_settings.preset` n'est plus lu ensuite.
 
-## 4. Interface
+## 3. Commandes Tauri et événements
 
-**Menu preset.** Dans le champ d'envoi de la demande (chat de l'orchestrateur), un petit menu à côté du bouton Envoyer : nom du preset par défaut, puis la liste (nom, description, ligne `measured`). Fermé, il montre seulement le nom du défaut. Qui ne l'ouvre pas ne voit aucun changement de comportement. Une option « Comparer sur… » permet de cocher 2 à 4 presets ; le bouton devient « Lancer 3 stations » et affiche le coût estimé × N avant le lancement (estimation existante du coût par tâche, sinon moyenne du banc du preset).
+| Commande | Rôle |
+|---|---|
+| `stations_list(projectId)` | stations non archivées + coût, état, nb d'agents (calculés en Rust) |
+| `station_create(projectId, draft)` | nom unique, preset sélectionnable, skills connues ; renvoie la station |
+| `station_update(id, patch)` | nom, preset, skills, CLI/modèle, recette, budget ; vaut pour les prochains lancements |
+| `station_archive(id)` | refusée pour « Par défaut » et si un agent tourne |
+| `preset_set` / `preset_get` | conservées, mais portent sur la station (`stationId`) au lieu du projet |
+| `project_create(name, parent)` | dossier + `git init` + commit initial (fonction existante de `git.rs`) + station par défaut |
+| `project_clone(url, parent, folder)` | `git clone` en tâche de fond, progression par événement, puis `add_project` |
+| `git_available()` | vérifie git avant création/clonage |
 
-**Sidebar** (`Projects.tsx`) :
+Événements : `stations-changed` (création, mise à jour, archivage, coût), `project-clone-progress {url, phase, done}`, `open-agent {agentId, tab?}` (émis par les notifications Windows et les alertes Rust). `add_project` crée aussi la station par défaut.
+
+## 4. État de sélection partagé
+
+Une seule source de vérité : le reducer existant `hooks/nav.ts`, exposé par un **`NavContext`** (état + `dispatch`) au lieu de callbacks passés de props en props.
+
+- `NavState` gagne `stationId: number | null` ; `agentId` devient l'agent de l'espace (plus « tiroir ») ; `drawerTab` devient `agentTab` ; `sessionId` disparaît (la session se déduit de l'agent).
+- Une action `{ type: "open-agent", agentId, tab? }` : retrouve projet et station de l'agent (dans les données déjà chargées), passe en zone Projet, sélectionne. Un hook `useOpenAgent()` l'expose.
+- Tous les points d'entrée l'utilisent : sidebar, nœud du graphe, cloche d'alertes, palette (`emitIntent({kind:"diff"})` → `open-agent` onglet diff), mission control, carte de clôture, événement Tauri `open-agent`.
+- `select-station` choisit la station et ouvre son orchestrateur. Dernière sélection par projet mémorisée en `localStorage` (comme la catégorie des réglages).
+
+## 5. Interface
+
+**Sidebar** (`Projects.tsx`) : Projet ▸ Stations ▸ agents, rien d'autre.
 ```
-Projet
-  ▾ Économe  ● en cours   0,04 $
-      orchestrateur
-      dev · t1-ecrire-le-test
-      relecteur
-  ▸ Ponytail ● fini       0,02 $   ← repliée
+▾ mon-projet                          [+]     ← + = Nouvelle station
+   ▾ Par défaut           ● 2   0,12 $
+       ◆ orchestrateur                         ← clic = espace agent
+       · dev · t1-ecrire-le-test   ●
+   ▸ Ponytail             ○     0,03 $         ← repliée (mémorisé)
+▸ autre-projet                        [+]
+[+ Nouveau projet]
 ```
-Station = nom du preset, pastille d'état (couleurs de `mission`), coût total, repliable. Les agents dessous restent les lignes actuelles (clic = tiroir de l'agent). Les stations finies quittent la sidebar et vont dans l'Historique, groupées par station.
+Ligne station = nom, pastille d'état (couleurs de `mission`), agents actifs, coût. Les lignes d'agent restent celles d'aujourd'hui. Clic droit station : Modifier (même modale pré-remplie), Archiver.
 
-**Comparaison.** Des stations sœurs sont regroupées sous une ligne « Comparaison · 3 stations ». Bouton « Comparer » : tableau côte à côte, une colonne par station (preset, coût, durée, contrôles = tests de `bestof_tests` et vérifs de recette, diff). « Garder celle-ci » appelle `bestof::pick` (fusion de la branche choisie, clôture des autres). C'est `BestOfPanel` étendu à des stations au lieu d'agents.
+**Modale « Nouveau projet »** (reprend Orca : écran d'actions, flèches + Entrée, focus sur la 1re action).
+```
+Ajouter un projet
+ ▸ Ouvrir un dossier            dépôt git ou dossier à initialiser     [Entrée]
+   Cloner depuis une URL
+   Créer un projet vide
+─ Cloner ───────────────────────────────────────────
+ URL git        [https://github.com/user/repo.git ]  (autofocus)
+ Dossier parent [~/PSAS/projets        ] [Choisir]   (pré-rempli si vide)
+ Nom du dossier [repo                  ]             (déduit de l'URL, modifiable)
+                                  [Retour] [Cloner ⏎]
+```
+« Créer » : nom + dossier parent. Git vérifié avant (`git_available`, message clair sinon). Dossier non git : confirmation « initialiser un dépôt ? ». Clonage en arrière-plan : la modale se ferme, une ligne « clonage… » avec progression dans la sidebar. Une ligne rappelle : « Une station Par défaut sera créée. »
 
-**Isolation.** Dans les réglages du projet, la section « Station » devient « Isolation » (clés i18n fr/en `settings.station*`). Aucun changement de comportement.
+**Modale « Nouvelle station »** (le « + » du projet).
+```
+Nouvelle station · mon-projet
+ Nom            [ ponytail-test          ]
+ Preset         (•) Économe — contexte minimal, petit modèle pour les petites tâches (défaut)
+                ( ) Ponytail — réponses et code les plus courts possible
+                ( ) Contexte complet — tout le contexte du projet, plus cher
+ Méthode        [ Recette du projet ▾ ]
+ Skills         [x] ponytail  [ ] rtk  [ ] … (skills du projet et packs)
+ Orchestrateur  CLI [ claude ▾ ]   Modèle [ auto ▾ ]
+ Budget         [      ] $   (vide = budget du projet)
+                                   [Annuler] [Créer ⏎]
+```
+Presets = `presets_list` (sélectionnables seulement), une ligne de description i18n chacun. CLI/modèle via `ModelSelect`. Créer sélectionne la station et ouvre son orchestrateur.
 
-## 5. Réutilisé / supprimé
+**Espace agent** : la zone actuelle du chat de l'orchestrateur (`activity-layout`) montre l'agent sélectionné. Le graphe de la station reste à droite.
+```
+┌ sidebar ┬─ ◆ dev · t1-ecrire-le-test · Ponytail ● ───── ⟳ ┬─ graphe ─┐
+│         │ Chat │ Terminal │ Diff │ Aperçu │ Infos         │ (station │
+│         │                                                  │  choisie)│
+│         │  contenu de l'onglet                             │          │
+└─────────┴──────────────────────────────────────────────────┴──────────┘
+```
+- **Chat** : orchestrateur = `ChatPanel` actuel (menu preset → preset de la station) ; autre agent = messages de cet agent (`post_message`/`ask_user`) filtrés, même composant.
+- **Terminal** : le xterm de la session de l'agent (logique de `TerminalPanel`, via l'emplacement `termDock` déjà utilisé par l'onglet Terminal du tiroir). Sans session : bouton « Ouvrir le terminal » (logique `openAgent` de `Projects.tsx`). Un shell libre devient une ligne « terminal » sous sa station, seul onglet Terminal.
+- **Diff** (avec revue, comme aujourd'hui `DiffView`), **Aperçu** (`PreviewPanel`), **Infos** (`BackstagePanel`). Reprise (`resume`) dans l'en-tête.
+- Supprimés : le panneau de droite (`<aside className="drawer">` et son splitter) et la barre de terminaux du bas.
 
-**Réutilisé** : `bench/variants.rs` (leviers et leur application), `routing.rs`, `lean.rs`, `profiles::Autonomy`, `station::Modes`, `recipes.rs`, `project_skills.rs` / `skill_packs.rs`, `bestof.rs` (groupes, tests, `best_candidate`, `pick`), `usage_events` pour le coût, `mission::state_of` pour l'état, `history.rs`, `BestOfPanel.tsx`, `Projects.tsx`, la mémoire par worktree (une station = ses worktrees, donc mémoire isolée) et les règles du projet (`rules.rs`, `lessons.rs`), seules partagées entre stations.
+## 6. Réutilisé / supprimé
 
-**Supprimé** : la liste en dur des variantes dans `bench/variants.rs::variants()` (remplacée par la lecture des TOML) ; le mot « station » pour l'isolation et pour l'app dans l'i18n ; à terme, le panneau Best-of séparé s'il est entièrement couvert par la comparaison de stations (étape 5).
+**Réutilisé** : `nav.ts` (reducer), `stations/preset.rs` + `presets_list`, `ChatPanel`, `DiffView`, `PreviewPanel`, `BackstagePanel`, le montage xterm de `TerminalPanel`, `ModelSelect`, `Projects.tsx`, `GraphCanvas`, `recipes.rs`, `project_skills.rs`/`skill_packs.rs` (copie de skills par agent, comme `trySkill`), `budget.rs`, `usage_events`, `mission::state_of`, `git.rs` (init + commit initial), `add_project`, `Splitter`, `intents.ts`.
 
-**Pas ajouté** : pas de moteur de presets, pas d'héritage entre presets, pas d'éditeur de preset dans l'UI (on édite le TOML), pas de mémoire partagée entre stations.
+**Supprimé** : `AgentDrawer.tsx` (onglets déplacés), la barre `TerminalPanel` du bas (sa liste d'onglets ; le montage xterm reste), `sessionId` de `NavState`, `project_settings.preset` (migré), les props `onDrawer`/`onActivate`/`onOpenTerminal` remplacées par le contexte.
 
-## 6. Étapes
+**Pas ajouté** : pas de branche par station, pas de mémoire partagée entre stations, pas d'éditeur de preset, pas de SSH ni d'import imbriqué (plus tard), pas de `orca.yaml`.
 
-Chaque étape est livrable seule et laisse l'app utilisable.
+## 7. Étapes
 
-**Étape 1 — Les variantes du banc deviennent des presets choisissables.**
-Fichiers : `src-tauri/presets/*.toml` (une par variante, `hidden` pour baseline et `model-*`), `src-tauri/src/stations/preset.rs` (parse, catalogue, `default`), `bench/variants.rs` (lit le catalogue), commande `presets_list`, menu dans `ChatPanel.tsx`, i18n fr/en. Le preset choisi s'applique à l'orchestrateur lancé et à ses agents (passé dans le brief de lancement, pas encore de table).
-Fin : le menu liste les presets, le défaut est `lean-effort-routed`, le banc produit les mêmes plans qu'avant pour chaque variante (test d'égalité), un preset choisi change bien les arguments de lancement.
-Vérif : `cd src-tauri && cargo test -q bench && cargo test -q preset && cargo clippy -q -- -D warnings && cd .. && pnpm -s tsc --noEmit`.
+Chaque étape laisse l'app utilisable. Tests E2E : instance `PSAS_INSTANCE=stationsv2`. Parallélisme : **2, 3 et 7 démarrent ensemble** ; après 2 et 3, **4, 5 et 6 en parallèle** (fichiers disjoints ; clés i18n dans un bloc par étape pour des conflits triviaux).
 
-**Étape 2 — Vocabulaire : Isolation.**
-Fichiers : `station.rs` → `isolation.rs` (+ 21 fichiers `use`), `presets.rs` → `profile_presets.rs`, i18n fr/en (« Isolation », « Profils prêts à l'emploi », « l'app »), `docs/ARCHITECTURE.md`.
-Fin : plus aucune occurrence de « station » au sens isolation dans l'i18n ; base et dossiers disque inchangés.
-Vérif : `cd src-tauri && cargo build -q && cargo test -q && cd .. && pnpm -s tsc --noEmit && grep -ci station src/i18n/fr.json`.
+**Étape 1 — Presets dans le menu du chat.** Livrée (`967481a`, `86f6c12`).
 
-**Étape 3 — Table `stations` et rattachement des agents.**
-Fichiers : `stations/mod.rs` (table, migration, création à l'envoi, héritage par parent, fin), `agents.rs` (colonne), `mcp/` (`spawn_agent` hérite), `history.rs` (pose `ended_at`).
-Fin : toute demande crée une station ; un sous-agent MCP hérite de sa station ; migration testée sur une base avec orchestrateur + enfants + groupe best-of, idempotente.
-Vérif : `cd src-tauri && cargo test -q stations && cargo test -q agents`.
+**Étape 2 — Table `stations`, migration, rattachement (Rust seul).**
+Fichiers : `stations/mod.rs`, `agents.rs` (colonne + `resolve` dans `create`), `mcp/tools.rs` (`spawn_agent` hérite), `chat.rs` (`send_chat`/`start_orchestrator` par station), `budget.rs`, `station.rs` (`preset_*` par station), `projects.rs` (station par défaut à l'ajout), `lib.rs`.
+Fin : commandes du §3 (hors projet) ; migration testée sur base avec orchestrateur + enfants + best-of, idempotente ; sous-agent MCP hérite ; budget de station bloque.
+Vérif : `cd src-tauri && cargo test -q stations && cargo test -q agents && cargo test -q mcp && cargo clippy -q -- -D warnings`.
 
-**Étape 4 — Sidebar Projet > Station > agents, historique groupé.**
-Fichiers : `Projects.tsx`, `HistoryView.tsx`, commande `stations_list` (coût et état calculés en Rust), i18n.
-Fin : sidebar conforme au §4, repli mémorisé, stations finies dans l'Historique ; test E2E en instance `PSAS_INSTANCE=stations` sur le projet démo.
+**Étape 3 — `NavContext` et `open-agent` (sans changement visuel).**
+Fichiers : `hooks/nav.ts`, `App.tsx`, `AlertsBell.tsx`, `CommandPalette.tsx`, `GraphCanvas.tsx`, `MissionControl.tsx`, `Projects.tsx` (appels seulement). `stationId` reste `null` tant que l'étape 2 n'est pas fusionnée.
+Fin : chaque point d'entrée ouvre l'agent via `open-agent` ; plus de `onDrawer` passé en props ; contrôle manuel en instance de test.
+Vérif : `pnpm -s tsc --noEmit && pnpm -s lint`.
+
+**Étape 4 — Espace agent (après 3).**
+Fichiers : `AgentSpace.tsx` (nouveau, en-tête + onglets), `ActivityGraph.tsx` (monte `AgentSpace` à la place de `ChatPanel`/`AgentDrawer`), `ChatPanel.tsx` (prop `agentId`), `TerminalPanel.tsx` (réduit au montage xterm), `App.tsx` (retire la barre du bas), suppression de `AgentDrawer.tsx`, i18n.
+Fin : cliquer un agent n'importe où l'ouvre au centre ; plus de panneau droit ni de barre basse ; le terminal d'un agent garde sa sortie en changeant d'onglet ; E2E à jour (`drawer-*` → `agent-tab-*`).
+Vérif : `pnpm -s tsc --noEmit && pnpm -s lint`.
+
+**Étape 5 — Sidebar Projet ▸ Stations ▸ agents (après 2 et 3).**
+Fichiers : `Projects.tsx`, `hooks/stations.ts` (ressource `stations_list` + `stations-changed`), i18n.
+Fin : maquette du §5, repli mémorisé, « + » émet l'intention `newStation`, Archiver/Modifier au clic droit.
+Vérif : `pnpm -s tsc --noEmit && pnpm -s lint`.
+
+**Étape 6 — Modale « Nouvelle station » (après 2).**
+Fichiers : `NewStationDialog.tsx` (nouveau, consomme l'intention `newStation`, mode édition), `hooks/intents.ts`, i18n.
+Fin : création et édition fonctionnent ; preset sélectionnable seul ; nom en double refusé avec message lisible.
 Vérif : `pnpm -s tsc --noEmit && cd src-tauri && cargo test -q stations`.
 
-**Étape 5 — Stations sœurs et comparaison.**
-Fichiers : `bestof.rs` (`create_group` accepte des presets en plus des CLI), `stations/mod.rs`, `BestOfPanel.tsx` → tableau de stations, menu « Comparer sur… » avec coût × N.
-Fin : une demande lancée sur 3 presets crée 3 stations sœurs ; le tableau montre coût, durée, contrôles, diff ; « Garder celle-ci » fusionne et clôture les autres.
-Vérif : `cd src-tauri && cargo test -q bestof && cargo test -q stations && cd .. && pnpm -s tsc --noEmit`.
+**Étape 7 — Modale « Nouveau projet » (indépendante).**
+Fichiers : `projects.rs` (`project_create`, `project_clone`, `git_available`), `NewProjectDialog.tsx`, `Projects.tsx`/`Onboarding.tsx`/`Dashboard.tsx` (bouton → modale), i18n.
+Fin : 3 parcours au clavier ; clone en arrière-plan avec progression ; erreurs git lisibles ; station par défaut créée.
+Vérif : `cd src-tauri && cargo test -q projects && cd .. && pnpm -s tsc --noEmit`.
 
-**Étape 6 (optionnelle) — Presets du projet** dans `.psas/presets/`, validés au chargement, mesurables au banc comme les intégrés.
-Vérif : `cd src-tauri && cargo test -q preset`.
+**Étape 8 — Envoyer à plusieurs stations (plus tard).** Même demande à 2–4 stations, coût estimé × N, comparaison dans `BestOfPanel` étendu. Spec dédiée si besoin.
 
-## 7. Risques et questions ouvertes
+**Étape 9 — Vocabulaire : Isolation.** `station.rs` → `isolation.rs`, `presets.rs` → `profile_presets.rs`, i18n « Isolation ». Mécanique, à faire seule (touche 21 fichiers Rust). Vérif : `cd src-tauri && cargo build -q && cargo test -q`.
 
-**Risques**
-- **Défaut qui dérive.** Si le preset par défaut ne reproduit pas exactement le comportement actuel, « rien ne change » est faux. Parade : test d'égalité des arguments de lancement avant/après à l'étape 1.
-- **Double source de vérité** entre preset, réglages du projet et profils. Parade : ordre fixe et documenté (isolation > preset > projet > profil), le preset ne s'écrit jamais en base hors copie figée.
-- **Coût × N** : la comparaison peut coûter cher sans qu'on s'en rende compte. Parade : estimation affichée et budget jour du projet appliqué à la somme.
-- **Migration** sur de vieilles bases (agents orphelins, parents supprimés) : tout agent sans parent valide devient sa propre station.
-- **Gain non prouvé** : la comparaison de stations et les presets ne s'annoncent qu'après un run du banc qui les mesure.
+## 8. Risques
 
-**Questions ouvertes**
-1. Les variantes à seul usage de banc (`baseline`, `model-*`, `bare`) : cachées du menu, ou visibles dans une section « Banc » ?
-2. Le preset choisi est-il retenu pour la demande suivante du même projet, ou revient-on toujours au défaut ?
-3. Presets du projet (étape 6) : dans le dépôt (`.psas/presets/`, partagés avec l'équipe) ou dans les données de l'app ?
-4. Le preset peut-il fixer un `cli` autre que celui de l'orchestrateur choisi (ex. orchestrateur Claude, devs Codex), ou un seul `cli` par preset au début ?
-5. Le panneau Best-of par CLI reste-t-il à côté de la comparaison de stations, ou un « preset par CLI » le remplace-t-il entièrement ?
+- **Terminal déplacé** : xterm détaché/rattaché perd la sortie ou le focus. Parade : garder le mécanisme `termDock` actuel (un seul montage), test E2E qui change d'onglet pendant une sortie.
+- **Régressions E2E** : nombreux `data-testid` du tiroir et de la barre basse. Parade : renommage listé à l'étape 4.
+- **Deux stations qui fusionnent sur la même branche** : conflits plus fréquents. Parade : `conflicts.rs` existant, rien de neuf ; à observer.
+- **Migration** sur vieilles bases (agents orphelins) : tout agent sans station va dans « Par défaut ».
+- **Budget de station + budget du projet** : double refus possible. Parade : le message dit lequel a bloqué.
+- **Parallélisme** : étapes 4 et 5 touchent toutes deux l'i18n et `App.tsx` (3 seulement). Parade : fusion dans l'ordre 4 puis 5.
+
+## 9. Questions ouvertes
+
+1. Revue : dans l'onglet Diff comme aujourd'hui, ou onglet « Revue » séparé ?
+2. Changer le preset d'une station qui a déjà des agents : autorisé (vaut pour les prochains) ou figé à la création ?
+3. Dossier parent par défaut des nouveaux projets : `~/PSAS/projets` ?
+4. Une station archivée peut-elle être restaurée, ou l'archive est-elle définitive ?
+5. Les shells libres : ligne sous la station, ou sous le projet directement ?
