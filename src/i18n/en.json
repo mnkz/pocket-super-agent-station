@@ -361,6 +361,7 @@
     "settings": "Settings",
     "tabs": {
       "label": "Project sections",
+      "chat": "Chat",
       "request": "Graph",
       "history": "History",
       "settings": "Settings"
@@ -2641,7 +2642,12 @@
       "backstage": "Info"
     }
   },
+  "stationSpace": {
+    "title": "Station",
+    "info": "Station settings"
+  },
   "sidebarStations": {
+    "toggle": "Fold or unfold station {{name}}",
     "title": "Stations",
     "new": "New station",
     "none": "No station running",

@@ -1,6 +1,5 @@
 import { useTranslation } from "react-i18next";
 import { Loader2, RotateCcw, X } from "lucide-react";
-import Splitter, { usePaneSize } from "./Splitter";
 import ChatPanel from "./ChatPanel";
 import DiffView from "./DiffView";
 import BackstagePanel from "./BackstagePanel";
@@ -52,18 +51,16 @@ function AgentSpace({
   onTermSlot,
 }: Props) {
   const { t } = useTranslation();
-  const pane = usePaneSize("agentSpace", 560, 320, () => Math.max(360, Math.min(1100, window.innerWidth - 460)));
+  const width = Math.max(360, window.innerWidth - 460);
   const active: AgentTab = agent === null && NEEDS_AGENT.has(tab) ? "chat" : tab;
   const title = agent === null ? t("agentSpace.orchestrator") : agent.name;
 
   return (
     <aside
       className="agent-space"
-      style={{ width: pane.size, flexBasis: pane.size }}
       aria-label={t("agentSpace.title", { name: title })}
       data-testid="agent-space"
     >
-      <Splitter pane={pane} orientation="vertical" label={t("panes.agentSpace")} />
       <header className="drawer-head">
         <h3 className="agent-space-title">
           <RoleIcon role={agent === null ? "orchestrator" : "custom"} size={14} /> {title}
@@ -119,7 +116,7 @@ function AgentSpace({
             cliId={agent.cliId}
             isReviewer={agent.reviewOf !== null}
             refreshKey={refreshKey}
-            drawerWidth={pane.size}
+            drawerWidth={width}
             mode={active}
           />
         )}

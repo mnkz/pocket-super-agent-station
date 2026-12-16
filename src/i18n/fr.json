@@ -361,6 +361,7 @@
     "settings": "Paramètres",
     "tabs": {
       "label": "Sections du projet",
+      "chat": "Chat",
       "request": "Graphe",
       "history": "Historique",
       "settings": "Réglages"
@@ -2641,7 +2642,12 @@
       "backstage": "Infos"
     }
   },
+  "stationSpace": {
+    "title": "Station",
+    "info": "Réglages de la station"
+  },
   "sidebarStations": {
+    "toggle": "Plier ou déplier la station {{name}}",
     "title": "Stations",
     "new": "Nouvelle station",
     "none": "Aucune station en cours",

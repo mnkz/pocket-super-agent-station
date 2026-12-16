@@ -5807,3 +5807,10 @@ button:focus:not(:focus-visible),
 .station-name { flex: 1; text-align: left; font-weight: 600; color: var(--text); }
 .station-cost { color: var(--text-faint); }
 .agents--bare { margin-left: 10px; }
+
+/* Espace station : même cadre que l'espace agent, au centre. */
+.activity-layout > .agent-space { order: 0; flex: 1 1 auto; border-right: 0; }
+.station-scroll { flex: 1; min-height: 0; overflow-y: auto; }
+.station-head { display: flex; align-items: center; }
+.station-head .station-toggle:first-child { width: auto; }
+.station-info dl { display: grid; grid-template-columns: max-content 1fr; gap: 4px 12px; margin: 8px 0; }

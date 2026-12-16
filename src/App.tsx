@@ -390,6 +390,7 @@ function App() {
                   onSection={(section) => dispatch({ type: "project-section", section })}
                   onOpenTerminal={setActiveId}
                   onOpenSettings={() => openSettingsAt("set-clis")}
+                  stationId={nav0.stationId}
                   agentId={nav0.agentId}
                   decisionFocus={nav0.decisionFocus}
                   drawerTab={nav0.drawerTab}

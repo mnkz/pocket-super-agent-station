@@ -3,7 +3,7 @@ import { useTranslation } from "react-i18next";
 import { useDecisions } from "../hooks/decisions";
 import "../nav.css";
 
-export const PROJECT_TABS = ["request", "history", "settings"] as const;
+export const PROJECT_TABS = ["chat", "request", "history", "settings"] as const;
 export type ProjectTab = (typeof PROJECT_TABS)[number];
 
 interface Props {
@@ -13,7 +13,7 @@ interface Props {
   onTab: (tab: ProjectTab) => void;
 }
 
-/** Onglets du projet : demande (chat et agents), historique, réglages. */
+/** Onglets de l'espace station : chat de l'orchestrateur, graphe, historique, réglages. */
 export default function ProjectTabs({ projectId, tab, onTab }: Props) {
   const { t } = useTranslation();
   const pending = useDecisions(projectId).length;

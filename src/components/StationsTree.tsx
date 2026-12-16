@@ -3,8 +3,9 @@ import { useTranslation } from "react-i18next";
 import { Archive, ChevronRight, Plus } from "lucide-react";
 import { agentsRes, type Agent } from "../hooks/data";
 import { presetsRes } from "../hooks/station";
-import { archiveStation, restoreStation, stationRowsRes, type StationRow } from "../hooks/stationRows";
+import { archiveStation, restoreStation, stationName, stationRowsRes, type StationRow } from "../hooks/stationRows";
 import { emitIntent } from "../hooks/intents";
+import { useNav } from "../hooks/nav";
 import { errMsg } from "../hooks/resource";
 import { useToast } from "../hooks/useToast";
 import type { SessionInfo } from "../hooks/useSessions";
@@ -42,9 +43,10 @@ function loadFolded(key: string): Set<number> {
 function StationsTree({ projectId, sessions, onOpen, onBackstage, openingId, onChanged }: Props) {
   const { t } = useTranslation();
   const toast = useToast();
+  const { state, dispatch } = useNav();
   const agents = agentsRes.use(projectId).data;
   const rows = stationRowsRes.use(projectId).data;
-  const presets = presetsRes.use(0).data ?? [];
+  const presets = presetsRes.use(0).data;
   const foldKey = `stationsFolded:${projectId}`;
   const [folded, setFolded] = useState<Set<number>>(() => loadFolded(foldKey));
   const [showArchived, setShowArchived] = useState(false);
@@ -62,11 +64,7 @@ function StationsTree({ projectId, sessions, onOpen, onBackstage, openingId, onC
     localStorage.setItem(foldKey, JSON.stringify([...next]));
   };
 
-  const nameOf = (s: StationRow): string => {
-    const p = presets.find((x) => x.id === s.presetId);
-    if (p === undefined) return s.presetId === "legacy" ? t("sidebarStations.legacy") : s.presetId;
-    return p.name.startsWith("preset.") ? t(p.name, { defaultValue: p.name }) : p.name;
-  };
+  const nameOf = (s: StationRow): string => stationName(t, presets, s);
   const run = (fn: () => Promise<void>) => {
     fn().catch((e: unknown) => toast.error(`${t("sidebarStations.failed")} : ${errMsg(e)}`));
   };
@@ -98,7 +96,7 @@ function StationsTree({ projectId, sessions, onOpen, onBackstage, openingId, onC
             {
               id: "edit",
               label: t("sidebarStations.edit"),
-              onSelect: () => emitIntent({ kind: "newStation", projectId }),
+              onSelect: () => emitIntent({ kind: "newStation", projectId, stationId: s.id }),
             },
           ])}
         >
@@ -107,9 +105,19 @@ function StationsTree({ projectId, sessions, onOpen, onBackstage, openingId, onC
             className="agent-closed-toggle station-toggle"
             aria-expanded={open}
             title={s.request}
+            aria-label={t("sidebarStations.toggle", { name })}
             onClick={() => toggle(s.id)}
           >
             <ChevronRight size={12} className={open ? "agent-fold-open" : ""} aria-hidden="true" />
+          </button>
+          <button
+            type="button"
+            className="agent-closed-toggle station-toggle"
+            aria-current={state.stationId === s.id && state.agentId === null && state.zone === "project"}
+            title={s.request}
+            data-testid="station-open"
+            onClick={() => dispatch({ type: "open-station", projectId, stationId: s.id })}
+          >
             <StatusDot status={status} label={label} />
             <span className="station-name">{name}</span>
             <span className="station-cost mono">{t("sidebarStations.cost", { cost: s.costUsd.toFixed(2) })}</span>

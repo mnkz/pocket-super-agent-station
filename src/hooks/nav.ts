@@ -52,6 +52,8 @@ export type NavAction =
   /** Ouvre le tiroir d'un agent (`agentId` null : le ferme) ; l'onglet ne change que s'il est donné. */
   | { type: "drawer"; agentId: number | null; tab?: AgentTab }
   | { type: "drawer-tab"; tab: AgentTab }
+  /** Ouvre l'espace d'une station (au centre) : désélectionne l'agent ; l'onglet par défaut est le chat. */
+  | { type: "open-station"; projectId: number; stationId: number; tab?: ProjectTab }
   /** Point d'entrée unique pour ouvrir un agent : zone Projet, projet, station et tiroir ; l'onglet du projet ne change que s'il est donné. */
   | { type: "open-agent"; projectId: number; agentId: number; stationId?: number | null; tab?: AgentTab; projectTab?: ProjectTab }
   | { type: "settings"; cat?: SettingsCategoryId; block?: string | null }
@@ -131,6 +133,15 @@ export function navReducer(s: NavState, a: NavAction): NavState {
         agentId: a.agentId,
         drawerTab: a.tab ?? s.drawerTab,
         projectTab: a.projectTab ?? s.projectTab,
+      };
+    case "open-station":
+      return {
+        ...enter(s, "project"),
+        projectId: a.projectId,
+        stationId: a.stationId,
+        agentId: null,
+        drawerTab: "chat",
+        projectTab: a.tab ?? "chat",
       };
     case "drawer-tab":
       return { ...s, drawerTab: a.tab };

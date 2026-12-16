@@ -17,7 +17,7 @@ import TaskGraphPanel, { useTaskPlan } from "./TaskGraphPanel";
 import PlanNodes from "./PlanNodes";
 import { layoutPlan } from "./planLayout";
 import RequestResult from "./RequestResult";
-import { stationRes } from "../hooks/station";
+import { presetsRes, stationRes } from "../hooks/station";
 import { useSessions } from "../hooks/useSessions";
 import { useIntent } from "../hooks/intents";
 import { useNav, type OpenAgent } from "../hooks/nav";
@@ -37,6 +37,9 @@ import GraphCanvas, { type MiniRect } from "./GraphCanvas";
 import { COL_GAP, edgePath, LABEL_H, layoutGraph, PAD, type Heights, type LNode, type LTerm } from "./graphLayout";
 import HistoryView from "./HistoryView";
 import ProjectTabs, { type ProjectTab } from "./ProjectTabs";
+import ChatPanel from "./ChatPanel";
+import StationInfo from "./StationInfo";
+import { stationName, stationRowsRes } from "../hooks/stationRows";
 import { fetchTerminals, type ProjectTerminal } from "../hooks/history";
 import { useToast } from "../hooks/useToast";
 import { errMsg } from "../hooks/resource";
@@ -66,6 +69,8 @@ interface Props {
   onSection: (section: ProjectSection) => void;
   /** Affiche le terminal d'une session (chat : terminal de l'orchestrateur). */
   onOpenTerminal: (sessionId: number) => void;
+  /** Station ouverte (état de navigation) : son espace s'affiche quand aucun agent n'est ouvert. */
+  stationId: number | null;
   /** Agent dont le tiroir est ouvert et son onglet (état de navigation). */
   agentId: number | null;
   drawerTab: AgentTab;
@@ -289,7 +294,7 @@ function BudgetLine({ agentId, spent, isLive, budget, sessions }: BudgetLineProp
   );
 }
 
-function ActivityGraph({ project, agentsVersion, onOpenSettings, onOpenTerminal, tab, onTab, section, onSection, agentId, drawerTab, onDrawer, onTermSlot, decisionFocus }: Props) {
+function ActivityGraph({ project, agentsVersion, onOpenSettings, onOpenTerminal, tab, onTab, section, onSection, stationId, agentId, drawerTab, onDrawer, onTermSlot, decisionFocus }: Props) {
   const advanced = useAdvanced();
   const { t, i18n } = useTranslation();
   const sessions = useSessions();
@@ -301,6 +306,8 @@ function ActivityGraph({ project, agentsVersion, onOpenSettings, onOpenTerminal,
   /** Terminal choisi : il s'affiche dans l'onglet Terminal de l'espace agent (celui de son agent, sinon l'orchestrateur). */
   // Terminal choisi : le chat montre le fil de son agent (jusqu'à la prochaine sélection dans le graphe).
   const [termAgentId, setTermAgentId] = useState<number | null>(null);
+  const stationRows = stationRowsRes.use(project?.id ?? null).data;
+  const presets = presetsRes.use(0).data;
   const showSession = (sessionId: number) => {
     setTermAgentId(sessions.find((s) => s.sessionId === sessionId)?.agentId ?? null);
     onDrawer(sessions.find((s) => s.sessionId === sessionId)?.agentId ?? null, "terminal");
@@ -864,8 +871,13 @@ function ActivityGraph({ project, agentsVersion, onOpenSettings, onOpenTerminal,
     );
   };
 
+  const agentOpen = selectedAgent !== null || drawerTab === "terminal";
+  const stationRow = (stationRows ?? []).find((x) => x.id === stationId);
+  const stationTitle = stationRow === undefined ? t("stationSpace.title") : stationName(t, presets, stationRow);
+
   return (
     <div className="activity-layout">
+    {agentOpen && (
     <AgentSpace
       key={selectedAgent?.id ?? 0}
       projectId={project.id}
@@ -891,8 +903,22 @@ function ActivityGraph({ project, agentsVersion, onOpenSettings, onOpenTerminal,
       }
       onTermSlot={onTermSlot}
     />
-    <section className="activity" aria-label={t("activity.title")}>
+    )}
+    {!agentOpen && (
+    <section className="agent-space station-space" aria-label={t("activity.title")} data-testid="station-space">
+      <header className="drawer-head">
+        <h3 className="agent-space-title">
+          <RoleIcon role="orchestrator" size={14} /> {stationTitle}
+        </h3>
+      </header>
       <ProjectTabs projectId={project.id} tab={tab} onTab={onTab} />
+      <div className="drawer-pane" role="tabpanel">
+      {tab === "chat" ? (
+        <div className="agent-space-chat">
+          <ChatPanel projectId={project.id} focusAgentId={agentId ?? termAgentId} onSelectAgent={(id) => openAgent(id, { tab: "chat" })} onOpenTerminal={showSession} embedded />
+        </div>
+      ) : (
+      <div className="station-scroll activity">
       <header className="activity-head">
         <div>
           <h1 className="activity-title">{project.name}</h1>
@@ -1093,15 +1119,22 @@ function ActivityGraph({ project, agentsVersion, onOpenSettings, onOpenTerminal,
       </>
       ) : null}
       {tab === "settings" && (
-        <ProjectSettings
-          projectId={project.id}
-          projectName={project.name}
-          section={section}
-          onSection={onSection}
-          onOpenSettings={onOpenSettings}
-        />
+        <>
+          <StationInfo stationId={stationId} />
+          <ProjectSettings
+            projectId={project.id}
+            projectName={project.name}
+            section={section}
+            onSection={onSection}
+            onOpenSettings={onOpenSettings}
+          />
+        </>
       )}
+      </div>
+      )}
+      </div>
     </section>
+    )}
     </div>
   );
 }
