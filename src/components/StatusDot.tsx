@@ -8,12 +8,17 @@ export function visualStatus(
   agentId: number,
   sessions: SessionInfo[],
   sessionState?: "running" | "exited" | "interrupted" | null,
+  sessionExit?: number | null,
 ): VisualStatus {
   const own = sessions.filter((s) => s.agentId === agentId);
   if (own.some((s) => s.status === "running")) return "running";
   if (sessionState === "interrupted" && own.length === 0) return "interrupted";
   const last = own[own.length - 1];
-  if (last === undefined) return "none";
+  // Plus de session (onglet fermé, redémarrage) : l'état persisté par Rust fait foi.
+  if (last === undefined) {
+    if (sessionState === "exited") return sessionExit === undefined || sessionExit === null || sessionExit === 0 ? "ok" : "failed";
+    return "none";
+  }
   return last.exitCode === 0 || last.exitCode === null ? "ok" : "failed";
 }
 

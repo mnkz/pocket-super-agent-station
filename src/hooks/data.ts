@@ -32,6 +32,8 @@ export interface Agent {
   sessionState: "running" | "exited" | "interrupted" | null;
   /** La CLI reprend sa conversation ; sinon la reprise relance avec un brief court. */
   resumeNative: boolean;
+  /** Code de sortie de la dernière session terminée (conservé après fermeture de l'onglet) ; `null` si inconnu. */
+  sessionExit: number | null;
 }
 
 export type AuthState = "connected" | "disconnected" | "unknown";
