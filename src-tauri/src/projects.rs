@@ -30,6 +30,13 @@ pub fn init(conn: &Connection) -> Result<(), String> {
     .map_err(|e| format!("Base de données : {e}"))
 }
 
+/// Ajoute le projet et crée sa station « Par défaut » (chemins de l'application).
+pub fn add_with_default(conn: &Connection, path: &str) -> Result<Project, String> {
+    let p = add(conn, path)?;
+    crate::stations::ensure_default(conn, p.id)?;
+    Ok(p)
+}
+
 pub fn add(conn: &Connection, path: &str) -> Result<Project, String> {
     let p = Path::new(path);
     if !p.is_dir() {
@@ -106,7 +113,7 @@ pub async fn add_project(app: tauri::AppHandle, path: String) -> Result<Project,
     crate::blocking(move || {
         let db = app.state::<Db>();
         let conn = db.0.lock().map_err(|e| e.to_string())?;
-        add(&conn, &path)
+        add_with_default(&conn, &path)
     })
     .await
 }
@@ -204,7 +211,7 @@ pub fn create(
     if init_git {
         crate::git::run(&dest, &["init"])?;
     }
-    add(conn, &dest.to_string_lossy())
+    add_with_default(conn, &dest.to_string_lossy())
 }
 
 /// Nom de dossier déduit d'une URL de dépôt (`.../repo.git` → `repo`).
@@ -360,7 +367,7 @@ pub fn project_clone(
         .and_then(|()| {
             let db = app.state::<Db>();
             let conn = db.0.lock().map_err(|e| e.to_string())?;
-            add(&conn, &dest.to_string_lossy())
+            add_with_default(&conn, &dest.to_string_lossy())
         });
         let done = match res {
             Ok(p) => ev("", Some(100), true, Some(p), None),
@@ -378,7 +385,71 @@ mod tests {
     fn mem() -> Connection {
         let c = Connection::open_in_memory().unwrap();
         init(&c).unwrap();
+        crate::agents::init(&c).unwrap();
+        crate::bestof::init(&c).unwrap();
+        crate::stations::init(&c).unwrap();
         c
+    }
+
+    fn defaults(c: &Connection, id: i64) -> usize {
+        crate::stations::list_rows(c, id)
+            .unwrap()
+            .iter()
+            .filter(|s| s.station.name.as_deref() == Some(crate::stations::DEFAULT_NAME))
+            .count()
+    }
+
+    #[test]
+    fn add_cree_la_station_par_defaut_une_fois() {
+        let c = mem();
+        let p = add_with_default(&c, &dir()).unwrap();
+        assert_eq!(defaults(&c, p.id), 1);
+        crate::stations::ensure_default(&c, p.id).unwrap();
+        assert_eq!(defaults(&c, p.id), 1);
+    }
+
+    #[test]
+    fn create_cree_la_station_par_defaut() {
+        let c = mem();
+        let base = std::env::temp_dir().join(format!("psas-sd-{}", std::process::id()));
+        let p = create(&c, &base.to_string_lossy(), "demo", false).unwrap();
+        assert_eq!(defaults(&c, p.id), 1);
+        let _ = std::fs::remove_dir_all(&base);
+    }
+
+    #[test]
+    fn clone_cree_la_station_par_defaut() {
+        if !git_is_available() {
+            return;
+        }
+        let c = mem();
+        let base = std::env::temp_dir().join(format!("psas-sc-{}", std::process::id()));
+        let src = base.join("src");
+        let dest = base.join("dest");
+        std::fs::create_dir_all(&src).unwrap();
+        let git = |args: &[&str]| {
+            std::process::Command::new("git")
+                .args(args)
+                .current_dir(&src)
+                .output()
+                .unwrap()
+        };
+        git(&["init", "-q"]);
+        git(&[
+            "-c",
+            "user.name=t",
+            "-c",
+            "user.email=t@t",
+            "commit",
+            "--allow-empty",
+            "-qm",
+            "i",
+        ]);
+        clone_blocking(&src.to_string_lossy(), &dest, |_| {}).unwrap();
+        // Même chemin que la fin de `project_clone`.
+        let p = add_with_default(&c, &dest.to_string_lossy()).unwrap();
+        assert_eq!(defaults(&c, p.id), 1);
+        let _ = std::fs::remove_dir_all(&base);
     }
 
     fn dir() -> String {

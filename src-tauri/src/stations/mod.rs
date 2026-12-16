@@ -279,7 +279,7 @@ pub struct StationRow {
     pub cost_usd: f64,
 }
 
-fn list_rows(conn: &Connection, project_id: i64) -> Result<Vec<StationRow>, String> {
+pub(crate) fn list_rows(conn: &Connection, project_id: i64) -> Result<Vec<StationRow>, String> {
     let stations: Vec<Station> = {
         let mut st = conn
             .prepare(&format!(
@@ -444,6 +444,36 @@ pub fn create_named(
     )
     .map_err(db_err)?;
     get(conn, conn.last_insert_rowid())
+}
+
+/// Nom de la station créée avec chaque projet.
+pub const DEFAULT_NAME: &str = "Par défaut";
+
+/// Crée la station « Par défaut » du projet si elle manque ; idempotent.
+pub fn ensure_default(conn: &Connection, project_id: i64) -> Result<(), String> {
+    let has: bool = conn
+        .query_row(
+            "SELECT EXISTS(SELECT 1 FROM stations WHERE project_id = ?1 AND name = ?2)",
+            params![project_id, DEFAULT_NAME],
+            |r| r.get(0),
+        )
+        .map_err(db_err)?;
+    if has {
+        return Ok(());
+    }
+    create_named(
+        conn,
+        project_id,
+        &StationInput {
+            name: DEFAULT_NAME.into(),
+            preset_id: preset::default_preset().id.clone(),
+            cli: None,
+            model: None,
+            skills: Vec::new(),
+            budget_usd: None,
+        },
+    )
+    .map(|_| ())
 }
 
 /// Édition : le preset et les réglages valent pour les prochains agents.

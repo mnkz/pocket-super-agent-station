@@ -71,7 +71,7 @@ function StationsTree({ projectId, sessions, onOpen, onBackstage, openingId, onC
     fn().catch((e: unknown) => toast.error(`${t("sidebarStations.failed")} : ${errMsg(e)}`));
   };
 
-  const all = (rows ?? []).filter((s) => s.agentIds.length > 0);
+  const all = (rows ?? []).filter((s) => s.agentIds.length > 0 || s.presetId !== "legacy");
   const live = all.filter((s) => s.archivedAt === null && s.endedAt === null);
   const archived = all.filter((s) => s.archivedAt !== null);
 

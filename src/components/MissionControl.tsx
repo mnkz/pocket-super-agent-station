@@ -99,13 +99,14 @@ interface CardProps {
   share: Share | null | undefined;
   busy: boolean;
   onOpenTerminal: (sessionId: number) => void;
+  onOpen: (a: MissionAgent) => void;
   onDiff: (a: MissionAgent) => void;
   onStop: (a: MissionAgent) => void;
   onResume: (a: MissionAgent) => void;
   onReply: (a: MissionAgent, text: string) => Promise<void>;
 }
 
-function AgentCard({ a, now, cliName, model, role, wasteHigh, share, busy, onOpenTerminal, onDiff, onStop, onResume, onReply }: CardProps) {
+function AgentCard({ a, now, cliName, model, role, wasteHigh, share, busy, onOpenTerminal, onOpen, onDiff, onStop, onResume, onReply }: CardProps) {
   const { t, i18n } = useTranslation();
   const lng = i18n.language;
   const [reply, setReply, clearReply] = useDraft(`reply:${a.id}`);
@@ -125,6 +126,9 @@ function AgentCard({ a, now, cliName, model, role, wasteHigh, share, busy, onOpe
       data-testid={`mc-card-${a.id}`}
       data-state={a.state}
       tabIndex={0}
+      onClick={(e) => {
+        if (!(e.target as HTMLElement).closest("button, a, input, textarea, select")) onOpen(a);
+      }}
       {...ctxProps(() =>
         agentMenu({
           t,
@@ -514,6 +518,7 @@ function MissionControl({ onOpenTerminal }: Props) {
               share={shares.get(String(a.id))}
               busy={busy.has(a.id)}
               onOpenTerminal={onOpenTerminal}
+              onOpen={(x) => openAgent(x.projectId, x.id)}
               onDiff={diff}
               onStop={(x) => void stop(x)}
               onResume={(x) => void resume(x)}
