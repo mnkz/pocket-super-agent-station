@@ -30,7 +30,7 @@ import {
   XCircle,
   type LucideIcon,
 } from "lucide-react";
-import { chatRes, knownRule, orchestratorRes, RULE_LABELS, type ChatMessage, type OrchestratorState } from "../hooks/chat";
+import { chatRes, knownRule, orchestratorRes, RULE_LABELS, threadKey, threadRes, type ChatMessage, type OrchestratorState } from "../hooks/chat";
 import { errMsg } from "../hooks/resource";
 import { useShortcuts } from "../shortcuts";
 import { useToast } from "../hooks/useToast";
@@ -141,6 +141,8 @@ const NARROW_PX = 1400;
 
 interface Props {
   projectId: number;
+  /** Agent choisi dans le graphe, la liste ou les onglets de terminal : le chat montre le fil de son orchestrateur. */
+  focusAgentId: number | null;
   /** Sélectionne l'agent dans le graphe. */
   onSelectAgent: (agentId: number) => void;
   /** Affiche le terminal de cette session. */
@@ -379,7 +381,7 @@ function PresetMenu({ projectId, disabled }: { projectId: number; disabled: bool
   );
 }
 
-function ChatPanel({ projectId, onSelectAgent, onOpenTerminal }: Props) {
+function ChatPanel({ projectId, focusAgentId, onSelectAgent, onOpenTerminal }: Props) {
   const { t, i18n } = useTranslation();
   const toast = useToast();
   const [confirmStop, setConfirmStop] = useState<boolean>(false);
@@ -394,15 +396,24 @@ function ChatPanel({ projectId, onSelectAgent, onOpenTerminal }: Props) {
   const [error, setError] = useState<string>("");
   const listRef = useRef<HTMLUListElement>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
-  const chat = chatRes.use(projectId);
+  // Fil affiché : l'agent choisi en dehors du chat, ou celui qui vient de recevoir un message.
+  const [focus, setFocus] = useState<number | null>(focusAgentId);
+  useEffect(() => setFocus(focusAgentId), [focusAgentId]);
+  const key = threadKey(projectId, focus);
+  const chat = threadRes.use(key);
+  const thread = chat.data?.orchestrator ?? null;
+  const reloadChat = useCallback(
+    (k: string = key) => Promise.all([chatRes.reload(projectId), threadRes.reload(k)]).then(() => undefined),
+    [projectId, key],
+  );
   const status = orchestratorRes.use(projectId).data;
-  const messages = chat.data ?? [];
+  const messages = chat.data?.messages ?? [];
 
   // Le chat et l'état de l'orchestrateur se rechargent aux événements et toutes les 5 s (« attend » = silence).
   useEffect(() => {
     const unlisteners = [
       listen<number>("chat-changed", (e) => {
-        if (e.payload === projectId) void chatRes.reload(projectId);
+        if (e.payload === projectId) void reloadChat();
       }),
       listen("sessions-changed", () => void orchestratorRes.reload(projectId)),
       listen("alerts-changed", () => void orchestratorRes.reload(projectId)),
@@ -412,7 +423,7 @@ function ChatPanel({ projectId, onSelectAgent, onOpenTerminal }: Props) {
       window.clearInterval(timer);
       for (const u of unlisteners) void u.then((fn) => fn());
     };
-  }, [projectId]);
+  }, [projectId, reloadChat]);
 
   // Défilement automatique vers le bas à chaque nouveau message.
   const last = messages[messages.length - 1]?.id ?? 0;
@@ -474,24 +485,34 @@ function ChatPanel({ projectId, onSelectAgent, onOpenTerminal }: Props) {
       setSending(true);
       setError("");
       try {
+        let sent: ChatMessage;
         try {
-          await invoke("send_chat", { projectId, text, images: pics });
+          sent = await invoke<ChatMessage>("send_chat", { projectId, text, images: pics, orchestratorId: thread?.id ?? null });
         } catch (e) {
           // Aucun orchestrateur : rien ne part sans l'accord de l'utilisateur.
           if (errMsg(e) !== "needs-orchestrator") throw e;
           if (!(await ask(t("chat.startOrchestrator"), { kind: "info" }))) return;
-          await invoke("send_chat", { projectId, text, startOrchestrator: true, images: pics });
+          sent = await invoke<ChatMessage>("send_chat", {
+            projectId,
+            text,
+            startOrchestrator: true,
+            images: pics,
+            orchestratorId: thread?.id ?? null,
+          });
         }
         clearDraft();
         setImages([]);
-        await Promise.all([chatRes.reload(projectId), orchestratorRes.reload(projectId)]);
+        // Le fil suit le message : un orchestrateur relancé ouvre son propre fil.
+        const next = sent.agentId ?? focus;
+        setFocus(next);
+        await Promise.all([reloadChat(threadKey(projectId, next)), orchestratorRes.reload(projectId)]);
       } catch (e) {
         setError(`${t("chat.sendFailed")} : ${errMsg(e)}`);
       } finally {
         setSending(false);
       }
     },
-    [projectId, sending, images, t, clearDraft, setImages],
+    [projectId, sending, images, t, clearDraft, setImages, thread, focus, reloadChat],
   );
 
   // La zone est désactivée pendant l'envoi : on lui rend le focus ensuite.
@@ -516,7 +537,7 @@ function ChatPanel({ projectId, onSelectAgent, onOpenTerminal }: Props) {
 
   const clear = () => {
     invoke("clear_chat", { projectId })
-      .then(() => chatRes.reload(projectId))
+      .then(() => reloadChat())
       .catch((e: unknown) => toast.error(`${t("chat.clearFailed")} : ${errMsg(e)}`));
   };
 
@@ -530,7 +551,7 @@ function ChatPanel({ projectId, onSelectAgent, onOpenTerminal }: Props) {
     try {
       await invoke("new_request", { projectId, stopAgents });
       setConfirmStop(false);
-      await Promise.all([chatRes.reload(projectId), orchestratorRes.reload(projectId)]);
+      await Promise.all([reloadChat(), orchestratorRes.reload(projectId)]);
     } catch (e) {
       if (errMsg(e) === "agents-running") setConfirmStop(true);
       else toast.error(`${t("chat.newRequest.failed")} : ${errMsg(e)}`);
@@ -590,6 +611,14 @@ function ChatPanel({ projectId, onSelectAgent, onOpenTerminal }: Props) {
           <PanelLeftClose size={15} aria-hidden="true" />
         </button>
       </header>
+      {thread !== null && (
+        <p className="chat-thread small" data-testid="chat-thread" aria-label={t("chat.thread.label")}>
+          <RoleIcon role="orchestrator" size={12} />
+          <strong>{thread.name}</strong>
+          <span className={`dot dot--${thread.state === "ended" ? "none" : thread.state}`} aria-hidden="true" />
+          {thread.state === "ended" ? t("chat.thread.ended") : t(stateLabelKey(thread.state))}
+        </p>
+      )}
       {chat.data === undefined && !chat.loading && chat.error !== "" && (
         <p role="alert" className="alert alert--inline">{`${t("chat.loadFailed")} : ${chat.error}`}</p>
       )}

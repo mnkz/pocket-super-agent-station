@@ -880,6 +880,20 @@ input::placeholder {
   border-bottom: 1px solid var(--border);
   flex-shrink: 0;
 }
+.chat-thread {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
+  padding: 6px 16px;
+  border-bottom: 1px solid var(--border);
+  min-width: 0;
+}
+.chat-thread strong {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
 .chat-head-main {
   flex: 1;
   min-width: 0;

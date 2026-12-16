@@ -645,7 +645,9 @@ pub fn tell(app: &tauri::AppHandle, t: &Transition) -> Result<(), String> {
         };
         match session {
             Some(sid) => terminals.submit_line(sid, text)?,
-            None => crate::chat::start_orchestrator(app, t.project_id, text)?,
+            None => {
+                crate::chat::start_orchestrator(app, t.project_id, text)?;
+            }
         }
     }
     let db = app.state::<Db>();

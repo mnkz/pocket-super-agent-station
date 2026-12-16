@@ -127,6 +127,10 @@
     "region": "Chat avec l'orchestrateur",
     "collapse": "Replier le chat",
     "expand": "Ouvrir le chat",
+    "thread": {
+      "label": "Fil affiché",
+      "ended": "Terminé"
+    },
     "state": {
       "none": "Aucun orchestrateur",
       "running": "En cours",
