@@ -52,7 +52,7 @@ function PlanNodes({ plan, layout, agents, titleAt }: Props) {
         const task = b.task;
         const agent = agents.find((a) => a.id === task.agentId);
         const pending = task.status === "todo" || task.status === "blocked";
-        const vs = agent === undefined ? null : visualStatus(agent.id, sessions, agent.sessionState);
+        const vs = agent === undefined ? null : visualStatus(agent.id, sessions, agent.sessionState, agent.sessionExit);
         return (
           <div
             key={task.id}

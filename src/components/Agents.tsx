@@ -146,7 +146,7 @@ function Agents({ projectId, sessions, onOpen, onBackstage, openingId = null, on
     }
   };
 
-  const statusOf = (a: Agent) => visualStatus(a.id, sessions, a.sessionState);
+  const statusOf = (a: Agent) => visualStatus(a.id, sessions, a.sessionState, a.sessionExit);
   const anyRunning = agents.some((a) => statusOf(a) === "running");
   const anyFinished = agents.some((a) => a.sessionState === "exited" || ["ok", "failed"].includes(statusOf(a)));
   const [confirmClose, setConfirmClose] = useState(false);
@@ -373,7 +373,7 @@ function Agents({ projectId, sessions, onOpen, onBackstage, openingId = null, on
               );
             }
             const { item: a, depth, children, last } = row;
-            const status = visualStatus(a.id, sessions, a.sessionState);
+            const status = visualStatus(a.id, sessions, a.sessionState, a.sessionExit);
             const label = t(`agents.status.${status}`);
             const rowBusy = removingId === a.id || openingId === a.id;
             const isCollapsed = collapsed.has(a.id);

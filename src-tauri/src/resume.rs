@@ -141,10 +141,17 @@ pub fn apply_sessions(conn: &Connection, sessions: &[SessionInfo], pid: u32) -> 
         } else {
             EXITED
         };
+        // Code de sortie conservé en base : l'issue (fini / échec) survit à la
+        // fermeture de l'onglet et au redémarrage.
+        let exit = if s.status == Status::Running {
+            None
+        } else {
+            s.exit_code.map(i64::from)
+        };
         conn.execute(
-            "UPDATE agents SET session_state = ?1, session_owner = ?2
-             WHERE id = ?3 AND (session_state IS NOT ?1 OR session_owner IS NOT ?2)",
-            params![state, pid, aid],
+            "UPDATE agents SET session_state = ?1, session_owner = ?2, session_exit = ?4
+             WHERE id = ?3 AND (session_state IS NOT ?1 OR session_owner IS NOT ?2 OR session_exit IS NOT ?4)",
+            params![state, pid, aid, exit],
         )
         .map_err(db_err)?;
     }
@@ -501,6 +508,25 @@ mod tests {
         assert_eq!(state(&c, 1).as_deref(), Some(RUNNING));
         assert_eq!(state(&c, 2).as_deref(), Some(EXITED));
         assert_eq!(running_count(&c, 1).unwrap(), 1);
+    }
+
+    #[test]
+    fn le_code_de_sortie_survit_a_la_fermeture_de_l_onglet() {
+        let c = mem();
+        add(&c, 1, Some(RUNNING), Some(1));
+        let mut done = sess(1, 1, Status::Exited);
+        done.exit_code = Some(3);
+        apply_sessions(&c, &[done], 42).unwrap();
+        // Onglet fermé : plus de session, la base garde l'issue.
+        apply_sessions(&c, &[], 42).unwrap();
+        let (st, code): (String, Option<i64>) = c
+            .query_row(
+                "SELECT session_state, session_exit FROM agents WHERE id = 1",
+                [],
+                |r| Ok((r.get(0)?, r.get(1)?)),
+            )
+            .unwrap();
+        assert_eq!((st.as_str(), code), (EXITED, Some(3)));
     }
 
     #[test]

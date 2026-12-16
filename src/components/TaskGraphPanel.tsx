@@ -170,8 +170,8 @@ function TaskRow({ task, all, actions }: { task: TaskItem; all: TaskItem[]; acti
             onClick={() => onOpenAgent(agent.id)}
           >
             <StatusDot
-              status={visualStatus(agent.id, sessions, agent.sessionState)}
-              label={t(`agents.status.${visualStatus(agent.id, sessions, agent.sessionState)}`)}
+              status={visualStatus(agent.id, sessions, agent.sessionState, agent.sessionExit)}
+              label={t(`agents.status.${visualStatus(agent.id, sessions, agent.sessionState, agent.sessionExit)}`)}
             />
             {agent.name}
           </button>

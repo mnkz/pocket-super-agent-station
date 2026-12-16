@@ -37,6 +37,9 @@ pub struct Agent {
     /// Commit (SHA) d'où l'agent est parti, quand il n'a pas de base explicite :
     /// c'est lui, et non le nom d'une branche qui bouge, qui sert à compter son diff.
     pub start_commit: Option<String>,
+    /// Code de sortie de la dernière session terminée (persisté : survit à la
+    /// fermeture de l'onglet et au redémarrage) ; `None` si inconnu.
+    pub session_exit: Option<i64>,
 }
 
 impl Agent {
@@ -54,7 +57,7 @@ pub const REVIEW_WAITING: &str = "waiting";
 /// Relecture annulée : l'auteur a échoué, a été arrêté ou n'a rien changé.
 pub const REVIEW_CANCELLED: &str = "cancelled";
 
-const COLS: &str = "id, project_id, name, cli_id, branch, base_branch, worktree_path, created_at, profile_id, parent_agent_id, tier, review_of, review_state, session_state, start_commit";
+const COLS: &str = "id, project_id, name, cli_id, branch, base_branch, worktree_path, created_at, profile_id, parent_agent_id, tier, review_of, review_state, session_state, start_commit, session_exit";
 
 fn db_err(e: rusqlite::Error) -> String {
     format!("Base de données : {e}")
@@ -79,6 +82,7 @@ fn row(r: &rusqlite::Row) -> rusqlite::Result<Agent> {
         resume_native: crate::resume::native_args(r.get::<_, Option<String>>(3)?.as_deref())
             .is_some(),
         start_commit: r.get(14)?,
+        session_exit: r.get(15)?,
     })
 }
 
@@ -150,6 +154,7 @@ pub fn init(conn: &Connection) -> Result<(), String> {
         ("session_state", "TEXT"),
         ("session_owner", "INTEGER"),
         ("start_commit", "TEXT"),
+        ("session_exit", "INTEGER"),
     ] {
         let has = conn
             .prepare("SELECT 1 FROM pragma_table_info('agents') WHERE name = ?1")
@@ -443,6 +448,7 @@ pub fn create_from(
         session_state: None,
         resume_native: crate::resume::native_args(cli_id).is_some(),
         start_commit,
+        session_exit: None,
     })
 }
 

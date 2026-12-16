@@ -312,7 +312,7 @@ function ActivityGraph({ project, agentsVersion, onOpenSettings, onOpenTerminal,
   const finished = useMemo(() => {
     const ids = new Set<number>();
     for (const a of agents) {
-      const st = visualStatus(a.id, sessions, a.sessionState);
+      const st = visualStatus(a.id, sessions, a.sessionState, a.sessionExit);
       if ((st === "ok" || st === "failed") && a.reviewState !== "waiting" && a.reviewState !== "cancelled") ids.add(a.id);
     }
     return ids;
@@ -659,7 +659,7 @@ function ActivityGraph({ project, agentsVersion, onOpenSettings, onOpenTerminal,
   const autonomy = stationRes.use(project.id).data?.autonomy;
   const renderCard = (n: LNode) => {
     const a = n.agent;
-    const status = visualStatus(a.id, sessions, a.sessionState);
+    const status = visualStatus(a.id, sessions, a.sessionState, a.sessionExit);
     const label = t(`agents.status.${status}`);
     const s = stats[a.id];
     const role = profileOf(a)?.role;
@@ -948,7 +948,7 @@ function ActivityGraph({ project, agentsVersion, onOpenSettings, onOpenTerminal,
               return (
                 <path
                   key={e.to}
-                  className={`edge edge--${visualStatus(e.to, sessions, posOf.get(e.to)?.agent.sessionState)}`}
+                  className={`edge edge--${visualStatus(e.to, sessions, posOf.get(e.to)?.agent.sessionState, posOf.get(e.to)?.agent.sessionExit)}`}
                   data-parent={e.from ?? "root"}
                   data-child={e.to}
                   d={e.path ?? edgePath(x1, y1, child.x, child.cy)}
@@ -1083,7 +1083,7 @@ function ActivityGraph({ project, agentsVersion, onOpenSettings, onOpenTerminal,
             else onDrawer(selectedAgent.id, "diff");
           }}
           resume={
-            visualStatus(selectedAgent.id, sessions, selectedAgent.sessionState) === "interrupted" && selectedAgent.reviewState === null
+            visualStatus(selectedAgent.id, sessions, selectedAgent.sessionState, selectedAgent.sessionExit) === "interrupted" && selectedAgent.reviewState === null
               ? { busy: resume.busy, fallback: !selectedAgent.resumeNative, onResume: () => void resume.one(selectedAgent) }
               : undefined
           }

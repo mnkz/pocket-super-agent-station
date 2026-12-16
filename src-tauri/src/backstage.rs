@@ -462,6 +462,7 @@ mod tests {
             session_state: None,
             resume_native: false,
             start_commit: None,
+            session_exit: None,
         }
     }
 
