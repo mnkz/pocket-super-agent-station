@@ -55,7 +55,47 @@ pub fn commit_counts(dir: &Path, since_secs: i64) -> (u64, u64) {
     )
 }
 
+/// Garantit un dépôt git avec au moins un commit (`git init` si besoin, puis
+/// commit initial vide). Les fichiers de l'utilisateur ne sont jamais commités :
+/// le commit passe par un index temporaire vide. Identité passée en `-c`.
+pub fn ensure_initial_commit(dir: &Path) -> Result<(), String> {
+    if !dir.is_dir() {
+        return Err(format!("Dossier introuvable : {}", dir.display()));
+    }
+    if !is_repo(dir) {
+        run(dir, &["init", "-q"])?;
+    }
+    if run(dir, &["rev-parse", "--verify", "--quiet", "HEAD"]).is_ok() {
+        return Ok(());
+    }
+    let nanos = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |d| d.as_nanos());
+    let idx = std::env::temp_dir().join(format!("psas-init-{}-{nanos}", std::process::id()));
+    let idx_s = idx.to_string_lossy().into_owned();
+    let r = run_raw_env(
+        dir,
+        &[
+            "-c",
+            "user.name=PSAS",
+            "-c",
+            "user.email=psas@localhost",
+            "-c",
+            "commit.gpgsign=false",
+            "commit",
+            "-q",
+            "--allow-empty",
+            "-m",
+            "Commit initial",
+        ],
+        &[("GIT_INDEX_FILE", idx_s.as_str())],
+    );
+    let _ = std::fs::remove_file(&idx);
+    r.map(|_| ())
+}
+
 pub fn current_branch(path: &Path) -> Result<String, String> {
+    ensure_initial_commit(path)?;
     let b = run(path, &["rev-parse", "--abbrev-ref", "HEAD"])?;
     if b == "HEAD" {
         return Err("Le dépôt est en HEAD détaché".to_string());
@@ -64,6 +104,7 @@ pub fn current_branch(path: &Path) -> Result<String, String> {
 }
 
 pub fn worktree_add(repo: &Path, path: &Path, new_branch: &str, base: &str) -> Result<(), String> {
+    ensure_initial_commit(repo)?;
     let p = path.to_string_lossy();
     run(repo, &["worktree", "add", "-b", new_branch, &p, base]).map(|_| ())
 }
@@ -549,6 +590,36 @@ mod tests {
             ],
         )
         .unwrap();
+    }
+
+    fn worktree_sur_depot_vide(init: bool) {
+        let d = std::env::temp_dir().join(format!("psas-git-vide{init}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
+        std::fs::create_dir_all(&d).unwrap();
+        if init {
+            run(&d, &["init", "-q"]).unwrap();
+        }
+        std::fs::write(d.join("u.txt"), "u").unwrap();
+        let base = current_branch(&d).unwrap();
+        let wt = d.with_extension("wt");
+        let _ = std::fs::remove_dir_all(&wt);
+        worktree_add(&d, &wt, "psas/x", &base).unwrap();
+        assert!(wt.is_dir());
+        // Les fichiers de l'utilisateur ne sont pas commités.
+        assert!(!wt.join("u.txt").exists());
+        assert_eq!(diff_stats(&wt, &base).unwrap().files_changed, 0);
+        let _ = std::fs::remove_dir_all(&wt);
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn worktree_sur_dossier_vide() {
+        worktree_sur_depot_vide(false);
+    }
+
+    #[test]
+    fn worktree_sur_depot_sans_commit() {
+        worktree_sur_depot_vide(true);
     }
 
     #[test]
