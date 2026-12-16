@@ -12,6 +12,7 @@ fn db_err(e: rusqlite::Error) -> String {
     format!("base de données : {e}")
 }
 
+#[allow(dead_code)] // utilisé par les étapes suivantes
 fn now_secs() -> i64 {
     std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
@@ -72,9 +73,24 @@ pub fn init(conn: &Connection) -> Result<(), String> {
         [],
     )
     .map_err(db_err)?;
-    migrate(conn)
+    conn.execute(
+        "CREATE INDEX IF NOT EXISTS idx_agents_station ON agents(station_id)",
+        [],
+    )
+    .map_err(db_err)?;
+    // Transaction : une erreur ne laisse pas de migration à moitié faite.
+    conn.execute_batch("BEGIN").map_err(db_err)?;
+    let mut created = Vec::new();
+    match migrate(conn, &mut created) {
+        Ok(()) => conn.execute_batch("COMMIT").map_err(db_err),
+        Err(e) => {
+            let _ = conn.execute_batch("ROLLBACK");
+            Err(e)
+        }
+    }
 }
 
+#[allow(dead_code)] // utilisé par les étapes suivantes
 pub fn create(
     conn: &Connection,
     project_id: i64,
@@ -120,6 +136,7 @@ pub fn set_preset(conn: &Connection, id: i64, preset_id: &str) -> Result<Station
     get(conn, id)
 }
 
+#[allow(dead_code)] // utilisé par les étapes suivantes
 pub fn archive(conn: &Connection, id: i64) -> Result<Station, String> {
     conn.execute(
         "UPDATE stations SET archived_at = COALESCE(archived_at, ?1) WHERE id = ?2",
@@ -137,6 +154,7 @@ pub fn restore(conn: &Connection, id: i64) -> Result<Station, String> {
 }
 
 /// Pose `ended_at` quand tous les agents de la station sont clôturés.
+#[allow(dead_code)] // utilisé par les étapes suivantes
 pub fn end_if_done(conn: &Connection, station_id: i64, ended_at: i64) -> Result<(), String> {
     conn.execute(
         "UPDATE stations SET ended_at = ?2 WHERE id = ?1 AND ended_at IS NULL",
@@ -146,22 +164,10 @@ pub fn end_if_done(conn: &Connection, station_id: i64, ended_at: i64) -> Result<
     Ok(())
 }
 
-fn table_exists(conn: &Connection, name: &str) -> Result<bool, String> {
-    conn.query_row(
-        "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?1",
-        [name],
-        |_| Ok(()),
-    )
-    .optional()
-    .map(|o| o.is_some())
-    .map_err(db_err)
-}
-
 /// Chaque agent sans station et sans parent valide devient sa propre station
 /// `legacy` (les candidats d'un groupe best-of gardent leur groupe) ; les
 /// descendants héritent ensuite de la station de leur parent.
-fn migrate(conn: &Connection) -> Result<(), String> {
-    let has_history = table_exists(conn, "history")?;
+fn migrate(conn: &Connection, created: &mut Vec<i64>) -> Result<(), String> {
     let roots: Vec<(i64, i64, String, i64, Option<i64>)> = {
         let mut st = conn
             .prepare(
@@ -188,27 +194,17 @@ fn migrate(conn: &Connection) -> Result<(), String> {
                 .map_err(db_err)?,
             None => None,
         };
-        // Clôturé = ligne d'historique terminée (ms) ; sinon en cours.
-        let ended: Option<i64> = if has_history {
-            conn.query_row(
-                "SELECT ended_at / 1000 FROM history WHERE agent_id = ?1 AND outcome != 'running'",
-                [agent_id],
-                |r| r.get(0),
-            )
-            .optional()
-            .map_err(db_err)?
-        } else {
-            None
-        };
         conn.execute(
-            "INSERT INTO stations (project_id, preset_id, preset_toml, request, bestof_group, created_at, ended_at)
-             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
-            params![project_id, LEGACY_ID, LEGACY_TOML, name, group, created_at, ended],
+            "INSERT INTO stations (project_id, preset_id, preset_toml, request, bestof_group, created_at)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
+            params![project_id, LEGACY_ID, LEGACY_TOML, name, group, created_at],
         )
         .map_err(db_err)?;
+        let sid = conn.last_insert_rowid();
+        created.push(sid);
         conn.execute(
             "UPDATE agents SET station_id = ?1 WHERE id = ?2",
-            params![conn.last_insert_rowid(), agent_id],
+            params![sid, agent_id],
         )
         .map_err(db_err)?;
     }
@@ -227,37 +223,37 @@ fn migrate(conn: &Connection) -> Result<(), String> {
             break;
         }
     }
-    // Reste (cycle de parents) : chacun sa station.
-    let rest: Vec<i64> = {
-        let mut st = conn
-            .prepare("SELECT id FROM agents WHERE station_id IS NULL")
-            .map_err(db_err)?;
-        st.query_map([], |r| r.get(0))
-            .map_err(db_err)?
-            .collect::<Result<_, _>>()
-            .map_err(db_err)?
-    };
-    for id in rest {
+    // Reste (cycle de parents) : on coupe le lien parent d'un seul agent (le
+    // plus petit id) puis on relance ; il devient racine, les autres suivent.
+    let first: Option<i64> = conn
+        .query_row(
+            "SELECT MIN(id) FROM agents WHERE station_id IS NULL",
+            [],
+            |r| r.get(0),
+        )
+        .map_err(db_err)?;
+    if let Some(id) = first {
         conn.execute(
             "UPDATE agents SET parent_agent_id = NULL WHERE id = ?1",
             [id],
         )
         .map_err(db_err)?;
+        return migrate(conn, created);
     }
-    if conn
-        .query_row("SELECT 1 FROM agents WHERE station_id IS NULL", [], |_| {
-            Ok(())
-        })
-        .optional()
-        .map_err(db_err)?
-        .is_some()
-    {
-        return migrate(conn);
+    // Clôturée = tous ses agents ont fini leur session (aucune date connue :
+    // on prend l'instant de la migration).
+    for &sid in created.iter() {
+        conn.execute(
+            "UPDATE stations SET ended_at = ?2 WHERE id = ?1
+               AND NOT EXISTS (SELECT 1 FROM agents WHERE station_id = ?1
+                               AND COALESCE(session_state, '') != ?3)",
+            params![sid, now_secs(), crate::resume::EXITED],
+        )
+        .map_err(db_err)?;
     }
     Ok(())
 }
 
-/// Restaure une station archivée.
 #[tauri::command]
 pub async fn station_restore(app: tauri::AppHandle, id: i64) -> Result<Station, String> {
     crate::blocking(move || {
@@ -368,5 +364,36 @@ mod tests {
         assert!(preset::parse(&s.preset_toml).is_ok());
         assert!(set_preset(&c, s.id, "nope").is_err());
         assert!(set_preset(&c, 999, preset::default_preset().id.as_str()).is_err());
+    }
+
+    #[test]
+    fn migration_cloture_selon_session_et_cycle() {
+        let c = setup();
+        agent(&c, 1, None, None);
+        agent(&c, 2, Some(1), None);
+        agent(&c, 3, None, None);
+        agent(&c, 4, Some(5), None); // cycle 4 <-> 5
+        agent(&c, 5, Some(4), None);
+        for id in [1, 2] {
+            c.execute(
+                "UPDATE agents SET session_state = ?2 WHERE id = ?1",
+                params![id, crate::resume::EXITED],
+            )
+            .unwrap();
+        }
+        init(&c).unwrap();
+        let ended = |a: i64| -> Option<i64> {
+            c.query_row(
+                "SELECT s.ended_at FROM stations s JOIN agents a ON a.station_id = s.id WHERE a.id = ?1",
+                [a],
+                |r| r.get(0),
+            )
+            .unwrap()
+        };
+        assert!(ended(1).is_some());
+        assert!(ended(3).is_none());
+        assert!(ended(4).is_none());
+        assert!(sid(&c, 4).is_some() && sid(&c, 5).is_some());
+        assert_eq!(sid(&c, 4), sid(&c, 5));
     }
 }
