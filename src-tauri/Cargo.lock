@@ -3064,7 +3064,7 @@ dependencies = [
 
 [[package]]
 name = "psas"
-version = "0.3.0"
+version = "0.3.1"
 dependencies = [
  "blake3",
  "flate2",
