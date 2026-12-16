@@ -11,6 +11,7 @@ import { useDecisions } from "../hooks/decisions";
 import { ctxProps, type MenuItem } from "./ContextMenu";
 import { copyAction, openDirAction } from "../hooks/ctxActions";
 import { closeRequest, closeSummary } from "../hooks/closeRequest";
+import NewProject from "./NewProject";
 import Agents, { type Agent } from "./Agents";
 
 export type { Project } from "../hooks/data";
@@ -49,6 +50,7 @@ function Projects({ sessions, selectedId, onSelect, onOpen, onBackstage, active,
   const loaded = data !== undefined;
   const clis = clisRes.use("all");
   const [adding, setAdding] = useState<boolean>(false);
+  const [newOpen, setNewOpen] = useState<boolean>(false);
   const [removing, setRemoving] = useState<number | null>(null);
   const [opening, setOpening] = useState<number | null>(null);
 
@@ -128,6 +130,14 @@ function Projects({ sessions, selectedId, onSelect, onOpen, onBackstage, active,
     }
   };
 
+  const created = (p: Project) => {
+    setNewOpen(false);
+    projectsRes.set("all", [...projects, p]);
+    onSelect(p);
+    onOpen(p);
+    toast.success(t("newProject.created", { name: p.name }));
+  };
+
   const addIcon = adding ? (
     <Loader2 size={15} className="spin" aria-hidden="true" />
   ) : (
@@ -136,6 +146,16 @@ function Projects({ sessions, selectedId, onSelect, onOpen, onBackstage, active,
 
   return (
     <section className="projects" aria-label={t("projects.title")}>
+      {newOpen && (
+        <NewProject
+          onClose={() => setNewOpen(false)}
+          onCreated={created}
+          onPickExisting={() => {
+            setNewOpen(false);
+            void add();
+          }}
+        />
+      )}
       <div className="section-head">
         <h2 className="section-title with-icon">
           <FolderGit2 size={16} aria-hidden="true" />
@@ -148,7 +168,7 @@ function Projects({ sessions, selectedId, onSelect, onOpen, onBackstage, active,
           title={t("projects.add")}
           disabled={adding}
           aria-busy={adding}
-          onClick={() => void add()}
+          onClick={() => setNewOpen(true)}
         >
           {addIcon}
         </button>
@@ -172,7 +192,7 @@ function Projects({ sessions, selectedId, onSelect, onOpen, onBackstage, active,
           <FolderGit2 size={28} aria-hidden="true" />
           <strong>{t("projects.emptyTitle")}</strong>
           <p className="muted small">{t("projects.emptyHint")}</p>
-          <button type="button" className="btn btn--primary" disabled={adding} onClick={() => void add()}>
+          <button type="button" className="btn btn--primary" disabled={adding} onClick={() => setNewOpen(true)}>
             {adding ? <Loader2 size={14} className="spin" aria-hidden="true" /> : <FolderPlus size={14} aria-hidden="true" />}{" "}
             {adding ? t("projects.adding") : t("projects.add")}
           </button>

@@ -47,6 +47,30 @@
   "app": {
     "name": "Pocket Super Agent Station"
   },
+  "newProject": {
+    "title": "New project",
+    "modeCreate": "Create",
+    "modeClone": "Clone",
+    "modeExisting": "Existing folder",
+    "name": "Project name",
+    "url": "Repository URL",
+    "urlPlaceholder": "https://github.com/user/repo.git",
+    "parent": "Parent folder",
+    "browse": "Browse…",
+    "pickTitle": "Choose the parent folder",
+    "target": "Will be created in: {{path}}",
+    "initGit": "Initialize a git repository",
+    "noGit": "git is not installed: creating without git still works, cloning does not.",
+    "create": "Create project",
+    "clone": "Clone",
+    "creating": "Creating…",
+    "cloning": "Cloning…",
+    "pickExisting": "Choose a folder…",
+    "existingHint": "Adds a folder that already exists on this PC.",
+    "cancel": "Cancel",
+    "created": "Project {{name}} created",
+    "failed": "Creation failed"
+  },
   "projects": {
     "title": "Projects",
     "add": "Add a project",
