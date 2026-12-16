@@ -394,13 +394,17 @@ function ChatPanel({ projectId, focusAgentId, onSelectAgent, onOpenTerminal }: P
   const inputRef = useRef<HTMLTextAreaElement>(null);
   // Fil affiché : l'agent choisi en dehors du chat, ou celui qui vient de recevoir un message.
   const [focus, setFocus] = useState<number | null>(focusAgentId);
-  useEffect(() => setFocus(focusAgentId), [focusAgentId]);
+  const [seenFocus, setSeenFocus] = useState<number | null>(focusAgentId);
+  if (seenFocus !== focusAgentId) {
+    setSeenFocus(focusAgentId);
+    setFocus(focusAgentId);
+  }
   const key = threadKey(projectId, focus);
   const chat = threadRes.use(key);
   const thread = chat.data?.orchestrator ?? null;
   const reloadChat = useCallback(
-    (k: string = key) => Promise.all([chatRes.reload(projectId), threadRes.reload(k)]).then(() => undefined),
-    [projectId, key],
+    (k: string) => Promise.all([chatRes.reload(projectId), threadRes.reload(k)]).then(() => undefined),
+    [projectId],
   );
   const status = orchestratorRes.use(projectId).data;
   const messages = chat.data?.messages ?? [];
@@ -409,7 +413,7 @@ function ChatPanel({ projectId, focusAgentId, onSelectAgent, onOpenTerminal }: P
   useEffect(() => {
     const unlisteners = [
       listen<number>("chat-changed", (e) => {
-        if (e.payload === projectId) void reloadChat();
+        if (e.payload === projectId) void reloadChat(key);
       }),
       listen("sessions-changed", () => void orchestratorRes.reload(projectId)),
       listen("alerts-changed", () => void orchestratorRes.reload(projectId)),
@@ -419,7 +423,7 @@ function ChatPanel({ projectId, focusAgentId, onSelectAgent, onOpenTerminal }: P
       window.clearInterval(timer);
       for (const u of unlisteners) void u.then((fn) => fn());
     };
-  }, [projectId, reloadChat]);
+  }, [projectId, reloadChat, key]);
 
   // Défilement automatique vers le bas à chaque nouveau message.
   const last = messages[messages.length - 1]?.id ?? 0;
@@ -473,8 +477,7 @@ function ChatPanel({ projectId, focusAgentId, onSelectAgent, onOpenTerminal }: P
     }
   };
 
-  const send = useCallback(
-    async (raw: string) => {
+  const send = async (raw: string) => {
       const text = raw.trim();
       if ((text === "" && images.length === 0) || sending) return;
       const pics = images.map((i) => i.url);
@@ -507,9 +510,7 @@ function ChatPanel({ projectId, focusAgentId, onSelectAgent, onOpenTerminal }: P
       } finally {
         setSending(false);
       }
-    },
-    [projectId, sending, images, t, clearDraft, setImages, thread, focus, reloadChat],
-  );
+  };
 
   // La zone est désactivée pendant l'envoi : on lui rend le focus ensuite.
   useEffect(() => {
@@ -533,7 +534,7 @@ function ChatPanel({ projectId, focusAgentId, onSelectAgent, onOpenTerminal }: P
 
   const clear = () => {
     invoke("clear_chat", { projectId })
-      .then(() => reloadChat())
+      .then(() => reloadChat(key))
       .catch((e: unknown) => toast.error(`${t("chat.clearFailed")} : ${errMsg(e)}`));
   };
 
@@ -547,7 +548,7 @@ function ChatPanel({ projectId, focusAgentId, onSelectAgent, onOpenTerminal }: P
     try {
       await invoke("new_request", { projectId, stopAgents });
       setConfirmStop(false);
-      await Promise.all([reloadChat(), orchestratorRes.reload(projectId)]);
+      await Promise.all([reloadChat(key), orchestratorRes.reload(projectId)]);
     } catch (e) {
       if (errMsg(e) === "agents-running") setConfirmStop(true);
       else toast.error(`${t("chat.newRequest.failed")} : ${errMsg(e)}`);
