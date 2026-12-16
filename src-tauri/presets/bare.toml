@@ -1,0 +1,7 @@
+id = "bare"
+name = "preset.bare.name"
+description = "preset.bare.description"
+# Nu : Mode --bare (exige ANTHROPIC_API_KEY, banc seulement)
+hidden = true
+cli = "claude"
+levers = ["lean", "bare", "sharedCache"]

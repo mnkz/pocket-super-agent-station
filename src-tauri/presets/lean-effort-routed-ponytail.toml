@@ -1,0 +1,6 @@
+id = "lean-effort-routed-ponytail"
+name = "preset.lean-effort-routed-ponytail.name"
+description = "preset.lean-effort-routed-ponytail.description"
+# Économe + ponytail : Réglage économe avec la consigne ponytail
+cli = "claude"
+levers = ["lean", "effort", "sharedCache", "tierRouting", "ponytail"]

@@ -1,0 +1,6 @@
+id = "routed"
+name = "preset.routed.name"
+description = "preset.routed.description"
+# Consignes routées : Consignes et choix du modèle selon la tâche
+cli = "claude"
+levers = ["concise", "projectMap", "maxTurns", "routing"]

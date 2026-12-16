@@ -1,0 +1,6 @@
+id = "optimized"
+name = "preset.optimized.name"
+description = "preset.optimized.description"
+# Consignes : Réponses concises, carte du projet, tours limités
+cli = "claude"
+levers = ["concise", "projectMap", "maxTurns"]

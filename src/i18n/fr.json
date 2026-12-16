@@ -228,7 +228,8 @@
       "gitCommit": "Commit automatique",
       "merge": "Fusion automatique"
     },
-    "ruleOther": "Décision automatique : {{key}}"
+    "ruleOther": "Décision automatique : {{key}}",
+    "presetLabel": "Preset de la demande"
   },
   "terminal": {
     "tabs": "Terminaux",
@@ -2564,5 +2565,47 @@
   "closeReport": {
     "title": "Rapport de clôture",
     "dismiss": "Masquer le rapport"
+  },
+  "preset": {
+    "optimized": {
+      "name": "Consignes",
+      "description": "Réponses concises, carte du projet, tours limités"
+    },
+    "routed": {
+      "name": "Consignes routées",
+      "description": "Consignes et choix du modèle selon la tâche"
+    },
+    "lean": {
+      "name": "Contexte réduit",
+      "description": "Sans MCP ni skills superflus, cache partagé"
+    },
+    "lean-effort": {
+      "name": "Contexte réduit + effort",
+      "description": "Contexte réduit et effort de raisonnement par niveau"
+    },
+    "lean-skills": {
+      "name": "Contexte réduit, skills gardées",
+      "description": "Comme contexte réduit, mais les skills restent"
+    },
+    "lean-effort-routed": {
+      "name": "Économe",
+      "description": "Contexte minimal, effort par niveau, modèle léger pour les petites tâches"
+    },
+    "short-prompt": {
+      "name": "Invite courte",
+      "description": "Contexte réduit avec invite système courte"
+    },
+    "ponytail": {
+      "name": "Ponytail",
+      "description": "Consigne ponytail ajoutée à l'invite système"
+    },
+    "lean-effort-routed-ponytail": {
+      "name": "Économe + ponytail",
+      "description": "Réglage économe avec la consigne ponytail"
+    },
+    "lean-effort-routed-compact": {
+      "name": "Économe + compacteur",
+      "description": "Réglage économe avec compacteur de sorties"
+    }
   }
 }

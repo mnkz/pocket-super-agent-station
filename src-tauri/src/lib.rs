@@ -48,6 +48,7 @@ mod skills;
 mod skills_lib;
 mod spec;
 mod station;
+mod stations;
 mod statusline;
 mod stuck;
 mod taskgraph;
@@ -275,6 +276,9 @@ pub fn run() {
             projects::list_projects,
             projects::add_project,
             projects::remove_project,
+            stations::preset::presets_list,
+            stations::preset::preset_get,
+            stations::preset::preset_set,
             station::get_project_settings,
             station::update_project_settings,
             station::get_station_env,

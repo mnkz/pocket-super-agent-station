@@ -1,0 +1,6 @@
+id = "lean-skills"
+name = "preset.lean-skills.name"
+description = "preset.lean-skills.description"
+# Contexte réduit, skills gardées : Comme contexte réduit, mais les skills restent
+cli = "claude"
+levers = ["leanSkills", "sharedCache"]

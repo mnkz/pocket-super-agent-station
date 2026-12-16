@@ -1,0 +1,7 @@
+id = "baseline"
+name = "preset.baseline.name"
+description = "preset.baseline.description"
+# Mesure de référence : Aucun levier : la CLI telle quelle (banc seulement)
+hidden = true
+cli = "claude"
+levers = []

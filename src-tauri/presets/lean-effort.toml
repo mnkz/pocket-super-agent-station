@@ -1,0 +1,6 @@
+id = "lean-effort"
+name = "preset.lean-effort.name"
+description = "preset.lean-effort.description"
+# Contexte réduit + effort : Contexte réduit et effort de raisonnement par niveau
+cli = "claude"
+levers = ["lean", "effort", "sharedCache"]

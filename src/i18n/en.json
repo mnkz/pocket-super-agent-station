@@ -228,7 +228,8 @@
       "gitCommit": "Automatic commit",
       "merge": "Automatic merge"
     },
-    "ruleOther": "Automatic decision: {{key}}"
+    "ruleOther": "Automatic decision: {{key}}",
+    "presetLabel": "Request preset"
   },
   "terminal": {
     "tabs": "Terminals",
@@ -2564,5 +2565,47 @@
   "closeReport": {
     "title": "Close report",
     "dismiss": "Hide report"
+  },
+  "preset": {
+    "optimized": {
+      "name": "Guidelines",
+      "description": "Concise answers, project map, capped turns"
+    },
+    "routed": {
+      "name": "Routed guidelines",
+      "description": "Guidelines plus model choice by task"
+    },
+    "lean": {
+      "name": "Lean context",
+      "description": "No MCP or extra skills, shared cache"
+    },
+    "lean-effort": {
+      "name": "Lean + effort",
+      "description": "Lean context and reasoning effort by tier"
+    },
+    "lean-skills": {
+      "name": "Lean, keep skills",
+      "description": "Lean context but skills stay available"
+    },
+    "lean-effort-routed": {
+      "name": "Economical",
+      "description": "Minimal context, effort by tier, light model for small tasks"
+    },
+    "short-prompt": {
+      "name": "Short prompt",
+      "description": "Lean context with a short system prompt"
+    },
+    "ponytail": {
+      "name": "Ponytail",
+      "description": "Ponytail guidance added to the system prompt"
+    },
+    "lean-effort-routed-ponytail": {
+      "name": "Economical + ponytail",
+      "description": "Economical setup with ponytail guidance"
+    },
+    "lean-effort-routed-compact": {
+      "name": "Economical + compactor",
+      "description": "Economical setup with output compactor"
+    }
   }
 }

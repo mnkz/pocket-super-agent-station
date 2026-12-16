@@ -1120,7 +1120,15 @@ pub(crate) fn agent_launch(
         );
         let mut launch = crate::profiles::build_launch_routed(cli, &p, tier, routing);
         // Contexte minimal et effort par niveau (réglages du profil, off par défaut).
-        if let Ok(ctx) = crate::lean::get(conn, pid) {
+        if let Ok(mut ctx) = crate::lean::get(conn, pid) {
+            // Preset choisi du projet : contexte et effort imposés (rien pour le défaut).
+            if let Some(o) = station
+                .preset
+                .as_deref()
+                .and_then(|id| crate::stations::preset::context_override(id, pid))
+            {
+                ctx = o;
+            }
             let file =
                 crate::lean::project_context_file(std::path::Path::new(&agent.worktree_path));
             let has_env = |n: &str| std::env::var(n).is_ok_and(|v| !v.trim().is_empty());
