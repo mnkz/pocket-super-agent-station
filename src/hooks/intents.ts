@@ -19,7 +19,9 @@ export type Intent =
   | { kind: "importTasks"; projectId: number }
   | { kind: "launchReady"; projectId: number }
   | { kind: "resumeAll"; projectId: number }
-  | { kind: "night"; projectId: number };
+  | { kind: "night"; projectId: number }
+  /** Modale « Nouvelle station » ; `stationId` : édition d'une station existante. */
+  | { kind: "newStation"; projectId: number; stationId?: number };
 
 export type IntentKind = Intent["kind"];
 

@@ -24,7 +24,7 @@ fn now_secs() -> i64 {
 pub const LEGACY_ID: &str = "legacy";
 const LEGACY_TOML: &str = "id = \"legacy\"\nname = \"legacy\"\nhidden = true\n";
 
-#[derive(Debug, Clone, Serialize, PartialEq, Eq)]
+#[derive(Debug, Clone, Serialize, PartialEq)]
 #[serde(rename_all = "camelCase")]
 pub struct Station {
     pub id: i64,
@@ -37,9 +37,13 @@ pub struct Station {
     pub ended_at: Option<i64>,
     /// Station rangée hors de la vue ; restaurable avec `restore`.
     pub archived_at: Option<i64>,
+    /// Nom choisi à la création (unique dans le projet), `None` pour les stations automatiques.
+    pub name: Option<String>,
+    /// Budget en dollars de la station, `None` : celui du projet.
+    pub budget_usd: Option<f64>,
 }
 
-const COLS: &str = "id, project_id, preset_id, preset_toml, request, bestof_group, created_at, ended_at, archived_at";
+const COLS: &str = "id, project_id, preset_id, preset_toml, request, bestof_group, created_at, ended_at, archived_at, name, budget_usd";
 
 fn from_row(r: &rusqlite::Row) -> rusqlite::Result<Station> {
     Ok(Station {
@@ -52,6 +56,8 @@ fn from_row(r: &rusqlite::Row) -> rusqlite::Result<Station> {
         created_at: r.get(6)?,
         ended_at: r.get(7)?,
         archived_at: r.get(8)?,
+        name: r.get(9)?,
+        budget_usd: r.get(10)?,
     })
 }
 
@@ -73,6 +79,16 @@ pub fn init(conn: &Connection) -> Result<(), String> {
         [],
     )
     .map_err(db_err)?;
+    for (col, ty) in [("name", "TEXT"), ("budget_usd", "REAL")] {
+        let has = conn
+            .prepare("SELECT 1 FROM pragma_table_info('stations') WHERE name = ?1")
+            .and_then(|mut q| q.exists([col]))
+            .map_err(db_err)?;
+        if !has {
+            conn.execute(&format!("ALTER TABLE stations ADD COLUMN {col} {ty}"), [])
+                .map_err(db_err)?;
+        }
+    }
     conn.execute(
         "CREATE INDEX IF NOT EXISTS idx_agents_station ON agents(station_id)",
         [],
@@ -279,6 +295,131 @@ pub async fn station_set_preset(
     .await
 }
 
+/// Réglages saisis dans la modale « Nouvelle station ».
+#[derive(Debug, Clone, serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct StationInput {
+    pub name: String,
+    pub preset_id: String,
+    pub cli: Option<String>,
+    pub model: Option<String>,
+    #[serde(default)]
+    pub skills: Vec<String>,
+    pub budget_usd: Option<f64>,
+}
+
+/// Code d'erreur stable : l'interface le traduit.
+pub const ERR_NAME_TAKEN: &str = "station_name_taken";
+pub const ERR_NAME_EMPTY: &str = "station_name_empty";
+
+/// Preset de base du catalogue avec les réglages de la modale par-dessus (copie figée).
+fn build_toml(i: &StationInput) -> Result<String, String> {
+    let mut p = preset::get(&i.preset_id)
+        .ok_or_else(|| format!("preset inconnu : {}", i.preset_id))?
+        .clone();
+    if let Some(c) = i.cli.as_deref().filter(|c| !c.is_empty()) {
+        p.cli = Some(c.to_string());
+    }
+    if let Some(m) = i.model.as_deref().filter(|m| !m.is_empty()) {
+        p.model = Some(m.to_string());
+    }
+    p.skills = i.skills.clone();
+    toml::to_string(&p).map_err(|e| e.to_string())
+}
+
+fn check_name(
+    conn: &Connection,
+    project_id: i64,
+    name: &str,
+    except: Option<i64>,
+) -> Result<String, String> {
+    let name = name.trim();
+    if name.is_empty() {
+        return Err(ERR_NAME_EMPTY.into());
+    }
+    let taken: bool = conn
+        .query_row(
+            "SELECT EXISTS(SELECT 1 FROM stations WHERE project_id = ?1 AND archived_at IS NULL
+               AND lower(name) = lower(?2) AND id != ?3)",
+            params![project_id, name, except.unwrap_or(-1)],
+            |r| r.get(0),
+        )
+        .map_err(db_err)?;
+    if taken {
+        return Err(ERR_NAME_TAKEN.into());
+    }
+    Ok(name.to_string())
+}
+
+/// Crée une station nommée (sans demande : elle arrive à l'envoi).
+pub fn create_named(
+    conn: &Connection,
+    project_id: i64,
+    i: &StationInput,
+) -> Result<Station, String> {
+    let name = check_name(conn, project_id, &i.name, None)?;
+    let toml = build_toml(i)?;
+    conn.execute(
+        "INSERT INTO stations (project_id, preset_id, preset_toml, request, created_at, name, budget_usd)
+         VALUES (?1, ?2, ?3, '', ?4, ?5, ?6)",
+        params![project_id, i.preset_id, toml, now_secs(), name, i.budget_usd],
+    )
+    .map_err(db_err)?;
+    get(conn, conn.last_insert_rowid())
+}
+
+/// Édition : le preset et les réglages valent pour les prochains agents.
+pub fn update_named(conn: &Connection, id: i64, i: &StationInput) -> Result<Station, String> {
+    let st = get(conn, id)?;
+    let name = check_name(conn, st.project_id, &i.name, Some(id))?;
+    let toml = build_toml(i)?;
+    conn.execute(
+        "UPDATE stations SET name = ?1, preset_id = ?2, preset_toml = ?3, budget_usd = ?4 WHERE id = ?5",
+        params![name, i.preset_id, toml, i.budget_usd, id],
+    )
+    .map_err(db_err)?;
+    get(conn, id)
+}
+
+#[tauri::command]
+pub async fn station_create(
+    app: tauri::AppHandle,
+    project_id: i64,
+    input: StationInput,
+) -> Result<Station, String> {
+    crate::blocking(move || {
+        let db = app.state::<Db>();
+        let conn = db.0.lock().map_err(|e| e.to_string())?;
+        create_named(&conn, project_id, &input)
+    })
+    .await
+}
+
+#[tauri::command]
+pub async fn station_update(
+    app: tauri::AppHandle,
+    id: i64,
+    input: StationInput,
+) -> Result<Station, String> {
+    crate::blocking(move || {
+        let db = app.state::<Db>();
+        let conn = db.0.lock().map_err(|e| e.to_string())?;
+        update_named(&conn, id, &input)
+    })
+    .await
+}
+
+/// Lit une station (édition : préremplit la modale).
+#[tauri::command]
+pub async fn station_get(app: tauri::AppHandle, id: i64) -> Result<Station, String> {
+    crate::blocking(move || {
+        let db = app.state::<Db>();
+        let conn = db.0.lock().map_err(|e| e.to_string())?;
+        get(&conn, id)
+    })
+    .await
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -395,5 +536,35 @@ mod tests {
         assert!(ended(4).is_none());
         assert!(sid(&c, 4).is_some() && sid(&c, 5).is_some());
         assert_eq!(sid(&c, 4), sid(&c, 5));
+    }
+
+    #[test]
+    fn nom_en_double_refuse_et_edition() {
+        let c = setup();
+        init(&c).unwrap();
+        let i = |n: &str| StationInput {
+            name: n.into(),
+            preset_id: "ponytail".into(),
+            cli: Some("codex".into()),
+            model: None,
+            skills: vec!["rtk".into()],
+            budget_usd: Some(2.0),
+        };
+        let a = create_named(&c, 1, &i("Alpha")).unwrap();
+        assert!(a.preset_toml.contains("codex"));
+        assert_eq!(
+            create_named(&c, 1, &i(" alpha ")).unwrap_err(),
+            ERR_NAME_TAKEN
+        );
+        assert_eq!(create_named(&c, 1, &i("  ")).unwrap_err(), ERR_NAME_EMPTY);
+        let b = create_named(&c, 1, &i("Beta")).unwrap();
+        assert_eq!(
+            update_named(&c, b.id, &i("ALPHA")).unwrap_err(),
+            ERR_NAME_TAKEN
+        );
+        let mut e = i("Beta");
+        e.preset_id = "lean".into();
+        let b2 = update_named(&c, b.id, &e).unwrap();
+        assert_eq!(b2.preset_id, "lean");
     }
 }

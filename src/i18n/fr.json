@@ -2612,5 +2612,28 @@
       "name": "Économe + compacteur",
       "description": "Réglage économe avec compacteur de sorties"
     }
+  },
+  "newStation": {
+    "title": "Nouvelle station",
+    "titleEdit": "Modifier la station",
+    "name": "Nom",
+    "namePlaceholder": "ex. Refonte de l'accueil",
+    "preset": "Preset",
+    "presetHint": "Vaut pour les prochains agents de la station ; ceux déjà lancés gardent le leur.",
+    "cli": "CLI de l'orchestrateur",
+    "cliDefault": "Celle du preset",
+    "model": "Modèle de l'orchestrateur",
+    "modelDefault": "Celui du preset",
+    "skills": "Skills",
+    "skillsNone": "Aucune skill disponible pour ce projet.",
+    "budget": "Budget (dollars)",
+    "budgetPlaceholder": "Celui du projet",
+    "create": "Créer la station",
+    "save": "Enregistrer",
+    "cancel": "Annuler",
+    "errTaken": "Une station porte déjà ce nom dans ce projet.",
+    "errEmpty": "Donne un nom à la station.",
+    "errBudget": "Le budget doit être un nombre positif.",
+    "errOther": "Échec : {{msg}}"
   }
 }

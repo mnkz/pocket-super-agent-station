@@ -37,6 +37,7 @@ import AlertsBell from "./components/AlertsBell";
 import { ContextMenuHost } from "./components/ContextMenu";
 import DiscardDialog from "./components/DiscardDialog";
 import ConfirmDialog from "./components/ConfirmDialog";
+import NewStationDialog from "./components/NewStationDialog";
 import TitleBar from "./components/TitleBar";
 import Onboarding from "./components/Onboarding";
 import { DemoBar } from "./components/DemoBar";
@@ -251,6 +252,7 @@ function App() {
       <ContextMenuHost />
       <DiscardDialog />
       <ConfirmDialog />
+      <NewStationDialog projectId={nav0.projectId} />
       {showSettings ? (
         <SettingsNav
           advanced={advanced}

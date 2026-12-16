@@ -107,6 +107,9 @@ export interface Preset {
   name: string;
   description: string;
   default: boolean;
+  cli: string | null;
+  model: string | null;
+  skills: string[];
 }
 
 /** Catalogue affiché dans le menu ; clé fixe (`0`). */
@@ -121,3 +124,29 @@ export async function setPreset(projectId: number, id: string): Promise<void> {
   const v = await invoke<string>("preset_set", { projectId, id });
   presetChoiceRes.set(projectId, v);
 }
+
+/** Station telle que renvoyée par le cœur (champs utiles à la modale). */
+export interface StationRow {
+  id: number;
+  projectId: number;
+  presetId: string;
+  presetToml: string;
+  name: string | null;
+  budgetUsd: number | null;
+}
+
+/** Réglages de la modale « Nouvelle station ». */
+export interface StationInput {
+  name: string;
+  presetId: string;
+  cli: string | null;
+  model: string | null;
+  skills: string[];
+  budgetUsd: number | null;
+}
+
+export const stationGet = (id: number) => invoke<StationRow>("station_get", { id });
+export const stationCreate = (projectId: number, input: StationInput) =>
+  invoke<StationRow>("station_create", { projectId, input });
+export const stationUpdate = (id: number, input: StationInput) =>
+  invoke<StationRow>("station_update", { id, input });
