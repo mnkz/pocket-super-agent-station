@@ -354,14 +354,14 @@ function PresetMenu({ projectId, disabled }: { projectId: number; disabled: bool
   const presets: Preset[] = presetsRes.use(0).data ?? [];
   const chosen = presetChoiceRes.use(projectId).data;
   const current = presets.find((p) => p.id === chosen);
-  if (presets.length === 0) return null;
+  if (presets.length === 0 || !current) return null;
   return (
     <select
       className="chat-preset"
-      value={current?.id ?? ""}
+      value={current.id}
       disabled={disabled}
       aria-label={t("chat.presetLabel")}
-      title={current ? presetText(t, current.description) : t("chat.presetLabel")}
+      title={`${presetText(t, current.description)} — ${t("chat.presetHint")}`}
       onChange={(e) => {
         setPreset(projectId, e.target.value).catch((err: unknown) => toast.error(errMsg(err)));
       }}

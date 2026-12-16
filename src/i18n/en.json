@@ -229,7 +229,8 @@
       "merge": "Automatic merge"
     },
     "ruleOther": "Automatic decision: {{key}}",
-    "presetLabel": "Request preset"
+    "presetLabel": "Request preset",
+    "presetHint": "Applies to agents launched next"
   },
   "terminal": {
     "tabs": "Terminals",

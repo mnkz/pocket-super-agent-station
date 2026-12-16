@@ -1156,12 +1156,13 @@ input::placeholder {
 }
 .chat-input-row {
   display: flex;
+  flex-wrap: wrap;
   align-items: flex-end;
   gap: 8px;
 }
 .chat-input {
-  flex: 1;
-  min-width: 0;
+  flex: 1 1 160px;
+  min-width: 160px;
   max-height: 140px;
   background: var(--bg);
   border: 1px solid var(--border-strong);
@@ -1183,8 +1184,9 @@ input::placeholder {
   opacity: 0.6;
 }
 .chat-preset {
-  flex-shrink: 0;
-  max-width: 96px;
+  flex: 0 1 auto;
+  min-width: 0;
+  max-width: 190px;
   height: 32px;
   font-size: 12px;
   text-overflow: ellipsis;
