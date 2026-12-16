@@ -1993,6 +1993,71 @@ fn handle_end(app: &tauri::AppHandle, agent_id: i64, ok: bool) {
     emit(app, run.project_id);
 }
 
+// --- rattrapage des fins d'agents manquées -----------------------------------
+
+/// Agent responsable d'une étape en cours : son agent, ou l'auteur qui corrige.
+fn responsible_agent(steps: &[RStep], s: &RStep) -> Option<i64> {
+    if s.phase != PH_FIX {
+        return s.agent_id;
+    }
+    match s.kind {
+        Kind::Review => {
+            s.of.first()
+                .and_then(|o| step(steps, o))
+                .and_then(|a| a.agent_id)
+        }
+        Kind::Agent => s.agent_id,
+        Kind::Test => owner_agent(steps, &s.ext_id),
+        _ => None,
+    }
+}
+
+/// Étapes « en cours » dont l'agent est déjà terminé : `(agent, réussite)`.
+/// `ended(agent)` donne `Some(ok)` si sa dernière session est finie.
+pub fn orphan_ends(steps: &[RStep], ended: &dyn Fn(i64) -> Option<bool>) -> Vec<(i64, bool)> {
+    let mut out: Vec<(i64, bool)> = Vec::new();
+    for s in steps.iter().filter(|s| {
+        s.status == RUNNING
+            && s.phase != PH_CHECK
+            && matches!(s.kind, Kind::Agent | Kind::Review | Kind::Test)
+    }) {
+        if let Some(a) = responsible_agent(steps, s)
+            && let Some(ok) = ended(a)
+            && !out.iter().any(|(x, _)| *x == a)
+        {
+            out.push((a, ok));
+        }
+    }
+    out
+}
+
+/// Conclut les étapes dont la fin d'agent n'a pas été traitée (événement perdu,
+/// course au lancement…). Jamais d'attente infinie sur un agent terminé.
+pub fn reap(app: &tauri::AppHandle, project_id: i64) {
+    let orphans = {
+        let db = app.state::<Db>();
+        let Ok(conn) = db.0.lock() else { return };
+        let Ok(Some(run)) = latest_run(&conn, project_id)
+            .map(|r| r.filter(|r| matches!(r.status.as_str(), RUN_RUNNING | RUN_PAUSED)))
+        else {
+            return;
+        };
+        let Ok(steps) = load_steps(&conn, run.id) else {
+            return;
+        };
+        let terminals = app.state::<Terminals>();
+        orphan_ends(&steps, &|a| {
+            terminals
+                .session_for_agent(a)
+                .filter(|s| s.status != Status::Running)
+                .map(|s| s.exit_code == Some(0) && !s.stopped)
+        })
+    };
+    for (agent, ok) in orphans {
+        handle_end(app, agent, ok);
+    }
+}
+
 // --- reprise au démarrage ---------------------------------------------------
 
 /// Au démarrage, les runs `running` reprennent là où la base les a laissés :
@@ -2045,6 +2110,7 @@ pub fn resume_on_start(app: &tauri::AppHandle) {
                     spawn_check(&app, id);
                 }
             }
+            reap(&app, project_id);
             tick(&app, project_id);
         }
     });
@@ -2072,6 +2138,9 @@ pub async fn recipe_run_get(
     app: tauri::AppHandle,
     project_id: i64,
 ) -> Result<Option<RunView>, String> {
+    // Rattrape en tâche de fond les fins d'agents manquées (l'UI se rafraîchit via `emit`).
+    let bg = app.clone();
+    std::thread::spawn(move || reap(&bg, project_id));
     crate::blocking(move || {
         let db = app.state::<Db>();
         let conn = db.0.lock().map_err(|e| e.to_string())?;
@@ -2422,6 +2491,35 @@ mod tests {
         let c =
             json!({"name":"x","steps":[{"id":"a","brief":"b"},{"id":"c","kind":"check","of":"a"}]});
         assert!(parse_recipe(&c, &profs()).unwrap_err().contains("`run`"));
+    }
+
+    #[test]
+    fn testeur_fini_sans_verdict_ne_bloque_pas() {
+        let mut t = rs(4, "qa", Kind::Test, RUNNING, &[], &[]);
+        t.phase = PH_TEST.into();
+        t.agent_id = Some(39);
+        t.attempts = 1;
+        t.retries = 2;
+        let steps = vec![t];
+        // Agent encore en cours : rien à rattraper.
+        assert!(orphan_ends(&steps, &|_| None).is_empty());
+        // Agent terminé (exit 0) : l'étape est à conclure.
+        let o = orphan_ends(&steps, &|a| (a == 39).then_some(true));
+        assert_eq!(o, vec![(39, true)]);
+        // Sans verdict, la décision est un échec, pas une attente.
+        assert!(matches!(
+            end_action(Kind::Test, PH_TEST, o[0].1, false),
+            EndAction::ReadVerdict
+        ));
+        assert!(matches!(test_decision(None, 1, 2), TestDecision::Fail(_)));
+        // Phase de correction : l'auteur est l'agent responsable.
+        let mut base = rs(1, "base", Kind::Agent, DONE, &[], &[]);
+        base.agent_id = Some(10);
+        let mut t = rs(4, "qa", Kind::Test, RUNNING, &["base"], &[]);
+        t.phase = PH_FIX.into();
+        t.agent_id = Some(39);
+        let o = orphan_ends(&[base, t], &|a| (a == 10).then_some(false));
+        assert_eq!(o, vec![(10, false)]);
     }
 
     fn rs(id: i64, ext: &str, kind: Kind, status: &str, deps: &[&str], of: &[&str]) -> RStep {
