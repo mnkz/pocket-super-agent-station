@@ -37,7 +37,7 @@ import { agentModelsRes, listenModels } from "../hooks/models";
 import { profilesRes } from "../hooks/profiles";
 import { wasteRes } from "../hooks/waste";
 import { STATE_ORDER, missionRes, useMissionLive, type MissionAgent, type MissionState } from "../hooks/mission";
-import { emitIntent } from "../hooks/intents";
+import { useNav } from "../hooks/nav";
 import { formatDuration, formatTokens, formatUsd } from "../format";
 import { useShares, useTodayShare, type Share } from "../hooks/share";
 import CostShare, { TodayCost } from "./CostShare";
@@ -49,8 +49,6 @@ import { agentMenu } from "../hooks/ctxActions";
 
 interface Props {
   onOpenTerminal: (sessionId: number) => void;
-  /** Ouvre la vue du projet (et le diff de l'agent). */
-  onOpenProject: (projectId: number) => void;
 }
 
 type SortKey = "state" | "cost" | "duration";
@@ -287,8 +285,9 @@ function AgentCard({ a, now, cliName, model, role, wasteHigh, share, busy, onOpe
   );
 }
 
-function MissionControl({ onOpenTerminal, onOpenProject }: Props) {
+function MissionControl({ onOpenTerminal }: Props) {
   const advanced = useAdvanced();
+  const { openAgent } = useNav();
   const { t } = useTranslation();
   const toast = useToast();
   useMissionLive(2000);
@@ -406,8 +405,7 @@ function MissionControl({ onOpenTerminal, onOpenProject }: Props) {
     });
 
   const diff = (a: MissionAgent) => {
-    emitIntent({ kind: "diff", projectId: a.projectId, agentId: a.id });
-    onOpenProject(a.projectId);
+    openAgent(a.projectId, a.id, { tab: "diff", projectTab: "request" });
   };
 
   const visible = shown.map((a) => (a.ask !== null && answered.has(a.ask.messageId) ? { ...a, ask: null } : a));

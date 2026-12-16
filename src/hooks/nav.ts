@@ -1,3 +1,4 @@
+import { createContext, useContext, type Dispatch } from "react";
 import type { ProjectTab } from "../components/ProjectTabs";
 import type { ProjectSection } from "../components/ProjectSettings";
 import type { DrawerTab } from "../components/AgentDrawer";
@@ -22,6 +23,8 @@ export interface NavState {
   usageSection: UsageSection;
   /** Session de terminal choisie par l'utilisateur. */
   sessionId: number | null;
+  /** Station sélectionnée (null tant que les stations n'existent pas). */
+  stationId: number | null;
   /** Agent dont le tiroir est ouvert (null : tiroir fermé). */
   agentId: number | null;
   /** Onglet du tiroir de l'agent. */
@@ -49,6 +52,8 @@ export type NavAction =
   /** Ouvre le tiroir d'un agent (`agentId` null : le ferme) ; l'onglet ne change que s'il est donné. */
   | { type: "drawer"; agentId: number | null; tab?: DrawerTab }
   | { type: "drawer-tab"; tab: DrawerTab }
+  /** Point d'entrée unique pour ouvrir un agent : zone Projet, projet, station et tiroir ; l'onglet du projet ne change que s'il est donné. */
+  | { type: "open-agent"; projectId: number; agentId: number; stationId?: number | null; tab?: DrawerTab; projectTab?: ProjectTab }
   | { type: "settings"; cat?: SettingsCategoryId; block?: string | null }
   | { type: "settings-select"; cat: SettingsCategoryId; block: string | null }
   | { type: "settings-query"; query: string }
@@ -67,6 +72,7 @@ export function initialNav(): NavState {
     projectSection: "skills",
     usageSection: "savings",
     sessionId: null,
+    stationId: null,
     agentId: null,
     drawerTab: "diff",
     decisionFocus: null,
@@ -117,6 +123,15 @@ export function navReducer(s: NavState, a: NavAction): NavState {
       return { ...s, sessionId: a.id };
     case "drawer":
       return { ...s, agentId: a.agentId, drawerTab: a.tab ?? s.drawerTab };
+    case "open-agent":
+      return {
+        ...enter(s, "project"),
+        projectId: a.projectId,
+        stationId: a.stationId ?? null,
+        agentId: a.agentId,
+        drawerTab: a.tab ?? s.drawerTab,
+        projectTab: a.projectTab ?? s.projectTab,
+      };
     case "drawer-tab":
       return { ...s, drawerTab: a.tab };
     case "settings": {
@@ -143,4 +158,21 @@ export function navReducer(s: NavState, a: NavAction): NavState {
         ? { ...s, projectId: null, agentId: null, returnZone: "cockpit" }
         : { ...enter(s, "cockpit"), projectId: null, agentId: null };
   }
+}
+
+/** Ouvre un agent (voir l'action « open-agent »). */
+export type OpenAgent = (projectId: number, agentId: number, opts?: { tab?: DrawerTab; projectTab?: ProjectTab; stationId?: number | null }) => void;
+
+export interface NavApi {
+  state: NavState;
+  dispatch: Dispatch<NavAction>;
+  openAgent: OpenAgent;
+}
+
+export const NavContext = createContext<NavApi | null>(null);
+
+export function useNav(): NavApi {
+  const v = useContext(NavContext);
+  if (v === null) throw new Error("useNav hors de NavContext");
+  return v;
 }

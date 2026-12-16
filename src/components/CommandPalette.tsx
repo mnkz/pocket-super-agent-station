@@ -32,6 +32,7 @@ import { projectsRes, updateSettings, type Project } from "../hooks/data";
 import { errMsg } from "../hooks/resource";
 import { useToast } from "../hooks/useToast";
 import { emitIntent } from "../hooks/intents";
+import { useNav } from "../hooks/nav";
 import { closeRequest, closeSummary } from "../hooks/closeRequest";
 import { copyDiagnostic } from "../hooks/diagnostic";
 import { missionRes, type MissionAgent } from "../hooks/mission";
@@ -152,6 +153,7 @@ interface DialogProps extends Props {
 /** Montée seulement quand la palette est ouverte : état neuf à chaque ouverture. */
 function PaletteDialog({ project, nav, onOpenTerminal, recent, remember, onClose }: DialogProps) {
   const { t } = useTranslation();
+  const { openAgent } = useNav();
   const toast = useToast();
   const uid = useId();
   const [query, setQuery] = useState<string>("");
@@ -263,8 +265,7 @@ function PaletteDialog({ project, nav, onOpenTerminal, recent, remember, onClose
         icon: GitCompare,
         keywords: `diff changements ${a.projectName}`,
         run: () => {
-          nav.project(a.projectId);
-          emitIntent({ kind: "diff", projectId: a.projectId, agentId: a.id });
+          openAgent(a.projectId, a.id, { tab: "diff", projectTab: "request" });
         },
       });
     };
@@ -283,7 +284,7 @@ function PaletteDialog({ project, nav, onOpenTerminal, recent, remember, onClose
     lang("fr", "Français");
     lang("en", "English");
     return out;
-  }, [t, nav, projects, project, overview, onOpenTerminal, toast]);
+  }, [t, nav, projects, project, overview, onOpenTerminal, toast, openAgent]);
 
   const results = useMemo(() => {
     const q = query.trim();

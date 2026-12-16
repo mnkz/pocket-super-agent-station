@@ -22,7 +22,7 @@ import type { DrawerTab } from "./components/AgentDrawer";
 import { useSessions } from "./hooks/useSessions";
 import { errMsg } from "./hooks/resource";
 import { projectsRes, settingsRes } from "./hooks/data";
-import { initialNav, navReducer } from "./hooks/nav";
+import { initialNav, navReducer, NavContext, type NavApi, type OpenAgent } from "./hooks/nav";
 import UsageHub from "./components/UsageHub";
 import MissionControl from "./components/MissionControl";
 import CommandPalette, { type PaletteNav } from "./components/CommandPalette";
@@ -73,6 +73,11 @@ function App() {
   // Emplacement du terminal dans le tiroir d'un agent (onglet Terminal), sinon null.
   const [termDock, setTermDock] = useState<HTMLElement | null>(null);
   const onDrawer = useCallback((agentId: number | null, tab?: DrawerTab) => dispatch({ type: "drawer", agentId, tab }), []);
+  const openAgent = useCallback<OpenAgent>(
+    (projectId, agentId, opts) => dispatch({ type: "open-agent", projectId, agentId, ...opts }),
+    [],
+  );
+  const navApi = useMemo<NavApi>(() => ({ state: nav0, dispatch, openAgent }), [nav0, openAgent]);
   const [agentsVersion, setAgentsVersion] = useState<number>(0);
   const settingsData = settingsRes.use("all").data;
   const language = settingsData?.language;
@@ -182,8 +187,12 @@ function App() {
   const openAlert = useCallback((a: Alert) => {
     const agent = missionRes.peek("all").data?.agents.find((x) => x.id === a.agentId);
     if (agent === undefined) return;
-    dispatch({ type: "decision", projectId: agent.projectId, messageId: agent.ask?.messageId ?? null });
-  }, []);
+    if (agent.ask === null) {
+      openAgent(agent.projectId, agent.id);
+      return;
+    }
+    dispatch({ type: "decision", projectId: agent.projectId, messageId: agent.ask.messageId });
+  }, [openAgent]);
 
   // Raccourcis clavier globaux (voir shortcuts.ts) : ceux qui n'ont pas de sens ici renvoient false.
   const lastSidebar = useRef<number>(280);
@@ -233,6 +242,7 @@ function App() {
     : (sessions[sessions.length - 1]?.sessionId ?? null);
 
   return (
+    <NavContext.Provider value={navApi}>
     <div
       className={railed ? "app app--rail" : "app"}
       style={{ "--sidebar-w": `${sidebarPane.size}px` } as CSSProperties}
@@ -295,8 +305,7 @@ function App() {
             onSelect={(p) => dispatch({ type: "select-project", id: p?.id ?? null })}
             onOpen={() => dispatch({ type: "project" })}
             onBackstage={(projectId, agentId) => {
-              dispatch({ type: "project", id: projectId });
-              dispatch({ type: "drawer", agentId, tab: "backstage" });
+              openAgent(projectId, agentId, { tab: "backstage" });
             }}
             active={zone === "project"}
             onActivate={setActiveId}
@@ -352,7 +361,7 @@ function App() {
                 onOpenClis={() => nav.usage("clis")}
                 onOpenProject={(p) => dispatch({ type: "project", id: p.id })}
               />
-              <MissionControl onOpenTerminal={setActiveId} onOpenProject={nav.project} />
+              <MissionControl onOpenTerminal={setActiveId} />
             </div>
           ) : (
             <div className="proj-view">
@@ -385,6 +394,7 @@ function App() {
         onOpenSavings={() => dispatch({ type: "usage", section: "savings" })}
       />
     </div>
+    </NavContext.Provider>
   );
 }
 

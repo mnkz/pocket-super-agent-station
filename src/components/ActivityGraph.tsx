@@ -20,6 +20,9 @@ import RequestResult from "./RequestResult";
 import { stationRes } from "../hooks/station";
 import { useSessions } from "../hooks/useSessions";
 import { useIntent } from "../hooks/intents";
+import { useNav, type OpenAgent } from "../hooks/nav";
+
+type OpenAgentHere = (agentId: Parameters<OpenAgent>[1], opts?: Parameters<OpenAgent>[2]) => void;
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { ctxProps } from "./ContextMenu";
 import { agentMenu, copyAction } from "../hooks/ctxActions";
@@ -292,6 +295,10 @@ function ActivityGraph({ project, agentsVersion, onOpenSettings, onOpenTerminal,
   const { t, i18n } = useTranslation();
   const sessions = useSessions();
   const projectId = project?.id ?? null;
+  const nav = useNav();
+  const openAgent: OpenAgentHere = (id, opts) => {
+    if (projectId !== null) nav.openAgent(projectId, id, opts);
+  };
   /** Terminal hors agent (shell, orchestrateur, recette) : il s'affiche en bas, le tiroir se ferme. */
   // Terminal choisi : le chat montre le fil de son agent (jusqu'à la prochaine sélection dans le graphe).
   const [termAgentId, setTermAgentId] = useState<number | null>(null);
@@ -455,7 +462,6 @@ function ActivityGraph({ project, agentsVersion, onOpenSettings, onOpenTerminal,
   const resume = useResume(projectId, agents);
   // Palette de commandes et mission control.
   useIntent("resumeAll", projectId, () => void resume.all());
-  useIntent("diff", projectId, (i) => onDrawer(i.agentId, "diff"));
   const anyRunning = agents.some((a) => visualStatus(a.id, sessions) === "running");
 
   // Toutes les 5 s tant qu'une session d'agent tourne.
@@ -505,7 +511,7 @@ function ActivityGraph({ project, agentsVersion, onOpenSettings, onOpenTerminal,
   };
   const openDrawer = (id: number, tab: DrawerTab) => {
     setCompareIds([]);
-    onDrawer(id, tab);
+    openAgent(id, { tab });
     if (tab === "terminal") {
       const sid = sessionOf(id);
       if (sid !== undefined) onOpenTerminal(sid);
@@ -515,7 +521,7 @@ function ActivityGraph({ project, agentsVersion, onOpenSettings, onOpenTerminal,
   const comparePreviews = () => {
     const ids = projectPreviews.slice(0, 2).map((a) => a.id);
     setCompareIds(ids);
-    if (ids[0] !== undefined) onDrawer(ids[0], "preview");
+    if (ids[0] !== undefined) openAgent(ids[0], { tab: "preview" });
   };
   const runningCount = agents.filter((a) => visualStatus(a.id, sessions) === "running").length;
 
@@ -861,7 +867,7 @@ function ActivityGraph({ project, agentsVersion, onOpenSettings, onOpenTerminal,
 
   return (
     <div className="activity-layout">
-    <ChatPanel projectId={project.id} focusAgentId={agentId ?? termAgentId} onSelectAgent={(id) => onDrawer(id)} onOpenTerminal={showSession} />
+    <ChatPanel projectId={project.id} focusAgentId={agentId ?? termAgentId} onSelectAgent={(id) => openAgent(id)} onOpenTerminal={showSession} />
     <section className="activity" aria-label={t("activity.title")}>
       <ProjectTabs projectId={project.id} tab={tab} onTab={onTab} />
       <header className="activity-head">
@@ -899,7 +905,7 @@ function ActivityGraph({ project, agentsVersion, onOpenSettings, onOpenTerminal,
           projectId={project.id}
           resume={resume}
           onOpenTerminal={showSession}
-          onOpenDiff={(id) => onDrawer(id, "diff")}
+          onOpenDiff={(id) => openAgent(id, { tab: "diff" })}
           focus={decisionFocus}
         />
       )}
@@ -909,7 +915,7 @@ function ActivityGraph({ project, agentsVersion, onOpenSettings, onOpenTerminal,
         <p role="alert" className="alert">{`${t("agents.loadFailed")} : ${agentsState.error}`}</p>
       )}
       {tab === "history" ? (
-        <HistoryView projectId={project.id} onOpenAgent={(id) => onDrawer(id)} />
+        <HistoryView projectId={project.id} onOpenAgent={(id) => openAgent(id)} />
       ) : tab === "request" ? (
       <>
       <div className="graph-wrap">
@@ -1083,7 +1089,7 @@ function ActivityGraph({ project, agentsVersion, onOpenSettings, onOpenTerminal,
           previewTargets={previewTargets}
           onRemovePreview={(id) => {
             if (comparing) setCompareIds((cur) => cur.filter((x) => x !== id));
-            else onDrawer(selectedAgent.id, "diff");
+            else openAgent(selectedAgent.id, { tab: "diff" });
           }}
           resume={
             visualStatus(selectedAgent.id, sessions, selectedAgent.sessionState, selectedAgent.sessionExit) === "interrupted" && selectedAgent.reviewState === null
