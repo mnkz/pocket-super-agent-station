@@ -123,10 +123,27 @@ pub fn default_preset() -> &'static Preset {
         .expect("un preset par défaut")
 }
 
-/// Contexte et effort imposés par un preset aux agents lancés (`None` pour le
-/// défaut : les réglages des profils s'appliquent tels quels).
+/// Leviers que le lancement applique réellement (contexte, effort, cache et
+/// routage, déjà gérés au niveau du projet).
+const APPLIED: &[&str] = &[
+    BARE,
+    LEAN,
+    LEAN_SKILLS,
+    EFFORT,
+    "sharedCache",
+    "tierRouting",
+];
+
+/// Un preset se choisit au menu s'il n'est pas caché et si tous ses leviers
+/// sont appliqués au lancement.
+pub fn selectable(p: &Preset) -> bool {
+    !p.hidden && p.levers.iter().all(|l| APPLIED.contains(&l.as_str()))
+}
+
+/// Contexte et effort imposés par un preset choisi aux agents lancés (`None`
+/// pour un preset inconnu ou non sélectionnable).
 pub fn context_override(id: &str, profile_id: i64) -> Option<ProfileContext> {
-    let p = get(id).filter(|p| !p.default)?;
+    let p = get(id).filter(|p| selectable(p))?;
     let has = |l: &str| p.levers.iter().any(|x| x == l);
     let context = if has(BARE) {
         ContextMode::Bare
@@ -146,7 +163,11 @@ pub fn context_override(id: &str, profile_id: i64) -> Option<ProfileContext> {
 
 #[tauri::command]
 pub fn presets_list() -> Vec<Preset> {
-    catalog().iter().filter(|p| !p.hidden).cloned().collect()
+    catalog()
+        .iter()
+        .filter(|p| selectable(p))
+        .cloned()
+        .collect()
 }
 
 /// Preset choisi du projet (le défaut sans choix valide).
@@ -164,7 +185,7 @@ pub fn chosen(conn: &rusqlite::Connection, project_id: i64) -> String {
     crate::station::load(conn, project_id)
         .ok()
         .and_then(|s| s.preset)
-        .filter(|id| get(id).is_some_and(|p| !p.hidden))
+        .filter(|id| get(id).is_some_and(selectable))
         .unwrap_or_else(|| default_preset().id.clone())
 }
 
@@ -175,9 +196,6 @@ pub async fn preset_set(
     id: String,
 ) -> Result<String, String> {
     crate::blocking(move || {
-        if !get(&id).is_some_and(|p| !p.hidden) {
-            return Err(format!("Preset inconnu : {id}"));
-        }
         let db = app.state::<crate::projects::Db>();
         let conn = db.0.lock().map_err(|e| e.to_string())?;
         let patch = crate::station::SettingsPatch {
@@ -230,9 +248,13 @@ mod tests {
     }
 
     #[test]
-    fn defaut_sans_surcharge_autre_preset_change_le_contexte() {
-        assert!(context_override(DEFAULT_ID, 1).is_none());
+    fn defaut_et_autres_preset_change_le_contexte() {
+        let d = context_override(DEFAULT_ID, 1).unwrap();
+        assert_eq!(d.context, ContextMode::Minimal);
+        assert!(d.effort_by_tier);
         assert!(context_override("inconnu", 1).is_none());
+        assert!(context_override("ponytail", 1).is_none());
+        assert!(context_override("baseline", 1).is_none());
         let c = context_override("lean-skills", 7).unwrap();
         assert_eq!(c.context, ContextMode::Lean);
         assert!(!c.effort_by_tier);

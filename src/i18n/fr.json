@@ -233,7 +233,8 @@
       "merge": "Fusion automatique"
     },
     "ruleOther": "Décision automatique : {{key}}",
-    "presetLabel": "Preset de la demande"
+    "presetLabel": "Preset de la demande",
+    "presetHint": "S’applique aux agents lancés ensuite"
   },
   "terminal": {
     "tabs": "Terminaux",

@@ -190,7 +190,13 @@ pub fn variants() -> Vec<VariantDef> {
                     levers: p
                         .levers
                         .iter()
-                        .filter_map(|l| LEVERS.iter().find(|k| k.id == l).map(|k| k.id))
+                        .map(|l| {
+                            LEVERS
+                                .iter()
+                                .find(|k| k.id == l)
+                                .map(|k| k.id)
+                                .expect("levier validé à la lecture du preset")
+                        })
                         .collect(),
                     tier: p.tier.as_deref().and_then(Tier::parse).map(Tier::as_str),
                 })

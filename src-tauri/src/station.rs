@@ -315,10 +315,15 @@ pub fn update(
         s.visual_quality = Some(v);
     }
     if let Some(id) = &patch.preset {
-        if crate::stations::preset::get(id).is_none_or(|p| p.hidden) {
+        // Chaîne vide : retour au défaut.
+        if id.is_empty() {
+            s.preset = None;
+        } else if crate::stations::preset::get(id).is_some_and(crate::stations::preset::selectable)
+        {
+            s.preset = Some(id.clone());
+        } else {
             return Err(format!("Preset inconnu : {id}"));
         }
-        s.preset = Some(id.clone());
     }
     // « Autonome » n'existe qu'avec l'isolation de station.
     if s.autonomy == crate::profiles::Autonomy::Autonomous && !s.isolation {
@@ -583,6 +588,21 @@ mod tests {
 
     fn get<'a>(v: &'a [EnvVar], name: &str) -> Option<&'a EnvVar> {
         v.iter().find(|e| e.name == name)
+    }
+
+    #[test]
+    fn preset_inconnu_ou_cache_refuse_et_vide_efface() {
+        let (c, ids) = setup(1);
+        let patch = |id: &str| SettingsPatch {
+            preset: Some(id.to_string()),
+            ..Default::default()
+        };
+        assert!(update(&c, ids[0], &patch("nope")).is_err());
+        assert!(update(&c, ids[0], &patch("baseline")).is_err());
+        update(&c, ids[0], &patch("lean")).unwrap();
+        assert_eq!(load(&c, ids[0]).unwrap().preset.as_deref(), Some("lean"));
+        update(&c, ids[0], &patch("")).unwrap();
+        assert_eq!(load(&c, ids[0]).unwrap().preset, None);
     }
 
     #[test]
