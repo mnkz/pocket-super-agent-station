@@ -155,6 +155,7 @@ pub fn init(conn: &Connection) -> Result<(), String> {
         ("session_owner", "INTEGER"),
         ("start_commit", "TEXT"),
         ("session_exit", "INTEGER"),
+        ("station_id", "INTEGER"),
     ] {
         let has = conn
             .prepare("SELECT 1 FROM pragma_table_info('agents') WHERE name = ?1")

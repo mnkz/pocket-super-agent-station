@@ -1,8 +1,7 @@
-import { useRef, useState } from "react";
+import { useRef } from "react";
 import { createPortal } from "react-dom";
-import Splitter, { usePaneSize } from "./Splitter";
 import { useTranslation } from "react-i18next";
-import { ChevronDown, ChevronUp, Loader2, SquareTerminal, X } from "lucide-react";
+import { Loader2, SquareTerminal, X } from "lucide-react";
 import Terminal from "./Terminal";
 import StatusDot from "./StatusDot";
 import { agentsRes, clisRes, projectsRes } from "../hooks/data";
@@ -24,13 +23,11 @@ interface Props {
   onClose: (id: number) => void;
   /** Sessions en cours de fermeture. */
   closing?: ReadonlySet<number>;
-  /** Masque le panneau sans démonter les terminaux (hors vue projet). */
+  /** Masque le panneau sans démonter les terminaux (autre onglet ou autre zone). */
   hidden?: boolean;
-  /** Élément du tiroir d'un agent : le panneau s'y loge (onglet Terminal) au lieu du bas de l'écran. */
+  /** Élément de l'onglet Terminal de l'espace agent, où le panneau se loge. */
   dock?: HTMLElement | null;
 }
-
-const MIN_H = 120;
 
 function TerminalPanel({ sessions, activeId, onSelect, onClose, closing, hidden, dock = null }: Props) {
   const { t } = useTranslation();
@@ -40,10 +37,6 @@ function TerminalPanel({ sessions, activeId, onSelect, onClose, closing, hidden,
   const agents = agentsRes.useLoaded().flat();
   const profiles = profilesRes.use("all").data ?? [];
   const mcp = useMcpInfo();
-  const pane = usePaneSize("terminal", 320, MIN_H, () => Math.max(MIN_H, Math.round(window.innerHeight * 0.6)));
-  const height = pane.size;
-  const [collapsedRaw, setCollapsed] = useState<boolean>(false);
-  const collapsed = collapsedRaw && dock === null;
   const armed = useRef<{ id: number; at: number } | null>(null);
   const toast = useToast();
 
@@ -55,7 +48,6 @@ function TerminalPanel({ sessions, activeId, onSelect, onClose, closing, hidden,
     const next = sessions[(Math.max(i, 0) + step + sessions.length) % sessions.length];
     if (next === undefined) return false;
     onSelect(next.sessionId);
-    setCollapsed(false);
     return true;
   };
   useShortcuts({
@@ -75,11 +67,6 @@ function TerminalPanel({ sessions, activeId, onSelect, onClose, closing, hidden,
     },
     nextTab: () => cycle(1),
     prevTab: () => cycle(-1),
-    toggleTerminal: () => {
-      if (!usable) return false;
-      setCollapsed((c) => !c);
-      return true;
-    },
   });
 
   if (sessions.length === 0) return null;
@@ -100,13 +87,8 @@ function TerminalPanel({ sessions, activeId, onSelect, onClose, closing, hidden,
 
   const tier = (s: SessionInfo) => (s.agentId === null ? null : (agents.find((a) => a.id === s.agentId)?.tier ?? null));
 
-  const docked = dock !== null;
   const panel = (
-    <div
-      className={docked ? "termpanel termpanel--docked" : collapsed ? "termpanel termpanel--collapsed" : "termpanel"}
-      style={{ ...(collapsed || docked ? {} : { height }), ...(hidden ? { display: "none" } : {}) }}
-    >
-      {!collapsed && !docked && <Splitter pane={pane} orientation="horizontal" reverse label={t("panes.terminal")} />}
+    <div className="termpanel termpanel--docked" style={hidden ? { display: "none" } : undefined}>
       <div className="tabbar">
         <div role="tablist" aria-label={t("terminal.tabs")} className="tabs">
           {sessions.map((s) => {
@@ -151,10 +133,7 @@ function TerminalPanel({ sessions, activeId, onSelect, onClose, closing, hidden,
                   role="tab"
                   className="tab-main"
                   aria-selected={s.sessionId === activeId}
-                  onClick={() => {
-                    onSelect(s.sessionId);
-                    setCollapsed(false);
-                  }}
+                  onClick={() => onSelect(s.sessionId)}
                 >
                   {role(s) === undefined ? (
                     <SquareTerminal size={14} aria-hidden="true" />
@@ -190,20 +169,8 @@ function TerminalPanel({ sessions, activeId, onSelect, onClose, closing, hidden,
             );
           })}
         </div>
-        {!docked && (
-        <button
-          type="button"
-          className="icon-btn"
-          aria-label={collapsed ? t("terminal.expand") : t("terminal.collapse")}
-          title={collapsed ? t("terminal.expand") : t("terminal.collapse")}
-          aria-expanded={!collapsed}
-          onClick={() => setCollapsed((c) => !c)}
-        >
-          {collapsed ? <ChevronUp size={16} aria-hidden="true" /> : <ChevronDown size={16} aria-hidden="true" />}
-        </button>
-        )}
       </div>
-      <div className="termbody" hidden={collapsed}>
+      <div className="termbody">
         {sessions.map((s) => (
           <Terminal key={s.sessionId} sessionId={s.sessionId} active={s.sessionId === activeId} />
         ))}

@@ -324,9 +324,8 @@
   "panes": {
     "sidebar": "Resize sidebar",
     "chat": "Resize chat",
-    "drawer": "Resize changes panel",
     "diffFiles": "Resize file list",
-    "terminal": "Resize terminal"
+    "agentSpace": "Resize agent space"
   },
   "nav": {
     "home": "Cockpit",
@@ -1354,17 +1353,6 @@
     "colAgents": "Agents",
     "colReviewers": "Reviewers",
     "colTerminals": "Terminals"
-  },
-  "drawer": {
-    "title": "{{name}}",
-    "close": "Close drawer",
-    "tabs": "Agent detail",
-    "tab": {
-      "diff": "Diff",
-      "terminal": "Terminal",
-      "preview": "Preview",
-      "backstage": "Backstage"
-    }
   },
   "preview": {
     "button": "Preview",
@@ -2611,6 +2599,22 @@
     "lean-effort-routed-compact": {
       "name": "Economical + compactor",
       "description": "Economical setup with output compactor"
+    }
+  },
+  "agentSpace": {
+    "title": "Agent space: {{name}}",
+    "orchestrator": "Orchestrator",
+    "close": "Back to the orchestrator",
+    "tabs": "Agent space",
+    "comments": "Review comments",
+    "noComments": "No review comment yet. Start a review or comment lines in the Diff tab.",
+    "tab": {
+      "chat": "Chat",
+      "terminal": "Terminal",
+      "diff": "Diff",
+      "review": "Review",
+      "preview": "Preview",
+      "backstage": "Info"
     }
   }
 }

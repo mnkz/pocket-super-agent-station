@@ -18,11 +18,11 @@ import Skills from "./components/Skills";
 import { registerProjectNav, registerSkillsNav } from "./hooks/skills";
 import ActivityGraph from "./components/ActivityGraph";
 import TerminalPanel from "./components/TerminalPanel";
-import type { DrawerTab } from "./components/AgentDrawer";
+import type { AgentTab } from "./components/AgentSpace";
 import { useSessions } from "./hooks/useSessions";
 import { errMsg } from "./hooks/resource";
 import { projectsRes, settingsRes } from "./hooks/data";
-import { initialNav, navReducer } from "./hooks/nav";
+import { initialNav, navReducer, NavContext, type NavApi, type OpenAgent } from "./hooks/nav";
 import UsageHub from "./components/UsageHub";
 import MissionControl from "./components/MissionControl";
 import CommandPalette, { type PaletteNav } from "./components/CommandPalette";
@@ -70,9 +70,14 @@ function App() {
   useDecisionsLive();
   const { zone, projectTab, sessionId: activeId, onboardingOpen } = nav0;
   const showSettings = zone === "settings";
-  // Emplacement du terminal dans le tiroir d'un agent (onglet Terminal), sinon null.
+  // Emplacement du terminal dans l'espace agent (onglet Terminal), sinon null.
   const [termDock, setTermDock] = useState<HTMLElement | null>(null);
-  const onDrawer = useCallback((agentId: number | null, tab?: DrawerTab) => dispatch({ type: "drawer", agentId, tab }), []);
+  const onDrawer = useCallback((agentId: number | null, tab?: AgentTab) => dispatch({ type: "drawer", agentId, tab }), []);
+  const openAgent = useCallback<OpenAgent>(
+    (projectId, agentId, opts) => dispatch({ type: "open-agent", projectId, agentId, ...opts }),
+    [],
+  );
+  const navApi = useMemo<NavApi>(() => ({ state: nav0, dispatch, openAgent }), [nav0, openAgent]);
   const [agentsVersion, setAgentsVersion] = useState<number>(0);
   const settingsData = settingsRes.use("all").data;
   const language = settingsData?.language;
@@ -148,6 +153,16 @@ function App() {
   }, [showSettings, nav0.settingsQuery]);
 
   const setActiveId = useCallback((id: number) => dispatch({ type: "session", id }), []);
+  // Ouvre une session dans l'onglet Terminal de l'espace agent (le terminal n'a plus d'autre emplacement).
+  const openTerminal = useCallback(
+    (id: number) => {
+      const s = sessions.find((x) => x.sessionId === id);
+      dispatch({ type: "session", id });
+      dispatch({ type: "project", id: s?.projectId });
+      dispatch({ type: "drawer", agentId: s?.agentId ?? null, tab: "terminal" });
+    },
+    [sessions],
+  );
 
   // Navigation pour la palette de commandes et le mission control.
   const nav = useMemo<PaletteNav>(
@@ -182,8 +197,12 @@ function App() {
   const openAlert = useCallback((a: Alert) => {
     const agent = missionRes.peek("all").data?.agents.find((x) => x.id === a.agentId);
     if (agent === undefined) return;
-    dispatch({ type: "decision", projectId: agent.projectId, messageId: agent.ask?.messageId ?? null });
-  }, []);
+    if (agent.ask === null) {
+      openAgent(agent.projectId, agent.id);
+      return;
+    }
+    dispatch({ type: "decision", projectId: agent.projectId, messageId: agent.ask.messageId });
+  }, [openAgent]);
 
   // Raccourcis clavier globaux (voir shortcuts.ts) : ceux qui n'ont pas de sens ici renvoient false.
   const lastSidebar = useRef<number>(280);
@@ -219,6 +238,11 @@ function App() {
       dispatch({ type: "project-tab", tab: target });
       return true;
     },
+    toggleTerminal: () => {
+      if (!projectView) return false;
+      dispatch({ type: "drawer", agentId: nav0.agentId, tab: nav0.drawerTab === "terminal" ? "chat" : "terminal" });
+      return true;
+    },
     prevProject: () => stepProject(-1),
     nextProject: () => stepProject(1),
   });
@@ -233,6 +257,7 @@ function App() {
     : (sessions[sessions.length - 1]?.sessionId ?? null);
 
   return (
+    <NavContext.Provider value={navApi}>
     <div
       className={railed ? "app app--rail" : "app"}
       style={{ "--sidebar-w": `${sidebarPane.size}px` } as CSSProperties}
@@ -295,8 +320,7 @@ function App() {
             onSelect={(p) => dispatch({ type: "select-project", id: p?.id ?? null })}
             onOpen={() => dispatch({ type: "project" })}
             onBackstage={(projectId, agentId) => {
-              dispatch({ type: "project", id: projectId });
-              dispatch({ type: "drawer", agentId, tab: "backstage" });
+              openAgent(projectId, agentId, { tab: "backstage" });
             }}
             active={zone === "project"}
             onActivate={setActiveId}
@@ -324,7 +348,7 @@ function App() {
             <Onboarding
               onClose={() => dispatch({ type: "onboarding", open: false })}
               onOpenProject={(p) => dispatch({ type: "project", id: p.id })}
-              onOpenTerminal={setActiveId}
+              onOpenTerminal={openTerminal}
               onDemoStarted={(id) => nav.project(id)}
             />
           ) : showSettings ? (
@@ -352,7 +376,7 @@ function App() {
                 onOpenClis={() => nav.usage("clis")}
                 onOpenProject={(p) => dispatch({ type: "project", id: p.id })}
               />
-              <MissionControl onOpenTerminal={setActiveId} onOpenProject={nav.project} />
+              <MissionControl onOpenTerminal={openTerminal} />
             </div>
           ) : (
             <div className="proj-view">
@@ -375,9 +399,9 @@ function App() {
           )}
         </div>
         <TerminalPanel sessions={sessions} activeId={currentId} onSelect={setActiveId} onClose={closeSession} closing={closing}
-          hidden={(!showOnboarding && zone !== "project") || (nav0.agentId !== null && termDock === null)} dock={termDock} />
+          hidden={zone !== "project" || nav0.drawerTab !== "terminal"} dock={termDock} />
       </main>
-      <CommandPalette project={project} nav={nav} onOpenTerminal={setActiveId} />
+      <CommandPalette project={project} nav={nav} onOpenTerminal={openTerminal} />
       <ShortcutsHelp />
       <StatusBar
         sessions={sessions}
@@ -385,6 +409,7 @@ function App() {
         onOpenSavings={() => dispatch({ type: "usage", section: "savings" })}
       />
     </div>
+    </NavContext.Provider>
   );
 }
 
