@@ -2612,5 +2612,17 @@
       "name": "Économe + compacteur",
       "description": "Réglage économe avec compacteur de sorties"
     }
+  },
+  "sidebarStations": {
+    "title": "Stations",
+    "new": "Nouvelle station",
+    "none": "Aucune station en cours",
+    "legacy": "Agents existants",
+    "cost": "{{cost}} $",
+    "archive": "Archiver",
+    "restore": "Restaurer",
+    "edit": "Modifier",
+    "archived": "Archivées ({{count}})",
+    "failed": "Action impossible"
   }
 }

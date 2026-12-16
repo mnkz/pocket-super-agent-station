@@ -281,6 +281,8 @@ pub fn run() {
             stations::preset::preset_get,
             stations::preset::preset_set,
             stations::station_restore,
+            stations::station_archive,
+            stations::stations_list,
             stations::station_set_preset,
             station::get_project_settings,
             station::update_project_settings,

@@ -30,16 +30,20 @@ interface Props {
   openingId?: number | null;
   /** Appelé après création/suppression d'un agent. */
   onChanged?: () => void;
+  /** Sous une station : ne montre que ces agents, sans en-tête ni formulaire de création. */
+  ids?: number[];
 }
 
 /** CLI qui lit les skills copiées dans `.claude/skills` du worktree. */
 const SKILL_CLI = "claude";
 
-function Agents({ projectId, sessions, onOpen, onBackstage, openingId = null, onChanged }: Props) {
+function Agents({ projectId, sessions, onOpen, onBackstage, openingId = null, onChanged, ids }: Props) {
   const { t } = useTranslation();
   const toast = useToast();
   const { data, loading, error: loadError, reload } = agentsRes.use(projectId);
-  const agents = data ?? [];
+  const bare = ids !== undefined;
+  const allAgents = data ?? [];
+  const agents = ids === undefined ? allAgents : allAgents.filter((a) => ids.includes(a.id));
   const clisState = clisRes.use("all");
   const allClis = clisState.data ?? [];
   const clis = allClis.filter(launchable);
@@ -74,7 +78,7 @@ function Agents({ projectId, sessions, onOpen, onBackstage, openingId = null, on
   };
 
   // Palette de commandes : « Nouvel agent » ouvre le formulaire.
-  useIntent("newAgent", projectId, (intent) => {
+  useIntent("newAgent", bare ? null : projectId, (intent) => {
     if (!creating) startCreating();
     setTrySkill(intent.trySkill ?? null);
     setCompare(false);
@@ -198,8 +202,8 @@ function Agents({ projectId, sessions, onOpen, onBackstage, openingId = null, on
     id === null ? t("agents.shell") : (allClis.find((c) => c.id === id)?.name ?? id);
 
   return (
-    <div className="agents">
-      <div className="section-head">
+    <div className={bare ? "agents agents--bare" : "agents"}>
+      {!bare && <div className="section-head">
         <span className="section-title with-icon">
           <Bot size={16} aria-hidden="true" />
           {t("agents.title")}
@@ -226,7 +230,7 @@ function Agents({ projectId, sessions, onOpen, onBackstage, openingId = null, on
         >
           <Plus size={14} aria-hidden="true" />
         </button>
-      </div>
+      </div>}
       {confirmClose && (
         <div className="chat-newreq" role="alert">
           <span>{t("chat.closeRequest.confirm")}</span>
@@ -238,7 +242,7 @@ function Agents({ projectId, sessions, onOpen, onBackstage, openingId = null, on
           </button>
         </div>
       )}
-      {creating && (
+      {creating && !bare && (
         <form
           className="agent-form"
           onSubmit={(e) => {
@@ -340,7 +344,7 @@ function Agents({ projectId, sessions, onOpen, onBackstage, openingId = null, on
         </div>
       )}
       {data === undefined ? null : agents.length === 0 ? (
-        !creating && (
+        !creating && !bare && (
           <div className="empty-inline">
             <p className="muted small">{t("agents.emptyHint")}</p>
             <button type="button" className="btn btn--soft" onClick={startCreating}>
@@ -350,7 +354,7 @@ function Agents({ projectId, sessions, onOpen, onBackstage, openingId = null, on
         )
       ) : (
         <>
-          {tree.length === 0 && (
+          {tree.length === 0 && !bare && (
             <p className="muted small agent-none-active" data-testid="agents-none-active">
               {t("agents.noneActive")}
             </p>
