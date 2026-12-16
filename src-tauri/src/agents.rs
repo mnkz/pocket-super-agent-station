@@ -373,9 +373,7 @@ pub fn create_from(
         path
     };
     let repo = Path::new(&project_path);
-    if !git::is_repo(repo) {
-        return Err(format!("Le projet n'est pas un dépôt git : {project_path}"));
-    }
+    git::ensure_initial_commit(repo)?;
     let name = name.trim();
     let current = git::current_branch(repo)?;
     // Sans base explicite, le diff part de là où l'agent démarre : un agent parti
@@ -1073,7 +1071,7 @@ mod tests {
     }
 
     #[test]
-    fn refuse_dossier_non_git() {
+    fn dossier_non_git_est_initialise() {
         let c = Connection::open_in_memory().unwrap();
         projects::init(&c).unwrap();
         init(&c).unwrap();
@@ -1083,9 +1081,9 @@ mod tests {
         let p = projects::add(&c, &d.to_string_lossy()).unwrap();
         let root = d.join("wt");
         let c = Mutex::new(c);
-        let err = create(&c, &root, p.id, "x", None, None).unwrap_err();
-        assert!(err.contains("dépôt git"), "{err}");
-        assert!(list(&c.lock().unwrap(), p.id).unwrap().is_empty());
+        let a = create(&c, &root, p.id, "x", None, None).unwrap();
+        assert!(Path::new(&a.worktree_path).is_dir());
+        assert_eq!(list(&c.lock().unwrap(), p.id).unwrap().len(), 1);
     }
 
     #[test]
