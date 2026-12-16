@@ -127,6 +127,10 @@
     "region": "Chat with the orchestrator",
     "collapse": "Collapse the chat",
     "expand": "Open the chat",
+    "thread": {
+      "label": "Thread shown",
+      "ended": "Ended"
+    },
     "state": {
       "none": "No orchestrator",
       "running": "Running",

@@ -10,6 +10,7 @@ use crate::terminal::{Status, Terminals};
 use rusqlite::{Connection, params};
 use serde::Serialize;
 use serde_json::{Value, json};
+use std::collections::HashMap;
 use tauri::{Emitter, Manager};
 
 const MAX_TEXT: usize = 20_000;
@@ -226,6 +227,162 @@ pub fn list(conn: &Connection, project_id: i64) -> Result<Vec<ChatMessage>, Stri
         }
     }
     Ok(msgs)
+}
+
+// ---------- Fils par orchestrateur ----------
+
+/// Orchestrateur d'un projet vu par le filtrage : vie de sa session en ms.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Orch {
+    pub id: i64,
+    pub started_at: i64,
+    /// `None` : session en cours (ou inconnue).
+    pub ended_at: Option<i64>,
+}
+
+/// Orchestrateur racine d'un agent (lui-même ou son ancêtre), `None` si la
+/// chaîne de parents ne mène à aucun orchestrateur connu.
+fn root_orch(agent_id: i64, orchs: &[Orch], parents: &HashMap<i64, Option<i64>>) -> Option<i64> {
+    let mut cur = agent_id;
+    for _ in 0..32 {
+        if orchs.iter().any(|o| o.id == cur) {
+            return Some(cur);
+        }
+        cur = (*parents.get(&cur)?)?;
+    }
+    None
+}
+
+/// Fil auquel appartient un message : celui de son agent, sinon (ancien message
+/// sans agent) l'orchestrateur actif à sa date, à défaut le plus récent.
+fn thread_of(m: &ChatMessage, orchs: &[Orch], parents: &HashMap<i64, Option<i64>>) -> Option<i64> {
+    if let Some(r) = m.agent_id.and_then(|a| root_orch(a, orchs, parents)) {
+        return Some(r);
+    }
+    orchs
+        .iter()
+        .filter(|o| o.started_at <= m.created_at && o.ended_at.is_none_or(|e| m.created_at <= e))
+        .max_by_key(|o| (o.started_at, o.id))
+        .or_else(|| orchs.iter().max_by_key(|o| (o.started_at, o.id)))
+        .map(|o| o.id)
+}
+
+/// Messages du fil de l'orchestrateur `orch_id`, ordre conservé.
+pub fn filter_thread(
+    msgs: Vec<ChatMessage>,
+    orchs: &[Orch],
+    parents: &HashMap<i64, Option<i64>>,
+    orch_id: i64,
+) -> Vec<ChatMessage> {
+    msgs.into_iter()
+        .filter(|m| thread_of(m, orchs, parents) == Some(orch_id))
+        .collect()
+}
+
+/// Orchestrateur affiché : celui de l'agent demandé, sinon celui en cours,
+/// sinon le plus récent.
+pub fn pick_orch(
+    focus: Option<i64>,
+    running: Option<i64>,
+    orchs: &[Orch],
+    parents: &HashMap<i64, Option<i64>>,
+) -> Option<i64> {
+    focus
+        .and_then(|a| root_orch(a, orchs, parents))
+        .or(running.filter(|r| orchs.iter().any(|o| o.id == *r)))
+        .or_else(|| {
+            orchs
+                .iter()
+                .max_by_key(|o| (o.started_at, o.id))
+                .map(|o| o.id)
+        })
+}
+
+#[derive(Debug, Clone, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct ThreadOrch {
+    pub id: i64,
+    pub name: String,
+    /// "running", "waiting" ou "ended".
+    pub state: &'static str,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ChatThread {
+    pub orchestrator: Option<ThreadOrch>,
+    pub messages: Vec<ChatMessage>,
+}
+
+/// Orchestrateurs du projet, parents de tous ses agents, et les agents.
+type OrchInfo = (Vec<Orch>, HashMap<i64, Option<i64>>, Vec<agents::Agent>);
+
+fn project_orchs(
+    conn: &Connection,
+    terminals: &Terminals,
+    project_id: i64,
+) -> Result<OrchInfo, String> {
+    let profs = profiles::list(conn)?;
+    let all = agents::list(conn, project_id)?;
+    let parents = all.iter().map(|a| (a.id, a.parent_agent_id)).collect();
+    let orchs = all
+        .iter()
+        .filter(|a| {
+            a.profile_id
+                .and_then(|id| profs.iter().find(|p| p.id == id))
+                .is_some_and(|p| p.role == Role::Orchestrator)
+        })
+        .map(|a| {
+            let s = terminals.session_for_agent(a.id);
+            Orch {
+                id: a.id,
+                started_at: s
+                    .as_ref()
+                    .map_or(a.created_at * 1000, |s| s.started_at as i64 * 1000),
+                ended_at: s.and_then(|s| s.ended_at).map(|t| t as i64 * 1000),
+            }
+        })
+        .collect();
+    Ok((orchs, parents, all))
+}
+
+/// Fil de chat d'un projet pour l'orchestrateur lié à `focus` (un agent du
+/// graphe ou un terminal), à défaut l'orchestrateur en cours ou le plus récent.
+pub fn thread(
+    conn: &Connection,
+    terminals: &Terminals,
+    project_id: i64,
+    focus: Option<i64>,
+) -> Result<ChatThread, String> {
+    let (orchs, parents, all) = project_orchs(conn, terminals, project_id)?;
+    let status = orchestrator_status(
+        conn,
+        terminals,
+        project_id,
+        crate::usage::ingest::now_ms(),
+        waiting_ms(conn),
+    )?;
+    let Some(id) = pick_orch(focus, status.agent_id, &orchs, &parents) else {
+        // Aucun orchestrateur : les messages restent visibles.
+        return Ok(ChatThread {
+            orchestrator: None,
+            messages: list(conn, project_id)?,
+        });
+    };
+    let name = all
+        .iter()
+        .find(|a| a.id == id)
+        .map(|a| a.name.clone())
+        .unwrap_or_default();
+    let state = if status.agent_id == Some(id) {
+        status.state
+    } else {
+        "ended"
+    };
+    Ok(ChatThread {
+        orchestrator: Some(ThreadOrch { id, name, state }),
+        messages: filter_thread(list(conn, project_id)?, &orchs, &parents, id),
+    })
 }
 
 pub fn clear(conn: &Connection, project_id: i64) -> Result<(), String> {
@@ -592,6 +749,21 @@ pub async fn list_chat(app: tauri::AppHandle, project_id: i64) -> Result<Vec<Cha
     .await
 }
 
+/// Fil de l'orchestrateur lié à `focus_agent_id` (voir `thread`).
+#[tauri::command]
+pub async fn chat_thread(
+    app: tauri::AppHandle,
+    project_id: i64,
+    focus_agent_id: Option<i64>,
+) -> Result<ChatThread, String> {
+    crate::blocking(move || {
+        let db = app.state::<Db>();
+        let conn = db.0.lock().map_err(|e| e.to_string())?;
+        thread(&conn, &app.state::<Terminals>(), project_id, focus_agent_id)
+    })
+    .await
+}
+
 #[tauri::command]
 pub async fn clear_chat(app: tauri::AppHandle, project_id: i64) -> Result<(), String> {
     crate::blocking(move || {
@@ -630,7 +802,7 @@ pub(crate) fn start_orchestrator(
     app: &tauri::AppHandle,
     project_id: i64,
     text: &str,
-) -> Result<(), String> {
+) -> Result<i64, String> {
     let root = app
         .path()
         .app_data_dir()
@@ -664,7 +836,7 @@ pub(crate) fn start_orchestrator(
         let _ = agents::remove(&db.0, agent.id, true);
         return Err(format!("Démarrage de l'orchestrateur impossible : {e}"));
     }
-    Ok(())
+    Ok(agent.id)
 }
 
 /// Livre un message de l'utilisateur. `to_agent` : un agent précis (réponse à
@@ -696,6 +868,29 @@ pub fn deliver_with(
     start_orchestrator_ok: bool,
     images: &[std::path::PathBuf],
 ) -> Result<ChatMessage, String> {
+    deliver_to(
+        app,
+        project_id,
+        to_agent,
+        None,
+        text,
+        start_orchestrator_ok,
+        images,
+    )
+}
+
+/// Comme `deliver_with`; `orch` : orchestrateur affiché dans le chat, visé en
+/// priorité s'il tourne (sinon l'orchestrateur en cours, ou un nouveau).
+/// Le message est enregistré avec l'agent qui le reçoit.
+pub fn deliver_to(
+    app: &tauri::AppHandle,
+    project_id: i64,
+    to_agent: Option<i64>,
+    orch: Option<i64>,
+    text: &str,
+    start_orchestrator_ok: bool,
+    images: &[std::path::PathBuf],
+) -> Result<ChatMessage, String> {
     // Des images sans texte sont permises.
     let text = if images.is_empty() || !text.trim().is_empty() {
         clean_text(text)?
@@ -717,31 +912,41 @@ pub fn deliver_with(
     };
     let sent = crate::attachments::compose_if(&sent, images);
     let terminals = app.state::<Terminals>();
-    let session = match to_agent {
-        Some(aid) => Some(
-            terminals
-                .session_for_agent(aid)
-                .filter(|s| s.status == Status::Running)
-                .map(|s| s.session_id)
-                .ok_or("L'agent ne tourne plus : réponse non envoyée")?,
+    let shown = orch.and_then(|o| {
+        terminals
+            .session_for_agent(o)
+            .filter(|s| s.status == Status::Running)
+            .map(|s| (s.session_id, o))
+    });
+    let (session, mut target) = match (to_agent, shown) {
+        (Some(aid), _) => (
+            Some(
+                terminals
+                    .session_for_agent(aid)
+                    .filter(|s| s.status == Status::Running)
+                    .map(|s| s.session_id)
+                    .ok_or("L'agent ne tourne plus : réponse non envoyée")?,
+            ),
+            Some(aid),
         ),
-        None => {
+        (None, Some((sid, o))) => (Some(sid), Some(o)),
+        (None, None) => {
             let db = app.state::<Db>();
             let conn = db.0.lock().map_err(|e| e.to_string())?;
-            orchestrator_status(
+            let st = orchestrator_status(
                 &conn,
                 &terminals,
                 project_id,
                 crate::usage::ingest::now_ms(),
                 waiting_ms(&conn),
-            )?
-            .session_id
+            )?;
+            (st.session_id, st.agent_id)
         }
     };
     match session {
         Some(sid) => terminals.submit_line(sid, &sent)?,
         None if !start_orchestrator_ok => return Err(NEEDS_ORCHESTRATOR.into()),
-        None => start_orchestrator(app, project_id, &sent)?,
+        None => target = Some(start_orchestrator(app, project_id, &sent)?),
     }
     let (msg, was_final) = {
         let db = app.state::<Db>();
@@ -751,7 +956,15 @@ pub fn deliver_with(
         let was_final = to_agent.is_none() && after_final(&list(&conn, project_id)?);
         let meta = (!images.is_empty()).then(|| json!({ "images": images }));
         (
-            add(&conn, project_id, ROLE_USER, &text, None, "", meta.as_ref())?,
+            add(
+                &conn,
+                project_id,
+                ROLE_USER,
+                &text,
+                target,
+                "",
+                meta.as_ref(),
+            )?,
             was_final,
         )
     };
@@ -891,6 +1104,7 @@ pub async fn send_chat(
     text: String,
     start_orchestrator: Option<bool>,
     images: Option<Vec<String>>,
+    orchestrator_id: Option<i64>,
 ) -> Result<ChatMessage, String> {
     let ok = start_orchestrator.unwrap_or(false);
     crate::blocking(move || {
@@ -905,7 +1119,7 @@ pub async fn send_chat(
             let data = app.path().app_data_dir().map_err(|e| e.to_string())?;
             crate::attachments::save_all(&data, project_id, &bytes)?
         };
-        deliver_with(&app, project_id, None, &text, ok, &paths)
+        deliver_to(&app, project_id, None, orchestrator_id, &text, ok, &paths)
     })
     .await
 }
@@ -1174,5 +1388,60 @@ mod tests {
             Some(json!({"final": true, "from": "dev"})),
         );
         assert!(!after_final(&[child]));
+    }
+
+    fn msg_at(id: i64, agent: Option<i64>, at: i64) -> ChatMessage {
+        ChatMessage {
+            id,
+            project_id: 1,
+            role: ROLE_USER.into(),
+            text: String::new(),
+            agent_id: agent,
+            created_at: at,
+            kind: String::new(),
+            meta: None,
+        }
+    }
+
+    #[test]
+    fn fil_par_orchestrateur_et_rattachement_des_anciens_messages() {
+        // Orchestrateurs 1 (0..=100, fini) et 2 (200.., en cours) ; 11 enfant de 1.
+        let orchs = [
+            Orch {
+                id: 1,
+                started_at: 0,
+                ended_at: Some(100),
+            },
+            Orch {
+                id: 2,
+                started_at: 200,
+                ended_at: None,
+            },
+        ];
+        let parents: HashMap<i64, Option<i64>> =
+            [(1, None), (2, None), (11, Some(1)), (21, Some(2))].into();
+        let msgs = vec![
+            msg_at(1, Some(1), 10),   // propre à 1
+            msg_at(2, Some(11), 20),  // avis d'un enfant de 1
+            msg_at(3, Some(2), 210),  // propre à 2
+            msg_at(4, Some(21), 220), // enfant de 2
+            msg_at(5, None, 50),      // ancien, dans la vie de 1
+            msg_at(6, None, 300),     // ancien, dans la vie de 2
+            msg_at(7, None, 150),     // ancien, entre les deux : au plus récent (2)
+            msg_at(8, Some(99), 60),  // agent supprimé : par date → 1
+        ];
+        let ids = |o| {
+            filter_thread(msgs.clone(), &orchs, &parents, o)
+                .iter()
+                .map(|m| m.id)
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(ids(1), [1, 2, 5, 8]);
+        assert_eq!(ids(2), [3, 4, 6, 7]);
+        // Choix du fil : agent demandé (enfant → racine), sinon en cours, sinon récent.
+        assert_eq!(pick_orch(Some(11), Some(2), &orchs, &parents), Some(1));
+        assert_eq!(pick_orch(None, Some(1), &orchs, &parents), Some(1));
+        assert_eq!(pick_orch(Some(99), None, &orchs, &parents), Some(2));
+        assert_eq!(pick_orch(None, None, &[], &parents), None);
     }
 }

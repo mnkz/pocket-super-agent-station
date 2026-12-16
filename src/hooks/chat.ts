@@ -62,10 +62,36 @@ export interface OrchestratorStatus {
   workersRunning: number;
 }
 
-/** Conversation d'un projet, rechargée à chaque événement `chat-changed`. */
+export interface ThreadOrchestrator {
+  id: number;
+  name: string;
+  state: "running" | "waiting" | "ended";
+}
+
+/** Fil d'un orchestrateur : l'orchestrateur affiché et ses messages (filtrés en Rust). */
+export interface ChatThread {
+  orchestrator: ThreadOrchestrator | null;
+  messages: ChatMessage[];
+}
+
+/** Conversation entière d'un projet (cartes de décision, bilan), rechargée à `chat-changed`. */
 export const chatRes = createResource<number, ChatMessage[]>((projectId) =>
   invoke<ChatMessage[]>("list_chat", { projectId }),
 );
+
+/** Clé d'un fil : `projet:agent` (agent du graphe ou du terminal choisi, vide = orchestrateur en cours). */
+export function threadKey(projectId: number, focusAgentId: number | null): string {
+  return `${projectId}:${focusAgentId ?? ""}`;
+}
+
+/** Fil du chat, rechargé à chaque événement `chat-changed`. */
+export const threadRes = createResource<string, ChatThread>((key) => {
+  const [projectId, focus] = key.split(":");
+  return invoke<ChatThread>("chat_thread", {
+    projectId: Number(projectId),
+    focusAgentId: focus === "" ? null : Number(focus),
+  });
+});
 
 /** Orchestrateur en cours du projet (état dérivé des sessions). */
 export const orchestratorRes = createResource<number, OrchestratorStatus>((projectId) =>

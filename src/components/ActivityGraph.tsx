@@ -293,7 +293,10 @@ function ActivityGraph({ project, agentsVersion, onOpenSettings, onOpenTerminal,
   const sessions = useSessions();
   const projectId = project?.id ?? null;
   /** Terminal hors agent (shell, orchestrateur, recette) : il s'affiche en bas, le tiroir se ferme. */
+  // Terminal choisi : le chat montre le fil de son agent (jusqu'à la prochaine sélection dans le graphe).
+  const [termAgentId, setTermAgentId] = useState<number | null>(null);
   const showSession = (sessionId: number) => {
+    setTermAgentId(sessions.find((s) => s.sessionId === sessionId)?.agentId ?? null);
     onDrawer(null);
     onOpenTerminal(sessionId);
   };
@@ -858,7 +861,7 @@ function ActivityGraph({ project, agentsVersion, onOpenSettings, onOpenTerminal,
 
   return (
     <div className="activity-layout">
-    <ChatPanel projectId={project.id} onSelectAgent={(id) => onDrawer(id)} onOpenTerminal={showSession} />
+    <ChatPanel projectId={project.id} focusAgentId={agentId ?? termAgentId} onSelectAgent={(id) => onDrawer(id)} onOpenTerminal={showSession} />
     <section className="activity" aria-label={t("activity.title")}>
       <ProjectTabs projectId={project.id} tab={tab} onTab={onTab} />
       <header className="activity-head">
