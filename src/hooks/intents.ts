@@ -15,7 +15,6 @@ export interface TrySkill {
 
 export type Intent =
   | { kind: "newAgent"; projectId: number; trySkill?: TrySkill }
-  | { kind: "newStation"; projectId: number }
   | { kind: "bestOf"; projectId: number }
   | { kind: "importTasks"; projectId: number }
   | { kind: "launchReady"; projectId: number }
