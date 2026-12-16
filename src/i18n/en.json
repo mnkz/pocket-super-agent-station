@@ -2628,5 +2628,28 @@
     "edit": "Edit",
     "archived": "Archived ({{count}})",
     "failed": "Action failed"
+  },
+  "newStation": {
+    "title": "New station",
+    "titleEdit": "Edit station",
+    "name": "Name",
+    "namePlaceholder": "e.g. Homepage rework",
+    "preset": "Preset",
+    "presetHint": "Applies to the station's next agents; agents already running keep theirs.",
+    "cli": "Orchestrator CLI",
+    "cliDefault": "The preset's",
+    "model": "Orchestrator model",
+    "modelDefault": "The preset's",
+    "skills": "Skills",
+    "skillsNone": "No skill available for this project.",
+    "budget": "Budget (dollars)",
+    "budgetPlaceholder": "The project's",
+    "create": "Create station",
+    "save": "Save",
+    "cancel": "Cancel",
+    "errTaken": "A station with this name already exists in this project.",
+    "errEmpty": "Give the station a name.",
+    "errBudget": "The budget must be a positive number.",
+    "errOther": "Failed: {{msg}}"
   }
 }
