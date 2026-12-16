@@ -2616,5 +2616,17 @@
       "preview": "Aperçu",
       "backstage": "Infos"
     }
+  },
+  "sidebarStations": {
+    "title": "Stations",
+    "new": "Nouvelle station",
+    "none": "Aucune station en cours",
+    "legacy": "Agents existants",
+    "cost": "{{cost}} $",
+    "archive": "Archiver",
+    "restore": "Restaurer",
+    "edit": "Modifier",
+    "archived": "Archivées ({{count}})",
+    "failed": "Action impossible"
   }
 }

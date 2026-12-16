@@ -11,7 +11,8 @@ import { useDecisions } from "../hooks/decisions";
 import { ctxProps, type MenuItem } from "./ContextMenu";
 import { copyAction, openDirAction } from "../hooks/ctxActions";
 import { closeRequest, closeSummary } from "../hooks/closeRequest";
-import Agents, { type Agent } from "./Agents";
+import type { Agent } from "./Agents";
+import StationsTree from "./StationsTree";
 
 export type { Project } from "../hooks/data";
 
@@ -236,7 +237,7 @@ function Projects({ sessions, selectedId, onSelect, onOpen, onBackstage, active,
                   <DecisionBadge projectId={p.id} />
                 </button>
               </div>
-              <Agents
+              <StationsTree
                 projectId={p.id}
                 sessions={sessions}
                 onOpen={openAgent}

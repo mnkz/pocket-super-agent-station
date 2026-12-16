@@ -136,7 +136,6 @@ pub fn set_preset(conn: &Connection, id: i64, preset_id: &str) -> Result<Station
     get(conn, id)
 }
 
-#[allow(dead_code)] // utilisé par les étapes suivantes
 pub fn archive(conn: &Connection, id: i64) -> Result<Station, String> {
     conn.execute(
         "UPDATE stations SET archived_at = COALESCE(archived_at, ?1) WHERE id = ?2",
@@ -252,6 +251,85 @@ fn migrate(conn: &Connection, created: &mut Vec<i64>) -> Result<(), String> {
         .map_err(db_err)?;
     }
     Ok(())
+}
+
+/// Station du projet avec ses agents et son coût, pour la sidebar.
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct StationRow {
+    #[serde(flatten)]
+    pub station: Station,
+    pub agent_ids: Vec<i64>,
+    pub cost_usd: f64,
+}
+
+fn list_rows(conn: &Connection, project_id: i64) -> Result<Vec<StationRow>, String> {
+    let stations: Vec<Station> = {
+        let mut st = conn
+            .prepare(&format!(
+                "SELECT {COLS} FROM stations WHERE project_id = ?1 ORDER BY created_at, id"
+            ))
+            .map_err(db_err)?;
+        st.query_map([project_id], from_row)
+            .map_err(db_err)?
+            .collect::<Result<_, _>>()
+            .map_err(db_err)?
+    };
+    let agents = crate::agents::list(conn, project_id)?;
+    let mut ids: std::collections::HashMap<i64, Vec<i64>> = Default::default();
+    {
+        let mut st = conn
+            .prepare("SELECT id, station_id FROM agents WHERE project_id = ?1 AND station_id IS NOT NULL")
+            .map_err(db_err)?;
+        let rows = st
+            .query_map([project_id], |r| {
+                Ok((r.get::<_, i64>(0)?, r.get::<_, i64>(1)?))
+            })
+            .map_err(db_err)?;
+        for row in rows {
+            let (a, s) = row.map_err(db_err)?;
+            ids.entry(s).or_default().push(a);
+        }
+    }
+    Ok(stations
+        .into_iter()
+        .map(|station| {
+            let agent_ids = ids.remove(&station.id).unwrap_or_default();
+            let cost_usd = agents
+                .iter()
+                .filter(|a| agent_ids.contains(&a.id))
+                .map(|a| crate::history::agent_cost(conn, a))
+                .sum();
+            StationRow {
+                station,
+                agent_ids,
+                cost_usd,
+            }
+        })
+        .collect())
+}
+
+#[tauri::command]
+pub async fn stations_list(
+    app: tauri::AppHandle,
+    project_id: i64,
+) -> Result<Vec<StationRow>, String> {
+    crate::blocking(move || {
+        let db = app.state::<Db>();
+        let conn = db.0.lock().map_err(|e| e.to_string())?;
+        list_rows(&conn, project_id)
+    })
+    .await
+}
+
+#[tauri::command]
+pub async fn station_archive(app: tauri::AppHandle, id: i64) -> Result<Station, String> {
+    crate::blocking(move || {
+        let db = app.state::<Db>();
+        let conn = db.0.lock().map_err(|e| e.to_string())?;
+        archive(&conn, id)
+    })
+    .await
 }
 
 #[tauri::command]
